@@ -210,7 +210,7 @@ endforeach()
 
 add_executable(rival_test tests/rival_test.cpp)
 target_link_libraries(rival_test PRIVATE rv Threads::Threads)
-foreach(part copies1 copies2 bus coach truck train great half keeps search loop loops takeover late rich pieces rails shares shops kinds ship air contest same oil)
+foreach(part copies1 copies2 bus coach truck train great half keeps search loop loops takeover late rich pieces rails shares shops kinds ship air contest same oil mail)
     add_test(NAME rival_${part} COMMAND rival_test ${part})
 endforeach()
 
@@ -267,6 +267,6 @@ foreach(part land water mixed)
     add_test(NAME rivalsave_${part} COMMAND rivalsave_test ${part})
 endforeach()
 # These look for a certain place, which the land of rules 6 has. That also keeps the older land tested.
-foreach(name world_join world_beside world_fences rail_area rail_wild2 canal_cross air_places sky_fly rival_loops rival_ship rival_oil bridge_track script_rival)
+foreach(name world_join world_beside world_fences rail_area rail_wild2 canal_cross air_places sky_fly rival_loops rival_ship rival_oil rival_mail bridge_track script_rival)
     set_tests_properties(${name} PROPERTIES ENVIRONMENT RV_LAND=6)
 endforeach()
