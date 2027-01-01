@@ -1654,6 +1654,10 @@ en It leaves {1} only {2}% full. Choose that order and let it wait until all is 
 # to
 
 # Sim great
+en botanical garden
+# to
+en observation tower
+# to
 en {1} plans a great {2} and looks for a sponsor. The project costs {3}, in {4} payments.
 # to
 en Nobody pays for the great {1} of {2} any more. The town clears the plot, and will ask for something else later.
@@ -5782,9 +5786,13 @@ en {1} Many people look for work.
 # to
 en The town keeps this place for a great {1}, and looks for a sponsor.
 # to
-en The great {1} of the town. Many people come to see it, so stations near by get more passengers.
+en The great
 # to
-en A great {1} is being built here.
+en {1} of the town. Many people come to see it, so stations near by get more passengers.
+# to
+en A great
+# to
+en {1} is being built here.
 # to
 en It is being built, and is ready in {1} days.
 # to

@@ -166,7 +166,7 @@ static void AddGreat(Sheet &s, const World &w, const Ask &ask, const TownData &t
 	const GreatSpec &spec = GREAT[g.which];
 	const int32_t day = e.clock.day;
 	const bool asks = g.state == GreatWork::State::Wished;
-	const std::string name = std::string("great ") + SpecOf(spec.kind).name;
+	const std::string name = std::string("great ") + spec.name;
 	const Company *sponsor = Firm(w, g.patron);
 	Part say, what;
 	say.title = Capital(name); what.kind = Part::Kind::Facts;
