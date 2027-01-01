@@ -37,8 +37,10 @@ static void TestTexts()
 	l.Read("language nl\nlikes thousands = 1\nlikes sign = €\nen {1} km/h\nto {1} km/u\nen {1} Mar {2}\nto {1} mrt {2}\nen {1} to {2}\nto {1} tot {2}\nen {1} tonnes\nto {1} ton\nen {1} tons\nto {1} ton\nen {1}, top speed {2} km/h\nto {1}, topsnelheid {2} km/u\nen Costs $ {1}\nto Kost $ {1}\nen {1} trains\nto {1} treinen\none {1} trein\n", wrong);
 	auto says = [&](const Style &s, const char *from, const char *to) { Finish(l, s); const std::string now = l.Say(from); if (now != to) { good = false; std::printf("     \"%s\": \"%s\", not \"%s\"\n", from, now.c_str(), to); } };
 	const Style theirs = StyleOf(&l);
-	good = wrong.empty() && theirs == In(Style::Units::Metric, Style::Days::DayMonth, Style::Groups::Dot, "€") && StyleOf(nullptr) == Style{};
-	says(theirs, "Costs $ 1,250", "Kost € 1.250"); says(theirs, "1,250 trains", "1.250 treinen"); says(theirs, "1 trains", "1 trein"); says(theirs, "Heron, top speed 12.5 km/h", "Heron, topsnelheid 12,5 km/u"); says(theirs, "3 Mar 1925", "3 mrt 1925"); says(theirs, "2.5 to 20 tonnes", "2,5 tot 20 ton");
+	Style euros = In(Style::Units::Metric, Style::Days::DayMonth, Style::Groups::Dot, "€");
+	euros.rate = 90; // With the sign of a real money comes what it is worth.
+	good = wrong.empty() && theirs == euros && StyleOf(nullptr) == Style{};
+	says(theirs, "Costs $ 1,250", "Kost €\u00A01.125"); says(theirs, "1,250 trains", "1.250 treinen"); says(theirs, "1 trains", "1 trein"); says(theirs, "Heron, top speed 12.5 km/h", "Heron, topsnelheid 12,5 km/u"); says(theirs, "3 Mar 1925", "3 mrt 1925"); says(theirs, "2.5 to 20 tonnes", "2,5 tot 20 ton");
 	says(Style{}, "Costs $ 1,250", "Kost $ 1,250"); says(dutch, "3 Mar 1925", "03-03-1925"); says(american, "3 Mar 1925", "mrt 3, 1925"); says(american, "Heron, top speed 120 km/h", "Heron, topsnelheid 75 mph"); says(american, "10 to 20 tonnes", "11 tot 22 ton");
 	Check(good, "the same in another language");
 
