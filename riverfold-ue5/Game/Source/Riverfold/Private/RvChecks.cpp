@@ -1004,7 +1004,8 @@ void ARvPlayer::PressChecks(float Delta)
 						if (const rvui::Way Ride = rvui::Way::Ride; bDrives) RideAlong(&Ride);
 					});
 					Until(12, [this] { return World->IsComplete(); });
-					if (Act == TEXT("drive")) return [this] { return IsDriving() && World->Driven.Is.IsSet(); };
+					/* In its depot one looks from outside. The bars for building are away. */
+					if (Act == TEXT("drive")) return [this, bInside = Scene[1] == TEXT("inside")] { return IsDriving() && World->Driven.Is.IsSet() != bInside && !Buttons.ContainsByPredicate([](const FRvButton& B) { return B.Act == ERvAct::Bar; }); };
 				}
 				else if (Act == TEXT("line"))
 				{

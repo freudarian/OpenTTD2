@@ -717,6 +717,89 @@ static void Mail()
 	if (runs) Record("look-mail", "mail", w, 20 * 600, [&] { return w.Roads()->HeadOf(w.Roads()->vehicles.at(van)).XY(); }, 40, 30, -20, "46-mail-van", "a mail van that stands at a bus stop and has taken letters there");
 }
 
+/** From the driver's place into a depot and out, through a tunnel, and at the end of a line. The vehicles drive by themselves, so this looks for what happens in the next ten minutes. */
+static void Rides(World &w)
+{
+	constexpr int S = int(1 / World::STEP + 0.5), ALL = 600 * S, EVERY = 10 * S, APART = 7 * S;
+	struct Seen { Vec2 p; TrainState state = TrainState::InDepot; bool under = false; };
+	struct Shown { int tick; const char *what, *name; bool drives; std::string shows; }; ///< When the picture is taken: 2 seconds after what it waits for.
+	const Parallel threads = Threads;
+	const auto step = [&](World &world) { world.Step(&threads); world.changed.clear(); };
+	std::map<std::pair<bool, uint32_t>, std::vector<Seen>> ways; // A train or not, and its number.
+	std::vector<std::shared_ptr<const Frozen>> saves;
+	for (int i = 0; i < ALL; i++) {
+		if (i % EVERY == 0) saves.push_back(w.Freeze());
+		const auto see = [&](bool rail, const auto &all, const auto &list) {
+			for (const auto &[id, u] : list) { const Vec3 p = all.HeadOf(u); auto &way = ways[{rail, id}]; way.resize(size_t(i)); way.push_back({p.XY(), u.state, w.land.Height(p.x, p.y) > p.z + 4}); }
+		};
+		see(true, *w.Rail(), w.Rail()->trains);
+		see(false, *w.Roads(), w.Roads()->vehicles);
+		step(w);
+	}
+	/* It counts when each picture comes after the game was saved and opened too, and no other vehicle is there first. */
+	const auto good = [&](const std::string &save, uint32_t id, const std::vector<Seen> &way, const std::vector<Shown> &all) {
+		const int from = (all[0].tick - 27 * S) / EVERY * EVERY;
+		if (all[0].tick < 27 * S || all.back().tick >= int(way.size()) || way[size_t(from)].state == TrainState::InDepot) return false;
+		for (size_t i = 1; i < all.size(); i++) if (all[i].tick < all[i - 1].tick + APART) return false;
+		const std::vector<uint8_t> bytes = Pack(*saves[size_t(from / EVERY)], {}, 1, Threads);
+		std::string why;
+		const auto again = Unpack(bytes, Threads, why, {}, w.Map());
+		if (!again) return false;
+		int tick = from;
+		for (const Shown &a : all) {
+			const Vec2 p = way[size_t(a.tick - 2 * S)].p;
+			while (tick < a.tick && !Happened(*again, a.what, p)) { step(*again); tick++; }
+			if (tick >= a.tick || (way[size_t(tick)].p - p).Length() > 13) return false;
+			for (const int end = tick + 2 * S; tick < end; tick++) step(*again);
+		}
+		dates[save] = TextOf(again->Money()->Today());
+		Write(save, bytes);
+		tick = from;
+		for (const Shown &a : all) {
+			const Vec2 p = way[size_t(a.tick - 2 * S)].p;
+			Picture(save, a.what, p, a.drives ? 0 : 150, 60, -15, (a.tick - tick) / S + 30, a.name, (a.drives ? "drive " : "follow ") + std::to_string(id), a.shows);
+			tick = a.tick;
+		}
+		return true;
+	};
+	const auto find = [&](const char *save, bool rail, auto &&pictures) {
+		if (!wanted.empty() && std::string(save).find(wanted) == std::string::npos && wanted.find(save) == std::string::npos) return;
+		for (const auto &[who, way] : ways) if (who.first == rail) for (int i = 1; i < int(way.size()); i++) if (const std::vector<Shown> all = pictures(way, i); !all.empty() && good(save, who.second, way, all)) return;
+		Check(false, std::string(save) + ": somebody rides there");
+	};
+	const auto until = [](const std::vector<Seen> &way, int i, auto &&ends) { while (i < int(way.size()) && !ends(way[size_t(i)])) i++; return i; };
+	const auto began = [](const std::vector<Seen> &way, int i, TrainState state) { return way[size_t(i)].state == state && way[size_t(i - 1)].state != state; };
+	find("48-ride-tunnel", true, [&](const auto &way, int i) -> std::vector<Shown> {
+		if (!way[size_t(i)].under || way[size_t(i - 1)].under) return {};
+		const int out = until(way, i, [](const Seen &s) { return !s.under; });
+		return {{i - S, "passes", "48-ride-tunnel-in", true, "the mouth of a tunnel right in front of the engine. The track goes into it, and the hill is not in the cab"},
+			{(i + out) / 2, "passes", "48-ride-tunnel-inside", true, "in the tunnel: dark outside, with the walls around the track. The dashboard can be read, and nothing of the land above shows through"},
+			{out + S, "passes", "48-ride-tunnel-out", true, "out of the tunnel again: the land is as bright as before it, not white and not dark"}};
+	});
+	const auto depot = [&](const char *const *names) { return [&, names](const auto &way, int i) -> std::vector<Shown> {
+		if (!began(way, i, TrainState::InDepot)) return {};
+		const int leaves = until(way, i, [](const Seen &s) { return s.state != TrainState::InDepot; }), out = until(way, leaves, [&](const Seen &s) { return (s.p - way[size_t(i)].p).Length() > 14; }) + 2 * S;
+		int near = i;
+		while (near > 0 && (way[size_t(near)].p - way[size_t(i)].p).Length() < 35) near--;
+		return {{near, "passes", names[0], true, "on the way into its depot, with the open door in front"},
+			{i + 2 * S, "inside", names[1], true, "the depot from outside while the vehicle stands in it. The camera is not in a wall, and no cab hangs in the air"},
+			{out, "passes", names[2], true, "in the driver's place again, on the way out of the depot, and looking ahead"}};
+	}; };
+	static const char *const ROAD[] = {"48-ride-depot-in", "48-ride-depot-inside", "48-ride-depot-out"}, *const RAIL[] = {"48-ride-shed-in", "48-ride-shed-inside", "48-ride-shed-out"};
+	find("48-ride-depot", false, depot(ROAD));
+	find("48-ride-shed", true, depot(RAIL));
+	find("48-ride-end", true, [&](const auto &way, int i) -> std::vector<Shown> {
+		if (!began(way, i, TrainState::Turning)) return {};
+		int stood = i;
+		while (stood > 0 && (way[size_t(stood)].p - way[size_t(i - 1)].p).Length() < 30) stood--;
+		const int turned = until(way, i, [](const Seen &s) { return s.state != TrainState::Turning; }), goes = until(way, turned, [&](const Seen &s) { return turned < int(way.size()) && (s.p - way[size_t(turned)].p).Length() > 15; }) + 2 * S;
+		return {{stood - 8 * S, "passes", "48-ride-end-before", true, "an engine that comes to the end of its line"},
+			{stood, "passes", "48-ride-end-before-outside", false, "the same train from outside: its front with the white lamps is at the end that goes ahead"},
+			{goes, "passes", "48-ride-end-after-outside", false, "the same train after it turned round: again the front or cab with the white lamps is at the end that goes ahead, and the red ones are behind"},
+			{goes + 8 * S, "passes", "48-ride-end-after", true, "in the driver's place at the other end, looking where the train goes now and not at its own cars"}};
+	});
+}
+
 /** From the driver's place, of the vehicles of the rivals after three years. */
 static void Drivers()
 {
@@ -744,6 +827,7 @@ static void Drivers()
 	drive(w.Fleet()->ships, "47-driver-ship", "a ship, from its bridge", any);
 	drive(w.Air()->planes, "47-driver-plane", "an aircraft", any);
 	Keep("look-drivers", w);
+	if (wanted.empty() || wanted.find("48-ride") != std::string::npos || std::string("48-ride-").find(wanted) != std::string::npos) Rides(w);
 }
 
 /** What the add-on Toy box brings: a station, a track, a bridge and a tower. It must be the last one, because the add-on stays for the whole program. */
@@ -982,7 +1066,7 @@ int main(int count, char **args)
 		{{"44-street-north"}, [] { Regions(Climate::North); }}, {{"44-street-desert", "44-street-rainforest", "45-lane"}, [] { Regions(Climate::South); }},
 		{{"46-deck-street", "46-deck-switch", "46-deck-cross"}, OnDecks},
 		{{"46-try-lane", "46-try-beside", "46-try-over", "46-try-airport", "46-try-dock", "46-try-refused"}, Tools}, {{"46-mail-van"}, Mail},
-		{{"47-driver-", "48-driver-"}, Drivers},
+		{{"47-driver-", "48-driver-", "48-ride-"}, Drivers},
 		{{"39-edge-small"}, [] { Coast(8); }}, {{"39-edge-large"}, [] { Coast(32); }},
 		{{"39-beach-low", "39-airport", "40-sea-low", "40-mist"}, Free}, {{"37-box", "48-box"}, ToyBox}};
 	for (const auto &s : all) if (std::any_of(s.names.begin(), s.names.end(), [](const std::string &n) { return n.find(wanted) != std::string::npos || wanted.find(n) != std::string::npos; })) { const double began = Now(); s.make(); std::printf("  %s: %.1f s\n", s.names[0], (Now() - began) / 1000); }

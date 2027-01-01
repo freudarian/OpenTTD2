@@ -64,7 +64,7 @@ const CabPlan &PlanOf(Cab cab)
 		}
 		{
 			CabPlan &p = at(Cab::Cockpit); p.deep = 2.5; p.origin = {10.065, 0, 3.603}; p.half = .84; p.high = .74; p.eye = {8.74, .44, 4.08}; p.down = .17;
-			for (double k : {1.0, -1.0}) for (int i = 0; i < 6; i++) if (i != 1) p.dials.push_back({DeskAt({9.60 - (i / 3) * .014, k * .46 - (i % 3 - 1) * .185, 3.675 - i / 3 * .17}, .06), .072, i == 0 ? Shows::Speed : i == 5 ? Shows::Load : Shows::Rest, .2 + .13 * i});
+			for (double k : {1.0, -1.0}) for (int i = 0; i < 6; i++) p.dials.push_back({DeskAt({9.60 - (i / 3) * .014, k * .46 - (i % 3 - 1) * .185, 3.675 - i / 3 * .17}, .06), .072, i == 0 ? Shows::Speed : i == 1 ? Shows::Bank : i == 5 ? Shows::Load : Shows::Rest, .2 + .13 * i});
 			clock(p, DeskAt({9.60, .065, 3.66}, .06), .05);
 			for (double k : {1.0, -1.0}) p.parts.push_back({piece::CAB_YOKE, DeskAt({9.20, k * .46, 3.45}, .1), Shows::Turn, -.8, .8});
 			for (double k : {1.0, -1.0}) wiper(p, Lean({10.15, 0, 3.40}, .42), k * .08, .19, .68, k * 1.5, k * .15);
@@ -277,6 +277,9 @@ void PoseCab(const Seat &seat, const CabArt &art, const Frame &body, std::vector
 		if (d.shows == Shows::Hour) {
 			place(piece::CAB_NEEDLE, d.at.Turned(-2 * Pi * std::fmod(art.hour, 12) / 12), d.r, ink, {1.5, .62, 1});
 			place(piece::CAB_NEEDLE, d.at.Turned(-2 * Pi * std::fmod(art.hour, 1)), d.r, ink);
+		} else if (d.shows == Shows::Bank) {
+			const double lean = std::asin(std::clamp(body.y.z, -1.0, 1.0)); // To the left: y is on the right of the screen in the engine.
+			for (double k : {1.0, -1.0}) place(piece::CAB_NEEDLE, d.at.Turned(k * Pi / 2 + lean), d.r * .95, Rgb(0xF3C65A));
 		} else if (d.shows != Shows::Rest) place(piece::CAB_NEEDLE, d.at.Turned(Pi * (.75 - 1.5 * value(d.shows, 0))), d.r, red);
 	}
 	for (const CabPlan::Part &q : p.parts) place(q.piece, q.at.Turned(q.from + (q.to - q.from) * value(q.shows, 0)), q.scale, art.company);

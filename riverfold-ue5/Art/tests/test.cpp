@@ -3308,6 +3308,16 @@ static void Seats()
 		CHECK(parts.size() == 3 + cab.size() && parts[0].piece == -1 && parts[2].piece == -1, "the model of an add-on is hidden");
 	}
 	CHECK(PlainSeat(SeatOf(Car::End), 9).cab == Cab::None && PlainSeat(SeatOf(Car::End), 9).eye.x > 9, "without a cab one looks from before the front");
+	/* When one wing of an aircraft goes up, so does that side of the little wings in its instrument. */
+	for (double lean : {-.3, 0.0, .3}) {
+		const Frame body = Frame{}.Rolled(lean); std::vector<Placement> cab; PoseCab(SeatOf(Plane::Curlew), {}, body, cab);
+		int wings = 0;
+		for (const Placement &p : cab) if (p.piece == piece::CAB_NEEDLE && p.tint.x > .8 && p.tint.y > .5) {
+			const V3 way = p.frame.y; const double side = Dot(way, body.y), up = Dot(way, body.z); wings++;
+			CHECK(std::abs(std::abs(side) - std::cos(lean)) < .01 && (std::abs(lean) < .01 || (side * up > 0) == (lean > 0)), "a wing in the instrument: %.2f to the side and %.2f up, with a lean of %.1f", side, up, lean);
+		}
+		CHECK(wings == 4, "two instruments with two wings each, not %d needles", wings);
+	}
 	/* Wipers: still when it is dry, one stroke and a rest in drizzle, without a rest in heavy rain, and back at their place afterwards. */
 	const auto strokes = [](double wet) { Wipers w; int n = 0; double was = 0; for (int i = 0; i < 3600; i++) { const double is = w.Step(1 / 60.0, i < 3000 ? wet : 0); CHECK(is >= 0 && is <= 1 && std::abs(is - was) < .07, "wipers jump from %f to %f", was, is); n += was < .5 && is >= .5; was = is; } CHECK(was == 0, "wipers end at their place"); return n; };
 	CHECK(strokes(0) == 0, "no wipers in the sun");
