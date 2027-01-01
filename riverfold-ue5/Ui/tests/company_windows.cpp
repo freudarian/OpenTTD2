@@ -2,6 +2,7 @@
 #include "look.h"
 #include "rvui/kept.h"
 #include "rvui/company.h"
+#include "rvui/game.h"
 #ifdef FACES
 #include "rvart/face.h"
 #endif
@@ -189,6 +190,13 @@ static void TestPress()
 	Check(a.company == mine().name && BestOf(*w, 99).company.empty(), "the best results");
 	const Part best = BestList({a, b, b}, b);
 	Check(best.rows.size() == 3 && std::count_if(best.rows.begin(), best.rows.end(), [](const Row &r) { return r.picked; }) == 1, "the result of now is marked once");
+	Shelf shelf;
+	Ask scores;
+	scores.window = Window::Scores;
+	Check(Make(shelf, scores).parts[0].rows.empty(), "high scores: none yet");
+	shelf.best = {b, a};
+	const Sheet high = Make(shelf, scores);
+	Check(!high.gone && high.parts[0].rows.size() == 2, "high scores from the shelf");
 }
 
 static void TestFaces()

@@ -104,6 +104,38 @@ bool RvLayOf(const Network& Net, const Lanes& Lanes, const Berth& B, int32 Year,
 	return true;
 }
 
+/** The first bay of a yard whose road is still there. */
+static const Berth* FirstBay(const FRvMoment& Now, const Slab& S)
+{
+	const Berth* Bay = nullptr;
+	for (const auto& [Id, B] : Now.Layout->berths) if (B.yard == S.id && (!Bay || B.bay < Bay->bay)) Bay = &B;
+	return Bay && Now.Net->GetEdge(Bay->edge) && Now.Lanes && Now.Lanes->Of(Bay->edge) ? Bay : nullptr;
+}
+
+bool RvBaysOf(const Terrain& Land, const FRvMoment& Now, const Slab& S, art::BayYardArt& Art)
+{
+	const Berth* Bay = FirstBay(Now, S);
+	if (!Bay || Bay->Lay()) return false;
+	const Edge* E = Now.Net->GetEdge(Bay->edge);
+	const Way In = BaySide(*Now.Lanes, *Bay);
+	const double At = In.forward ? Bay->from : Bay->to, Side = Bay->side, Turn = In.forward ? 1 : -1;
+	const Vec2 D = E->path.Direction(At), Away = D.Left() * Side, P = E->path.At(At) + Away * (SpecOf(E->road).half + SpecOf(E->road).side), Out2 = D * Turn;
+	Art.truck = Bay->kind == StopKind::Truck;
+	Art.bays = S.bays;
+	Art.tram = S.rails;
+	Art.corner.o = {P.x, P.y, S.z};
+	Art.corner.x = {Away.x, Away.y, 0};
+	Art.corner.y = {Out2.x, Out2.y, 0};
+	/* The models turn their axes around with traffic on the left, so z stays up. */
+	Art.road = [E, At, Turn, Z = S.z](double Y) { return E->Z(FMath::Clamp(At + Turn * Y, 0.0, E->Length())) - Z; };
+	Art.year = Now.Date.year;
+	if (RvStreetWorlds()) { Art.clime = RvClimeOf(Now.Map.get()); Art.dry = RvDryAt(Land, P); RvLoadOf(Now, S.station, Art.goods, Art.load); }
+	Art.seed = S.id;
+	static const bool bHalls = RvHas(TEXT("Halls"));
+	Art.hall = S.cover && bHalls;
+	return true;
+}
+
 bool RvKerbOf(const Network& Net, const Lanes& Lanes, const Berth& B, int32 Year, art::StopArt& Out)
 {
 	if (!B.yard) return StopArtOf(Net, Lanes, B, Year, Out);
@@ -1326,11 +1358,8 @@ void FBuilder::AddStop(const Berth& B, const FRvMoment& Now, FRvMesh& Mesh)
 /** A yard with bays for buses or trucks. */
 void FBuilder::AddBays(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh)
 {
-	const Berth* Bay = nullptr;
-	for (const auto& [Id, B] : Now.Layout->berths) if (B.yard == S.id && (!Bay || B.bay < Bay->bay)) Bay = &B;
-	const Edge* E = Bay ? Net.GetEdge(Bay->edge) : nullptr;
-	if (!E || !Now.Lanes || !Now.Lanes->Of(Bay->edge)) return;
-	const Way In = BaySide(*Now.Lanes, *Bay);
+	const Berth* Bay = FirstBay(Now, S);
+	if (!Bay) return;
 	if (Bay->Lay())
 	{
 		/* One bay in the place of the pavement. */
@@ -1342,23 +1371,9 @@ void FBuilder::AddBays(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh)
 		AddShape(Mesh, art::PaveLay(Lay), Out.Origin);
 		return;
 	}
-	const double At = In.forward ? Bay->from : Bay->to, Side = Bay->side, Turn = In.forward ? 1 : -1;
-	const Vec2 D = E->path.Direction(At), Away = D.Left() * Side, P = E->path.At(At) + Away * (SpecOf(E->road).half + SpecOf(E->road).side), Out2 = D * Turn;
 	art::BayYardArt Art;
-	Art.truck = Bay->kind == StopKind::Truck;
-	Art.bays = S.bays;
-	Art.tram = S.rails;
-	Art.corner.o = {P.x, P.y, S.z};
-	Art.corner.x = {Away.x, Away.y, 0};
-	Art.corner.y = {Out2.x, Out2.y, 0};
-	/* The models turn their axes around with traffic on the left, so z stays up. */
-	Art.road = [E, At, Turn, Z = S.z](double Y) { return E->Z(FMath::Clamp(At + Turn * Y, 0.0, E->Length())) - Z; };
-	Art.year = Now.Date.year;
-	if (RvStreetWorlds()) { Art.clime = Clime; Art.dry = RvDryAt(Land, P); RvLoadOf(Now, S.station, Art.goods, Art.load); }
+	if (!RvBaysOf(Land, Now, S, Art)) return;
 	Art.company = Paint;
-	Art.seed = S.id;
-	static const bool bHalls = RvHas(TEXT("Halls"));
-	Art.hall = S.cover && bHalls;
 	AddStill(art::BuildBayYard(Art));
 	if (Art.hall)
 	{
@@ -1613,7 +1628,7 @@ void FBuilder::AddPlatform(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh, u
 			art::Frame There = Here;
 			const Vec3 P = Next->At(Next->stairs);
 			There.o = {P.x, P.y, Next->z};
-			for (const art::Placement& Q : art::BuildFootbridge(Here, There, Paint)) Add(Q);
+			for (const art::Placement& Q : art::BuildFootbridge(Here, There, Paint, RvVaried() ? Clime : art::Clime::Mild, Site.dry)) Add(Q);
 		}
 	}
 	static const bool bDoors = RvHas(TEXT("Doors"));

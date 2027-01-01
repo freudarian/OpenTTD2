@@ -211,7 +211,20 @@ For after version 37. Not built in Unreal; tried in a saved game with Game/Check
 - Stores: `HARBOUR_SIDE` and `HARBOUR_SIDE_HIGH` on both free sides of a row, with windows, a painted sign, a climbing plant, a bench and a barrel. The corner stones flickered with the side walls: they stand 1.5 cm out now.
 - Airports: `WALL_GEAR` between the bays, `HANGAR_WORK` along both walls of a hangar, `TERMINAL_CLOCK` on the roof of a town airport of four bays or more. The concrete has slabs that were made again, cracks, marks of wheels and oil (`PaveAirport`), each kind 2 mm above the other and below the painted lines.
 - To check: whether the wear on the concrete flickers from far; whether people on an airfield walk through the vehicles that wait at the wall; how a hangar looks inside, since the pictures made here are dark there.
-- Not done: people on oil rigs.
+- People on oil rigs: since version 46, see [near.md](near.md), "What moves (version 41)".
+
+## Footbridges and statues of each world
+
+For version 46, not built in Unreal. 16 pieces; `OfWorld` of street.h chooses them, in the order of `PortLook`. Switch: `-RvNoVaried`. Picture: project file riverfold-art/unreal-worlds/footbridges-and-statues-by-world.png.
+
+| World | Stairs and footbridge | Statue on a square | Statue of a company |
+|---|---|---|---|
+| cold | boards below a roof of shingles | reindeer on a rock | fur hat and fur coat |
+| desert | clay walls with blue tiles | camel on steps of clay | wide hat against the sun |
+| rainforest | poles of bamboo below a roof of straw | large bird on a stump, ferns | straw hat |
+| toy | sticks with balls, steps in all colours | rocking horse on blocks | painted wood, with a key in its back |
+
+To see: two platforms with a footbridge, and a second entrance; whether the roof of the bridge goes through a canopy; the lamp below the roof at night.
 
 ## Harbours and airports of each world
 

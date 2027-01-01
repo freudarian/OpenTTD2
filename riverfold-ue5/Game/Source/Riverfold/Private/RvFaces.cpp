@@ -5,6 +5,7 @@
 #include "rvart/icon.h"
 #include "rvart/panel.h"
 #include "rvui/company.h"
+#include "rvui/game.h"
 #include "Async/Async.h"
 #include "Engine/Canvas.h"
 #include "Engine/Texture2D.h"
@@ -146,6 +147,14 @@ static void ReadBest()
 
 /** The game has just ended: the next window with the result adds it to the list. */
 void RvBestIsDue() { FScopeLock Lock(&GBestLock); GBestDue = true; }
+
+void RvFillBest()
+{
+	FScopeLock Lock(&GBestLock);
+	if (!GBestRead) ReadBest();
+	RvShelf().best = GBest;
+	RvShelf().last = GBestNow;
+}
 
 /** What a window of the library gets from the game itself. Runs wherever the window is made, while the world stands still. */
 void RvAddToSheet(const rv::World& World, const rvui::Ask& Ask, rvui::Sheet& Sheet)

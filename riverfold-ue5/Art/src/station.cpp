@@ -329,10 +329,126 @@ void Footbridge(Shape &s)
 	}
 }
 
+/* ---- Footbridges of the other worlds, in the order of PortLook(). Their walks, sizes and lamps are those of Stairs() and Footbridge(). ---- */
+
+const Paint Timber = Made(Surface::Wood, 0x6B4A32, .85), Bamboo = Made(Surface::Wood, 0xC9A45C, .6), Mud = Made(Surface::Plaster, 0xEBD2A6, .92), TileBlue = Made(Surface::Tile, 0x2F86A8, .35), Straw = Made(Surface::Cloth, 0xB8924F, .95);
+
+/** A rail from a to b, 1.1 m high. `parts` of about 1.1 m each. */
+void WorldRail(Shape &s, V3 a, V3 b, int parts, int world)
+{
+	const V3 up{0, 0, 1}, d = Norm({(b - a).x, (b - a).y, 0}), side = Cross(up, d);
+	const auto line = [&](double z, double wide, double high, const Paint &p) { s.Beam(a + up * z, b + up * z, side, wide, high, p, .01); };
+	switch (world) {
+		case 0:
+			/* Boards along it, a beam on top in the colour of the company. */
+			for (int i = 0; i < 3; i++) line(.16 + i * .27, .045, .23, i % 2 ? Oak : Oak.Times(.85));
+			line(1.06, .11, .09, Painted);
+			for (int i = 0; i <= parts; i++) { const V3 p = Mix(a, b, double(i) / parts); s.Beam(p - up * .05, p + up * 1.03, side, .11, .11, Timber, .01); }
+			break;
+		case 1:
+			/* A wall of clay with tiles in it. */
+			line(.48, .13, 1.0, Mud); line(1.04, .19, .09, Made(Surface::Stone, 0xD9B98A, .85)); line(.06, .145, .10, Painted);
+			for (int i = 0; i < parts * 2; i++) { const V3 p = Mix(a, b, (i + .5) / (parts * 2)) + up * .60, q = (b - a) * (.10 / Len(b - a)); for (double k : {-1.0, 1.0}) { const V3 m = p + side * (k * .068); V3 c[] = {m - q * 1.3, m - up * .15, m + q * 1.3, m + up * .15}; if (k > 0) s.Quad(c[0], c[3], c[2], c[1], TileBlue); else s.Quad(c[0], c[1], c[2], c[3], TileBlue); } }
+			break;
+		case 2:
+			/* Poles of bamboo, tied with ropes. */
+			for (double z : {.12, 1.05}) s.Bar(a + up * z, b + up * z, .05, .045, 8, z > 1 ? Bamboo : Timber);
+			for (int i = 0; i < parts; i++) { const V3 p = Mix(a, b, double(i) / parts), q = Mix(a, b, double(i + 1) / parts), m = Mix(p, q, .5); for (double k : {-1.0, 1.0}) { s.Bar(p + up * (k > 0 ? .12 : 1.05), m + up * (k > 0 ? 1.05 : .12), .026, .026, 6, Bamboo.Times(.9), false); s.Bar(m + up * (k > 0 ? .12 : 1.05), q + up * (k > 0 ? 1.05 : .12), .026, .026, 6, Bamboo.Times(.9), false); } }
+			for (int i = 0; i <= parts; i++) { const V3 p = Mix(a, b, double(i) / parts); s.Bar(p - up * .05, p + up * 1.14, .055, .05, 8, Timber); s.Bar(p + up * 1.01, p + up * 1.09, .065, .065, 8, Painted); }
+			break;
+		default:
+			/* Coloured sticks with balls on them. */
+			s.Bar(a + up * 1.05, b + up * 1.05, .055, .055, 10, White); s.Bar(a + up * .14, b + up * .14, .05, .05, 10, Painted);
+			for (int i = 0; i <= parts * 2; i++) { const V3 p = Mix(a, b, double(i) / (parts * 2)); s.Bar(p + up * .1, p + up * 1.05, .035, .035, 8, ToyPaint(i)); if (i % 2 == 0) s.Blob(p + up * 1.15, {.10, .10, .10}, 10, ToyPaint(i / 2 + 3)); }
+			break;
+	}
+}
+
+/** 1.8 m or more of roof along y over a walk at z = 0: shingles or straw. */
+void WalkRoof(Shape &s, double half, bool straw, bool posts, Random &r)
+{
+	constexpr double WIDE = 1.30, EAVES = 2.30, RIDGE = 3.05;
+	const int rows = straw ? 3 : 5, many = straw ? 2 : std::max(4, static_cast<int>(half * 4));
+	for (double k : {-1.0, 1.0}) {
+		for (int i = 0; i < rows; i++) for (int j = 0; j < many; j++) {
+			const double t0 = double(i) / rows - .03, t1 = (i + 1.25) / rows, y = -half + 2 * half * (j + .5) / many, lift = straw ? .09 : .03;
+			const V3 low{k * WIDE * (1 - t0), y, EAVES + (RIDGE - EAVES) * t0 + lift}, high{k * WIDE * (1 - std::min(t1, 1.0)), y, EAVES + (RIDGE - EAVES) * std::min(t1, 1.0) + .01};
+			s.Beam(low, high, {0, 1, 0}, 2 * half / many, straw ? .16 : .035, straw ? Vary(Straw, r, .10) : Vary(Made(Surface::Wood, 0x6B5644, .9), r, .14), straw ? .03 : 0);
+		}
+		s.Box({k * 1.02 - .05, -half, 2.28}, {k * 1.02 + .05, half, 2.40}, Timber, 0);
+	}
+	if (straw) s.Bar({0, -half, RIDGE + .08}, {0, half, RIDGE + .08}, .15, .15, 10, Straw.Times(.85)); else s.Beam({0, -half, RIDGE + .05}, {0, half, RIDGE + .05}, {1, 0, 0}, .22, .07, Painted, .01);
+	if (!posts) return;
+	/* Posts and a beam from side to side. */
+	for (double k : {-1.0, 1.0}) { if (straw) s.Bar({k * .97, 0, -.1}, {k * .97, 0, 2.4}, .065, .055, 8, Timber); else s.Box({k * .97 - .07, -.07, -.1}, {k * .97 + .07, .07, 2.4}, Timber, .01); s.Beam({k * .95, 0, 1.75}, {k * .45, 0, 2.28}, {0, 1, 0}, .07, .08, Timber, 0); }
+	s.Box({-1.02, -.05, 2.26}, {1.02, .05, 2.38}, Timber, 0);
+}
+
+void WorldStairs(Shape &s, int world)
+{
+	constexpr double WIDE = .9, RUN = STAIRS_LENGTH - 1.8;
+	constexpr int STEPS = 34;
+	Random r(551 + world);
+	const Paint step[] = {Oak, Made(Surface::Stone, 0xD9B98A, .85), Timber, White};
+	for (int i = 0; i < STEPS; i++) {
+		const double y = RUN * i / STEPS, z = BRIDGE_HEIGHT * (i + 1) / STEPS;
+		const Paint p = world == 3 ? ToyPaint(i / 2) : Vary(step[world], r, .09);
+		s.Box({-WIDE + .05, y, z - .05}, {WIDE - .05, y + RUN / STEPS + .03, z}, p, .010);
+		s.Box({-WIDE + .06, y + .012, z - BRIDGE_HEIGHT / STEPS}, {WIDE - .06, y + .03, z - .05}, p.Times(.75), 0);
+	}
+	const V3 foot{0, 0, 0}, top{0, RUN, BRIDGE_HEIGHT};
+	const Paint beam = world == 1 ? Mud : world == 3 ? White : Timber;
+	for (double k : {-1.0, 1.0}) {
+		const V3 e{k * WIDE, 0, 0};
+		s.Beam(foot + e - V3{0, 0, .02}, top + e - V3{0, 0, .10}, {1, 0, 0}, world == 1 ? .14 : .10, .34, beam, .02);
+		WorldRail(s, foot + e + V3{0, .05, .14}, top + e + V3{0, 0, .06}, 9, world);
+		/* Posts below it. */
+		for (double y : {RUN * .55, RUN + .12, STAIRS_LENGTH - .12}) {
+			const double high = y < RUN ? BRIDGE_HEIGHT * .55 - .2 : BRIDGE_HEIGHT - .12, x = k * (WIDE - .05);
+			if (world == 0) { s.Box({x - .10, y - .10, 0}, {x + .10, y + .10, high}, Timber, .02); s.Box({x - .16, y - .16, 0}, {x + .16, y + .16, .35}, Rubble, .03); }
+			else if (world == 1) { s.Box({x - .15, y - .15, 0}, {x + .15, y + .15, high}, Mud, .04); s.Box({x - .18, y - .18, 0}, {x + .18, y + .18, .5}, Painted, .03); s.Box({x - .19, y - .19, high - .22}, {x + .19, y + .19, high - .04}, Mud.Times(.92), .02); }
+			else if (world == 2) { s.Bar({x, y, 0}, {x, y, high}, .11, .09, 10, Timber); s.Bar({x, y, 0}, {x, y, .25}, .17, .14, 10, Rubble); for (double z : {.4, .9}) s.Bar({x, y, high * z}, {x, y, high * z + .09}, .115, .115, 10, Bamboo); }
+			else for (int i = 0; i < 8; i++) s.Bar({x, y, high * i / 8}, {x, y, high * (i + 1) / 8}, .10, .10, 12, i % 2 ? White : ToyPaint(int(y) + (k > 0)), i == 7);
+		}
+		for (double y : {RUN + .12, STAIRS_LENGTH - .12}) s.Beam({k * (WIDE - .05), y, BRIDGE_HEIGHT - 1.0}, {k * .15, y, BRIDGE_HEIGHT - .15}, {0, 1, 0}, .07, .09, beam, .01);
+		if (world == 1) { const V3 c{k * WIDE, RUN, BRIDGE_HEIGHT}; s.Box(c - V3{.12, .12, .16}, c + V3{.12, .12, 1.18}, Mud, .03); }
+		/* Where the stairs begin. */
+		if (world == 3) { s.Bar(e, e + V3{0, 0, 1.3}, .10, .10, 12, Painted); s.Blob(e + V3{0, 0, 1.45}, {.20, .20, .20}, 14, ToyPaint(k > 0 ? 0 : 2)); }
+		else if (world == 1) { s.Box(e - V3{.15, .17, 0}, e + V3{.15, .13, 1.34}, Mud, .04); s.Lathe(e + V3{0, -.02, 1.34}, {{.13, 0}, {.12, .07}, {.05, .15}, {0, .17}}, 12, TileBlue); }
+		else { s.Box(e - V3{.09, .11, 0}, e + V3{.09, .07, 1.36}, Timber, .02); s.Lathe(e + V3{0, -.02, 1.36}, {{.12, 0}, {.12, .05}, {0, .14}}, 8, Painted); }
+	}
+	s.Box({-WIDE, RUN, BRIDGE_HEIGHT - .16}, {WIDE, STAIRS_LENGTH, BRIDGE_HEIGHT - .05}, beam, .02);
+	for (int i = 0; i < 9; i++) s.Box({-WIDE + .02, RUN + .01 + i * .198, BRIDGE_HEIGHT - .06}, {WIDE - .02, RUN + .195 + i * .198, BRIDGE_HEIGHT - .004}, world == 3 ? ToyPaint(i) : Vary(step[world], r, .09), .008);
+	WorldRail(s, {-WIDE, STAIRS_LENGTH - .04, BRIDGE_HEIGHT}, {WIDE, STAIRS_LENGTH - .04, BRIDGE_HEIGHT}, 2, world);
+	if (world == 0 || world == 2) {
+		/* A roof along the bridge, with posts at its ends that leave the way free. */
+		Frame f = s.at.Moved({0, RUN + .9, BRIDGE_HEIGHT}); f = f.Turned(Pi / 2);
+		const Placed p(s, f);
+		for (double y : {-.9, .9}) for (double k : {-1.0, 1.0}) s.Box({k * .97 - .06, y - .06, -.1}, {k * .97 + .06, y + .06, 2.35}, Timber, .01);
+		WalkRoof(s, 1.05, world == 2, false, r);
+		Lantern(s, {0, 0, 2.28}, .8);
+	} else for (double k : {-1.0, 1.0}) { s.Bar({k * WIDE, STAIRS_LENGTH - .04, BRIDGE_HEIGHT + 1.1}, {k * WIDE, STAIRS_LENGTH - .04, BRIDGE_HEIGHT + 2.5}, .04, .03, 8, Painted); Lantern(s, {k * WIDE, STAIRS_LENGTH - .04, BRIDGE_HEIGHT + 3.02}, 1.0); }
+}
+
+void WorldFootbridge(Shape &s, int world)
+{
+	Random r(561 + world);
+	const Paint walk = world == 0 ? Oak : world == 1 ? Made(Surface::Stone, 0xD9B98A, .85) : Timber, beam = world == 1 ? Mud : world == 3 ? White : Timber;
+	for (int i = 0; i < 10; i++) s.Box({-.86, -1.0 + i * .2 + .006, -.055}, {.86, -1.0 + (i + 1) * .2 - .006, -.002}, world == 3 ? ToyPaint(i) : Vary(walk, r, .09), .008);
+	s.Box({-.88, -.05, -.17}, {.88, .05, -.056}, beam, .015);
+	for (double k : {-1.0, 1.0}) {
+		s.Box({k * .90 - .06, -1.01, -.22}, {k * .90 + .06, 1.01, .02}, beam, .02);
+		WorldRail(s, {k * .90, -1.0, .02}, {k * .90, 1.0, .02}, 2, world);
+	}
+	if (world == 0 || world == 2) WalkRoof(s, 1.0, world == 2, true, r);
+}
+
 } // namespace
 
 void MakeStation(Shape &s, int index)
 {
+	if (index >= piece::FOOTBRIDGE_COLD) { WorldFootbridge(s, index - piece::FOOTBRIDGE_COLD); return; }
+	if (index >= piece::STAIRS_COLD) { WorldStairs(s, index - piece::STAIRS_COLD); return; }
 	if (index >= piece::CANOPY_TILE) {
 		const int k = index - piece::CANOPY_TILE;
 		const bool slim = k >= CANOPY_LOOKS - 1;

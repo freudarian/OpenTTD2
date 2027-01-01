@@ -106,6 +106,7 @@ void MakeTrouble(Shape &s, int index); ///< Rare events.
 void MakeBuild(Shape &s, int index); ///< Building sites, road works, feasts and waypoints.
 void MakeAdobe(Shape &s, int index); ///< Houses of the south.
 void MakeLocal(Shape &s, int index); ///< Parts of buildings that belong to their region.
+void WorldPlinth(Shape &s, int world); ///< Below a statue: 2.10 m high, in the order of PortLook().
 void MakeShore(Shape &s, int index); ///< Small boats, jetties and beaches.
 void MakeFence(Shape &s, int index); ///< Fences beside tracks: fence_models.cpp.
 void MakeGreat(Shape &s, int index); ///< The great works of towns: great_models.cpp.

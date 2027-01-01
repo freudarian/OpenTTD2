@@ -121,7 +121,7 @@ void ARvPlayer::OpenUi(const rvui::Ask& Wanted, int32 From, bool bInPlace, bool 
 	rvui::Ask Ask = Wanted;
 	/* The languages always come from the shelf, and a window of the shelf stays one. */
 	const bool bSame = Panes.IsValidIndex(From) && Panes[From].bShelf && Panes[From].Ask.window == Ask.window;
-	bShelf |= Ask.window == rvui::Window::Languages || Ask.window == rvui::Window::Reports || (Panes.IsValidIndex(From) && Panes[From].bShelf);
+	bShelf |= Ask.window == rvui::Window::Languages || Ask.window == rvui::Window::Reports || Ask.window == rvui::Window::Scores || (Panes.IsValidIndex(From) && Panes[From].bShelf);
 	RvNote(FString::Printf(TEXT("Opens window %d, about %u"), int32(Ask.window), uint32(Ask.about)));
 	if (bShelf) ShelfChoice(Ask, bSame);
 	if (Ask.window == rvui::Window::News) KeepNews(&Ask, !Panes.IsValidIndex(From) || Panes[From].Ask.window != Ask.window);

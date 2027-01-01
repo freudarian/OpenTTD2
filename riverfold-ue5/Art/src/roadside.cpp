@@ -4,6 +4,7 @@
 #include "rvart/harbour.h"
 #include "rvart/line.h"
 #include "rvart/local.h"
+#include "rvart/wait.h"
 #include <algorithm>
 
 namespace rv::art {
@@ -350,6 +351,38 @@ WorksLook BuildBayYard(const BayYardArt &a)
 	return out;
 }
 
+std::vector<WaitArt> WaitOnBays(const BayYardArt &a)
+{
+	const YardPlan p(a);
+	const WorksLook yard = BuildBayYard(a);
+	const double half = a.tram ? 13 : 6.6;
+	std::vector<WaitArt> out;
+	for (int i = 0; i < p.bays; i++) {
+		/* Doors are on the right of a bus, so it is served from the island on that side. x towards the bay. */
+		Frame f = p.At((p.nose + p.tail) / 2, p.first + (i + .5) * PITCH, .155);
+		f.x = a.corner.y * -1; f.y = Cross(f.z, f.x);
+		struct Thing { double s, half, wide; };
+		std::vector<Thing> things;
+		auto put = [&](double s, double half, double wide) { things.push_back({s, half, wide}); };
+		for (const Placement &q : yard.still) {
+			const V3 d = q.frame.o - f.o; const double s = Dot(d, f.y);
+			if (q.piece == piece::BAY_ISLAND || std::abs(Dot(d, f.x)) > .8 || std::abs(s) > half + 2) continue;
+			if (q.piece == piece::BAY_ROOF) { for (double x : {-4.2, 0.0, 4.2}) put(s + x, .15, .15); continue; }
+			put(s, q.piece == piece::BAY_BENCH ? 1.0 : q.piece == piece::CRATES || q.piece == piece::HAND_TRUCK || q.piece == piece::LOAD_SCALE ? .6 : .35, .62);
+		}
+		/* The columns of a hall, see BuildHall. Its depth is that of the islands. */
+		if (a.hall) for (double k : {-.4, 0.0, .4}) put(k * (p.tail - p.nose), .35, .4);
+		WaitArt w;
+		w.along = [f](double s) { return f.Moved({0, s, 0}); };
+		w.from = -half; w.to = half; w.seed = a.seed * 16 + i;
+		/* Who gets off walks .56 m from the bus, so nobody waits there. */
+		w.goods = 0; w.stand0 = .02; w.stand1 = .3;
+		w.taken = [things = std::move(things)](double s, double x, double room) { return std::ranges::any_of(things, [&](const Thing &t) { return std::abs(s - t.s) < t.half + room && std::abs(x) < t.wide + room; }); };
+		out.push_back(std::move(w));
+	}
+	return out;
+}
+
 Shape PaveBayYard(const BayYardArt &a)
 {
 	Shape s;
@@ -637,6 +670,10 @@ std::vector<Placement> SampleRoadside(int which, Shape &body)
 	auto keep = [&](const WorksLook &l) { out.insert(out.end(), l.still.begin(), l.still.end()); };
 	auto drive = [&](Road road, V3 company, V3 front, V3 way, double doors = 0) { RoadArt v; v.road = road; v.company = company; v.doors = doors; std::vector<V3> holds; for (double h : HoldsOf(road)) holds.push_back(front - way * h); PoseRoad(v, holds, 1, out); };
 	Frame up; up.x = {0, 1, 0}; up.y = {-1, 0, 0}; // Into the ground on the side of +y.
+	auto wait = [&](const BayYardArt &a) {
+		const Waiting all[] = {a.truck ? Waiting{Goods::Crates, Rgb(0xD9B27C), 4} : Waiting{Goods::People, {1, 1, 1}, 4}, a.truck ? Waiting{Goods::Sacks, Rgb(0xE6D9B8), 3} : Waiting{Goods::People, {1, 1, 1}, 0}};
+		for (const WaitArt &w : WaitOnBays(a)) for (const Placement &p : BuildWaiting(w, all)) out.push_back(p);
+	};
 	if (which == 10) {
 		/* The shelter of each world and of our time, with its lamp. */
 		for (int i = 0; i < 5; i++) {
@@ -656,7 +693,7 @@ std::vector<Placement> SampleRoadside(int which, Shape &body)
 		/* Yards of the other worlds: four for buses and four for trucks. */
 		BayYardArt a; a.truck = which >= 16; a.bays = 4; a.company = a.truck ? gold : green; a.seed = 3; const int world = (which - 12) % 4;
 		a.clime = std::array{Clime::Cold, Clime::Hot, Clime::Hot, Clime::Toy}[world]; a.dry = world == 1;
-		a.corner = up; a.corner.o = {BayYardLong(4) / 2, 6.4, .14}; keep(BuildBayYard(a)); const Shape ground = PaveBayYard(a); body.triangles.insert(body.triangles.end(), ground.triangles.begin(), ground.triangles.end());
+		a.corner = up; a.corner.o = {BayYardLong(4) / 2, 6.4, .14}; keep(BuildBayYard(a)); wait(a); const Shape ground = PaveBayYard(a); body.triangles.insert(body.triangles.end(), ground.triangles.begin(), ground.triangles.end());
 	} else if (which >= 20 && which <= 22) {
 		/* Crossings: gates that are open, gates that are shut, and those of the toy world. */
 		body.triangles.clear(); flat(-L, L, -4, 4, 0, Asphalt); for (double k : {-1.0, 1.0}) flat(-L, L, k > 0 ? 4 : -6.4, k > 0 ? 6.4 : -4, .10, Paving);
@@ -724,7 +761,7 @@ std::vector<Placement> SampleRoadside(int which, Shape &body)
 		BayYardArt a; a.truck = which == 4; a.tram = which == 6; a.bays = which == 4 ? 4 : 5; a.company = which == 4 ? gold : green; a.seed = 3;
 		const double long_ = BayYardLong(a.bays, a.tram);
 		a.corner = up; a.corner.o = {long_ / 2, 6.4, .14};
-		keep(BuildBayYard(a)); const Shape ground = PaveBayYard(a); body.triangles.insert(body.triangles.end(), ground.triangles.begin(), ground.triangles.end());
+		keep(BuildBayYard(a)); wait(a); const Shape ground = PaveBayYard(a); body.triangles.insert(body.triangles.end(), ground.triangles.begin(), ground.triangles.end());
 		if (a.tram) {
 			/* The ways of rv::BayLine. */
 			auto at = [&](double d, double u) { return V3{long_ / 2 - u, 6.4 + d, .15}; };

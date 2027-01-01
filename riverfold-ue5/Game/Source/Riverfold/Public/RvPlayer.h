@@ -54,6 +54,7 @@ void RvKeepSoon();                       ///< The settings that GConfig holds go
 void RvFillCard();                       ///< In every frame, with -RvFillCard=N only: N MB of the graphics card are taken, to test smaller cards.
 void RvKeepWhenQuiet();                  ///< In every frame: writes them when that moment has come.
 void RvBestIsDue();                              ///< The game has just ended: its result goes into the list of the best ones.
+void RvFillBest();                               ///< That list, for its window on the shelf.
 void RvReadScreen(); void RvAskScreen(bool bTests); void RvShowScreen(); ///< What the player chose for the screen: RvScreen.cpp.
 void RvKeepLikes(bool bWrite);                  ///< Keys, mouse, texts, orders and windows: a part of RvKeepLoud.
 FString RvKeyText(rvui::Deed Deed);             ///< "K", or the key that the player chose. Empty: none.

@@ -29,6 +29,9 @@ struct WaitArt {
 };
 /** The free places of a platform. It builds the platform to find them, so keep the result. */
 WaitArt WaitOn(const PlatformSite &site);
+struct BayYardArt;
+/** The free places in a yard with bays: one for each bay, on the island beside its doors. */
+std::vector<WaitArt> WaitOnBays(const BayYardArt &yard);
 /** Make it again when a number of units changes, and always give the kinds in the same order. People keep their places, and so do the goods before the kind that changed. */
 std::vector<Placement> BuildWaiting(const WaitArt &art, std::span<const Waiting> all);
 
