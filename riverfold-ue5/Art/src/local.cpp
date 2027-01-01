@@ -4,6 +4,7 @@
 #include "rvart/industry.h"
 #include "rvart/safe.h"
 #include <algorithm>
+#include <array>
 
 namespace rv::art {
 
@@ -76,6 +77,83 @@ public:
 	{
 		if (this->art.clime == Clime::Cold) this->North(); else if (this->art.dry) this->Desert(); else this->Forest();
 		if (this->use == Use::Station) this->Signs(); else if (this->use != Use::Home && this->use != Use::Flats) this->Board();
+	}
+
+	/** A steep roof of dark steel with strips of glass, and its gables. */
+	void Sheet(double x0, double x1, double y0, double y1, double z, double rise, bool glass, V3 paint)
+	{
+		constexpr double SPAN = 6.5, RISE = 1.35; // Of SHED_ROOF.
+		const double run = x1 - x0 + .5;
+		const int parts = std::max(1, static_cast<int>(std::lround(run / (1.4 * BAY_WIDE))));
+		const Frame ridge = this->At({(x0 + x1) / 2, (y0 + y1) / 2, z - .07 * rise / RISE}, Pi / 2);
+		for (int i = 0; i < parts; i++) this->Add(piece::SHED_ROOF, ridge.Moved({0, (i + .5 - parts / 2.0) * run / parts, 0}), Rgb(0x59616A), {(y1 - y0) / SPAN, run / parts / BAY_WIDE, rise / RISE});
+		for (int side = 0; side < 2; side++) this->Add(glass ? piece::NORTH_GABLE_GLASS : piece::NORTH_GABLE, this->At({side ? x0 : x1, (y0 + y1) / 2, z}, side * Pi), paint, {1, (y1 - y0) / LOCAL_SPAN, rise / LOCAL_RISE});
+	}
+
+	/** Depots and hangars. */
+	void Hall(const LocalHall &h)
+	{
+		const double x0 = -h.depth, y0 = -h.width / 2, y1 = h.width / 2, top = h.wall;
+		const int n = std::max<int>(h.doors.size() > 1 ? static_cast<int>(h.doors.size()) : 1, static_cast<int>(std::lround(h.width / h.span))), floors = std::max(2, static_cast<int>(std::lround(top / 4.2)));
+		const double each = h.width / n, step = top / floors, bay = std::max(3.0, top * .45);
+		const bool cold = h.clime == Clime::Cold, dry = !cold && h.dry;
+		const V3 tint = Rgb(cold ? std::array{0x6A4034, 0x8C6A4A, 0x5A504A}[this->r.Below(3)] : dry ? std::array{0xDDB48A, 0xE8CDA6, 0xCF9C70}[this->r.Below(3)] : std::array{0xB07A4A, 0x9A6840, 0xC08F5C}[this->r.Below(3)]);
+		const int plain = cold ? piece::NORTH_BOARDS : dry ? piece::ADOBE_BLANK : piece::HUT_BLANK, open = cold ? piece::NORTH_PANE : dry ? piece::CLAUSTRA : piece::LOUVRES;
+		/* One sees the walls from inside when the doors are open. */
+		const V3 inside = tint * .55;
+		this->Cube(x0 + .05, x0 + .25, y0 + .05, y1 - .05, 0, top, inside); this->Cube(x0 + .05, -.1, y0 + .05, y0 + .25, 0, top, inside); this->Cube(x0 + .05, -.1, y1 - .25, y1 - .05, 0, top, inside);
+		const V3 foot = Rgb(dry ? 0xD8C09A : 0xB8B2A8);
+		this->Cube(x0 - .08, x0 + .2, y0 - .08, y1 + .08, -1, .5, foot); for (double y : {y0, y1}) this->Cube(x0, .05, y - .08, y + .08, -1, .5, foot);
+		this->Walls({x0, 0, y0, y1, 0, floors, bay, step, tint, 1}, [&](int, int level, int i, int) { return level == floors - 1 && (!dry || i % 2) ? open : plain; });
+		/* The front: closed parts between the doors, and a beam above them. */
+		double from = y0;
+		for (size_t i = 0; i <= h.doors.size(); i++) {
+			const double to = i < h.doors.size() ? h.doors[i] - h.half : y1, w = to - from;
+			this->Cube(-.25, .06, from, to, -1, .5, foot); this->Cube(-.3, -.06, from + .05, to - .05, 0, h.high, inside);
+			for (int k = 0; k < 2; k++) this->Add(plain, this->At({0, (from + to) / 2, k * h.high / 2}), tint, {1, w / NativeOf(plain).wide, h.high / 2 / NativeOf(plain).high});
+			if (i < h.doors.size()) from = h.doors[i] + h.half;
+		}
+		this->Cube(-.3, .1, y0 - .03, y1 + .03, h.high, top, cold ? Rgb(0xB98A5A) : tint);
+		if (cold) for (int i = 0; i < n; i++) this->Sheet(x0, .05, y0 + i * each, y0 + (i + 1) * each, top, each * .82, i % 2 || n < 3, i % 2 || n < 3 ? Rgb(0xB98A5A) : tint);
+		else if (dry) {
+			this->Vaults(x0, .1, y0, y1, top, n, tint);
+			for (double y : {y0, y1}) this->Cube(x0, .1, y - .2, y + .2, top, top + .35, tint);
+			const double wide = std::min(2.0, .7 + h.width / 40);
+			this->Catcher(x0 + 1.5 * wide, y1 - 1.5 * wide, top, tint, wide, wide * .9);
+		} else this->Float(x0 - .9, 1.8, y0, y1, top, n, .8 + h.width * .014, false);
+	}
+
+	/** Terminals, a bay at a time. */
+	void Bay(const LocalBay &b)
+	{
+		const double w = b.wide, y0 = -w / 2, y1 = w / 2;
+		const bool cold = b.clime == Clime::Cold, dry = !cold && b.dry;
+		const V3 wood = Rgb(0xB98A5A), clay = Rgb(std::array{0xE8CDA6, 0xF1DFC0, 0xDDB48A}[this->r.Below(3)]), pale = Rgb(0xF6EEDA), teak = Rgb(0xB07A4A);
+		const double top = b.large ? 14 : 9.28, x0 = b.large ? -20 : -21.15, x1 = b.large ? 0 : 1.15;
+		if (b.large) {
+			this->Cube(x0 - .1, x1 + .1, y0, y1, -.5, .7, Rgb(0xE9DCC3));
+			this->Cube(x0 + .3, x1 - .3, y0, y1, .7, top, Rgb(0x2C4452));
+			const unsigned shut = (b.end > 0 ? 0u : 2u) | (b.end < 0 ? 0u : 8u);
+			this->Walls({x0, x1, y0, y1, .7, 3, w / 3, (top - .7) / 3, dry ? clay : cold ? wood : teak, shut}, [&](int side, int level, int i, int) { return dry && level > 0 && (side % 2 || i != 1) ? static_cast<int>(piece::CLAUSTRA) : !dry && !cold && level == 1 ? static_cast<int>(piece::LOUVRES) : static_cast<int>(piece::GLASS_WALL); });
+			for (double x : {x0, x1}) { this->Cube(x - .12, x + .2, y0, y1, 4.7, 5.3, b.accent); this->Add(piece::MODERN_BASE + 2, this->At({x, 0, .1}, x < x1 ? Pi : 0), b.accent, {1, 1, 1}); }
+		}
+		if (cold) {
+			this->Sheet(x0, x1, y0, y1, top, w * (b.large ? .8 : .62), true, wood);
+			for (double x : {x0, x1}) for (double k : {-1.0, 1.0}) this->Cube(x - .35, x + .35, k > 0 ? y1 - .28 : y0, k > 0 ? y1 : y0 + .28, 0, top + .1, wood); // Posts of wood carry it.
+		} else if (dry) {
+			this->Vaults(x0, x1, y0, y1, top, b.large ? 1 : 2, clay);
+			for (int side = 0; side < 2; side++) {
+				const double x = side ? x0 + (b.large ? 0 : 1.15) : x1 - (b.large ? 0 : 1.15);
+				for (int i = 0; i < 4 && !b.large; i++) if (i % 2 != side) this->Add(piece::CLAUSTRA, this->At({side ? x - .2 : x + .2, y0 + (i + .5) * w / 4, 5.1}, side * Pi), clay, {1, w / 4 / LOCAL_BAY, 2.75 / 3.1});
+				if (side && b.porch) continue;
+				for (int i = 0; i < 4; i++) this->Add(piece::ARCADE, this->At({x, y0 + (i + .5) * w / 4, 0}, side * Pi), clay, {1, w / 4 / LOCAL_BAY, b.large ? 1.35 : 1.2});
+			}
+			if (b.end != 0) this->Catcher(x0 + 4, b.end * (w / 2 - 3), top, clay, b.large ? 2 : 1.5, b.large ? 1.9 : 1.5);
+		} else {
+			this->Float(x0 - (b.large ? 2 : .6), x1 + (b.large ? 4 : 2.4), y0, y1, top, 1, (b.large ? 2.0 : 2.6) + (b.high ? .9 : 0), b.high);
+			for (int i = 0; i < 4; i++) this->Add(piece::GREEN_EDGE, this->At({b.large ? .25 : 1.3, y0 + (i + .5) * w / 4, b.large ? 5.3 : 4.3}), pale, {1, w / 4 / HUT_BAY, 1});
+			if (b.large) for (double x : {x0 - 1.2, x1 + 3}) this->Posts(x, y0 + .4, y1 - .4, 0, top + 1.9, 2, .42, teak);
+		}
 	}
 
 private:
@@ -434,13 +512,8 @@ private:
 		if (lid == Lid::Flat) { this->Add(piece::ADOBE_ROOF, this->At({(x0 + x1) / 2, (y0 + y1) / 2, top + .08}), tint, {(x1 - x0 - .3) / 4, (y1 - y0 - .3) / 4, 1}); return top; }
 		if (lid == Lid::None) return top;
 		const int n = std::max(1, static_cast<int>(std::lround((y1 - y0) / vault)));
-		const double each = (y1 - y0) / n, rise = 1.55 * each / 4 * 1.12;
-		for (int i = 0; i < n; i++) {
-			const double y = y0 + (i + .5) * each;
-			this->Add(piece::VAULT, this->At({(x0 + x1) / 2, y, top}, Pi / 2), tint, {each / 4, (x1 - x0 - .1) / 4, rise / 1.55});
-			for (double k : {1.0, -1.0}) this->Add(piece::VAULT_END, this->At({k > 0 ? x1 + .01 : x0 - .01, y, top}, k > 0 ? 0 : Pi), tint, {1, each / 4, rise / 1.55});
-		}
-		return top + rise;
+		this->Vaults(x0, x1, y0, y1, top, n, tint);
+		return top + 1.55 * (y1 - y0) / n / 4 * 1.12;
 	}
 	/** Shade along the street: arches before the wall at x. Gives the front of them. */
 	double Shade(double x, double y0, double y1, double z, V3 tint, double bay = LOCAL_BAY)
@@ -449,6 +522,16 @@ private:
 		const double k = (y1 - y0) / n / LOCAL_BAY;
 		for (int i = 0; i < n; i++) this->Add(piece::ARCADE, this->At({x, y0 + (i + .5) * (y1 - y0) / n, z}), tint, {1, k, 1});
 		return x + LOCAL_SHADE;
+	}
+	/** Round roofs beside each other, along x. */
+	void Vaults(double x0, double x1, double y0, double y1, double z, int n, V3 tint)
+	{
+		const double each = (y1 - y0) / n, rise = 1.55 * each / 4 * 1.12;
+		for (int i = 0; i < n; i++) {
+			const double y = y0 + (i + .5) * each;
+			this->Add(piece::VAULT, this->At({(x0 + x1) / 2, y, z}, Pi / 2), tint, {each / 4, (x1 - x0 - .1) / 4, rise / 1.55});
+			for (double k : {1.0, -1.0}) this->Add(piece::VAULT_END, this->At({k > 0 ? x1 + .01 : x0 - .01, y, z}, k > 0 ? 0 : Pi), tint, {1, each / 4, rise / 1.55});
+		}
 	}
 	void Catcher(double x, double y, double z, V3 tint, double wide = 1, double high = 1) { this->Add(piece::WIND_TOWER, this->At({x, y, z}), tint, {wide, wide, high}); }
 	void Dome(double x, double y, double z, double wide, V3 tint) { this->Add(piece::ADOBE_DOME, this->At({x, y, z + .1}), tint, WHITE, wide / 3.3); }
@@ -641,6 +724,18 @@ private:
 		const Frame f = this->At({(x0 + x1) / 2, (y0 + y1) / 2, z}).Tipped(lean);
 		this->Add(piece::PLAIN_BLOCK, f, tint, {x1 - x0, y1 - y0, thick});
 		this->Add(piece::PLAIN_BLOCK, f.Moved({0, 0, -.06}), Rgb(0xB98A5A), {x1 - x0 - .5, y1 - y0 - .5, .08});
+	}
+
+	/** Thin roofs beside each other on posts, `gap` above the walls. */
+	void Float(double x0, double x1, double y0, double y1, double z, int n, double gap, bool other)
+	{
+		const double each = (y1 - y0) / n, lean = .035 * std::min(1.0, 18 / (x1 - x0));
+		this->Cube(x0 + 1.2, x1 - 2, y0 + .02, y1 - .02, z - .05, z + .12, Rgb(0xE6DCC6)); // The ceiling below.
+		for (int i = 0; i < n; i++) {
+			const double a = y0 + i * each, up = (i % 2) * .7, over = n == 1 ? (other ? .7 : -.06) : i % 2 || i == 0 || i == n - 1 ? .8 : -.06; const int k = (i % 2 != 0) != other ? -1 : 1;
+			for (double x : {x0 + 1.6, x1 - 2.4}) this->Posts(x, a + .4, a + each - .4, z, z + gap + up + .08 - ((x0 + x1) / 2 - x) * k * -lean, 2, .2, Rgb(0xF4EEDF));
+			this->Plate(x0, x1, a - over, a + each + over, z + gap + up, k * lean, i % 2 ? Rgb(0xA98A62) : Rgb(0xD8D4CA), .26);
+		}
 	}
 
 	void Forest()
@@ -866,6 +961,29 @@ TownLook BuildLocalStation(const StationArt &a)
 	l.accent = a.accent;
 	l.Run();
 	return std::move(l.out);
+}
+
+TownLook BuildLocalHall(const LocalHall &h)
+{
+	TownArt art;
+	art.seed = h.seed; art.frame = h.frame; art.year = 2000; art.clime = h.clime; art.dry = h.dry;
+	Local l(art, Use::None);
+	l.Hall(h);
+	return std::move(l.out);
+}
+
+TownLook BuildLocalBay(const LocalBay &b)
+{
+	TownArt art;
+	art.seed = b.seed; art.frame = b.frame; art.year = 2000; art.clime = b.clime; art.dry = b.dry;
+	Local l(art, Use::None);
+	l.Bay(b);
+	return std::move(l.out);
+}
+double LocalBayTop(const LocalBay &b)
+{
+	const double top = b.large ? 14 : 9.28;
+	return top + (b.clime == Clime::Cold ? b.wide * (b.large ? .8 : .62) - .2 : b.dry ? 1.736 * b.wide / (b.large ? 4 : 8) : (b.large ? 2.5 : 3.1) + (b.high ? .9 : 0));
 }
 
 TownLook BuildLocalPlant(const PlantArt &a)

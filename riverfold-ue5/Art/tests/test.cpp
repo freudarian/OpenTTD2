@@ -3045,8 +3045,34 @@ static void LocalBuildings()
 	}
 }
 
+/* Depots, hangars and terminals of a region: nothing stands in a door or in the way of aircraft, and no part is broken. */
+static void LocalHalls()
+{
+	std::map<int, Shape> made;
+	const auto corners = [&](const std::vector<Placement> &all, auto &&look) { for (const Placement &p : all) {
+		CHECK(std::isfinite(Len(p.frame.o)) && p.stretch.x > 0 && p.stretch.y > 0 && p.stretch.z > 0, "%s of a hall is broken", PieceAt(p.piece).name.c_str());
+		if (!made.contains(p.piece)) made[p.piece] = MakePiece(p.piece);
+		for (const Triangle &t : made[p.piece].triangles) for (const V3 &v : t.p) look(p, p.frame.At({v.x * p.stretch.x * p.scale, v.y * p.stretch.y * p.scale, v.z * p.stretch.z * p.scale}));
+	} };
+	for (int world = 0; world < 3; world++) for (int i = 0; i < 9; i++) {
+		LocalHall h; h.clime = world ? Clime::Hot : Clime::Cold; h.dry = world == 1; h.seed = i;
+		if (i < 6) { h.width = 6.5 * (i + 1); h.depth = 24; h.wall = 6; h.half = 2.05; h.high = 4.42; h.span = 6.5; h.doors.clear(); for (int k = 0; k <= i; k++) h.doors.push_back((k - i / 2.0) * 6.5); }
+		else { const HangarSize z = SizeOfHangar(i - 6); h.width = z.wide; h.depth = z.deep; h.wall = z.door + 1.5; h.half = z.wide / 2 - 1.55; h.high = z.door; h.span = 12; }
+		int closed = 0;
+		corners(BuildLocalHall(h).still, [&](const Placement &, V3 v) { for (double d : h.doors) closed += std::abs(v.y - d) < h.half - .1 && v.x > -h.depth + 1 && v.z > .6 && v.z < h.high - .05; CHECK(v.x < 2.6 && v.x > -h.depth - 2 && std::abs(v.y) < h.width / 2 + 1.3 && v.z < h.wall * 1.4 + 9, "a hall in world %d reaches %.1f, %.1f, %.1f", world, v.x, v.y, v.z); });
+		CHECK(closed == 0, "%d corners stand in the doors of hall %d in world %d", closed, i, world);
+		for (bool large : {false, true}) { LocalBay b; b.clime = h.clime; b.dry = h.dry; b.large = large; b.wide = 10 + i * .5; b.high = i % 2; b.end = i % 3 - 1; b.seed = i;
+			corners(BuildLocalBay(b).still, [&](const Placement &p, V3 v) { CHECK(v.x < (v.z < 8 ? 3.6 : 4.8) && v.x > -26 && std::abs(v.y) < b.wide / 2 + 1.1 && v.z < 32, "%s of a terminal in world %d reaches %.1f, %.1f, %.1f", PieceAt(p.piece).name.c_str(), world, v.x, v.y, v.z); }); }
+	}
+	/* The depots of before don't change, and only the late ones of steel belong to their region. */
+	DepotArt d; d.varied = d.local = true; d.clime = Clime::Cold; d.year = 1930; DepotArt e = d; e.local = false;
+	CHECK(BuildDepot(d, {}).still.size() == BuildDepot(e, {}).still.size(), "an old depot changed");
+	d.year = e.year = 2010; const auto now = BuildDepot(d, {}).still; CHECK(std::none_of(now.begin(), now.end(), [](const Placement &p) { return p.piece == piece::SHED_WALL || p.piece == piece::DEPOT_STEEL; }), "a late depot has walls of steel in the cold");
+}
+
 int main()
 {
+	LocalHalls();
 	LocalBuildings();
 	Callers();
 	Choices();

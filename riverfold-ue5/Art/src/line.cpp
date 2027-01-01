@@ -1,6 +1,7 @@
 // Riverfold: rules for signals, depots, level crossings and bridges.
 #include "rvart/leaf.h"
 #include "rvart/line.h"
+#include "rvart/local.h"
 #include "rvart/harbour.h"
 #include "rvart/train.h"
 #include "rvart/way.h"
@@ -219,8 +220,15 @@ WorksLook BuildDepotOf(const DepotArt &d, const Frame &f, DepotLook look)
 	const int tracks = std::clamp(d.tracks, 1, 6), bays = std::max(2, static_cast<int>(std::lround(d.length / (clay ? ADOBE_BAY : BAY_WIDE))));
 	const double wide = d.length / bays, half = DEPOT_TRACK / 2, right = -half, left = (tracks - 1) * DEPOT_TRACK + half, rise = steel ? 1.35 : DEPOT_RISE;
 	auto lamp = [&](V3 at, double reach) { out.marks.push_back({Mark::Kind::Lamp, f.At(at), reach}); };
+	const bool local = d.local && steel && (d.clime == Clime::Cold || d.clime == Clime::Hot);
+	if (local) {
+		LocalHall h; h.frame = f.Moved({0, (left + right) / 2, 0}); h.width = left - right; h.depth = d.length; h.wall = DEPOT_WALL; h.half = DEPOT_DOOR; h.high = 4.42; h.span = DEPOT_TRACK; h.clime = d.clime; h.dry = d.dry; h.seed = d.seed; h.accent = d.company;
+		h.doors.clear(); for (int t = 0; t < tracks; t++) h.doors.push_back((t - (tracks - 1) / 2.0) * DEPOT_TRACK);
+		const TownLook look = BuildLocalHall(h); out.still = look.still;
+	}
 	/** A part of a wall that looks along x, two floors high. */
 	auto bay = [&](const Frame &at, double w, bool door) {
+		if (local) return;
 		if (steel) { Add(out.still, door ? piece::SHED_DOOR : piece::SHED_WALL, at, c.wall, {1, w / BAY_WIDE, 1}); return; }
 		if (clay) {
 			const V3 s{1, w / ADOBE_BAY, STOREY / ADOBE_FLOOR};
@@ -247,14 +255,15 @@ WorksLook BuildDepotOf(const DepotArt &d, const Frame &f, DepotLook look)
 	const int front = look == DepotLook::Log ? piece::DEPOT_LOG : clay ? piece::DEPOT_CLAY : steel ? piece::DEPOT_STEEL : toy ? piece::DEPOT_TOY : piece::DEPOT_WOOD;
 	for (int t = 0; t < tracks; t++) {
 		const double y = t * DEPOT_TRACK;
-		Add(out.still, front, f.Moved({0, y, 0}), c.wall);
+		if (!local) Add(out.still, front, f.Moved({0, y, 0}), c.wall);
 		Add(out.still, piece::DEPOT_SIGN, f.Moved({look == DepotLook::Log ? .22 : .12, y, 5.62}), d.company);
 		Add(out.still, piece::WALL_LAMP, f.Moved({.16, y - half + .42, 4.0}), PLAIN, {1, 1, 1}, 1.3);
 		lamp({.9, y - half + .42, 4.0}, 9);
 		const Frame back = f.Moved({-d.length, y, 0}).Turned(Pi), ridge = f.Moved({-d.length / 2, y, DEPOT_WALL}).Turned(Pi / 2);
 		for (int i = 0; i < 2; i++) bay(back.Moved({0, (i - .5) * half, 0}), half, false);
 		/* The roof. */
-		if (steel) {
+		if (local) {
+		} else if (steel) {
 			Add(out.still, piece::SHED_BACK, back.Moved({0, 0, DEPOT_WALL}), c.wall);
 			const double length = d.length + .1; for (int i = 0; i < bays; i++) Add(out.still, piece::SHED_ROOF, ridge.Moved({0, (i + .5 - bays / 2.0) * length / bays, 0}), c.roof, {1, length / bays / BAY_WIDE, 1});
 		} else if (clay) {
@@ -268,13 +277,14 @@ WorksLook BuildDepotOf(const DepotArt &d, const Frame &f, DepotLook look)
 			if (look != DepotLook::Hut) for (int k : {-1, 1}) { Add(out.still, piece::MONITOR, ridge.Moved({0, k * d.length * .22, rise + .1}), PLAIN, {.8, .8, 1}); for (int e : {0, 1}) Add(out.still, piece::MONITOR_END, ridge.Moved({0, k * d.length * .22, 0}).Turned(e * Pi).Moved({0, 1.6, rise + .1}), PLAIN, {.8, 1, 1}); }
 		}
 		const double height = DEPOT_WALL + (clay ? .6 : rise);
-		if (rails && (steel || clay)) Add(out.still, piece::ROOF_VENT, [&] { Frame top = f.Moved({-d.length * .3, y, height + .1}); const V3 x = top.x; top.x = top.z; top.z = x * -1.0; return top; }());
+		if (rails && !local && (steel || clay)) Add(out.still, piece::ROOF_VENT, [&] { Frame top = f.Moved({-d.length * .3, y, height + .1}); const V3 x = top.x; top.x = top.z; top.z = x * -1.0; return top; }());
 		if (rails) out.marks.push_back({Mark::Kind::Smoke, f.At({-d.length / 2, y, height + 1.7}), .4});
 		{ const int floors = std::max(1, static_cast<int>(std::lround((d.length - .6) / 3))); for (int i = 0; i < floors; i++) Add(out.still, piece::WAY_FLOOR, f.Moved({-.3 - (i + .5) * (d.length - .6) / floors, y, rails ? 0 : RAIL_HIGH}), PLAIN, {(d.length - .6) / floors / 3, 1, 1}); }
 		for (double x : {.25, .75}) lamp({-d.length * x, y, 5.6}, 10);
 	}
 	for (int side = 0; side < 4; side++) {
 		const Frame at = f.Moved({side == 0 || side == 3 ? 0 : -d.length, side < 2 ? left : right, 0}).Turned(side * Pi / 2);
+		if (local) break;
 		if (steel) Add(out.still, piece::SHED_CORNER, at, c.wall);
 		else if (clay) { Add(out.still, piece::ADOBE_CORNER, at.Moved({0, 0, -1.6}), c.wall, {1, 1, (DEPOT_WALL + 1.6) / ADOBE_FLOOR}); if (side == 1 || side == 2) Add(out.still, piece::ADOBE_POST, at.Moved({0, 0, DEPOT_WALL}), c.wall); }
 		else if (wood) for (int floor = 0; floor < 2; floor++) Add(out.still, piece::WOOD_CORNER + logs, at.Moved({0, 0, floor * STOREY}), c.wall);

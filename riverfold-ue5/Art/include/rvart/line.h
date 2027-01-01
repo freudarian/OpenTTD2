@@ -61,6 +61,7 @@ struct DepotArt {
 	Clime clime = Clime::Mild;
 	bool dry = true;           ///< Only for Hot: false where jungle grows.
 	bool varied = false;       ///< Follow the year and the world. Otherwise it is of bricks.
+	bool local = false;        ///< The late ones of steel belong to their region: see local.h.
 };
 constexpr double DEPOT_TRACK = 6.5; ///< Between the tracks of a depot.
 /** x points out of the doors, along the track, and x = 0 is the wall with the doors. The first track lies at y = 0 and the others follow along y. z = 0 is the height of the track. */

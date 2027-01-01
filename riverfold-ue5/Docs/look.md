@@ -386,6 +386,15 @@ Sources: Wikipedia, "Loft (building)" (logs, outer galleries); RIBA Journal on t
 
 To look at in Unreal: a street of each of the three worlds from 30 m, a city from 500 m and 3 km, people who go into a shop, a building site, a station and a factory, and the walls between two neighbours of different heights.
 
+## Depots, hangars and terminals of a region (for 45, not switched on)
+
+All other buildings were set beside each other in grey for the three worlds (depots, garages, docks, shipyards, airports, headquarters, great works, industries). Docks, shipyards, headquarters, great works, industries and small airports already differ. The same everywhere were: depots and garages of steel (since about 1985), hangars, and the terminals of city and large airports. Picture: project files riverfold-art/unreal-worlds/depots-and-airports-by-region.png.
+
+- Code: `BuildLocalHall` and `BuildLocalBay` in local.h, by the table above for 2005. No new pieces, no new assets: they use those of the houses.
+- On with `local` in `DepotArt`, `RoadDepotArt` and `AirportArt`. Nothing sets it. To switch on: `Art.local = RvRegions();` in `AddDepot`, `AddYard` and `AddAirport` (RvHomes.cpp), and a look at the lamps of night.cpp, which hang on the pieces of the old halls.
+- Cost, counted: a depot with two tracks 55,000 to 69,000 triangles instead of 70,000. A city or large airport with three stands is 401 to 1,018 pieces instead of 77 to 98, and 0.34 to 0.69 M triangles instead of 0.25 to 0.35 M. If that shows in the time of a frame, make a bay one large piece, as `PanelKinds` does.
+- Left as they are: bus yards (their house already differs, the small roofs over the bays don't), control towers and cranes.
+
 ## Stations that become modern (for 44)
 
 Joris, 2027-01-01: squares grow and become modern, also where there is no free room; stations "hyper modern", but also "keep the old basics and add modern things to it". Picture: project files, `riverfold-art/unreal-life/station-square-through-the-years.png`, drawn with the code in `prototype-station-squares/` beside it.
