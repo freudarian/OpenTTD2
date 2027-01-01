@@ -438,3 +438,17 @@ Side streets of desert towns are lanes: `RoadKind::Lane`, by the maps thread. 6 
 - shortcut: the houses at a lane are put together once more to find their doors. When making squares takes too long there, keep the doors of `AddBuilding` instead.
 
 Look at this in Unreal: a lane from 2 m and from 60 m at noon and at night, in rain, a bus below a cloth, the place where a lane meets a street, and the lamps on the walls, which must not hang in the air. Picture: project file riverfold-art/unreal-worlds/desert-lanes.png.
+
+## What the pictures of 44 showed (repairs for 45)
+
+Not built in Unreal when this was written. Assets again: `ADOBE_BLANK` and `ADOBE_SCREEN`, and the materials `M_Land` and `M_Road`. No new pieces.
+
+| In 44 | Cause | Now |
+|---|---|---|
+| Thin stepped lines on blank desert walls, like the height lines of a map (v44-south4-street, v44-south13-city-street) | The blank wall was modelled 3 cm wavy with bent normals, stretched over large walls. No other wall is. Which part of the light shows the steps was not found out: shadow maps, distance fields and the 10 bits of a normal all can | The wall is flat. **Look at it first**: when lines are still there, the cause is another one |
+| Green lawn between the houses of desert towns | `M_Land` painted every town as lawn | Trodden sand, gravel and a little scrub where `town` is high and there is no rainforest; green within about 40 m of a river. No blades of grass there (`UpdateGrass`), more dune grass, gorse, pebbles and cactus, clay walls instead of hedges around allotments |
+| Oaks and beeches on the squares and in the gardens of the cold, desert and rainforest worlds | `Square`, `Park` and `Gardener` asked for trees of the mild world | `PlantOf` (roadside.h): one table with what grows there instead |
+| Repairs in city asphalt with an outline as from a pen | The seam was 5 cm wide and half as dark as the road | 3 cm, and a quarter darker |
+
+Look at these in Unreal: v44-south4-street and v44-south13-city-street from the same place, the edge where the sand of a town meets the land around it, a desert town at a river, and a square in each world. Picture: project file riverfold-art/unreal-worlds/desert-town-ground.png.
+

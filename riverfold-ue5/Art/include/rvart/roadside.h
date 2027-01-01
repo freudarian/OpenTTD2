@@ -29,6 +29,8 @@ void PoseRoadDepotDoor(const RoadDepotArt &depot, const Frame &gate, double open
 
 /** What people plant beside roads in a world: a tree, `pick` from 0 to 2, and the colour of a lawn. */
 int RoadTree(Clime clime, bool dry, int pick);
+/** What grows in this world where `piece`, a tree or a bush of the mild world, would stand. All other pieces stay as they are. */
+int PlantOf(int piece, Clime clime, bool dry);
 V3 LawnColour(Clime clime, bool dry);
 
 /* ---- Stops at the kerb. ---- */
