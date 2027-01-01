@@ -130,12 +130,12 @@ static void Choice()
 		Must(false, std::string("there is no ") + name);
 	};
 	looks(rv::Good::Aircraft, plain->planes, "Toucan", 17, "Mastodon");
-	looks(rv::Good::Aircraft, plain->planes, "Hummingbird", 17, "Bumblebee");
+	looks(rv::Good::Aircraft, plain->planes, "Hummingbird", 17, "Hoverfly");
 	looks(rv::Good::Road, plain->roads, "Rowan", 28, "Silver birch");
 	looks(rv::Good::Road, plain->roads, "Musk ox", 28, "Mammoth");
 	looks(rv::Good::Road, plain->roads, "Silkworm", 28, "Swallowtail");
-	looks(rv::Good::Ship, plain->ships, "Marlin", 5, "Walrus");
-	looks(rv::Good::Train, plain->trains, "Arrow coach", 64, "Long coach");
+	looks(rv::Good::Ship, plain->ships, "Marlin", 5, "Beaver");
+	looks(rv::Good::Train, plain->trains, "Arrow coach", 64, "Panorama coach");
 	Must(rvui::DrawnAs(*plain, rv::Good::Road, -1) == 0 && rvui::DrawnAs(*plain, rv::Good::Road, 100000) == 0, "strange numbers");
 	/* Every colour of the company window belongs to something that can be bought. */
 	std::set<rv::Livery> worn;

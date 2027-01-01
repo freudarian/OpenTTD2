@@ -94,6 +94,7 @@ struct Canvas {
 	for (size_t a = 0; a < texts.size(); a++) for (size_t b = a + 1; b < texts.size(); b++) {
 		const Element &p = *texts[a], &q = *texts[b];
 		if (p.layer != q.layer || p.body != q.body) continue;
+		if (p.text == q.text && p.rgb != q.rgb) continue; // The shadow of a text on a sign.
 		if (p.x + p.w > q.x + 1 && q.x + q.w > p.x + 1 && std::abs(p.y - q.y) < (p.h + q.h) * .3) return "two texts over each other: " + p.text + " / " + q.text;
 	}
 	for (const Hit &h : page.hits) if (h.w <= 0 || h.h <= 0 || h.x < -5 || h.x + h.w > page.wide + 5) return "a place for the mouse that is not there: " + (h.button ? h.button->text + h.button->icon : std::to_string(int(h.what)));

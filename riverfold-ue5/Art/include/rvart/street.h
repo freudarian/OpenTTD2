@@ -205,8 +205,11 @@ namespace piece {
 		CAB_BRASS, CAB_ROUND, CAB_MODERN, CAB_TRAM, CAB_STEAM, CAB_DESK, CAB_WHEELHOUSE, CAB_BRIDGE, CAB_COCKPIT, CAB_TOY, ///< The inside around a driver, in the order of Cab. See seat.h.
 		CAB_NEEDLE, CAB_WHEEL_BRASS, CAB_WHEEL_ROUND, CAB_WHEEL_MODERN, CAB_WHEEL_TOY, CAB_HELM, CAB_CRANK, CAB_REGULATOR, CAB_LEVER, CAB_YOKE, ///< What moves in it.
 		DRIVER_HOOD, DRIVER_HOODS = 86, ///< What a driver sees of the own vehicle: its bonnet, boiler, bow or wings, without the walls around the seat. See HoodOf in seat.h.
+		GLASS_MAIN = DRIVER_HOOD + DRIVER_HOODS, GLASS_MAIN_TOP = GLASS_MAIN + 5, GLASS_WING = GLASS_MAIN_TOP + 5, GLASS_WING_TOP = GLASS_WING + 5, GLASS_END = GLASS_WING_TOP + 5, GLASS_END_TOP = GLASS_END + 5, GARDEN_THING = GLASS_END_TOP + 5, GARDEN_BASIN = GARDEN_THING + 5, GARDEN_BED = GARDEN_BASIN + 5, GARDEN_ROWS = GARDEN_BED + 5, ///< The three largest great works, each part five times as above, and the larger ones cut in two or four, for their building steps. See LARGE_CUTS in great.h.
+		MUSEUM_MAIN = GARDEN_ROWS + 5, MUSEUM_MAIN_TOP = MUSEUM_MAIN + 5, MUSEUM_RIGHT = MUSEUM_MAIN_TOP + 5, MUSEUM_RIGHT_TOP = MUSEUM_RIGHT + 5, MUSEUM_LEFT = MUSEUM_RIGHT_TOP + 5, MUSEUM_LEFT_TOP = MUSEUM_LEFT + 5, MUSEUM_THING = MUSEUM_LEFT_TOP + 5,
+		VIEW_TOWER = MUSEUM_THING + 5, VIEW_TOWER_LOW = VIEW_TOWER + 5, VIEW_TOWER_HIGH = VIEW_TOWER_LOW + 5, VIEW_TOWER_TOP = VIEW_TOWER_HIGH + 5, GARDEN_LAWN = VIEW_TOWER_TOP + 5,
 		BODY_KINDS = 19,
-		BODY_CHEST = DRIVER_HOOD + DRIVER_HOODS, BODY_HEAD = BODY_CHEST + BODY_KINDS, ///< The same people in two, for near the camera. Plus BodyKind().
+		BODY_CHEST = GARDEN_LAWN + 1, BODY_HEAD = BODY_CHEST + BODY_KINDS, ///< The same people in two, for near the camera. Plus BodyKind().
 		COUNT = BODY_HEAD + BODY_KINDS
 	};
 	/** Foundation for a wall that shows `down` metres above the land. From 1.3 m it is still over two pixels where small things end at Low, 1,750 m away. */

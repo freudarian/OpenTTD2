@@ -245,6 +245,65 @@ en Breeze
 en Bluebell
 en Thistle
 en Larkspur
+en Primrose
+en Foxglove
+en Gentian
+en Edelweiss
+en Aspen
+en Sparrow
+en Starling
+en Pelican
+en Crane
+en Lark
+en Mayfly
+en Jackdaw
+en Plover
+en Sandpiper
+en Bustard
+en Siskin
+en Martlet
+en Toucan
+en Condor
+en Hawkmoth
+en Merlin
+en Tern
+en Marabou
+en Nightingale
+en Goldcrest
+en Falcon
+en Dove
+en Hummingbird
+en Kingfisher
+en Snowy owl
+en Partridge
+en Stag beetle
+en Grasshopper
+en Glowworm
+en Silkworm
+en Ant
+en Butterfly
+en Chiffchaff
+en Redstart
+en Robin
+en Pony
+en Yak
+en Musk ox
+en Ibex
+en Reindeer
+en Larch
+en Rowan
+en Ginkgo
+en Porpoise
+en Pilchard
+en Swordfish
+en Manatee
+en Fin whale
+en Petrel
+en Kittiwake
+en Beluga
+en Flying fish
+en Bowhead
+en Marlin
 en Heron
 en Buffalo
 en Damselfly
@@ -408,3 +467,7 @@ en GET
 en User-Agent
 en {1} {2}.png
 en Tale{1}
+en company second
+en Plane
+en {1}Toy
+en own{1},{2}

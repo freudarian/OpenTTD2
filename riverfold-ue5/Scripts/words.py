@@ -9,7 +9,7 @@ import pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LITERAL = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
 # Files that hold keys, letters for networks or sounds, or a test, and nothing that a player reads.
-SKIP = {"secret.cpp", "save.cpp", "gauge.cpp", "sound.cpp", "names.cpp", "shelf.cpp", "UiShelf.cpp", "trial.cpp", "RvChecks.cpp", "RvLineTest.cpp", "RvPairTest.cpp", "RvCosts.cpp"}
+SKIP = {"secret.cpp", "router.cpp", "save.cpp", "gauge.cpp", "sound.cpp", "names.cpp", "shelf.cpp", "UiShelf.cpp", "trial.cpp", "RvChecks.cpp", "RvLineTest.cpp", "RvPairTest.cpp", "RvCosts.cpp"}
 # Lines of the game itself that only makers see: the log, the tests, the settings file and the names of files.
 MAKERS = re.compile(r"UE_LOG|RvSlowSay|Is\.Lines|FRvSlow |Slow\.Part|GConfig|FParse|Param\(|Check\(|Steps\.Add|KeyReport|ProjectSavedDir|LoadObject|CVar|Report \+=|Text \+=|TEXT\(\"Rv|RvHas\(|Put\(TEXT|TCHAR\* (const )?(Names|Signs)\[|const Signs\[|PictureFolder\(|CreateDefaultSubobject|FPaths::|BCFRVXY|/Game/|/Engine/")
 
@@ -190,6 +190,7 @@ class Code:
 
 def sentences(text):
     text = "\n".join("" if re.match(r"\s*(//|\*|/\*|#|static_assert)", line) else line for line in text.split("\n"))
+    text = re.sub(r'starts_with\("(?:[^"\\\n]|\\.)*"', 'starts_with(""', text)  # It only looks for these words.
     lines = []
     for s, added in Code(text).all():
         lines += [(x, added) for x in s.replace("%%", "%").replace('\\"', '"').replace("@", GAP).split("\\n")]  # Each line is said by itself.
@@ -235,7 +236,7 @@ def main():
                 have.add(line[3:].strip())
                 print(line.strip() + "\n# to")
     # The rules, the windows, and what the game draws by itself.
-    for file in [f for part in ("Sim", "Ui") for kind in ("include/*/*.h", "src/*.cpp") for f in sorted((ROOT / part).glob(kind))] + sorted(game.glob("Rv*.cpp")):
+    for file in [f for part in ("Sim", "Ui") for kind in ("include/*/*.h", "src/*.h", "src/*.cpp") for f in sorted((ROOT / part).glob(kind))] + sorted(game.glob("Rv*.cpp")):
         if file.name in SKIP:
             continue
         new = []

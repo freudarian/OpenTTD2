@@ -255,12 +255,12 @@ one {1} krat
 # to
 
 en {1} cubic metres of {2}
-to {1} kubieke meter {2}
+to {1} m³ {2}
 
 # to
 
 en {1} cubic metres
-to {1} kubieke meter
+to {1} m³
 
 # to
 
@@ -1583,6 +1583,11 @@ to Alles naar onderhoud
 en Goods, grain, steel, chemicals
 to Goederen, graan, staal e.a.
 
+# to
+
+en Loading at {1}, {2} of {3} crates of goods.
+to Laadt {2}/{3} kratten in {1}.
+
 # Sim cipher
 
 en Riverfold
@@ -2230,6 +2235,16 @@ to Helihaven met hangaar
 
 # to
 
+en Commuter airport
+to Regionaal vliegveld
+
+# to
+
+en Intercontinental airport
+to Intercontinentale luchthaven
+
+# to
+
 en Something is {1} m too high here for aircraft that come down or go up.
 to Iets is hier {1} m te hoog voor vliegtuigen die landen of opstijgen.
 
@@ -2458,7 +2473,7 @@ to ton
 # to
 
 en cubic metres of
-to kubieke meter
+to m³
 
 # to
 
@@ -3608,7 +3623,7 @@ to {1} kan niet groeien zonder {2}.
 # to
 
 en The shops of {1} have no {2} to sell.
-to De winkels van {1} hebben geen {2} te koop.
+to {1} heeft geen {2}.
 
 # to
 
@@ -4663,6 +4678,16 @@ en It leaves {1} only {2}% full. Choose that order and let it wait until all is 
 to Het vertrekt uit {1} maar {2}% vol. Kies die opdracht en laat het wachten tot alles vol is, of neem een kleiner model.
 
 # Sim great
+
+en botanical garden
+to botanische tuin
+
+# to
+
+en observation tower
+to uitkijktoren
+
+# to
 
 en {1} plans a great {2} and looks for a sponsor. The project costs {3}, in {4} payments.
 to {1} plant een {2} als pronkstuk en zoekt een sponsor. Het project kost {3}, in {4} betalingen.
@@ -7042,6 +7067,111 @@ to Verfvaten
 
 en Two colours at once, never mixed.
 to Twee kleuren tegelijk, nooit gemengd.
+
+# to
+
+en Two electric coaches with a cab at each end, always together. Needs wires.
+to Twee elektrische rijtuigen met aan beide kanten een cabine, altijd samen. Heeft bovenleiding nodig.
+
+# to
+
+en Electric, for fast coaches by day and heavy goods by night. Needs wires.
+to Elektrisch. Overdag voor snelle reizigerstreinen, 's nachts voor zware goederen. Heeft bovenleiding nodig.
+
+# to
+
+en Very fast, with a nose like a bird. Needs wires.
+to Razendsnel, met een neus als een vogelsnavel. Heeft bovenleiding nodig.
+
+# to
+
+en Pulls a mountain over a mountain. Needs wires.
+to Trekt een berg over een berg. Heeft bovenleiding nodig.
+
+# to
+
+en Clover
+to Klavergroen
+
+# to
+
+en Two coaches that run on hydrogen, and leave only steam behind.
+to Twee rijtuigen op waterstof. Ze laten alleen waterdamp achter.
+
+# to
+
+en Hydrogen and batteries, for lines without wires.
+to Op waterstof en accu's, voor lijnen zonder bovenleiding.
+
+# to
+
+en Arrow coach
+to Pijlrijtuig
+
+# to
+
+en Pressed tight, so that tunnels do not hurt the ears.
+to Drukdicht, zodat je oren in een tunnel niet dichtklappen.
+
+# to
+
+en Quick hopper
+to Snelle trechterwagon
+
+# to
+
+en Empties itself while it rolls, and runs faster than any before.
+to Lost rijdend zijn lading, en is sneller dan al zijn voorgangers.
+
+# to
+
+en Quick silo
+to Snelle silowagon
+
+# to
+
+en For grain. A pipe takes it out without a crumb.
+to Voor graan. Een slang zuigt hem leeg tot op de laatste korrel.
+
+# to
+
+en Quick van
+to Snelle gesloten wagon
+
+# to
+
+en High and smooth, with walls that vanish.
+to Hoog en glad, met wanden die helemaal wegschuiven.
+
+# to
+
+en Quick flat
+to Snelle platte wagon
+
+# to
+
+en Low and light, for containers, wood and steel.
+to Laag en licht, voor containers, hout en staal.
+
+# to
+
+en Quick tank
+to Snelle tankwagon
+
+# to
+
+en Wide and low, and never in a hurry to leak.
+to Breed en laag, en lekken doet hij nooit.
+
+# to
+
+en Quick stable
+to Snelle veewagon
+
+# to
+
+en Water, fans and straw on both floors.
+to Water, ventilatoren en stro op beide verdiepingen.
 
 # to
 
@@ -9696,6 +9826,181 @@ to Gaat van onderen open, dus niemand heeft een hamer nodig.
 en A helicopter from the end of a stick.
 to Een helikopter van het eind van een stokje.
 
+# to
+
+en Carries letters through wind and rain, with its pilot outside.
+to Brengt brieven door weer en wind, met de piloot in de buitenlucht.
+
+# to
+
+en mail plane
+to postvliegtuig
+
+# to
+
+en Two propellers and shiny skin. Lands on any meadow.
+to Twee propellers en een glimmende romp. Landt op elk weiland.
+
+# to
+
+en Opens its nose, so that a whole car can drive in.
+to De neus klapt open, zodat er een hele auto in kan rijden.
+
+# to
+
+en Four propellers, for the longest way.
+to Vier propellers, voor de langste afstanden.
+
+# to
+
+en Propeller turbines. A coin stays on its edge on the table.
+to Turbopropmotoren. Zo stil dat een muntje op zijn kant blijft staan.
+
+# to
+
+en Carries many people to rigs and roofs, above two boats for the worst day.
+to Brengt veel mensen naar booreilanden en daken, met twee reddingsboten voor het geval dat.
+
+# to
+
+en Small, quick and discreet, for letters and everything that glitters.
+to Klein, vlug en discreet, voor brieven en alles wat glimt.
+
+# to
+
+en courier jet
+to koeriersjet
+
+# to
+
+en Needs hardly any runway, and no good weather.
+to Heeft nauwelijks landingsbaan nodig, en mooi weer ook niet.
+
+# to
+
+en small airliner
+to klein verkeersvliegtuig
+
+# to
+
+en Two jets and short legs, for short ways.
+to Twee straalmotoren en korte pootjes, voor korte afstanden.
+
+# to
+
+en Two aisles, and a third engine in its tail.
+to Twee gangpaden, en een derde motor in de staart.
+
+# to
+
+en Six blades on each side, and a small thirst.
+to Zes propellerbladen aan elke kant, en weinig dorst.
+
+# to
+
+en A jet for places where nobody expected one.
+to Een straalvliegtuig voor plekken waar niemand er een verwacht.
+
+# to
+
+en small jet
+to klein straalvliegtuig
+
+# to
+
+en Two engines, and not a single window.
+to Twee motoren, en geen enkel raampje.
+
+# to
+
+en Two enormous engines do the work of four.
+to Twee enorme motoren doen het werk van vier.
+
+# to
+
+en Fast and smooth, with its wheels tucked in.
+to Snel en gestroomlijnd, met ingetrokken wielen.
+
+# to
+
+en No seat in the middle, so everybody likes it.
+to Zonder middelste stoel, dus iedereen zit er graag in.
+
+# to
+
+en Woven and not riveted. Flies around the world on very little.
+to Geweven in plaats van geklonken. Vliegt op bijna niets de wereld rond.
+
+# to
+
+en Takes the heaviest loads to the other end of the map.
+to Brengt de zwaarste ladingen naar de andere kant van de kaart.
+
+# to
+
+en Large slow fans. Half as loud as the jets before it.
+to Grote, trage fans. Half zo luid als eerdere straalvliegtuigen.
+
+# to
+
+en Flies on batteries, and hums.
+to Vliegt op accu's, en zoemt.
+
+# to
+
+en electric aircraft
+to elektrisch vliegtuig
+
+# to
+
+en Faster than its own sound, and polite enough to slow down over towns.
+to Sneller dan zijn eigen geluid, en zo beleefd om boven steden vaart te minderen.
+
+# to
+
+en Nobody on board. It knows the way.
+to Niemand aan boord. Hij weet de weg.
+
+# to
+
+en pilotless cargo aircraft
+to onbemand vrachtvliegtuig
+
+# to
+
+en Goes up like a helicopter, and then tilts its rotors forward.
+to Stijgt op als een helikopter, en kantelt dan zijn rotors naar voren.
+
+# to
+
+en tilting rotors
+to kantelrotors
+
+# to
+
+en Burns hydrogen, and leaves only water behind.
+to Vliegt op waterstof, en laat alleen water achter.
+
+# to
+
+en hydrogen airliner
+to verkeersvliegtuig op waterstof
+
+# to
+
+en All wing and no tail. Nobody hears it come.
+to Een en al vleugel, zonder staart. Niemand hoort hem aankomen.
+
+# to
+
+en flying wing
+to vliegende vleugel
+
+# to
+
+en The Siskin without windows. It brings what has to be there tomorrow.
+to De Siskin zonder ramen. Brengt wat er morgen moet zijn.
+
 # Sim planes
 
 en {1} had to leave the oil rig, because others were waiting.
@@ -10772,6 +11077,101 @@ to Domino
 
 en Long and dotted. It has never been knocked over.
 to Lang en gestippeld. Hij is nog nooit omgegooid.
+
+# to
+
+en Two floors and a winding staircase. The best seat is above the driver.
+to Twee verdiepingen en een wenteltrap. De beste plek is boven de chauffeur.
+
+# to
+
+en Coach with soft seats, for long ways on fast roads.
+to Touringcar met zachte stoelen, voor lange ritten over snelle wegen.
+
+# to
+
+en Runs on batteries. At night you only see its lights.
+to Rijdt op accu's. 's Nachts zie je alleen zijn lichten.
+
+# to
+
+en Long, electric, and soft in the bends.
+to Lang, elektrisch en soepel in de bocht.
+
+# to
+
+en Small, without a driver. Where there is one, more will come.
+to Klein, zonder chauffeur. Waar er één is, volgen er meer.
+
+# to
+
+en All glass, without a driver, and doors on its whole side.
+to Helemaal van glas, zonder chauffeur, met deuren over de hele zijkant.
+
+# to
+
+en High roof and a sliding door. Always double parked.
+to Hoog dak en een schuifdeur. Staat altijd dubbel geparkeerd.
+
+# to
+
+en Electric mail van. The dogs no longer hear it come.
+to Elektrische postauto. De honden horen hem niet meer aankomen.
+
+# to
+
+en Knows every door, and needs nobody to drive it.
+to Kent elke voordeur, en heeft geen chauffeur nodig.
+
+# to
+
+en Light and quick, for small loads in a hurry.
+to Licht en vlug, voor kleine vrachtjes met haast.
+
+# to
+
+en Four axles and no trailer. Turns where others have to back up.
+to Vier assen en geen aanhanger. Draait waar anderen achteruit moeten.
+
+# to
+
+en Smooth all around, with a bed behind the seats.
+to Rondom gestroomlijnd, met een bed achter de stoelen.
+
+# to
+
+en Electric tractor and trailer. Dear to buy, cheap to drive.
+to Elektrische trekker met oplegger. Duur in aanschaf, goedkoop in gebruik.
+
+# to
+
+en No cab, no driver, and it finds its way in the dark.
+to Geen cabine, geen chauffeur, en hij vindt de weg in het donker.
+
+# to
+
+en Goods tram with a joint, made from an old idea and new parts.
+to Gelede goederentram: een oud idee met nieuwe onderdelen.
+
+# to
+
+en Low from end to end, with as many doors as windows.
+to Lage vloer van voor tot achter, met evenveel deuren als ramen.
+
+# to
+
+en Willow
+to Wilg
+
+# to
+
+en Batteries on the roof. It crosses old squares without a wire.
+to Accu's op het dak. Steekt oude pleinen over zonder bovenleiding.
+
+# to
+
+en Without a cab: everybody can sit in front.
+to Zonder cabine: iedereen kan voorin zitten.
 
 # Sim road_world
 
@@ -12277,6 +12677,71 @@ to Fles
 
 en Tanker with a cork. Paint in, message out.
 to Tanker met een kurk. Verf erin, boodschap eruit.
+
+# to
+
+en Motor coaster with one long hold.
+to Kustvaarder met één lang ruim.
+
+# to
+
+en Small motor tanker, for harbours where others run aground.
+to Kleine motortanker, voor havens waar andere schepen vastlopen.
+
+# to
+
+en Very large tanker. Takes a mile to stop.
+to Zeer grote tanker. Heeft ruim anderhalve kilometer nodig om te stoppen.
+
+# to
+
+en Long motor barge that lives on rivers.
+to Lange binnenvaarder die op de rivier thuis is.
+
+# to
+
+en Container ship, as quick as its cranes.
+to Containerschip, zo snel als zijn kranen.
+
+# to
+
+en Two slim hulls and very much wind.
+to Twee slanke rompen en heel veel wind.
+
+# to
+
+en Electric ferry. It drinks from the quay at every stop.
+to Elektrische veerboot. Laadt aan de kade op, bij elke stop.
+
+# to
+
+en electric ferry
+to elektrische veerboot
+
+# to
+
+en Small electric cargo ship that steers itself.
+to Klein elektrisch vrachtschip dat zichzelf bestuurt.
+
+# to
+
+en pilotless cargo ship
+to onbemand vrachtschip
+
+# to
+
+en Electric boat that stands up on wings under water.
+to Elektrische boot die op vleugels onder water boven de golven uitkomt.
+
+# to
+
+en Tall stiff sails and a quiet engine. The wind is free.
+to Hoge, starre zeilen en een stille motor. De wind is gratis.
+
+# to
+
+en Tanker that burns ammonia, with two turning towers on deck.
+to Tanker op ammoniak, met twee draaiende torens op het dek.
 
 # Sim ship_world
 
@@ -15277,6 +15742,21 @@ to Een tweede spoor dat aftakt en weer terugkomt, zodat treinen elkaar kunnen pa
 
 # to
 
+en Join
+to Voeg samen
+
+# to
+
+en Slip
+to Engelse wissel
+
+# to
+
+en Curves where two tracks cross, so that trains can change from one to the other
+to Bogen waar twee sporen kruisen, zodat treinen van het ene naar het andere spoor kunnen
+
+# to
+
 en Here you buy trains
 to Hier koop je treinen
 
@@ -17124,11 +17604,6 @@ to Kastanjebruin
 
 # to
 
-en Clover
-to Klavergroen
-
-# to
-
 en Slate
 to Leigrijs
 
@@ -18746,6 +19221,11 @@ to Klik waar de brug begint.
 
 # to
 
+en A slip
+to Een Engelse wissel
+
+# to
+
 en For the other half: {1} Or choose One way, and draw each half by itself.
 to Voor de andere helft: {1} Of kies Eenrichting, en teken elke helft apart.
 
@@ -18758,6 +19238,16 @@ to daar sluit maar één rijbaan aan: laat hem uitkomen op de zijkant van een we
 
 en {1} track
 to {1} spoor
+
+# to
+
+en A slip: {1} curve
+to Engelse wissel: {1} boog
+
+# to
+
+en A slip: {1} curves
+to Engelse wissel: {1} bogen
 
 # to
 
@@ -19076,6 +19566,36 @@ to Aan de andere kant van dat spoor
 
 # to
 
+en Both curves
+to Beide bogen
+
+# to
+
+en Trains can change from each track to the other
+to Treinen kunnen aan beide kanten van spoor wisselen
+
+# to
+
+en One curve
+to Eén boog
+
+# to
+
+en Trains can change on one side of the crossing
+to Treinen kunnen aan één kant van de kruising van spoor wisselen
+
+# to
+
+en The other curve
+to De andere boog
+
+# to
+
+en Trains can change on the other side of the crossing
+to Treinen kunnen aan de andere kant van de kruising van spoor wisselen
+
+# to
+
 en Paths, trees, tracks, walls and houses that come with each new line
 to Paden, bomen, muren en huizen die je meteen mee aanlegt
 
@@ -19218,6 +19738,16 @@ to Sleep de lijn om hem via een andere plek te leiden. Klik op zo'n punt om het 
 
 en An end on a track or a road joins it. Nothing is built before you choose Build it.
 to Een eind op een spoor of weg sluit daarop aan. Er wordt niets gebouwd voordat je Bouw het kiest.
+
+# to
+
+en Click where two of your tracks cross at the same height. You see the curves before you click.
+to Klik waar twee van je sporen elkaar gelijkvloers kruisen. Je ziet de bogen voordat je klikt.
+
+# to
+
+en The tracks must cross at a small angle, with no switch near by.
+to De sporen moeten elkaar onder een kleine hoek kruisen, zonder wissel in de buurt.
 
 # to
 
@@ -19993,11 +20523,6 @@ to Klik op de wissel. Een wachtende trein moet ervoor stoppen, nooit erop.
 
 en Click on Around a junction. Then one click puts all the signals that a switch needs.
 to Klik op Rond een splitsing. Dan zet je met één klik alle seinen die bij een wissel nodig zijn.
-
-# to
-
-en Join
-to Voeg samen
 
 # to
 
@@ -24508,11 +25033,6 @@ to Hoog
 
 en Bush
 to Struik
-
-# to
-
-en Willow
-to Wilg
 
 # to
 
@@ -40597,8 +41117,8 @@ to Muziek in Riverfold
 
 # to
 
-en Letters: Nunito by The Nunito Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts/nunito
-to Letters: Nunito van The Nunito Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts/nunito
+en Letters: Nunito by The Nunito Project Authors and Bevan by The Bevan Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts
+to Letters: Nunito van The Nunito Project Authors en Bevan van The Bevan Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts
 
 # to
 
@@ -41103,7 +41623,7 @@ to Afsluiten
 # to
 
 en Quit without saving
-to Afsluiten zonder opslaan
+to Stop zonder opslaan
 
 # to
 

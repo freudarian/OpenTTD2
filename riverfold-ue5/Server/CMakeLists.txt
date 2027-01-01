@@ -20,7 +20,7 @@ else()
     target_compile_options(rvserver PUBLIC -Wall -Wextra -ffp-contract=off)
 endif()
 if(WIN32)
-    target_link_libraries(rvserver PUBLIC ws2_32 bcrypt)
+    target_link_libraries(rvserver PUBLIC ws2_32 iphlpapi bcrypt)
 endif()
 # Which rules these are: the same text as in the game that was made from the same files.
 add_executable(rules_name ../Sim/tools/rules_name.cpp)

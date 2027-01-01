@@ -13,12 +13,13 @@ const GreatSpec GREAT[GREATS] = {
 	{"theatre",           BuildingKind::Theatre,     44,  58,  5000,  1600000000,  730,  600,  400,  900,  730},
 	{"stadium",           BuildingKind::Stadium,    130, 100, 10000,  4000000000, 1095, 1500,  900, 2000, 1095},
 	/* For a town that has all of those. The square and the glass tower have other names as ordinary buildings. */
-	{"botanical garden",  BuildingKind::Square,     110,  80, 10000, 10000000000, 1095, 1500,  900, 1500, 1095},
-	{"museum",            BuildingKind::Museum,      90,  60, 15000, 20000000000, 1460, 2000, 1500, 2000, 1095},
-	{"observation tower", BuildingKind::GlassTower,  50,  50, 30000, 40000000000, 1460, 1500, 3000, 3000, 1460},
+	{"botanical garden",  BuildingKind::Square,     110,  80, 20000, 10000000000, 1095, 1500,  900, 1500, 1095},
+	{"museum",            BuildingKind::Museum,      90,  60, 40000, 20000000000, 1460, 2000, 1500, 2000, 1095},
+	{"observation tower", BuildingKind::GlassTower,  50,  50, 70000, 40000000000, 1460, 1500, 3000, 3000, 1460},
 };
 
 const GreatSpec &GreatOf(BuildingKind kind) { for (const GreatSpec &g : GREAT) if (g.kind == kind) return g; return GREAT[0]; }
+const char *NameOf(const Building &b) { return b.great == GreatStep::None ? SpecOf(b.kind).name : GreatOf(b.kind).name; }
 
 /** What a climate has for building: something raw, and something from a factory. */
 static const Cargo RAW[4][2] = {{Cargo::Stone, Cargo::Wood}, {Cargo::Stone, Cargo::Wood}, {Cargo::Planks, NOTHING}, {Cargo::Buttons, NOTHING}};
@@ -88,10 +89,10 @@ void World::MonthOfGreat(TownData &t)
 		const int climate = std::clamp(e.settings[Setting::Climate], 0, 3);
 		const std::array<Cargo, 2> kinds{NearestOf(e, RAW[climate], t.Centre()), NearestOf(e, MADE[climate], t.Centre())};
 		const auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()}, 0);
-		/* First what it doesn't have yet, then something larger, and then one more of the same. The largest first. */
+		/* First a usual one that it doesn't have yet, then something larger (also when there is no room for that one), and then one more of the same. The largest first. */
 		std::vector<int> order;
 		for (int k = GREATS_USUAL - 1; k >= 0; k--) if (!has[size_t(k)]) order.push_back(k);
-		if (order.empty()) for (int k = GREATS_ASKED - 1; k >= GREATS_USUAL; k--) order.push_back(k);
+		for (int k = GREATS - 1; k >= GREATS_USUAL; k--) order.push_back(k);
 		for (int k = GREATS_USUAL - 1; k >= 0; k--) if (has[size_t(k)]) order.push_back(k);
 		for (const int k : order) {
 			const GreatSpec &spec = GREAT[k];
@@ -113,7 +114,7 @@ void World::MonthOfGreat(TownData &t)
 			e.Tell(NewsKind::GreatWished, 1, 0, me, g.x, g.y, t.name + " plans a great " + spec.name + " and looks for a sponsor. The project costs " + MoneyText(e.Cost(g.part) * GREAT_PARTS) + ", in " + std::to_string(GREAT_PARTS) + " payments.", t.name);
 			return;
 		}
-		g.below = GREATS_ASKED;
+		g.below = GREATS;
 		g.rest = day + NO_PLACE;
 		return;
 	}
@@ -121,7 +122,7 @@ void World::MonthOfGreat(TownData &t)
 	if (left || (g.state == GreatWork::State::Wished && day - g.since >= WISH_STANDS)) {
 		if (left) e.Tell(NewsKind::GreatEnds, 1, 0, me, g.x, g.y, "Nobody pays for the great " + std::string(GREAT[g.which].name) + " of " + t.name + " any more. The town clears the plot, and will ask for something else later.", t.name, g.patron);
 		if (const BuildingPtr b = this->towns->buildings.Find(g.building, g.Middle())) { this->Demolish(*b); this->towns->Count(t.id, day); }
-		g.below = g.which ? g.which : uint8_t(GREATS_ASKED);
+		g.below = g.which ? g.which : uint8_t(GREATS);
 		end(REFUSED);
 		return;
 	}
@@ -171,7 +172,7 @@ void World::MonthOfGreat(TownData &t)
 	}
 	const std::string who = c == e.companies.end() ? "" : " " + c->second.name + " is the sponsor.";
 	e.Tell(NewsKind::GreatOpens, 2, 0, me, g.x, g.y, "The great " + std::string(spec.name) + " of " + t.name + " opens." + who, t.name, patron);
-	g.below = GREATS_ASKED;
+	g.below = GREATS;
 	end(REST);
 }
 

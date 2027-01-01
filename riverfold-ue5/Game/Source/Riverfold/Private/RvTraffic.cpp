@@ -1436,8 +1436,8 @@ void ARvWorld::AddLife()
 		/* Squares and parks of the towns. */
 		if (Homes) for (const BuildingPtr& H : Homes->Near({Eye.X - REACH, Eye.Y - REACH}, {Eye.X + REACH, Eye.Y + REACH}))
 		{
-			if (H->kind != BuildingKind::Square && H->kind != BuildingKind::Park) continue;
 			const bool bGreat = H->great != GreatStep::None;
+			if (H->kind != BuildingKind::Square && H->kind != BuildingKind::Park && !(bGreat && (H->kind == BuildingKind::Museum || H->kind == BuildingKind::GlassTower))) continue;
 			if (bGreat && H->great != GreatStep::Finished) continue;
 			art::Gathering Sq;
 			Sq.middle = {H->p.x, H->p.y, H->p.z};
@@ -1454,7 +1454,17 @@ void ARvWorld::AddLife()
 				Sq.ground = [Shared](double x, double y) { return Shared->World->land.Height(x, y) + 0.03; }; // As the paving.
 			}
 			Sq.free = [M = Sq.middle, Flock, Wide = Birds > 0 ? Birds + 1 : 0](double x, double y) { return FMath::Square(x - M.x) + FMath::Square(y - M.y) > 14 && FMath::Square(x - Flock.x) + FMath::Square(y - Flock.y) > FMath::Square(Wide); };
-			if (bGreat)
+			if (bGreat && H->kind != BuildingKind::Park)
+			{
+				/* A botanical garden: on the path around the sundial. A museum or a tower: on the paving before the door. As in Art/src/great.cpp. */
+				const bool bGarden = H->kind == BuildingKind::Square, bMuseum = H->kind == BuildingKind::Museum;
+				const double K = bGarden ? FMath::Min(H->depth / 80.0, H->width / 110.0) : bMuseum ? FMath::Min(H->depth / 60.0, H->width / 90.0) : FMath::Clamp(FMath::Min(H->depth, H->width) / 50.0, 0.8, 1.1);
+				const Vec2 M = H->p.XY() + H->Front() * ((bGarden ? 4.5 : bMuseum ? 22.5 : 20) * K);
+				Sq.middle = {M.x, M.y, H->p.z}; Sq.radius = (bGarden ? 8 : bMuseum ? 4 : 3) * K; Sq.people = bGarden ? 9 : bMuseum ? 8 : 5;
+				if (bGarden) Sq.free = [M, Ahead = H->Front(), K](double x, double y) { const Vec2 Q = Vec2{x, y} - M; return Q.Length() > 3 * K && FMath::Abs(Q.Dot(Ahead)) < 4 * K; };
+				else Sq.free = nullptr;
+			}
+			else if (bGreat)
 			{
 				/* Around the fountain, between the gate, the lake and the coffee tables. */
 				const Vec2 M = H->p.XY() + H->Front() * (8 * H->depth / 70);

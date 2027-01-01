@@ -1,4 +1,4 @@
-// Riverfold: the loading picture: where its parts stand, and the strip with a tip. Docs/opening.md.
+// Riverfold: the loading picture: where its parts stand, and the strip with a tip. And the main menu. Docs/opening.md.
 #include "rvui/opening.h"
 #include <algorithm>
 #include <cmath>
@@ -65,6 +65,80 @@ Page OpeningCard(const OpeningTip &tip, const std::string &doing, const std::str
 	for (const std::string &line : lines) { pen.Text(line, LEFT, y, 20, Ink::Ink, true); y += 26; }
 	const double right = pen.Text(std::to_string(int(std::clamp(done, 0.0, 1.0) * 100)) + "%", page.wide - 24, 89, 20, Ink::Ink, true, 'r');
 	pen.Text(pen.Cut(pen.Say(doing) + (also.empty() ? "" : "   " + pen.Say(also)), TEXT - right - 16, 15), LEFT, 89, 15, Ink::Soft);
+	return page;
+}
+
+Page StartPage(const StartMenu &menu, const PageLook &look, Kit &kit)
+{
+	using rv::art::Skin;
+	constexpr double WIDE = 500, BETWEEN = 17, HALF = (WIDE - BETWEEN) / 2, BUTTON = 46;
+	constexpr int32_t CREAM = 0xFFF3D6, DEEP = 0x0C2621;
+	struct Plate { Start start; const char *icon, *text; }; // Without an icon: the triangle that starts a song.
+	Page page;
+	Pen pen(page, look, kit);
+	page.wide = WIDE;
+	auto listen = [&](Start start, double x, double y, double w, double h) {
+		Hit &hit = pen.Listen(Hit::What::Give, x, y, w, h);
+		hit.give = int32_t(start);
+		return pen.Hovers();
+	};
+	double y = 0;
+	auto sign = [&](const Plate &p, double x, double w, double h, double size, bool main = false, const std::string &below = "") {
+		const bool over = listen(p.start, x, y, w, h), down = over && look.down;
+		pen.Skin(down ? Skin::SignDown : main ? (over ? Skin::SignMainOver : Skin::SignMain) : over ? Skin::SignOver : Skin::Sign, x, y, w, h);
+		const double icon = h > 54 ? 34 : 30, room = w - 30 - icon - 9, middle = y + h / 2 + (down ? 2 : 0);
+		/* A long word of another language gets smaller letters. */
+		std::string text = pen.Say(p.text);
+		while (size > 12 && pen.Wide(text, size, SIGNS) > room) size -= .5;
+		text = pen.Cut(text, room, size, SIGNS);
+		const std::string second = pen.Cut(below, room, 15);
+		const double wide = std::max(pen.Wide(text, size, SIGNS), second.empty() ? 0 : pen.Wide(second, 15)), from = x + (w - wide - icon - 9) / 2, line = middle - (second.empty() ? 1 : 11);
+		const int32_t both[] = {DEEP, CREAM};
+		if (*p.icon) pen.Icon(p.icon, from, middle - icon / 2, icon);
+		else for (const int32_t rgb : both) { pen.Glyph(rv::art::Glyph::Play, from, middle - icon / 2 + (rgb == DEEP ? 1.5 : 0), icon, Ink::Exact); page.items.back().rgb = rgb; }
+		auto write = [&](const std::string &words, double at, double high, int head) {
+			for (const int32_t rgb : both) { pen.Text(words, from + icon + 9, at + (rgb == DEEP ? 1.5 : 0), high, Ink::Exact, head); page.items.back().rgb = rgb; }
+		};
+		write(text, line, size, SIGNS);
+		if (!second.empty()) write(second, middle + 17, 15, 0);
+	};
+	auto pair = [&](const Plate &a, const Plate &b) { sign(a, 0, HALF, 52, 17); sign(b, HALF + BETWEEN, HALF, 52, 17); y += 52 + BETWEEN; };
+
+	/* The large one is what most players want now. */
+	const Plate fresh{Start::New, "Map", "New game"};
+	if (menu.can_go_back) sign({Start::Back, "", "Back to the game"}, 0, WIDE, 78, 27, true);
+	else if (menu.can_continue) sign({Start::Continue, "", menu.company.empty() && menu.date.empty() ? "Play" : "Continue"}, 0, WIDE, 78, 29, true, menu.company + (menu.company.empty() || menu.date.empty() ? "" : ", ") + menu.date);
+	else sign(fresh, 0, WIDE, 78, 29, true);
+	y += 78 + BETWEEN;
+	if (menu.can_go_back || menu.can_continue) { sign(fresh, 0, WIDE, 56, 23); y += 56 + BETWEEN; }
+	pair({Start::Saves, "Load", "Saved games"}, {Start::Together, "Players", "Play together"});
+	pair({Start::Tales, "Goals", "Scenarios"}, {Start::Lessons, "Story", "Lessons"});
+	if (menu.guest) pair({Start::Leave, "Back", "Leave this game"}, {Start::SaveAndQuit, "Close", "Quit"});
+	else if (menu.can_go_back) pair({Start::SaveAndQuit, "Save", "Save and quit"}, {Start::Quit, "Close", "Quit without saving"});
+
+	/* What is needed less often: only a picture, and its words when the mouse is there. */
+	std::vector<Plate> small = {{Start::Scores, "League", "High scores"}, {Start::Finds, "Addons", "Find more"}, {Start::Choices, "Settings", "Sound, music and choices"}, {Start::Languages, "Language", "Language"}, {Start::Help, "Help", "Help"}, {Start::Credits, "Credits", "Credits"}};
+	if (!menu.guest && !menu.can_go_back) small.push_back({Start::SaveAndQuit, "Close", "Quit"});
+	const double wide = double(small.size()) * (BUTTON + rv::art::ui::GAP) - rv::art::ui::GAP + 24, left = (WIDE - wide) / 2;
+	page.high = page.bottom = std::max(look.tall, y + 30 + 62);
+	y = page.high - 62;
+	pen.Listen(Hit::What::Window, left, y, wide, 62);
+	pen.Skin(Skin::Window, left, y, wide, 62);
+	double x = left + 12;
+	for (const Plate &p : small) {
+		const bool over = listen(p.start, x, y + 9, BUTTON, 44), open = std::find(menu.open.begin(), menu.open.end(), p.start) != menu.open.end();
+		pen.Skin(open ? Skin::ButtonOn : over && look.down ? Skin::ButtonDown : over ? Skin::ButtonOver : Skin::Button, x, y + 9, BUTTON, 44);
+		pen.Icon(p.icon, x + 8, y + 16, 30);
+		if (over) {
+			const std::string words = pen.Say(p.text);
+			const double w = pen.Wide(words, 17, 1) + 28;
+			pen.layer = 1;
+			pen.Skin(Skin::Tip, x + BUTTON / 2 - w / 2, y - 42, w, 34);
+			pen.Text(words, x + BUTTON / 2, y - 25, 17, Ink::OnTip, 1, 'm');
+			pen.layer = 0;
+		}
+		x += BUTTON + rv::art::ui::GAP;
+	}
 	return page;
 }
 
