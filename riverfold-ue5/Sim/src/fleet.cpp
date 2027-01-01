@@ -180,7 +180,7 @@ void Dispatch::YearEnds(Scene &scene)
 		const Unit &worst = *line->worst;
 		const std::string word = this->Word();
 		auto count = [&](int n) { return std::to_string(n) + " " + word + (word == "aircraft" ? "" : "s"); };
-		std::string text = many == 1 ? worst.name + " lost " + MoneyText(line->most) + " last year." : count(many) + " lost money last year. ";
+		std::string text = many == 1 ? worst.name + " lost " + Dollars(line->most) + " last year." : count(many) + " lost money last year. ";
 		if (many > 1) {
 			std::string name;
 			if (auto l = this->lists.find(worst.list); l != this->lists.end()) {
@@ -188,7 +188,7 @@ void Dispatch::YearEnds(Scene &scene)
 				int stops = 0;
 				if (name.empty()) for (const Order &o : l->second.orders) if (o.kind == OrderKind::Station && stops < 2) name += (stops++ ? " and " : "") + this->NameOf(o, scene);
 			}
-			text += line->many == 1 || name.empty() ? "The worst is " + worst.name + ", with " + MoneyText(line->most) + "." : "The worst line is " + name + ": " + count(line->many) + ", with " + MoneyText(line->all) + " together.";
+			text += line->many == 1 || name.empty() ? "The worst is " + worst.name + ", with " + Dollars(line->most) + "." : "The worst line is " + name + ": " + count(line->many) + ", with " + Dollars(line->all) + " together.";
 		}
 		this->Tell(worst, NewsKind::TrainLoss, 0, text, scene);
 	}
@@ -196,14 +196,14 @@ void Dispatch::YearEnds(Scene &scene)
 
 /* ---------------------------------------------------------------- Commands */
 
-Answer Dispatch::Shared(uint8_t company, const RunTrain &c, Scene &)
+Answer Dispatch::Shared(uint8_t company, const RunTrain &c, Scene &scene)
 {
 	Answer a;
 	Unit *t = this->Mine(company, c.train, a);
 	if (!t) return a;
 	if (c.run) if (std::string why = this->NotReady(*t); !why.empty()) return No(why);
 	t->stopped = !c.run;
-	if (c.run) { t->stay = false; this->Restart(*t); }
+	if (c.run) { t->stay = false; this->Restart(*t); this->Opens(*t, scene); }
 	return {true, "", 0, t->id};
 }
 
@@ -277,6 +277,7 @@ Answer Dispatch::Shared(uint8_t company, const SetOrders &c, Scene &scene)
 	});
 	l.told = 0;
 	this->SyncLine(l.id, scene);
+	this->Opens(*t, scene);
 	a = {true, "", 0, t->id};
 	if (std::vector<std::string> odd = this->OddOf(l, scene); !odd.empty()) a.message = odd[0];
 	return a;
@@ -302,7 +303,7 @@ Answer Dispatch::Shared(uint8_t company, const UseOrders &c, Scene &scene)
 		this->Forget(*t);
 	}
 	const uint32_t now = t->list;
-	this->SyncLine(old, scene); this->SyncLine(now, scene);
+	this->SyncLine(old, scene); this->SyncLine(now, scene); this->Opens(*t, scene);
 	this->Clean();
 	return {true, "", 0, t->id};
 }

@@ -17,6 +17,13 @@ const FavourSpec &SpecOf(Favour favour)
 	return specs[std::min(int(favour), int(Favour::COUNT) - 1)];
 }
 
+std::string Forbidden(const Settings &settings, Favour favour)
+{
+	if (favour == Favour::Bribe && !settings[Setting::Bribes]) return "Bribes are not allowed in this game.";
+	if (favour == Favour::Exclusive && !settings[Setting::TownRights]) return "Exclusive rights are not allowed in this game.";
+	return "";
+}
+
 const char *OpinionWord(int32_t o)
 {
 	return o < -650 ? "terrible" : o < -300 ? "bad" : o < -80 ? "poor" : o < 120 ? "fair" : o < 350 ? "good" : o < 700 ? "very good" : "excellent";

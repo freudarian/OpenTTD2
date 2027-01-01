@@ -33,7 +33,9 @@ Go on writing `$ 1,250`, `120 km/h`, `340 m`, `80 t` and `3 Mar 1925`, best with
 ## Choices
 
 - Usual is what the game had: the edge does nothing, the right button turns, dollars, metres.
-- Only the sign of money changes, never the amount. So prices, fields and the messages of others stay the same.
+- **Money has a rate** (`Style::rate`, so much of it for 100 dollars), and amounts change with it: for 100 dollars 90 euro, 75 pounds, 15,000 yen, 1,000 kroner, 375 złoty or 80 francs. That is about the average of 2025 ([Federal Reserve, G.5A](https://www.federalreserve.gov/releases/g5a/20260105/); the złoty from the [Bank of Finland](https://www.suomenpankki.fi/en/statistics/interest-rates-and-exchange-rates/exchange-rates/average-annual-exchange-rates-for-the-year-2025/)) in round numbers, and it never moves. Only what is shown changes: the rules, saved games and everything between players stay in cents of a dollar, so players with different money see the same game. A field takes the player's own money and gives dollars to the rules.
+- "For 100 dollars" (button 98) belongs to "Own sign": any money with any rate. A settings file of before version 48 has no rate, and gets the one of its sign.
+- A changed amount has a space that cannot break behind its sign. So a text that comes along twice is not changed twice, also with a dollar sign of one's own. Below 10 two figures stay behind the dot. The console still takes dollars.
 - "12 tonnes of coal" is cargo and stays. Feet are used up to where a text had metres, and miles where it had kilometres.
 - A new stop from the list or from a click takes the standard. Orders that exist, waypoints, depots and the orders of computer companies don't change. Where the train stands, and stopping on the way, are for trains only. The same choice stands beside the tool that adds stops.
 - Edge: a quarter of a second passes before it moves at full speed, so a mouse on its way to a button moves nothing.

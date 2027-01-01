@@ -292,7 +292,7 @@ struct Heard {
 };
 
 struct Station {
-	/** One kind of cargo here. It begins when the first vehicle comes that can carry it. */
+	/** One kind of cargo here. It begins when the first vehicle comes that can carry it, for people and mail when it sets out. */
 	struct Rated {
 		int32_t rating = 0;                ///< Thousandths.
 		int64_t last = 0;                  ///< Tick of the last vehicle that loaded.
@@ -357,6 +357,7 @@ public:
 	Random random;
 	std::map<uint8_t, std::vector<uint8_t>> guests; ///< Companies that may stop at the stations of this one, in order.
 	std::map<uint32_t, uint8_t> rights;    ///< Towns where only one company may take new people and mail.
+	std::map<uint32_t, std::array<int32_t, 2>> early; ///< People and mail that waited at new stops already, this year. Key: the town * 256 + the company.
 	std::map<uint32_t, std::map<Cargo, int32_t>> pays; ///< Thousandths, for each kind, for towns with too much of something. The world keeps it, see RefreshPay.
 	std::vector<Heard> heard;              ///< Whoever steps the vehicles empties this in the same tick, so it is not saved.
 
@@ -380,6 +381,7 @@ public:
 	/* For vehicles. */
 	void SetLine(uint32_t id, uint8_t company, const std::vector<uint32_t> &stops, int vehicles, int kmh); ///< Whenever the list or the number of vehicles changes.
 	void DropLine(uint32_t id);
+	void Opens(uint32_t line, uint64_t carries, int32_t kmh, Economy &economy); ///< A vehicle of this line begins to drive. At stops where nobody could leave before, people and mail wait already. Carries: one bit for each kind.
 	void Begin(Caller &caller, uint32_t berth, int32_t train_length, std::vector<Hold> &holds, Economy &economy); ///< It stands still. Length in decimetres.
 	void Changed(Caller &caller, const std::vector<Hold> &holds, bool any); ///< After Phase::Changing, with the new holds. Any: something was changed, and that took time.
 	bool Handle(Caller &caller, std::vector<Hold> &holds, Economy &economy); ///< In each tick. True when it may leave.
@@ -409,12 +411,13 @@ public:
 	struct Wish { uint32_t town; int32_t people; }; ///< Travellers in a month who find no way.
 	std::vector<Wish> WishesOf(uint32_t town, const Place &place) const; ///< The largest first.
 	static int FullOf(const std::vector<Hold> &holds); ///< Per cent.
+	static uint64_t Kinds(const std::vector<Hold> &holds); ///< What they have room for, one bit for each.
 
 	uint64_t Digest() const;
 	std::vector<uint8_t> Save() const;
 	bool Restore(const std::vector<uint8_t> &bytes);
 	bool Healthy() const;                    ///< Whether the fields make sense, after loading.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.all, s.lines, s.real, s.rights, s.random.state, s.layout, s.ways, s.next_way, s.next_look); a.Since(2, s.flows); a.Since(3, s.guests); a.Since(13, s.pays); a.Since(14, s.year); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.all, s.lines, s.real, s.rights, s.random.state, s.layout, s.ways, s.next_way, s.next_look); a.Since(2, s.flows); a.Since(3, s.guests); a.Since(13, s.pays); a.Since(14, s.year); a.Since(18, s.early); }
 
 private:
 	/** The time from each station to one goal. */

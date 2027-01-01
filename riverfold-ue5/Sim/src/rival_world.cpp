@@ -2177,15 +2177,16 @@ void World::StepRivals()
 	/* Who is in the middle of a search goes on in steps of its own. So the others need not wait for it, and there are never two long looks in one step. */
 	auto searches = [](const Rival &r) { return r.stage == Rival::Stage::Looks && r.part > 0 && (r.plan.kind == RivalLine::Kind::Train || r.plan.kind == RivalLine::Kind::Ship); };
 	/* To look after a line is little work, so that has steps of its own too. With many rivals, or many lines, there would be no time left to build. */
+	auto waits = [&](const Rival &r) { const auto c = this->economy->companies.find(r.company); return c != this->economy->companies.end() && c->second.by_hand; };
 	auto cares = [](const Rival &r) { return r.stage == Rival::Stage::Rests && r.turn < r.lines.size(); };
 	auto next = [&](bool search) {
 		Rival *one = nullptr;
-		for (auto &[id, r] : all.all) if (searches(r) == search && !cares(r) && r.next <= int64_t(this->tick) && (!one || r.next < one->next)) one = &r;
+		for (auto &[id, r] : all.all) if (searches(r) == search && !cares(r) && !waits(r) && r.next <= int64_t(this->tick) && (!one || r.next < one->next)) one = &r;
 		return one;
 	};
 	if (this->tick % CARE == 4) {
 		Rival *one = nullptr;
-		for (auto &[id, r] : all.all) if (cares(r) && r.next <= int64_t(this->tick) && (!one || r.next < one->next)) one = &r;
+		for (auto &[id, r] : all.all) if (cares(r) && !waits(r) && r.next <= int64_t(this->tick) && (!one || r.next < one->next)) one = &r;
 		if (one) if (auto c = this->economy->companies.find(one->company); c != this->economy->companies.end() && c->second.computer) this->Think(*one);
 		return;
 	}

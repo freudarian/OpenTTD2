@@ -8,7 +8,7 @@
 
 namespace rvui {
 
-std::string Cash(int64_t cents) { return cents < 0 ? "- $ " + rv::MoneyText(-cents) : "$ " + rv::MoneyText(cents); }
+std::string Cash(int64_t cents) { return rv::Dollars(cents); }
 std::string Count(int64_t number)
 {
 	std::string s = std::to_string(number < 0 ? -number : number);

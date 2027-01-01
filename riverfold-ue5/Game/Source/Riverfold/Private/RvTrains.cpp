@@ -20,7 +20,6 @@ static const FLinearColor Warm(1, 0.68f, 0.25f), Red(1, 0.25f, 0.16f), Good(0.45
 static const FLinearColor &Pale = GRvInks.Ink, &Soft = GRvInks.Soft, &Gold = GRvInks.Gold;
 static int32 Mm(double Metres) { return int32(FMath::RoundToInt(Metres * 1000)); }
 static FString Text(const std::string& S) { return FString(UTF8_TO_TCHAR(S.c_str())); }
-static FString Dollars(int64 Cents) { return TEXT("$ ") + Text(MoneyText(Cents)); }
 
 const TCHAR* SignalName(int32 Kind)
 {
@@ -292,7 +291,7 @@ void ARvHud::DrawRails(ARvPlayer& P, float S)
 		Row(TEXT("In a row"), FString::Printf(TEXT("every %d m   (R, F)"), P.Every), Pale);
 	}
 	if (!A) { Row(TEXT("Next"), P.Tool == RvStation ? (P.StopSort >= 8 ? TEXT("point at flat, open land") : P.StopSort >= 5 ? TEXT("point at a shore") : P.StopSort ? TEXT("point at a road") : TEXT("choose one end")) : P.Tool == RvDepot ? (P.DepotKind == 4 ? TEXT("point at open water") : P.DepotKind == 3 ? TEXT("point at a shore") : P.DepotKind ? TEXT("point beside a road") : TEXT("the end of a track")) : TEXT("point beside a track"), Pale); return; }
-	Row(TEXT("Price"), A->bOk ? Dollars(A->Cost) : FString(TEXT("-")), Short.IsEmpty() ? Pale : GRvInks.Bad);
+	Row(TEXT("Price"), A->bOk ? Text(rv::Dollars(A->Cost)) : FString(TEXT("-")), Short.IsEmpty() ? Pale : GRvInks.Bad);
 	for (const FString& Line : Why) { WriteText(Line, GRvInks.Bad, X + 12 * S, Y, Font, S); Y += 21 * S; }
 	if (A->bOk) { Row(TEXT(""), A->About, A->bTight ? GRvInks.Bad : Pale); if (A->bMoved) for (const FString& Line : Wrap(RvSay(TEXT("At the mouse:")) + TEXT(" ") + RvOwn(A->First), W - 28 * S, Font, S)) { WriteText(Line, Gold, X + 12 * S, Y, Font, S); Y += 21 * S; } }
 	const double Dot = FMath::Max(2.0, P.World->ViewPoint.Z * 0.008);

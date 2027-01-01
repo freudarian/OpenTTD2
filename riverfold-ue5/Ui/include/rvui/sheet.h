@@ -110,8 +110,10 @@ struct Style {
 	enum class Units : uint8_t { Metric, Imperial, COUNT } units = Units::Metric;
 	enum class Days : uint8_t { DayMonth, MonthDay, Numbers, YearFirst, COUNT } days = Days::DayMonth; ///< "3 Mar 1925", "Mar 3, 1925", "03-03-1925", "1925-03-03".
 	enum class Groups : uint8_t { Comma, Dot, Space, COUNT } groups = Groups::Comma; ///< "1,250.5", "1.250,5", "1 250.5".
-	std::string sign = "$";                ///< Of money. Only the sign changes, never the amount.
+	std::string sign = "$";                ///< Of money.
 	bool behind = false;                   ///< "1,250 kr"
+	int32_t rate = 100;                    ///< So much of this money is shown for 100 dollars, 1 to MOST_RATE. Only shown: the rules always count in dollars, so that players with different money see the same game.
+	static constexpr int32_t MOST_RATE = 1000000;
 	bool operator==(const Style &) const = default;
 };
 

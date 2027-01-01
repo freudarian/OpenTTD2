@@ -85,6 +85,19 @@ std::string Put(const Figure &f, const Unit &u, const Style &s)
 	return Grouped(std::to_string(std::llround(v / step) * std::llround(step)), s);
 }
 
+/** The amount in the money of the player. */
+std::string Money(const Figure &f, const Style &s)
+{
+	if (s.rate == 100 || f.plain) return Put(f, s, true);
+	const double v = f.value * s.rate / 100;
+	/* Small amounts keep what comes after the dot, and so do "1.5 m" and "12 k" beside a graph. */
+	if (v >= 1e6 || (v >= 9.995 && f.part.empty())) return Grouped(std::to_string(std::llround(v)), s);
+	const int64_t cents = std::llround(v * 100);
+	std::string part = std::to_string(cents % 100 + 100).substr(1);
+	if (part == "00") part.clear(); else if (f.part.size() == 1 && part[1] == '0') part.pop_back();
+	return Grouped(std::to_string(cents / 100), s) + (part.empty() ? "" : (s.groups == Style::Groups::Dot ? "," : ".") + part);
+}
+
 /** "3 Mar 1925" at this place. Gives where it ends, or 0. */
 size_t DateAt(const std::string &t, size_t at, const Style &s, std::string &out)
 {
@@ -152,14 +165,15 @@ void Turn(const Style &s, Input &in, rv::SafeFunction<Act(const Given &)> &then)
 	for (Option &o : in.options) { Turn(s, o.text); Turn(s, o.why); }
 	if (in.need != Need::Number || in.style == s) return;
 	in.style = s;
-	if (s.units != Style::Units::Imperial) return;
 	double much = 1;
-	switch (in.measure) {
+	if (in.measure == Measure::Money && in.unit.empty()) much = s.rate / 100.0;
+	else if (s.units == Style::Units::Imperial) switch (in.measure) {
 		case Measure::Speed: much = MILE; in.unit = " mph"; break;
 		case Measure::Metres: much = FOOT; in.unit = " ft"; break;
 		case Measure::Tonnes: much = 1.102311; in.unit = " tons"; break;
-		default: return;
+		default: break;
 	}
+	if (much == 1) return;
 	struct Three { int64_t now, least, most, step; } was{in.number, in.least, in.most, std::max<int64_t>(1, in.step)};
 	auto to = [much](int64_t v) { return int64_t(std::llround(double(v) * much)); };
 	in.number = to(was.now); in.least = to(was.least); in.most = to(was.most); in.step = std::max<int64_t>(1, to(in.step));
@@ -197,8 +211,8 @@ std::string Written(const Style &s, const std::string &t)
 		/* Money. */
 		if (t[i] == '$' && i + 2 < t.size() && t[i + 1] == ' ' && Digit(t[i + 2])) {
 			const Figure f = FigureAt(t, i + 2);
-			if (!s.behind) out += s.sign + " ";
-			out += Put(f, s, true);
+			if (!s.behind) out += s.sign + (s.rate == 100 ? " " : "\u00A0"); // Such a space shows that the amount is changed already, when a text comes here twice and the sign is a dollar again.
+			out += Money(f, s);
 			if (s.behind) out += "\u00A0" + s.sign;
 			i = f.end;
 			continue;
@@ -215,7 +229,15 @@ std::string Written(const Style &s, const std::string &t)
 
 std::string TextOf(const Input &in, int64_t number)
 {
-	return Written(in.style, in.unit.empty() ? Number(in.measure == Measure::Percent ? double(number) / 100 : double(number), in.measure).text : Count(number) + in.unit);
+	if (in.measure == Measure::Money && in.style.rate != 100) number = (number + (number < 0 ? -50 : 50)) / 100 * 100;
+	const std::string text = in.unit.empty() ? Number(in.measure == Measure::Percent ? double(number) / 100 : double(number), in.measure).text : Count(number) + in.unit;
+	if (in.measure != Measure::Money || in.style.rate == 100) return Written(in.style, text);
+	/* This number is in the money of the player already. */
+	Style s = in.style;
+	s.rate = 100;
+	std::string out = Written(s, text);
+	if (const size_t at = s.behind ? std::string::npos : out.find(s.sign + " "); at != std::string::npos) out.replace(at + s.sign.size(), 1, "\u00A0");
+	return out;
 }
 
 void Dress(const Style &s, Button &b) { if (!(s == USUAL)) Turn(s, b); }

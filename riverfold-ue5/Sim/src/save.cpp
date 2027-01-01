@@ -287,6 +287,7 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 	});
 	if (!good || !w->net->Sound()) return nullptr;
 	for (auto &[town, less] : w->stations->pays) for (auto &[kind, pay] : less) if (pay < tune::SHOP_LEAST || pay > 1000) return nullptr; // More than the usual price.
+	for (auto &[who, had] : w->stations->early) for (int32_t n : had) if (n < 0 || n > tune::FIRST_YEAR) return nullptr;
 	for (auto &list : tiles) for (auto &[tile, now] : list) w->land.Load(tile, std::move(now));
 
 	if (card.version < 16) w->stations->Date(w->economy->Today().year);

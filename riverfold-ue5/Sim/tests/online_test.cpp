@@ -322,6 +322,35 @@ static void TestTogether(uint32_t seed)
 
 /* ---------------------------------------------------------------- Companies, talking, looking after a game */
 
+/** The host goes on as another company, with guests in the game. */
+static void TestHands()
+{
+	Net net(NewWorld(6, 2));
+	const uint32_t anna = net.Call("Anna");
+	net.Plays(anna);
+	net.host.Do({0, EconomyCommand{ChangeSetting{Setting::Rivals, 2}}});
+	for (int i = 0; i < 2; i++) net.host.Do({0, EconomyCommand{StartCompany{true}}});
+	net.Run(1);
+	std::vector<uint8_t> computers;
+	for (auto &[id, c] : net.host.Now().Money()->companies) if (c.computer) computers.push_back(id);
+	Check(computers.size() == 2, "two rivals", double(computers.size()));
+	if (computers.size() < 2) return;
+	const uint8_t mine = net.host.Company(), one = computers[0], two = computers[1];
+	auto play = [&](uint8_t id) { return net.host.Do({0, StoryCommand{Sandbox{Sandbox::What::Play, id, 1}}}).ok; };
+	auto hands = [&](uint8_t id) { return net.host.Now().Money()->companies.at(id).by_hand; };
+	net.At(anna).Do({0, StoryCommand{Sandbox{Sandbox::What::Play, one, 1}}});
+	net.Run(1);
+	Check(net.At(anna).Company() == 0 && !hands(one) && Has(net.ends.at(anna)->refused, "Only"), "a guest cannot");
+	Check(play(one) && net.host.Company() == one && hands(one), "the host plays a rival");
+	const int64_t loan = net.host.Now().Money()->companies.at(one).loan;
+	Check(net.host.Do({0, EconomyCommand{Borrow{}}}).ok && net.host.Now().Money()->companies.at(one).loan > loan, "and borrows money for it");
+	Check(play(two) && net.host.Company() == two && hands(two) && !hands(one), "then another one: the computer has the first one back");
+	net.host.Join(0);
+	Check(net.host.Company() == 0 && !hands(two), "who only watches gives it back too");
+	Check(play(mine) && net.host.Company() == mine, "and back to the own company");
+	net.Compare("with the companies changed");
+}
+
 static void TestCompanies()
 {
 	Net net(NewWorld(6, 2));
@@ -805,7 +834,7 @@ static void TestLarge()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"secrets", TestSecrets}, {"stretch", TestStretch}, {"join", TestJoin}, {"files", TestFiles}, {"companies", TestCompanies}, {"trouble", TestTrouble}, {"broken", TestBroken}, {"strangers", TestStrangers}, {"together1", [] { TestTogether(21); }}, {"together2", [] { TestTogether(22); }}, {"nonsense1", [] { TestNonsense(31); }}, {"nonsense2", [] { TestNonsense(32); }}, {"large", TestLarge}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"secrets", TestSecrets}, {"stretch", TestStretch}, {"join", TestJoin}, {"files", TestFiles}, {"companies", TestCompanies}, {"hands", TestHands}, {"trouble", TestTrouble}, {"broken", TestBroken}, {"strangers", TestStrangers}, {"together1", [] { TestTogether(21); }}, {"together2", [] { TestTogether(22); }}, {"nonsense1", [] { TestNonsense(31); }}, {"nonsense2", [] { TestNonsense(32); }}, {"large", TestLarge}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

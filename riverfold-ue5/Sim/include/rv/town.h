@@ -53,6 +53,7 @@ struct Served {
 enum class Favour : uint8_t { SmallAdverts, Adverts, LargeAdverts, RoadWorks, Statue, NewBuildings, Exclusive, Bribe, COUNT };
 struct FavourSpec { const char *name; int64_t price; int32_t opinion; int32_t days; int32_t reach, points; }; ///< Opinion: the lowest that is enough. Reach: metres around the town where stations get so many points more, in thousandths.
 const FavourSpec &SpecOf(Favour favour);
+std::string Forbidden(const Settings &settings, Favour favour); ///< Why nobody may ask for it in this game, or nothing.
 
 /** What a town wishes for once in some years, and what a company builds for it. */
 struct GreatSpec { BuildingKind kind; uint8_t width, depth; int32_t people; int64_t price; int32_t days, raw, made, visits, good_days; }; ///< People: from so many on. Price in cents, days: the shortest time. Good days: the town grows twice as fast.

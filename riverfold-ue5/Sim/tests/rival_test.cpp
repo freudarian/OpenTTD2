@@ -258,6 +258,35 @@ static void TestTakeover()
 	Show(w);
 }
 
+/** A player goes on with a company of the computer, breaks much of it, and gives it back. */
+static void TestHands()
+{
+	World w = NewWorld(5, 8, 2, 0, 2);
+	w.Do({1, EconomyCommand{StartCompany{}}, 1}, Threads);
+	for (int k = 0; k < 24 && (w.Others().all.size() < 2 || w.Others().all.begin()->second.lines.size() < 2); k++) Run(w, World::MONTH * 2);
+	Check(w.Others().all.size() == 2 && w.Others().all.begin()->second.lines.size() > 1, "a rival with lines");
+	const uint8_t id = w.Others().all.begin()->first;
+	auto hand = [&](uint32_t company, bool on) { return w.Do({1, StoryCommand{Sandbox{Sandbox::What::Play, company, on}}, 1}, Threads).ok; };
+	Check(!hand(99, true) && !hand(256 + id, true) && hand(1, true) && !w.Money()->companies.at(1).by_hand, "only companies that exist, and one of a player has no computer");
+	Check(hand(id, true) && w.Money()->companies.at(id).by_hand && w.Tale().used, "a player takes it, and the scores of this game say so");
+	auto doing = [&] { const Rival &r = w.Others().all.at(id); int64_t n = int64_t(r.stage) * 1000000 + r.part * 1000 + r.tries; for (const RivalLine &l : r.lines) n = n * 31 + int64_t(l.vehicles.size()) + l.bought; return n; };
+	const int64_t was = doing();
+	const int64_t others = w.Others().all.rbegin()->second.next;
+	Run(w, World::MONTH * 12);
+	Check(doing() == was && w.Others().all.rbegin()->second.next > others, "its computer waits a whole year, and the other one goes on");
+	int gone = 0;
+	const std::vector<RivalLine> lines = w.Others().all.at(id).lines;
+	for (const RivalLine &l : lines) for (const Vec2 &p : {l.at[0], l.shed, l.at[1]}) gone += w.Do({1, Remove{Mm(p.x), Mm(p.y)}, id}, Threads).ok;
+	Check(gone > 0, "the player takes stops and depots away", gone);
+	std::string why;
+	auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
+	Check(copy && copy->Digest() == w.Digest() && copy->Money()->companies.at(id).by_hand, "saved while somebody plays it " + why);
+	Check(hand(id, false) && !w.Money()->companies.at(id).by_hand, "and given back");
+	Run(w, World::MONTH * 12);
+	Check(!w.Money()->companies.contains(id) || doing() != was, "its computer goes on with what is left");
+	Show(w);
+}
+
 /** A plan that is given up takes only its own track away, also where that crossed an older railway of the same company. */
 static void TestKeeps()
 {
@@ -625,7 +654,7 @@ static void TestMail()
 
 int main(int count, char **args)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"great", TestGreat}, {"keeps", TestKeeps}, {"search", TestSearch}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"shops", TestShops}, {"late", TestLate}, {"rich", TestRich}, {"pieces", TestPieces}, {"rails", TestRails}, {"shares", TestShares}, {"half", TestHalf}, {"kinds", TestKinds}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"mail", TestMail}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"great", TestGreat}, {"keeps", TestKeeps}, {"search", TestSearch}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"hands", TestHands}, {"shops", TestShops}, {"late", TestLate}, {"rich", TestRich}, {"pieces", TestPieces}, {"rails", TestRails}, {"shares", TestShares}, {"half", TestHalf}, {"kinds", TestKinds}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"mail", TestMail}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(args[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

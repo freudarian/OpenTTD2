@@ -1914,7 +1914,7 @@ void ARvHud::DrawCompany(const ARvPlayer& P, float S)
 {
 	const FRvMoment& Now = P.World->Now();
 	UFont* Font = GEngine->GetMediumFont();
-	const FString Money = RvOwn(TEXT("$ ") + FString(UTF8_TO_TCHAR(MoneyText(Now.Cash).c_str()))), Date = RvOwn(UTF8_TO_TCHAR(TextOf(Now.Date).c_str()));
+	const FString Money = RvOwn(FString(Now.Cash <= -100 ? TEXT("- $ ") : TEXT("$ ")) + UTF8_TO_TCHAR(MoneyText(FMath::Abs(Now.Cash)).c_str())), Date = RvOwn(UTF8_TO_TCHAR(TextOf(Now.Date).c_str()));
 	FString Loan = Now.Loan ? RvOwn(TEXT("loan $ ") + FString(UTF8_TO_TCHAR(MoneyText(Now.Loan).c_str()))) : FString();
 	if (Now.bUnlimited) Loan += TEXT("   ") + RvSay(TEXT("no limit"));
 	float W[3], H = 0;

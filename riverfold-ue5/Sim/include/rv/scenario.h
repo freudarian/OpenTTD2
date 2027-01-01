@@ -79,6 +79,7 @@ struct Sandbox {
 		NoCrashes,   ///< With `value` 1 vehicles pass through each other.
 		RemoveAll,   ///< With `value` 1 everybody can remove what belongs to others.
 		Disaster,    ///< One of the kind `value` happens now.
+		Play,        ///< The player goes on with company `id`. With `value` 0 nobody plays it any more, and its computer goes on.
 		COUNT
 	} what = What::Money;
 	uint32_t id = 0;

@@ -95,7 +95,7 @@ struct Company {
 	std::map<Livery, std::array<uint8_t, 2>> liveries; ///< Only kinds with colours of their own.
 	std::array<uint8_t, FACE_PARTS> face{}; ///< One choice out of 256 for each part. The picture takes the remainder.
 	int32_t founded = 0;               ///< Day.
-	bool computer = false;
+	bool computer = false, by_hand = false; ///< By hand: a player has taken it from the computer, which waits until it is left again. See Sandbox::What::Play.
 	Headquarters head;
 
 	int64_t cash = 0, loan = 0;
@@ -111,7 +111,7 @@ struct Company {
 	template <class S, class A> static void Fields(S &s, A &a)
 	{
 		a(s.id, s.name, s.manager, s.named, s.colours, s.liveries, s.face, s.founded, s.computer, s.head);
-		a(s.cash, s.loan, s.debt_months, s.for_sale, s.years, s.quarters, s.now, s.delivered_ever); a.Since(12, s.scenic);
+		a(s.cash, s.loan, s.debt_months, s.for_sale, s.years, s.quarters, s.now, s.delivered_ever); a.Since(12, s.scenic); a.Since(18, s.by_hand);
 	}
 };
 
@@ -119,7 +119,8 @@ int64_t ValueOf(const Company &company, const Facts &facts);
 Rating RatingOf(const Company &company, const Facts &facts, int64_t costs_index);
 const char *TitleOf(int32_t rating); ///< For the league table.
 int64_t NetworkCost(const Facts &facts); ///< For a month, before the rise of costs.
-std::string MoneyText(int64_t cents); ///< "1,250,000": without a currency, because each player chooses that.
+std::string MoneyText(int64_t cents); ///< "1,250,000": only the number.
+std::string Dollars(int64_t cents);   ///< "$ 1,250", "- $ 30": for every sentence, because the windows change that into the money of each player (rvui/style.h).
 
 /** Turns a cost for a year into whole cents for each step, without losing a part. */
 struct Meter {

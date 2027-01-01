@@ -276,6 +276,7 @@ protected:
 	Roll Call(const Scene &scene) const;
 	void SyncAll(Scene &scene);            ///< After a change of the stations: SyncLine and TellOrders for each list.
 	void SyncLine(uint32_t list, Scene &scene, const Roll *roll = nullptr);
+	void Opens(const Unit &unit, Scene &scene) const; ///< It sets out: see Stations::Opens.
 	void Clean();                          ///< Lists without vehicles.
 	uint32_t NewList(uint8_t company, std::vector<Order> orders);
 	void TellOrders(OrderList &list, Scene &scene, const Roll *roll = nullptr);

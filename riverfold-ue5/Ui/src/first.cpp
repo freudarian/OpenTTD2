@@ -275,9 +275,9 @@ NextStep StepOf(const World &w, const Ask &me, const Hand *hand, const std::vect
 	} else {
 		/* It takes some minutes, and only the costs grow. So say that this is as it should be. */
 		if (best->trouble == Unit::Trouble::NoWay && best->told) return Told(At::Lost, "It finds no way from one stop to the other. Look for a gap between them.", "Warning");
-		if (kind == Kind::Plane) return Told(At::Rides, "It is on its way. The first flights are empty, because people only come to an airport after an aircraft was there. A flight with its landing takes months, so the first money comes after about a year. The buttons beside the date let the time go faster.", IconOf(kind, *best));
-		if (kind == Kind::Ship) return Told(At::Rides, "It is on its way. People and goods only come to a dock after a ship was there, and a trip takes months, so the first money comes after one or two years. A cargo ship earns sooner when it waits at the first dock until it is full: choose that in its orders. The buttons beside the date let the time go faster.", IconOf(kind, *best));
-		return Told(At::Rides, "It is on its way. The first trip is empty, because people and goods only come to a stop after a vehicle was there. So the first money takes some minutes. The buttons beside the date let the time go faster.", IconOf(kind, *best));
+		if (kind == Kind::Plane) return Told(At::Rides, "It is on its way, and the first travellers wait at both airports. A flight with its landing takes months, so the first money takes a while. The buttons beside the date let the time go faster.", IconOf(kind, *best));
+		if (kind == Kind::Ship) return Told(At::Rides, "It is on its way. The first travellers wait at the docks, but goods only come after a ship was there, and a trip takes months. A cargo ship earns sooner when it waits at the first dock until it is full: choose that in its orders. The buttons beside the date let the time go faster.", IconOf(kind, *best));
+		return Told(At::Rides, "It is on its way. The first people wait at the stops already, goods only come after a vehicle was there. The first money comes when it reaches the other stop. The buttons beside the date let the time go faster.", IconOf(kind, *best));
 	}
 	/* Its window was closed. */
 	NextStep s;

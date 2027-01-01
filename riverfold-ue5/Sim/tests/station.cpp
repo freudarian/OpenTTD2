@@ -824,6 +824,61 @@ static void TestShare()
 	Check(!t.st.PartFor(middle, 2) && t.st.WayFrom(west, east) < 0 && t.st.guests.empty() && Balanced(t, cars), "without leave the part goes, and the way too");
 }
 
+/** A new line: people and mail wait already, once. */
+static void TestFirst()
+{
+	Test t;
+	t.Town("Oakford", 0, 0, 120); t.Town("Millhaven", 3000, 0, 120);
+	const uint32_t mine = t.Add(Works::CoalMine, 0, 350);
+	const uint32_t a = t.Add(0, 100), b = t.Add(3000, 100), truck = t.Add(0, 130, StopKind::Truck), alone = t.Add(20, 100);
+	for (int i = 0; i < 20; i++) { t.e.Step(t); t.st.Step(t.e, t.Here()); }
+	auto waits = [&](uint32_t s, Cargo c) { return t.st.all.at(s).waiting.Amount(c); };
+	const uint64_t all = 1ull << int(Cargo::People) | 1ull << int(Cargo::Mail) | 1ull << int(Cargo::Coal);
+	t.st.Opens(1, all, 50, t.e);
+	Check(!waits(a, Cargo::People), "without a line nobody waits");
+	t.st.SetLine(1, 1, {a, b, truck}, 1, 50);
+	t.st.Opens(1, 1ull << int(Cargo::Coal), 50, t.e);
+	Check(t.st.all.at(a).rated.empty(), "a train for coal brings nobody");
+	t.st.Opens(1, all, 50, t.e);
+	const int people = waits(a, Cargo::People), homes = t.st.all.at(a).homes;
+	Check(people > 0 && people <= tune::FIRST_WAIT && people <= homes * tune::TRIPS / 1000 && waits(b, Cargo::People) > 0 && waits(a, Cargo::Mail) > 0, "when a line begins, as many people and letters wait as come in a month at most", people);
+	bool right = true;
+	for (const Packet &p : t.st.all.at(a).waiting.packets) right &= p.goal == b && p.from == Party{Party::Type::Town, t.st.all.at(a).town};
+	Check(right, "they live there and want to go to the other town");
+	Check(!waits(a, Cargo::Coal) && !t.st.all.at(a).rated.contains(Cargo::Coal) && std::binary_search(t.st.all.at(a).industries.begin(), t.st.all.at(a).industries.end(), mine), "coal waits for the first train", double(mine));
+	Check(t.st.all.at(truck).waiting.packets.empty() && t.st.all.at(alone).waiting.packets.empty(), "nobody waits at a truck stop, or where no line goes");
+	/* Nobody can have them twice, also with another line, or after they have gone. */
+	t.st.SetLine(2, 1, {b, a}, 1, 50);
+	t.st.Opens(1, all, 50, t.e); t.st.Opens(2, all, 50, t.e);
+	Check(waits(a, Cargo::People) == people, "a second start brings nobody", waits(a, Cargo::People));
+	for (Packet &p : t.st.all.at(a).waiting.Take(Cargo::People, 1000).packets) t.e.Lose(p);
+	t.st.Opens(2, all, 50, t.e);
+	t.st.DropLine(1); t.st.DropLine(2); t.st.SetLine(3, 1, {a, b}, 1, 50);
+	t.st.Opens(3, all, 50, t.e);
+	Check(!waits(a, Cargo::People), "and a new line at the same stops neither", waits(a, Cargo::People));
+	/* The people around a new stop beside it are shared with the first. */
+	for (int i = 0; i < 20; i++) { t.e.Step(t); t.st.Step(t.e, t.Here()); }
+	t.st.SetLine(4, 1, {alone, b}, 1, 50);
+	t.st.Opens(4, all, 50, t.e);
+	Check(t.st.all.at(alone).homes < homes * 2 / 3 && waits(alone, Cargo::People) > 0, "a second stop in the same street gets its share only", t.st.all.at(alone).homes);
+	/* Opening and removing stops again and again: only so many in a year. */
+	int32_t came = 0;
+	for (uint32_t line = 10; line < 30; line++) {
+		const uint32_t again = t.Add(40, 100);
+		for (int i = 0; i < 20; i++) { t.e.Step(t); t.st.Step(t.e, t.Here()); }
+		t.st.SetLine(line, 1, {again, b}, 1, 50);
+		t.st.Opens(line, all, 50, t.e);
+		for (Packet &p : t.st.all.at(again).waiting.Take(Cargo::People, 1000).packets) { came += p.amount; t.e.Lose(p); }
+		t.st.DropLine(line);
+		auto l = std::make_shared<Layout>(*t.st.Plan());
+		l->berths.erase(t.BerthOf(again)); l->owners.erase(again);
+		t.st.SetLayout(l, t.e, t.Here());
+	}
+	Check(came > 0 && came <= tune::FIRST_YEAR, "twenty new stops after each other bring no more than four", came);
+	std::vector<TestCar> none;
+	Check(Balanced(t, none), "and every one of them is counted");
+}
+
 static void TestTravel()
 {
 	/* A tick with no service must not advance the pair of destinations. */
@@ -1064,7 +1119,7 @@ static void TestSame()
 int main(int argc, char **argv)
 {
 	struct Part { const char *name; void (*run)(); };
-	static const Part parts[] = {{"platforms", TestPlatforms}, {"beside", TestBeside}, {"pieces", TestPieces}, {"map", TestMap}, {"stops", TestStops}, {"reach", TestReach}, {"rating", TestRating}, {"ferry", TestFerry}, {"loading", TestLoading}, {"travel", TestTravel}, {"share", TestShare}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
+	static const Part parts[] = {{"platforms", TestPlatforms}, {"beside", TestBeside}, {"pieces", TestPieces}, {"map", TestMap}, {"stops", TestStops}, {"reach", TestReach}, {"rating", TestRating}, {"ferry", TestFerry}, {"loading", TestLoading}, {"first", TestFirst}, {"travel", TestTravel}, {"share", TestShare}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
 	bool found = false;
 	for (const Part &p : parts) if (argc < 2 || !std::strcmp(argv[1], p.name)) { p.run(); found = true; }
 	std::printf(failures ? "%d FAILED\n" : "All good.\n", failures);

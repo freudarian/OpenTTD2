@@ -49,6 +49,8 @@ void Dispatch::SyncLine(uint32_t list, Scene &scene, const Roll *roll)
 	scene.stations.SetLine(list, l->second.company, stops, vehicles, kmh);
 }
 
+void Dispatch::Opens(const Unit &unit, Scene &scene) const { if (!unit.stopped) scene.stations.Opens(unit.list, Stations::Kinds(unit.holds), unit.kmh, scene.economy); }
+
 Dispatch::Roll Dispatch::Call(const Scene &scene) const
 {
 	Roll out;

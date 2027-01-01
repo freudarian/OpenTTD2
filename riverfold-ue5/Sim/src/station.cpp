@@ -271,7 +271,7 @@ void Stations::Look(Station &station, Economy &economy, const Place &place)
 	for (const TownSpot &t : place.towns) { double d = (t.centre - sign).Length() - t.radius; if (d < nearest) { nearest = d; station.town = t.id; } }
 	int64_t homes = 0, pull = 0, shops = 0, neighbours = 0;
 	auto rating = [](const Station &s) { auto r = s.rated.find(Cargo::People); return r == s.rated.end() ? 0 : int64_t(r->second.rating); };
-	const int64_t own = std::max<int64_t>(rating(station), 1);
+	const int64_t own = station.rated.contains(Cargo::People) ? std::max<int64_t>(rating(station), 1) : RATE_START; // What it would have with a first line.
 	int64_t guests = 0; // The other companies here.
 	if (station.part_of) if (auto s = this->all.find(place_of); s != this->all.end()) guests += rating(s->second);
 	this->EachPart(place_of, [&](uint32_t id, const Station &o) { if (id != station.id) guests += rating(o); });
@@ -578,7 +578,7 @@ void Stations::Step(Economy &economy, const Place &place)
 		}
 	}
 
-	if (const int32_t y = DateOf(economy.clock.day).year; y != this->year) { if (this->year) for (auto &[id, s] : this->all) { s.earned_before = s.earned; s.earned = 0; } this->year = y; }
+	if (const int32_t y = DateOf(economy.clock.day).year; y != this->year) { if (this->year) for (auto &[id, s] : this->all) { s.earned_before = s.earned; s.earned = 0; } this->early.clear(); this->year = y; }
 	for (auto &[id, s] : this->all) {
 		if ((tick + id * 37) % WORK_TICKS == 0) {
 			this->Wait(s, economy);
@@ -611,6 +611,7 @@ Drop Stations::DropAt(const Station &s, const Caller &c, Cargo kind) const
 	return d;
 }
 
+uint64_t Stations::Kinds(const std::vector<Hold> &holds) { uint64_t out = 0; for (const Hold &h : holds) if (h.room > 0 && h.kind != NOTHING) out |= Bit(h.kind); return out; }
 int Stations::FullOf(const std::vector<Hold> &holds)
 {
 	int64_t room = 0, in = 0;
@@ -661,6 +662,7 @@ void Stations::Begin(Caller &c, uint32_t berth, int32_t train_length, std::vecto
 	c.seen = c.looks = 0;
 	if (std::all_of(holds.begin(), holds.end(), [&](const Hold &h) { return h.kind == c.refit; })) c.refit = NOTHING; // It is right already.
 
+	this->Opens(c.line, c.load == Loading::Nothing ? 0 : this->Kinds(holds), c.kmh, economy);
 	Station::Here here;
 	here.since = tick; here.line = c.line; here.berth = berth;
 	uint64_t can = 0;
