@@ -298,6 +298,18 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
+## Version 48, so far
+
+On top of 47, not built in Unreal. Saves go to version 18; older ones open, with everything allowed. No assets.
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| People and mail already wait at a new stop when its first line sets out. The first bus money comes after about 3 minutes instead of 8 | [stations.md](stations.md), "Choices"; [first-minutes.md](first-minutes.md) | build a first bus line: press Start, and people stand at both stops before the bus is there |
+| Amounts change with the chosen money. Every sentence of the rules now writes "$ " before an amount (`Dollars`), and the windows change it | [likes.md](likes.md), "Choices" | Settings, "Your choices", Money: Yen. The money above the land, prices beside the mouse, the newspaper, graphs, and a field such as the loan all change; "For 100 dollars" stands beside "Own sign" |
+| The host can forbid bribes, exclusive rights and giving money | Settings, Towns and Money | turn "Bribes" off: the button in the window of a town is grey and says why |
+| Playing as another company | [scenarios.md](scenarios.md), "The sandbox" | Creative, "Play as": all windows, colours and the money above belong to the other company; its computer waits until you leave it |
+| Repaired: with debts the money above the land kept the sign of the dollar | RvPlayer.cpp | a company below nothing, with euros |
+
 ## Version 47, so far
 
 Open since 2027-01-01 on top of 46 (e71fee584 and its repair), not built in Unreal. Saves stay version 17.
