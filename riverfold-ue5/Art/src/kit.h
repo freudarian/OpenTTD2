@@ -126,6 +126,7 @@ void MakeBeamTrain(Shape &s, int index);  ///< Monorail trains.
 void MakeGlideTrain(Shape &s, int index); ///< Maglev trains.
 void MakeTrain(Shape &s, int index);
 void MakePower(Shape &s, int index); ///< Diesel and electric ones.
+void MakeTrainNew(Shape &s, int index); ///< Those from the Primrose on.
 void MakeWagon(Shape &s, int index); ///< More wagons and coaches.
 void MakeSteam(Shape &s, int index); ///< More steam locomotives.
 void MakeSpan(Shape &s, int index); ///< Larger bridges, tunnels and overhead wires.

@@ -4,6 +4,8 @@
 
 namespace rv::art {
 
+class Hull;
+
 namespace rail {
 	inline const Paint Livery = Made(Surface::Metal, 0xFFFFFF, .38, true), Black = Made(Surface::Metal, 0x2B2C2F, .5), Lining = Second(Made(Surface::Plain, 0xF0D9A0, .5)), Signal = Made(Surface::Plain, 0xB8372C, .5), Copper = Made(Surface::Metal, 0xC97B4A, .3), Steel = Made(Surface::Metal, 0xB9B6AE, .28), Pale = Second(Made(Surface::Plain, 0xF4EAD2, .5)), Night = Made(Surface::Plain, 0x1E1B1A, .9), Stuff = Made(Surface::Stone, 0xFFFFFF, .85, true), Roofing = Made(Surface::Cloth, 0xD8D2C4, .8);
 }
@@ -37,5 +39,23 @@ void Rod(Shape &s, double length);
 void Piston(Shape &s, double reach);
 /** Cylinder of a steam engine that begins at x, and the bars from `bars` that lead its cross head. `top` is the deck above it. */
 void Cylinder(Shape &s, double k, double x, double length, double z, double bars, double top);
+
+/* Parts of train_power.cpp and train_wagons.cpp that train_new.cpp uses too. */
+namespace railyard {
+	void Below(Shape &s, double beam, double floor, double tank, double low, const Paint &paint);
+	void Vent(Shape &s, const Hull &h, double k, double x0, double x1, double z0, double z1, const Paint &slat);
+	void CabDoor(Shape &s, const Hull &h, double k, double x, double low, double high, const Paint &paint, const Paint &rim, double foot = .45);
+	void Horns(Shape &s, V3 at);
+	void Fan(Shape &s, double x, double y, double z, double r);
+	void Lights(Shape &s, const Hull &h, bool back, double u, double z, double r, const Paint &shell, bool pairs);
+	void Plough(Shape &s, double x, const Paint &paint);
+	void RoofLine(Shape &s, double x0, double x1, double z);
+	void RoofPath(Shape &s, double x, double y, double z);
+	void Ladder(Shape &s, double x, double y0, double y1, double z0, double z1);
+	void Corner(Shape &s, double beam);
+	void Tanks(Shape &s);
+	void Pen(Shape &s, double hx, double hy, double floor, double eaves, int posts, double door, const Paint &rail_paint, const Paint &post, std::initializer_list<double> decks, uint64_t seed);
+	void Passage(Shape &s, double x, const Paint &door);
+}
 
 } // namespace rv::art

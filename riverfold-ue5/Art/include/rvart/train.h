@@ -73,6 +73,20 @@ enum class Car : uint8_t { ///< In the order of rv::TrainModels(), so that a num
 	TreasureChest,
 	LongTray,
 	PaintBarrels,
+	/* Later ones. */
+	Primrose,     ///< Electric coach with a cab in front, sold in pairs as Breeze.
+	Foxglove,     ///< Fast electric locomotive with ribs along its sides.
+	Gentian,      ///< The fastest one on rails, with a long nose.
+	Edelweiss,    ///< Tall and strong electric locomotive.
+	Clover,       ///< With hydrogen in tanks on its roof, sold in pairs.
+	Aspen,        ///< Locomotive between whose cabs large round tanks lie.
+	ArrowCoach,   ///< For the Gentian.
+	QuickHopper,
+	QuickSilo,
+	QuickVan,
+	QuickFlat,
+	QuickTank,
+	QuickStable,
 	End
 };
 struct CarSize {
