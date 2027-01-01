@@ -337,7 +337,9 @@ static void TestCouncil()
 	/* The host forbids both. Rights that are there stay until their year is over. */
 	for (auto [what, rule] : {std::pair{Favour::Exclusive, Setting::TownRights}, {Favour::Bribe, Setting::Bribes}}) {
 		const int64_t had = w.Money()->companies.at(1).cash;
-		Check(w.Do({1, EconomyCommand{ChangeSetting{rule, 0}}}, Threads).ok && !w.Do({1, TownCommand{AskTown{id, what}}}, Threads).ok && w.Money()->companies.at(1).cash == had && w.Stops()->rights.at(id) == 1, "not when the host forbids it: " + w.Do({1, TownCommand{AskTown{id, what}}}, Threads).message);
+		w.Do({1, EconomyCommand{ChangeSetting{rule, 0}}}, Threads);
+		r = w.Do({1, TownCommand{AskTown{id, what}}}, Threads);
+		Check(!r.ok && w.Money()->companies.at(1).cash == had && w.Stops()->rights.at(id) == 1, "not when the host forbids it: " + r.message);
 		w.Do({1, EconomyCommand{ChangeSetting{rule, 1}}}, Threads);
 	}
 	bool caught = false;

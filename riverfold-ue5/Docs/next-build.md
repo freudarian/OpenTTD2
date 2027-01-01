@@ -308,6 +308,7 @@ On top of 47, not built in Unreal. Saves go to version 18; older ones open, with
 | Amounts change with the chosen money. Every sentence of the rules now writes "$ " before an amount (`Dollars`), and the windows change it | [likes.md](likes.md), "Choices" | Settings, "Your choices", Money: Yen. The money above the land, prices beside the mouse, the newspaper, graphs, and a field such as the loan all change; "For 100 dollars" stands beside "Own sign" |
 | The host can forbid bribes, exclusive rights and giving money | Settings, Towns and Money | turn "Bribes" off: the button in the window of a town is grey and says why |
 | Playing as another company | [scenarios.md](scenarios.md), "The sandbox" | Creative, "Play as": all windows, colours and the money above belong to the other company; its computer waits until you leave it |
+| Repaired: a vehicle that waited at a crossing drove on into nothing for good when the crossing grew over the whole of it, because a road there was made wider (`Traffic::Allowed`) | traffic.cpp | nothing to see |
 | Repaired: with debts the money above the land kept the sign of the dollar | RvPlayer.cpp | a company below nothing, with euros |
 
 ## Version 47, so far

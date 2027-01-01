@@ -201,6 +201,7 @@ Measured in version 45 as a newcomer, without rivals, on one map of 16 km from 1
 | Dandelion, one, three and six | 60 | 484, 604 and 784 | 50, 114 and 226 | 10.9, 5.8 and 4.0 |
 
 - Since 47 the Walrus costs 520,000 (was 1,040,000, as in the table). Joris chose that on 2027-01-01: a real coaster of its size cost about half. Calculated, not played: one that takes what waits is back after 6.0 years, two that wait until they are full after 3.1.
+- Since 47 the first oil tanker, the Herring, costs 800,000 (was 1,120,000). Joris chose that on 2027-01-01: coasters of its size cost about £60,000 in 1927, half of a ship for 10,000 tonnes. Six games from 1925 to 1933 at the old price, with docks and shipyard: one that waits until it is full is back after 2.4 to 3.1 years, one that doesn't after 4.3 to 5.8. Calculated for the new price: 2 to 2.5 and 3.5 to 4.7.
 - More ships on one dock don't help when each of them sails nearly empty. At a farm only about a hundred tonnes ever wait, because the rating falls while nobody comes. A ship that waits there keeps the rating up. Two are enough for one farm.
 - So the orders of a ship now say when it leaves less than 35% full, and what helps.
 - Aircraft are cheap and airfields are not: the second and third one pay for the first.

@@ -31,6 +31,9 @@ static bool Apart(const World &w, std::string &why)
 	std::map<std::pair<int, int>, std::vector<Dot>> dots;
 	bool fine = true;
 	auto add = [&](const Mover &m) {
+		double whole = 0;
+		for (const Strip &x : m.way) whole += x.Length();
+		if (m.speed > 0 && m.Tail() > whole) { if (fine) why = "a vehicle drives on behind the end of its way, tick " + std::to_string(w.tick); fine = false; } // A crossing grew over it while it waited there.
 		for (double b = 0.4; b < m.body; b += 1.2) {
 			Vec3 p;
 			if (!t.Point(m, b, p)) continue;
