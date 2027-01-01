@@ -505,6 +505,9 @@ private:
 	UPROPERTY() TObjectPtr<class UTexture2D> MapTexture[2]; ///< The land, and what the view shows over it.
 	uint32 MapShown[2] = {0, 0};                  ///< The numbers of the pictures in them.
 	void DrawMenu(ARvPlayer& P, float S);
+	void DrawStart(ARvPlayer& P, float S);        ///< The main menu.
+	float Covered = 1;                            ///< How much the loading picture hides: it goes over into that menu,
+	FBox2D LogoAt = FBox2D(ForceInit);            ///< and its logo to this place there.
 	bool bWasHidden = false; double HiddenSince = 0; ///< Tells for some seconds how the windows come back.
 	void DrawLoad(ARvPlayer& P, float S);         ///< What is dragged from a window.
 	void DrawHelp(const ARvPlayer& P, float S);   ///< The short list of keys.

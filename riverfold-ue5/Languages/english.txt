@@ -12783,6 +12783,28 @@ en another company
 en belongs to somebody
 # to
 
+# Ui opening
+en New game
+# to
+en Back to the game
+# to
+en Continue
+# to
+en Saved games
+# to
+en Play together
+# to
+en Leave this game
+# to
+en Quit
+# to
+en Save and quit
+# to
+en Quit without saving
+# to
+en Sound, music and choices
+# to
+
 # Ui orders
 en a {1} that is gone
 # to
@@ -13802,8 +13824,6 @@ en Only who is invited
 # to
 en Epic's relay
 # to
-en Play together
-# to
 en Open your game to others, or join one
 # to
 en Who is here, and who may join which company
@@ -14587,8 +14607,6 @@ en {1} months ago
 en {1} min
 # to
 en {1} h {2} min
-# to
-en Saved games
 # to
 en There is no game to save.
 # to
@@ -15833,8 +15851,6 @@ en Desert and rainforest, and other industries
 en A land of toys, with sweets to carry
 # to
 en The country that towns have their names from
-# to
-en New game
 # to
 en Your world
 # to
@@ -17704,7 +17720,7 @@ en These recordings by others were cut, made even in loudness, turned into loops
 # to
 en Music in Riverfold
 # to
-en Letters: Nunito by The Nunito Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts/nunito
+en Letters: Nunito by The Nunito Project Authors and Bevan by The Bevan Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts
 # to
 en Encryption between players: Monocypher by Loup Vaillant, Michael Savage and Fabio Scotoni, in the public domain (CC0 1.0), https://monocypher.org
 # to
@@ -17913,20 +17929,6 @@ en Normal speed
 en Fastest
 # to
 en Camera: pictures, small views, what to see, places to remember
-# to
-en Continue
-# to
-en Back to the game
-# to
-en Sound, music and choices
-# to
-en Leave this game
-# to
-en Save and quit
-# to
-en Quit
-# to
-en Quit without saving
 # to
 en Your company: loan, colours, headquarters
 # to

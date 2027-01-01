@@ -1,4 +1,4 @@
-# The loading picture
+# The loading picture and the main menu
 
 A train drives over a long bridge to its station while the game gets ready. Below it stands a strip of paper: a tip, what the game does now, and how far it is. Shown to Joris as a drawing on 1 January 2027; not tried in Unreal yet.
 
@@ -17,3 +17,23 @@ A train drives over a long bridge to its station while the game gets ready. Belo
 - **A new tip** is a sentence that stands in the help word for word. So it is true, and every language has it. The test `ui_help` looks at that. The next tip comes after ten seconds.
 - The landscape is 2580 units wide, for 21 to 9. Narrower screens see its middle; on wider ones it grows around the rail.
 - The strip has room for the longest Dutch sentence. A longer one ends with dots.
+
+## The main menu
+
+Station signs in the style of the logo, chosen by Joris on 1 January 2027 from four drawings. Not tried in Unreal yet.
+
+| What | Where |
+|---|---|
+| Which signs there are, and where | `StartPage` in `Ui/src/opening.cpp`, without Unreal; the test `ui_page_start` |
+| What they do | `rvui::Start`: the numbers of `ARvPlayer::PressSheet` |
+| Drawing it, with the logo | `ARvHud::DrawStart` in `RvWindows.cpp` |
+| The signs themselves | `DrawSign` in `Art/src/panel.cpp` |
+
+- **The large sign is what most players want now:** "Continue", with the company and the date of the newest saved game; "Back to the game" when one has begun; "New game" when there is nothing yet.
+- **Leaving:** with a game under way there are "Save and quit" and "Quit without saving", for a guest "Leave this game" and "Quit". Before that only one button at the end of the strip, because nothing can be lost.
+- **The strip at the lower edge** has what is needed less often, as pictures with their words at the mouse: high scores, find more, sound and choices, language, help, credits.
+- **Nothing of a game lies behind it:** no bars, names or money, and the land takes no clicks. Windows that need the screen for themselves (saved games, play together, scenarios, lessons) take the place of the signs; closing them brings the signs back.
+- **The logo glides** from the loading picture to its place while the picture fades, and the signs come up. It is drawn by only one of the two at a time: `ARvHud::Covered`.
+- **Larger letters** make the signs larger and the logo smaller. At 200 per cent there is no room left for it.
+- Long words get smaller letters. In a new language look at the small signs first: about 20 letters fit.
+- The land behind it moves. Who wants it still has only the switch `-RvNoShow` today; [guideline 117 for the Xbox](https://learn.microsoft.com/gaming/accessibility/xbox-accessibility-guidelines/117) asks for a setting.

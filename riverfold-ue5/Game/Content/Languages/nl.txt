@@ -41117,8 +41117,8 @@ to Muziek in Riverfold
 
 # to
 
-en Letters: Nunito by The Nunito Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts/nunito
-to Letters: Nunito van The Nunito Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts/nunito
+en Letters: Nunito by The Nunito Project Authors and Bevan by The Bevan Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts
+to Letters: Nunito van The Nunito Project Authors en Bevan van The Bevan Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts
 
 # to
 
@@ -41623,7 +41623,7 @@ to Afsluiten
 # to
 
 en Quit without saving
-to Afsluiten zonder opslaan
+to Stop zonder opslaan
 
 # to
 
