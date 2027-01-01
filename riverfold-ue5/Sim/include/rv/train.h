@@ -269,6 +269,7 @@ private:
 	std::string Renew(Unit &unit, Scene &scene) override { return this->Replace(static_cast<RealTrain &>(unit), scene, true); }
 	bool ChangeFor(RealTrain &train, Cargo kind, int car, Scene &scene, Answer &answer, bool stop = false); ///< Stop: at a station, for less money.
 	void ChangeHere(RealTrain &train, Scene &scene);
+	bool ChangeAny(RealTrain &train, Scene &scene); ///< Each empty wagon for what still waits most when those before it are full. True: something was changed.
 	int32_t PlaceHolds(RealTrain &train) const; ///< Where each wagon stands beside the platform. Gives the length, in decimetres.
 	void Remove(uint32_t train, Scene &scene);
 	bool Fits(const std::vector<RailCar> &cars, const Scene &scene) const;
@@ -287,6 +288,7 @@ private:
 	std::string NoStop(const std::string &station) const override { return "Trains cannot stop at " + station + ": it has no platform."; }
 	Vec3 PlaceOf(const Unit &unit) const override { return this->HeadOf(static_cast<const RealTrain &>(unit)); }
 	int32_t BuiltOf(const Unit &unit) const override;
+	uint64_t CanCarry(const Unit &unit) const override;
 	int32_t LifeOf(const Unit &unit) const override;
 	bool Stale(const Unit &unit, const Economy &economy) const override;
 	int32_t BestOf(const Unit &unit, int32_t year, int32_t day) const override; ///< The weakest engine counts.

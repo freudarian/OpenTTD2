@@ -486,6 +486,13 @@ static void TestEarn()
 		Cargo now = t.pl.planes.at(id).kind;
 		for (int i = 0; i < 4 * 365 * tune::DAY_TICKS && turns < 3; i++) { t.Step(); if (t.pl.planes.at(id).kind != now) { now = t.pl.planes.at(id).kind; turns++; } }
 		Check(turns == 3, "an aircraft changes for people and mail in turn", turns);
+		/* Now it takes what waits most. */
+		people.any = mail.any = true; people.refit = mail.refit = NOTHING;
+		Check(t.Do(SetOrders{id, {people, mail}}).ok, "orders for any cargo");
+		const int64_t letters = t.e.delivered[int(Cargo::Mail)], guests = t.e.delivered[int(Cargo::People)];
+		for (int i = 0; i < 3 * 365 * tune::DAY_TICKS; i++) t.Step();
+		std::printf("      with any cargo: %d people and %d mail\n", int(t.e.delivered[int(Cargo::People)] - guests), int(t.e.delivered[int(Cargo::Mail)] - letters));
+		Check(t.e.delivered[int(Cargo::People)] > guests, "an aircraft takes what waits most");
 	}
 }
 

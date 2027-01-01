@@ -551,6 +551,11 @@ static void TestEarn()
 	Cargo now = t.sh.ships.at(id).kind;
 	for (int i = 0; i < 6 * 365 * tune::DAY_TICKS && turns < 3; i++) { t.Step(); if (t.sh.ships.at(id).kind != now) { now = t.sh.ships.at(id).kind; turns++; } }
 	Check(turns == 3, "a ship changes for coal and iron ore in turn", turns);
+	there.any = true; there.refit = back.refit = NOTHING; there.load = Loading::Available;
+	t.Do(SetOrders{id, {there, back}});
+	const int64_t coal = t.e.delivered[int(Cargo::Coal)];
+	for (int i = 0; i < 4 * 365 * tune::DAY_TICKS && t.e.delivered[int(Cargo::Coal)] == coal; i++) t.Step();
+	Check(t.sh.ships.at(id).kind == Cargo::Coal && t.e.delivered[int(Cargo::Coal)] > coal, "and for what waits");
 }
 
 /** What happens when docks, shipyards, land and bridges change. */

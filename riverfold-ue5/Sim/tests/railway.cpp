@@ -1114,7 +1114,7 @@ static void Prepare(Test &t, std::vector<uint32_t> &st, std::vector<uint32_t> &s
 	t.Ready();
 	for (int k = 0; k < 4; k++) for (int i = 0; i < 3; i++) for (bool f : {true, false}) { Hit h = t.net->Nearest({k * 1600 + (f ? 334.0 : 146.0), i * 6.0}, 2, Kind::Track); t.Signal(h.edge, h.s, f, i == 2 && k == 1 ? SignalKind::Block : SignalKind::Path); }
 	sheds = {t.Shed(-300, 0), t.Shed(-300, 6), t.Shed(5500, 0)};
-	t.Add(Works::CoalMine, 240, 200); t.Add(Works::PowerStation, 5000, 200); t.Add(Works::CoalMine, 1840, -200);
+	t.Add(Works::CoalMine, 240, 200); t.Add(Works::PowerStation, 5000, 200); t.Add(Works::CoalMine, 1840, -200); t.Add(Works::IronMine, 240, -200); t.Add(Works::Steelworks, 5000, -200);
 }
 static bool Wild(Test &t, Random &r, const std::vector<uint32_t> &st, const std::vector<uint32_t> &sheds, int64_t ticks)
 {
@@ -1132,7 +1132,7 @@ static bool Wild(Test &t, Random &r, const std::vector<uint32_t> &st, const std:
 			uint32_t n = t.Buy(shed, "Kestrel", r.Below(2) ? "Coal wagon" : "Coach", int(wagons));
 			std::vector<Order> o;
 			const uint32_t count = r.Below(3) + 2;
-			for (uint32_t k = 0; k < count; k++) { Order x = Test::To(st[r.Below(4)]); x.calls = r.Below(4) == 0; x.pass = k > 1 && r.Below(4) == 0; x.place = uint8_t(r.Below(3)); x.turn = Side(r.Below(3)); o.push_back(x); }
+			for (uint32_t k = 0; k < count; k++) { Order x = Test::To(st[r.Below(4)]); x.calls = r.Below(4) == 0; x.pass = k > 1 && r.Below(4) == 0; x.place = uint8_t(r.Below(3)); x.turn = Side(r.Below(3)); x.any = r.Below(3) == 0; if (x.any && r.Below(3) == 0) x.load = Loading::FullAny; o.push_back(x); }
 			t.Do(SetOrders{n, o});
 		} else if (!id) continue;
 		else if (what == 3) t.Do(RunTrain{id, r.Below(3) != 0});
@@ -1237,6 +1237,44 @@ static void TestMore()
 		t.Do(SetOrders{id, {there, keep}});
 		t.Run(30000);
 		Check(t.Balanced() && t.News(NewsKind::TrainLost) == 0, "a full train does not change");
+	}
+	{
+		/* Whatever waits: a coal mine and an iron mine at one end, and who takes both at the other. Nothing ever waits at the far end. */
+		Settings s = Quiet();
+		s[Setting::TrainLength] = 600;
+		for (int wagons : {8, 16}) { // The second train is longer than its platforms.
+			Line t(3000, s);
+			const uint32_t coal = t.Add(Works::CoalMine, 100, 120); t.Add(Works::IronMine, 100, -160); t.Add(Works::Steelworks, 3300, 120); t.Add(Works::PowerStation, 3300, -160);
+			const uint32_t id = t.Buy(t.depot, "Kestrel", "Coal wagon", wagons);
+			Order any = t.To(t.a, Loading::FullAll), both = any;
+			any.any = both.any = true; both.refit = Cargo::Coal;
+			Check(!t.Do(SetOrders{id, {both, t.To(t.b)}}).ok, "one cargo and any cargo together is no order");
+			Check(t.Do(SetOrders{id, {any, t.To(t.b)}}).ok, "an order to take whatever waits");
+			bool pure = true, mixed = false;
+			int64_t paid = 0;
+			const bool fine = t.Run(40000, [&] {
+				for (auto &[n, works] : t.e.industries) works.in = {};
+				const RealTrain &x = t.T(id);
+				for (const Hold &h : x.holds) { mixed |= h.kind != x.holds[0].kind; for (const Packet &p : h.load.packets) pure &= p.kind == h.kind; }
+				paid = std::max(paid, -t.e.companies.at(1).years.back().rows[int(Row::NewVehicles)]);
+			});
+			Check(fine && pure && t.Balanced() && std::all_of(t.e.lost.begin(), t.e.lost.end(), [](int64_t n) { return n >= 0; }), "nothing stands in the wrong wagon, and nothing appears or disappears");
+			Check(t.e.delivered[int(Cargo::Coal)] > 0 && t.e.delivered[int(Cargo::IronOre)] > 0, std::to_string(wagons) + " coal wagons also bring the ore that waits beside the coal", double(t.e.delivered[int(Cargo::IronOre)]));
+			Check(mixed, "one train takes some of each when one alone does not fill it");
+			const auto &rated = t.st.all.at(t.a).rated;
+			Check(rated.size() == 2 && rated.contains(Cargo::Coal) && rated.contains(Cargo::IronOre), "only what is made there begins to wait", double(rated.size()));
+			/* The coal mine closes: an empty train that waits for a full load looks again. */
+			t.e.industries.erase(coal);
+			const int64_t before = t.e.delivered[int(Cargo::IronOre)];
+			const bool on = t.Run(40000, [&] { for (auto &[n, works] : t.e.industries) works.in = {}; });
+			Check(on && t.e.delivered[int(Cargo::IronOre)] > before, "without coal it goes on with ore alone", double(t.e.delivered[int(Cargo::IronOre)] - before));
+			/* Nobody takes ore there any more. */
+			for (auto &[n, works] : t.e.industries) if (works.kind == Works::Steelworks) { t.e.industries.erase(n); break; }
+			t.Run(20000);
+			const int64_t last = t.e.delivered[int(Cargo::IronOre)];
+			t.Run(20000);
+			Check(t.e.delivered[int(Cargo::IronOre)] == last, "and what none of its stops takes, it leaves");
+		}
 	}
 	{
 		/* Models after their last year. */

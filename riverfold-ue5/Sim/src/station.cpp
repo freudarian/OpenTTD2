@@ -660,6 +660,8 @@ void Stations::Begin(Caller &c, uint32_t berth, int32_t train_length, std::vecto
 	for (Hold &h : holds) for (Packet &p : h.load.packets) if (p.kind == Cargo::People) { p.seen += c.seen; p.looks += c.looks; }
 	c.seen = c.looks = 0;
 	if (std::all_of(holds.begin(), holds.end(), [&](const Hold &h) { return h.kind == c.refit; })) c.refit = NOTHING; // It is right already.
+	c.chose = false;
+	for (int k = 0; k < CargosEnd(); k++) if (!Carries(b->second.kind, Cargo(k))) c.any &= ~(1ull << k);
 
 	Station::Here here;
 	here.since = tick; here.line = c.line; here.berth = berth;
@@ -674,6 +676,17 @@ void Stations::Begin(Caller &c, uint32_t berth, int32_t train_length, std::vecto
 		r.last = tick; r.kmh = c.kmh; r.age = c.age;
 	}
 	s.here[c.vehicle] = here;
+	/* It comes for these too, so they begin to wait here when somebody brings them. */
+	can |= c.any;
+	for (int k = 0; k < CargosEnd(); k++) {
+		const Cargo kind = Cargo(k);
+		if (!(c.any & Bit(kind)) || s.rated.contains(kind)) continue;
+		bool made = SpecOf(kind).group == CargoGroup::People && s.homes > 0;
+		for (uint32_t id : s.industries) if (auto i = economy.industries.find(id); i != economy.industries.end()) made |= SlotsOf(i->second.kind).Out(kind) >= 0;
+		if (!made) continue;
+		Station::Rated &r = s.rated[kind];
+		r.rating = RATE_START; r.last = tick; r.kmh = c.kmh; r.age = c.age;
+	}
 	/* Who only drives through, or brings nobody and takes nobody, does nothing for the town. */
 	if (s.town && (c.load != Loading::Nothing || c.unload != Unloading::Keep)) this->heard.push_back({Heard::Type::Visit, s.town, s.id, c.company, Cargo::People, 1});
 
@@ -821,11 +834,28 @@ bool Stations::LoadUp(Station &s, Caller &c, Hold &hold, Economy &economy, int32
 	return more;
 }
 
+std::map<Cargo, int64_t> Stations::WaitsFor(const Caller &c) const
+{
+	std::map<Cargo, int64_t> out;
+	if (auto s = this->all.find(c.station); s != this->all.end()) for (const Packet &p : s->second.waiting.packets) if ((c.any & Bit(p.kind)) && this->Boards(s->second, c, p)) out[p.kind] += p.amount;
+	return out;
+}
+
+Cargo Stations::Most(const std::map<Cargo, int64_t> &waits, Cargo now, const SafeFunction<bool(Cargo)> &takes)
+{
+	const auto own = waits.find(now);
+	Cargo best = now;
+	int64_t most = own == waits.end() ? 0 : std::max<int64_t>(own->second, 0);
+	for (const auto &[kind, amount] : waits) if (amount > most && takes(kind)) { best = kind; most = amount; }
+	return best;
+}
+
 void Stations::Changed(Caller &c, const std::vector<Hold> &holds, bool any)
 {
 	if (c.phase != Caller::Phase::Changing) return;
 	c.phase = Caller::Phase::Loading;
 	c.refit = NOTHING;
+	c.chose = true;
 	c.shift = (any ? CHANGE_STAY : 0) + (c.windows > 1 ? SHIFT * c.windows : 0);
 	c.window = 0;
 	auto s = this->all.find(c.station);
@@ -862,7 +892,7 @@ bool Stations::Handle(Caller &c, std::vector<Hold> &holds, Economy &economy)
 		bool more = false;
 		if (c.idle == 0) for (Hold &h : holds) if (here_now(h)) more |= this->Unload(s, c, h, economy, units(h));
 		if (more) return false;
-		if (c.refit != NOTHING) {
+		if (c.refit != NOTHING || (c.any && !c.chose)) {
 			/* First all parts of a long train, because wagons only change when they are empty. */
 			if (c.window + 1 < c.windows) { c.window++; c.shift = SHIFT; return false; }
 			c.phase = Caller::Phase::Changing;
@@ -892,6 +922,11 @@ bool Stations::Handle(Caller &c, std::vector<Hold> &holds, Economy &economy)
 		return false;
 	}
 	if (enough) { c.phase = Caller::Phase::Done; here.wants = 0; return true; }
+	if (c.any && (c.windows > 1 || t % 20 == 0)) {
+		/* Nothing came for an empty wagon, and something else did: it looks again, once in a second. */
+		const std::map<Cargo, int64_t> waits = this->WaitsFor(c);
+		if (!waits.empty() && std::any_of(holds.begin(), holds.end(), [&](const Hold &h) { return h.room > 0 && h.load.Amount() == 0 && !waits.contains(h.kind); })) { c.phase = Caller::Phase::Changing; return false; }
+	}
 	if (c.windows > 1) { c.window = 0; c.shift = SHIFT * c.windows; c.idle++; }
 	return false;
 }
@@ -912,7 +947,7 @@ void Stations::Leave(Caller &c, std::vector<Hold> &holds, Economy &economy)
 		c.last_station = s.id; c.last_stop = c.stop; c.last_tick = tick;
 	}
 	c.phase = Caller::Phase::Away;
-	c.refit = NOTHING;
+	c.refit = NOTHING; c.any = 0; c.chose = false;
 	c.station = c.berth = 0;
 	c.why.clear();
 }
@@ -922,7 +957,7 @@ void Stations::Vanish(Caller &c, std::vector<Hold> &holds, Economy &economy)
 	if (auto s = this->all.find(c.station); s != this->all.end()) s->second.here.erase(c.vehicle);
 	for (Hold &h : holds) { for (Packet &p : h.load.packets) economy.Lose(p); h.load.packets.clear(); }
 	c.phase = Caller::Phase::Away;
-	c.refit = NOTHING;
+	c.refit = NOTHING; c.any = 0; c.chose = false;
 	c.station = c.berth = 0;
 }
 

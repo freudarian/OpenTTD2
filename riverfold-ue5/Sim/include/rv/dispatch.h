@@ -10,6 +10,9 @@ namespace rv {
 
 /* ---------------------------------------------------------------- Orders */
 
+/** What a model can carry, one bit for each kind. */
+template <class Model> uint64_t KindsFor(const Model &m) { uint64_t out = 0; if (m.room > 0) for (int c = 0; c < CargosEnd(); c++) if (m.Takes(Cargo(c))) out |= 1ull << c; return out; }
+
 enum class OrderKind : uint8_t { Station, Waypoint, Depot, NearestDepot, If, COUNT };
 enum class Ask : uint8_t { Full, Reliability, Speed, Age, YearsLeft, ServiceDue, Always, BestReliability, COUNT }; ///< BestReliability: what a service still gives it at its age, in percent.
 enum class Side : uint8_t { Choose, Turn, Through, COUNT };
@@ -28,6 +31,7 @@ struct Order {
 	bool stay = false;                     ///< Stops there.
 	bool even = false;                     ///< Leaves with even distances to the others that share the list. For stations too.
 	Cargo refit = NOTHING;                 ///< Changes the wagons for this. At a station too: after unloading, those that are empty. That costs less than in a depot.
+	bool any = false;                      ///< At a station: changes what is empty for the cargo that waits most there, of what another of its stops takes. Then `refit` is NOTHING.
 	/* A question: if (ask) is less than (or at least) the value, go on with order `jump`. */
 	Ask ask = Ask::Full;
 	bool less = true;
@@ -40,7 +44,7 @@ struct Order {
 	template <class S, class A> static void Fields(S &s, A &a)
 	{
 		a(s.kind, s.target, s.berth, s.load, s.unload, s.calls, s.pass, s.place, s.turn, s.only_due, s.stay, s.even, s.ask, s.less, s.value, s.jump, s.travel, s.stand, s.most_kmh);
-		MaybeCargo(a, s.refit);
+		MaybeCargo(a, s.refit); a.Since(18, s.any);
 	}
 };
 /** One list for one or more trains. */
@@ -251,6 +255,7 @@ protected:
 	virtual int32_t BuiltOf(const Unit &unit) const = 0; ///< Day of its oldest part. A high number when it is empty.
 	virtual int32_t LifeOf(const Unit &unit) const = 0;  ///< Years.
 	virtual int32_t BestOf(const Unit &unit, int32_t year, int32_t day) const = 0; ///< Reliability after a service.
+	virtual uint64_t CanCarry(const Unit &unit) const = 0; ///< After a change too. One bit for each kind.
 	virtual std::string NotReady(const Unit &unit) const = 0;
 	virtual void Forget(Unit &unit) = 0;   ///< Its goal has changed.
 	virtual void Restart(Unit &unit) = 0;  ///< The player lets it drive again: it looks for its way at once.
@@ -296,6 +301,8 @@ protected:
 	bool Wear(Unit &unit, bool moving, Random &random, Scene &scene); ///< Each day. True: it breaks down now.
 	static bool Emptied(Unit &unit);       ///< Nothing is aboard, so it can be changed at a station. Otherwise it tells why not.
 	bool CameInside(Unit &unit, Cargo &refit); ///< A depot: goes on with the orders. True: it stays there.
+	uint64_t MayBring(const Unit &unit, int order, const Scene &scene) const; ///< For Order::any: what it can carry, may stop with at all its stops, and can leave at one of the others. One bit for each kind.
+	static Cargo NextCargo(const Unit &unit, Cargo now, const Scene &scene); ///< For which cargo a vehicle with one hold changes at this station.
 	void Serviced(Unit &unit, bool stay, Scene &scene);
 	void YearEnds(Scene &scene);
 	void ListsMerged(uint8_t from, uint8_t to);
