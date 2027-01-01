@@ -303,6 +303,7 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 | What | Where | How to see it |
 | --- | --- | --- |
 | Land that nobody sees leaves the graphics card after 3 seconds, not after 1,200 frames | [quality.md](quality.md), "The memory of the graphics card" | the usual flight in the full world at Low and Ultra: the highest number in `-card.txt` is about 0.3 and 0.9 GB lower than in 42. Look back after a fast flight: no holes, no land that comes late. As before with `-RvKeepLand` |
+| `-RvFillCard=N`: takes N MB of the card, to test smaller cards (new file RvFill.cpp, off by default) | the same | `CARD="free 2000 5000" LEVELS=0 Scripts/dev.sh levels -RvOpen=full-2020`: 2000 must be much worse. If not, stop and keep the card curves |
 | `-RvCardList`: what fills the card before and after the two long flights, in the log (build for tests) | the same | one run at Low: `-RvTest=card -RvQuality=0 -RvOpen=full-2020 -RvCardList` |
 
 ## Version 43, so far

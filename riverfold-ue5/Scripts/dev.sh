@@ -66,6 +66,10 @@ levels) shift; d=Packaged/Development/Windows/Riverfold; e=$d/Binaries/Win64/Riv
 		kill $p 2> /dev/null; wait $p 2> /dev/null
 		echo "== $n"; [ -e "$f/$n.txt" ] || { echo "FAILED $n: the test did not come to its end"; return; }
 		grep -E "^(test|part|all|street level|low flight) " "$f/$n.txt"; sort -n "$g" | awk 'NR == 1 { a = $1 } { b = $1 } END { if (NR) print "memory of the card: " b " MB, of which " a " MB before or beside the game" }'; }
+	# CARD="free 5000": only the flights, as if the card had so many MB for the game. The rest of it is filled by -RvFillCard.
+	if [ -n "$CARD" ]; then for x in ${SIZES:-1920x1080}; do for q in ${LEVELS:-0 1 2 3}; do for c in $CARD; do
+		sleep 5; n=0; [ $c = free ] || n=$(nvidia-smi --query-gpu=memory.total,memory.used --format=csv,noheader,nounits | tr -d '\r' | awk -F, -v c=$c 'NR == 1 { n = $1 - $2 - c; print n > 0 ? int(n) : 0 }')
+		echo "card $c: $n MB filled"; one card$c-level$q-${x%x*} $x -RvQuality=$q -RvFillCard=$n "$@"; done; done; done; exit; fi
 	for x in ${SIZES:-3440x1440 1920x1080}; do for q in ${LEVELS:-0 1 2 3}; do one level$q-${x%x*} $x -RvQuality=$q "$@"; done; done
 	for q in ${LEVELS:-0 1 2 3}; do run 400 $e -RenderOffscreen -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvShots -RvTest=level$q- -RvQuality=$q "$@"; done; echo "Pictures: $(ls $d/Saved/Shots/level* 2> /dev/null | wc -l) in $d/Saved/Shots"
 	one level-chosen 3440x1440 -RvChoose "$@"; grep -o "Riverfold quality: .*" $d/Saved/Logs/Riverfold.log ;;
