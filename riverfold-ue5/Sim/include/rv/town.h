@@ -82,6 +82,20 @@ struct GreatWork {
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.state, s.which, s.patron, s.paid, s.below, s.building, s.x, s.y, s.since, s.last, s.rest, s.part, s.need, s.got, s.carts); for (auto &c : s.kind) a.OrNone(c, NOTHING); }
 };
 
+/** How a town is laid out. It follows the world and the land where the town begins. Mild: rows in the middle, gardens at the edge. */
+enum class TownLay : uint8_t { Mild, Cold, Desert, Rainforest, Toy, COUNT };
+struct LayRules {
+	double wide;             ///< Radius against a mild town. The heart of a city stays as close together.
+	double gap;              ///< Metres between streets, more than in a mild town.
+	double streets;          ///< Length of the streets of a new town against a mild one.
+	double green_x, green_y; ///< Metres of a square. 0: as its building says.
+};
+inline const LayRules &RulesOf(TownLay lay)
+{
+	static constexpr LayRules list[] = {{1, 0, 1, 0, 0}, {1.3, 18, 1.45, 34, 30}, {0.8, -5, 0.8, 20, 18}, {1.18, 12, 1.25, 30, 28}, {1.15, 8, 1.3, 34, 34}};
+	return list[lay < TownLay::COUNT ? size_t(lay) : 0];
+}
+
 struct TownData {
 	struct Month {
 		int32_t people = 0, jobs = 0, visits = 0;
@@ -130,9 +144,10 @@ struct TownData {
 
 	std::map<Cargo, int32_t> shops;  ///< What came in about the last half year, without what great works took. Changes once a month.
 	uint8_t overfull = 0;            ///< The news has told it.
+	TownLay lay = TownLay::Mild;     ///< Towns of older saves stay as they were.
 
 	Vec2 Centre() const { return {this->x / 1000.0, this->y / 1000.0}; }
-	double Radius() const { return 85 + 7.0 * std::sqrt(double(std::max({this->people, this->homes + this->begun, 40}))); } ///< About how far the houses go.
+	double Radius() const { return 85 + RulesOf(this->lay).wide * 7.0 * std::sqrt(double(std::max({this->people, this->homes + this->begun, 40}))); } ///< About how far the houses go.
 	TownPlace::Size Size() const;
 	int32_t OpinionOf(uint8_t company) const { auto o = this->opinion.find(company); return o == this->opinion.end() ? 0 : o->second; }
 	int GoodStops(int32_t day) const; ///< Stations that vehicles visit often.
@@ -140,7 +155,7 @@ struct TownData {
 	{
 		a(s.id, s.name, s.x, s.y, s.people, s.homes, s.jobs, s.buildings, s.empty, s.begun, s.have, s.pattern, s.axis, s.frozen, s.founder, s.random.state, s.meter, s.prepare, s.street, s.wants_street, s.failed, s.speed);
 		a(s.stops, s.served, s.got, s.got_month, s.opinion, s.refused_until, s.statues, s.exclusive, s.exclusive_until, s.works_until, s.new_buildings_until, s.work_near, s.largest, s.past);
-		a.Since(12, s.great); a.Since(12, s.takes); a.Since(12, s.friends); a.Since(12, s.good_until); a.Since(13, s.shops); a.Since(13, s.overfull);
+		a.Since(12, s.great); a.Since(12, s.takes); a.Since(12, s.friends); a.Since(12, s.good_until); a.Since(13, s.shops); a.Since(13, s.overfull); a.Since(16, s.lay);
 	}
 };
 const char *OpinionWord(int32_t opinion); ///< "terrible" to "excellent"

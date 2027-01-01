@@ -827,6 +827,8 @@ static void SetTones(FPostProcessSettings& S, float Night)
 static bool Deeper() { static const bool bOn = NewLook() && RvHas(TEXT("DeeperDay")); return bOn; }
 static float DayWarmth() { return NewLook() ? 6400 : 6700; }
 static float DayBias() { return Deeper() ? 0.25f : NewLook() ? 0.5f : 0.3f; }
+/* The pictures of version 42: with a high sun pavements read 216 of 255 and lost their pattern, and at nine in the morning 150. So the eye closes a bit at noon, in stops, and the sky gives the shade back what it loses. -RvNoon=0: as in 42. */
+static float NoonLess() { static const float Stops = [] { float S = 0.33f; FParse::Value(FCommandLine::Get(), TEXT("RvNoon="), S); return Deeper() ? S : 0.f; }(); return Stops; }
 static float SkyShare(float Night) { return NewLook() ? FMath::Lerp(1.6f, 1.1f, Night) : 1.1f; }
 
 void ARvWorld::BuildSky()
@@ -917,12 +919,12 @@ double ARvWorld::SunStepFor(const FVector& Way) const
 }
 
 /** How thick the mist is, and its colour. It takes its light from the high blue air, so by day it was a dark blue band along the horizon. Now it is as pale as the sky just above it:
- * the difference between both in pictures of version 40, before the tones of the film. -RvDarkMist: as until then. */
-static void SetMist(UExponentialHeightFogComponent& Mist, const Weather& Sky, float Night)
+ * the difference between both in pictures of version 40, before the tones of the film. In the light of the moon the difference is the same (pictures of 42 at midnight), but not in the red light of a low sun. -RvDarkMist: as until then. */
+static void SetMist(UExponentialHeightFogComponent& Mist, const Weather& Sky, float Dusk)
 {
 	Mist.SetFogDensity(0.0009f * float(1 + 7 * Sky.mist + 2.5 * FMath::Max(Sky.rain, Sky.snow) + Sky.dust * 3));
 	static const bool bDark = FParse::Param(FCommandLine::Get(), TEXT("RvDarkMist"));
-	if (!bDark) Mist.SetSkyAtmosphereAmbientContributionColorScale(FMath::Lerp(FLinearColor(4.6f, 3.7f, 2.25f), FLinearColor::White, Night));
+	if (!bDark) Mist.SetSkyAtmosphereAmbientContributionColorScale(FMath::Lerp(FLinearColor(4.6f, 3.7f, 2.25f), FLinearColor::White, Dusk));
 }
 
 void ARvWorld::UpdateSky(float Delta)
@@ -932,6 +934,7 @@ void ARvWorld::UpdateSky(float Delta)
 	static const bool bWear = RvHas(TEXT("StreetWear"));
 	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("PlainStreets"), bWear && !bPlainStreets ? 0.f : 1.f);
 	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("Grit"), Showing.bCalm || Showing.Detail < 0.8 ? 0.f : 1.f); // The rough stone and plaster of towns, from close by.
+	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("Reach"), float(Showing.Detail)); // How far hedges stand: RvNear.cpp.
 	/* A test that asks for an hour gets its light. The sky does not fall asleep again in this game: after that it holds an hour with about the same sun, in fine weather. */
 	if (bFixed && Pose && Pose->hour >= 0) bAwake = true;
 	if (bFixed && !bAwake && Mist) SetMist(*Mist, Pose ? rvui::WeatherFor(*Pose, {}) : Weather{}, 0); // Pictures of a test have the mist of the game as well.
@@ -1056,14 +1059,15 @@ void ARvWorld::UpdateSky(float Delta)
 
 	/* The eye gets used to the dark, but not all the way: a night must look like one. With a tool in the hand it is as clear as by day. */
 	const float Night = FMath::Max(float(1 - Light.day), 1 - float(FMath::SmoothStep(0.0, 0.4, Light.sun.z)));
-	if (SkyLight) SkyLight->SetIntensity(FMath::Lerp(SkyShare(Night), 2.f, Grey));
+	const float Noon = NoonLess() * float(FMath::SmoothStep(0.5, 0.75, Light.sun.z)) * (1 - Grey) * (1 - float(Sky.white)); // Snow keeps its light.
+	if (SkyLight) SkyLight->SetIntensity(FMath::Lerp(SkyShare(Night) * FMath::Pow(2.f, Noon), 2.f, Grey));
 	static float Clear = 0;
 	Clear = FMath::FInterpTo(Clear, bBuilding ? 1.f : 0.f, Delta, 3);
 	FPostProcessSettings& S = Grade->Settings;
-	/* The clouds themselves take most of the light away, so the eye must be able to follow. */
-	S.AutoExposureMinBrightness = FMath::Lerp(12.6f, 7.4f, Night) - 5 * Grey;
+	/* The clouds themselves take most of the light away, so the eye must be able to follow. Less by night: with 5 stops a few clouds made midnight over a dark sea look like day. */
+	S.AutoExposureMinBrightness = FMath::Lerp(12.6f - 5 * Grey, 7.4f - 2 * Grey, Night);
 	S.AutoExposureMaxBrightness = FMath::Lerp(14.2f, 9.4f, Night);
-	S.AutoExposureBias = FMath::Lerp(DayBias(), FMath::Lerp(-1.0f, 0.2f, Clear), Night) - 0.55f * Grey * (1 - Clear);
+	S.AutoExposureBias = FMath::Lerp(DayBias(), FMath::Lerp(-1.0f, 0.2f, Clear), Night) - 0.55f * Grey * (1 - Clear) - Noon;
 	S.WhiteTemp = FMath::Lerp(DayWarmth(), 7600.f, Night * (1 - Clear));
 	if (NewLook())
 	{
@@ -1085,7 +1089,7 @@ void ARvWorld::UpdateSky(float Delta)
 			Changed->SetScalarParameterValue(TEXT("StormClouds"), float(FMath::Clamp(FMath::Max(Sky.thunder, Sky.rain - 0.3), 0.0, 0.6)));
 		}
 	}
-	if (Mist) SetMist(*Mist, Sky, Night);
+	if (Mist) SetMist(*Mist, Sky, Night * float(FMath::SmoothStep(-0.14, -0.02, Light.sun.z))); // Until the moon has all its light: see Lux.
 
 	/* Wet streets, snow on the ground, lamps and windows. */
 	if (SkyValues)
@@ -1312,11 +1316,8 @@ static FRvStationsChanged StationsChanged(const Layout* Old, const Layout* New)
 	const Layout &A = Old ? *Old : Nothing, &B = New ? *New : Nothing;
 	FRvStationsChanged Out;
 	auto SameLine = [](const std::vector<Vec2>& P, const std::vector<Vec2>& Q) { return std::equal(P.begin(), P.end(), Q.begin(), Q.end(), [](const Vec2& S, const Vec2& T) { return S.x == T.x && S.y == T.y; }); };
-	/* All that is kept of a slab and of a berth: see their Fields. */
-	auto SameSlab = [&](const Slab& P, const Slab& Q) {
-		return P.station == Q.station && P.left == Q.left && P.right == Q.right && P.width == Q.width && P.z == Q.z && P.hall == Q.hall && P.stairs == Q.stairs && P.bays == Q.bays && P.dock == Q.dock && P.shore == Q.shore
-			&& P.rig == Q.rig && P.field == Q.field && P.door == Q.door && P.door_way == Q.door_way && P.roof == Q.roof && P.cover == Q.cover && P.rails == Q.rails && SameLine(P.line, Q.line);
-	};
+	auto SameSlab = [](const Slab& P, const Slab& Q) { return P == Q; };
+	/* All that is kept of a berth: see its Fields. */
 	auto SameBerth = [&](const Berth& P, const Berth& Q) {
 		return P.station == Q.station && P.kind == Q.kind && P.edge == Q.edge && P.from == Q.from && P.to == Q.to && P.side == Q.side && P.yard == Q.yard && P.bay == Q.bay && P.rails == Q.rails && SameLine(P.line, Q.line);
 	};

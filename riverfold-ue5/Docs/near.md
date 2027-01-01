@@ -152,6 +152,10 @@ shortcut: the rules know no days of the week, so offices are as busy on every da
 
 Picture: project file riverfold-art/unreal-life/people-by-place.png.
 
+Since 43 a street with doors has as many people as one without: most who use a door are inside for more than half of the time, so `AddLife` asks for twice as many (in `look-42-offices` 12 people were within 60 m by the sums, now 35). Near offices there are 12 for each 100 m of pavement instead of 3 to 9. In winter a quarter of those in suits wears a coat with a scarf over it, elsewhere 60%.
+
+When there are more people than the limit in `AddLife` (1000 pieces, 1400 with elbows), all are seen a little less far, so the farthest go one by one (`FRvLife::Far`). Tried in six places near offices of a full world of 2020 without Unreal (project files `riverfold-measure/review-43/cap2.cpp`): 85 to 140 m, and the limit is kept within 2%.
+
 ## Birds and deer (version 42)
 
 Joris, 2026-12-31: "maybe some city birds flying and seagulls above the harbors", "maybe we can use a deer in the forrest? make the world more come to life?" Not built in Unreal. Four new pieces, `Deer_Neck`, `Deer_Arm`, `Deer_Thigh` and `Deer_Shin`, and new shapes for the deer: 1449 in all with the three of the lived-in look, **all assets again**. Everything is in `Private/RvAnimals.cpp`; how they move is in `Art/LIFE.md`.
@@ -188,6 +192,10 @@ shortcut: the pack's fawn doesn't lower its head to the grass, and the pack's de
 The underside of a gull's wing is white since 44: in the shade it was a dark blue shape before the snow (look-42-gulls).
 
 Look at this in Unreal: a harbour from 200 m with a ship that arrives and leaves (gulls must not fly through its masts or the cranes); a square of a town with the camera low, until the pigeons fly and come down on chimneys; the same places at dusk; frame time with `-RvAnimals=0` and without.
+
+Since version 43 the pigeons of a square live on its largest free spot (`FlockSpot` in `town.h`): not in a stall, a bench or the bandstand, and not close to the street. The people of the square choose no place there, so they chase the birds up less often: measured without Unreal, the birds sit 71% of the day instead of 61%. Pigeons and people on a square stand on its paving, which follows the land; until 42 they floated up to 70 cm above it.
+
+The picture `42-pigeons` of version 42 showed no bird, and its check said that all was well, because it did not look for birds. Very likely they were flying, above the camera. Now `birds NAME HOUR NUMBER METRES` in `looks.cpp` keeps them on the ground (`ARvWorld::bTame`), waits until so many pieces of that name are given to the graphics card there, looks at their middle, and fails when too few are in the picture, or none. A bird behind a tree still counts.
 
 shortcut: no pigeons on a square where a house within 45 m stands higher than 39 m above it, because they would have to fly between towers. Gulls and deer don't look out for other ships or single trees.
 
@@ -376,7 +384,7 @@ The land between farms is painted as fields by `M_Land`, and their edges were fl
 
 In nfull-2020, one look every 1.5 km: 2,133 squares with 48,500 pieces, about 23 in a square; at a busy place 800 within 230 m.
 
-To check in Unreal: hedges stand on the painted strips, also 15 km from the middle of the map; none on a road, a track or in a farm's field; no jump at 420 m that catches the eye; speed of the low flight with and without `-RvNoHedges`.
+To check in Unreal: hedges stand on the painted strips, also 15 km from the middle of the map; none on a road, a track or in a farm's field; no jump at 420 m (210 m at Low, 294 m at Medium) that catches the eye; speed of the low flight with and without `-RvNoHedges`.
 
 Picture: project file riverfold-art/unreal-life/hedges.png. Its ground is coloured by hand, not by the material.
 

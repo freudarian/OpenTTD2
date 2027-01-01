@@ -159,7 +159,7 @@ void ARvWorld::UpdateBoarding(double Now)
 						CarDoors.FindOrAdd(uint64(T.Id) << 8 | uint8(c)).bLeft = (On.y - P.Y) * Along.X - (On.x - P.X) * Along.Y > 0;
 					}
 					const FRvBoarding::FSite& At = SiteOf(*L);
-					return bIn ? art::WayToTrain(At.Site, S, bRight, Seed) : art::WayOffTrain(At.Site, At.Room, L->hall, S, bRight, Seed);
+					return bIn ? art::WayToTrain(At.Site, S, bRight, Seed) : art::WayOffTrain(At.Site, At.Room, L->hall_way != 0 ? -1 : L->hall, S, bRight, Seed);
 				},
 				[&](uint64 Seed) -> std::vector<art::V3> {
 					double S = 0; bool bRight = false;

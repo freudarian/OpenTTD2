@@ -79,8 +79,8 @@ std::optional<Freight> FreightFor(const World &w, const Halts &halts)
 		if (near >= best) continue;
 		for (auto &[ib, b] : all) if (works(b) && SlotsOf(b.kind).In(c) >= 0) {
 			const double way = (a.site->Middle() - b.site->Middle()).Length();
-			/* A power station takes coal for ever. A mill stops when nobody fetches the food, after one to three years, and a steelworks waits for the ore that somebody else must bring. */
-			double sure = 1e6;
+			/* With real stocks a power station takes coal for ever. A mill stops when nobody fetches the food, after one to three years, and a steelworks waits for the ore that somebody else must bring. */
+			double sure = w.Money()->settings[Setting::RealStocks] ? 1e6 : 0;
 			for (const Recipe &r : SpecOf(b.kind).recipes) if (r.in[0].amount && r.in[0].kind == c && !r.in[1].amount) sure = std::min(sure, r.out[0].amount || r.out[1].amount ? 6000.0 : 0.0);
 			if (way < LEAST || way > MOST || near + way + sure >= best) continue;
 			best = near + way + sure;
@@ -222,7 +222,8 @@ NextStep StepOf(const World &w, const Ask &me, const Hand *hand, const std::vect
 		Each(w, Kind::Train, company, look);
 		halts = HaltsOf(w, company, true);
 	}
-	if (far == 5 && kind == Kind::Train) { NextStep s = Told(At::Done, "Well done, your railway earns money. Before a second train comes on the same track, it needs signals and a place to pass. Carry away what the works at the end make too: when their store is full, they take no more.", "Money"); s.done = true; return s; }
+	if (far == 5 && kind == Kind::Train) { NextStep s = Told(At::Done, w.Money()->settings[Setting::RealStocks] ? "Well done, your railway earns money. Before a second train comes on the same track, it needs signals and a place to pass. Carry away what the works at the end make too: when their store is full, they take no more."
+			: "Well done, your railway earns money. Before a second train comes on the same track, it needs signals and a place to pass. Carry away what the works at the end make too: that pays once more.", "Money"); s.done = true; return s; }
 	if (far == 5) { NextStep s = Told(At::Done, "Well done, this line earns money. Stops cost money every month, so buy some more vehicles for the same line. Longer ways pay more.", "Money"); s.done = true; return s; }
 
 	Sort sort = rail ? Sort::Train : Sort::Bus;

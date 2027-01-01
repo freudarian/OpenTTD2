@@ -50,6 +50,15 @@ struct FRvGround
 	uint8 At(double x, double y) const { const int32 X = FMath::FloorToInt((x - Low.x) / 4), Y = FMath::FloorToInt((y - Low.y) / 4); return X < 0 || Y < 0 || X >= N || Y >= N ? 1 : Is[Y * N + X]; }
 };
 
+double RvFlockOn(const Terrain& Land, const Network& Net, const Building& Square, art::V3& Middle)
+{
+	if (Square.great == GreatStep::None) return art::FlockSpot(RvTownArt(Land, Net, Square, nullptr), Middle);
+	/* On a great one beside the fountain, not between its gate, the lake and the coffee tables. */
+	const Vec2 M = Square.p.XY() + Square.Front() * (8 * Square.depth / 70 - 6);
+	Middle = {M.x, M.y, Square.p.z};
+	return 2.8;
+}
+
 /** The animals in one square of LIFE_CELL metres. Runs on a worker. What it gives may only be used while the world is there. */
 static std::vector<art::Herd> AnimalsOn(const TSharedPtr<FRvShared, ESPMode::ThreadSafe>& Shared, const FRvMoment& Now, const FIntPoint& Key, art::LifeLand Climate, bool bNight)
 {
@@ -98,12 +107,12 @@ static std::vector<art::Herd> AnimalsOn(const TSharedPtr<FRvShared, ESPMode::Thr
 	if (bPigeons && Now.Homes) for (const BuildingPtr& S : Now.Homes->Near(Low, Top))
 	{
 		if (S->kind != BuildingKind::Square || !Here(S->p.XY()) || (S->great != GreatStep::None && S->great != GreatStep::Finished)) continue;
-		/* Beside the fountain or statue in its middle. On a great one that is not between its gate, the lake and the coffee tables. */
-		const bool bGreat = S->great != GreatStep::None;
-		const double Turn = S->id * 2.4, Wide = FMath::Clamp((FMath::Min(S->width, S->depth) / 2 - 3.2) / 2, 1.2, 2.8);
-		const Vec2 M = S->p.XY() + (bGreat ? S->Front() * (8 * S->depth / 70 - 3.2 - Wide) : Vec2{FMath::Cos(Turn), FMath::Sin(Turn)} * (3.2 + Wide));
 		art::Herd H;
-		H.kind = art::Animal::Pigeons; H.middle = {M.x, M.y, S->p.z}; H.radius = Wide;
+		H.kind = art::Animal::Pigeons; H.radius = RvFlockOn(Ground, *Now.Net, *S, H.middle);
+		if (H.radius <= 0) continue;
+		const Vec2 M{H.middle.x, H.middle.y};
+		/* The paving of a square follows the land. A great one is level. */
+		if (S->great == GreatStep::None) H.ground = [Shared](double x, double y) { return Shared->World->land.Height(x, y) + 0.03; };
 		H.count = 10 + S->id % 5; H.seed = uint64(S->id) | 1ull << 46; H.size = 1.6;
 		H.high = 12;
 		for (const BuildingPtr& B : Now.Homes->Near(M - Vec2(45, 45), M + Vec2(45, 45))) if (B->kind != BuildingKind::Square && B->kind != BuildingKind::Park) H.high = FMath::Max(H.high, B->p.z + B->floors * art::CITY_FLOOR + 6 - S->p.z);
@@ -121,7 +130,6 @@ static std::vector<art::Herd> AnimalsOn(const TSharedPtr<FRvShared, ESPMode::Thr
 		H.free = [Shared, Quay, Out](double x, double y) { return (Vec2{x, y} - Quay).Dot(Out) > 20 && Shared->World->land.Water(x, y) != Terrain::NO_WATER; };
 		Herds.push_back(H);
 	}
-	/* A square is paved at one height, whatever the land below it does. */
 	for (art::Herd& H : Herds) { H.land = Climate; if (H.high <= 0) H.ground = [Shared](double x, double y) { return Shared->World->land.Height(x, y); }; }
 	return Herds;
 }
@@ -458,6 +466,7 @@ void ARvWorld::AddAnimals()
 			if (Sky.degrees > 13) for (const auto& [Key, C] : HomeCells) if (FVector::Dist2D(C.In().Origin / 100, M) < 500) for (const FRvSmoke& T : C.In().Smoke)
 				if (T.Site == RV_HEARTH && Own.Seats.size() < 14 && FVector::Dist2D(FVector(T.Mark.at.x, T.Mark.at.y, 0), M) < 45) Own.Seats.push_back(T.Mark.at - art::V3{0, 0, 0.05});
 		}
+		Own.Nerves.tame = bTame;
 		art::Stir(H, Own.Nerves, bPigeons ? ForPigeons : ForDeer, Own.Seats, Seconds, bNight);
 		art::PoseAnimals(H, View, Parts, &Own.Nerves, bPack && !bPigeons ? &Deer : nullptr);
 	}

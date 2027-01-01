@@ -309,6 +309,10 @@ private:
 	/* Stations: see station_world.cpp. */
 	Result RemovePlatform(uint8_t player, uint32_t part, Vec2 at);
 	void Platforms(LayoutPtr now, StationStyle style = StationStyle::Village);
+	uint8_t SquareFor(const Slab &slab, uint8_t most) const;
+	void SetSlab(const Slab &slab);
+	void MonthOfSquare(const Station &station);
+	void SquaresNear(const std::vector<int> &tiles);
 	void FollowSettings();
 	bool Holds(const Layout &layout, const Network &net) const;
 	void TellTowns();

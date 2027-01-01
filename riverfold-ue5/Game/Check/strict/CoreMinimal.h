@@ -35,8 +35,8 @@ typedef std::int64_t int64; typedef std::uint64_t uint64; typedef wchar_t TCHAR;
 #define UE_SMALL_NUMBER 1e-8f
 #define UE_ARRAY_COUNT(a) (sizeof(a) / sizeof((a)[0]))
 #define FORCEINLINE inline
-#define check(x) ((void)(x))
-#define checkf(x, ...) ((void)(x))
+#define check(x) { (void)(x); }
+#define checkf(x, ...) { (void)(x); }
 #define ensure(x) (bool(x))
 #define UCLASS(...)
 #define USTRUCT(...)
@@ -48,7 +48,7 @@ typedef std::int64_t int64; typedef std::uint64_t uint64; typedef wchar_t TCHAR;
 #define RV_JOIN(a, b, c) RV_JOIN2(a, b, c)
 #define GENERATED_BODY() RV_JOIN(CURRENT_FILE_ID, _, __LINE__)
 #define DEFINE_LOG_CATEGORY_STATIC(...)
-#define UE_LOG(a, b, ...) RvLog(__VA_ARGS__)
+#define UE_LOG(a, b, ...) { RvLog(__VA_ARGS__); } // A block, as in the engine: "if (x) UE_LOG(...); else" does not compile there.
 template <class A> constexpr bool RvPrints = std::is_arithmetic_v<A> || std::is_enum_v<A> || std::is_pointer_v<A> || std::is_array_v<A>;
 /* Unreal reads the text of Printf and UE_LOG while compiling: it must be a literal, and each %d and %s must get its own kind of value. */
 template <class A> constexpr char RvKindOf()

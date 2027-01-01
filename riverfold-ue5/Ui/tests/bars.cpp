@@ -446,10 +446,12 @@ static void TestWhole()
 		}
 		if (kind == rv::Kind::Track) Check(over + level > 2 && !wrong, "a track across an own one goes over it, or says that trains wait there", over * 100 + level * 10 + wrong);
 		b.hand->line = {};
-		int lines = 0, both = 0, pulled = 0, led = 0, away = 0, tried = 0, built = 0, on_ends = 0;
+		auto text = [&](int id) { for (const Sheet sheet = Make(*w, b.hand->ask); const Part &p : sheet.parts) for (const Button &x : p.buttons) if (x.id == id) return x.text; return std::string(); };
+		int lines = 0, priced = 0, still = 0, both = 0, pulled = 0, led = 0, away = 0, tried = 0, built = 0, on_ends = 0;
 		double slowest = 0;
 		std::map<std::string, int> no;
-		for (int n = 0; n < 80 && lines < 8; n++) {
+		/* About one line in three has a second way, so look on until three have one. */
+		for (int n = 0; n < 160 && (lines < 8 || (both < 3 && lines < 16)); n++) {
 			const Vec2 at{double(random.Below(6400)) - 3200, double(random.Below(6400)) - 3200}, to{double(random.Below(6400)) - 3200, double(random.Below(6400)) - 3200};
 			if ((to - at).Length() < 1500 || w->land.Water(at.x, at.y) != Terrain::NO_WATER || w->land.Water(to.x, to.y) != Terrain::NO_WATER || w->Net()->Nearest(at, 60, kind).edge || w->Net()->Nearest(to, 60, kind).edge) continue;
 			b.hand->line = {};
@@ -473,17 +475,32 @@ static void TestWhole()
 			lines++;
 			auto pale = [&](const Preview &x) { int count = 0; for (const Mark &m : x.marks) count += m.tone == Tone::Dim && m.points.size() > 1; return count > 0; };
 			both += pale(p);
-			/* Pull the line in the middle, 150 m aside. */
+			/* The window shows what both ways cost, without a click and without the mouse over a button. */
+			frame(at, false);
+			const std::array<int64_t, 2> &prices = b.hand->ask.prices;
+			priced += p.commands.size() == 1 && prices[0] == p.cost && (prices[1] >= 0) == pale(p) && (!pale(p) || ToldBy(p, "Price of the flat way") == Cash(prices[1]))
+				&& text(40) == "Cheap: " + Cash(prices[0]) && text(45) == "Build it for " + Cash(prices[0]);
+			/* The mouse on its way to the button asks no new question. */
+			Hand there = *b.hand;
+			there.at = there.at + Vec2{500, 300};
+			still += Think(*w, there).key == Think(*w, *b.hand).key;
+			/* Pull the line in the middle, 150 m aside, and to the other side when a hill is in the way. */
 			std::vector<Vec3> line;
 			for (const Mark &m : p.marks) if (m.tone == Tone::Good && m.points.size() > 1) line.insert(line.end(), m.points.begin(), m.points.end());
-			const Vec2 middle = line[line.size() / 2].XY(), aside = middle + (to - at).Unit().Left() * 150;
-			frame(middle, true); frame(aside, true); frame(aside, false);
-			const Preview other = See(*w, *b.hand);
-			double least = 1e9;
-			for (const Mark &m : other.marks) if (m.tone == Tone::Good) for (const Vec3 &q : m.points) least = std::min(least, (q.XY() - aside).Length());
-			if (other.ok) { pulled++; led += b.hand->line.through.size() == 1 && least < 6; }
-			click(aside);
-			away += b.hand->line.through.empty();
+			const Vec2 middle = line[line.size() / 2].XY();
+			bool found = false, gone = true;
+			for (double side : {150.0, -150.0}) if (!found) {
+				const Vec2 aside = middle + (to - at).Unit().Left() * side;
+				frame(middle, true); frame(aside, true); frame(aside, false);
+				const Preview other = See(*w, *b.hand);
+				double least = 1e9;
+				for (const Mark &m : other.marks) if (m.tone == Tone::Good) for (const Vec3 &q : m.points) least = std::min(least, (q.XY() - aside).Length());
+				found = other.ok;
+				led += found && b.hand->line.through.size() == 1 && least < 6;
+				click(aside);
+				gone &= b.hand->line.through.empty();
+			}
+			pulled += found; away += gone;
 			/* Building, only with the button. */
 			click(at + (to - at).Unit().Left() * 900);
 			const auto was = w->Net();
@@ -500,6 +517,8 @@ static void TestWhole()
 		for (auto &[why, times] : no) std::printf("       %d times: %s\n", times, why.c_str());
 		Check(lines >= 6, name + "the game finds a way", lines);
 		Check(both >= 3, name + "and often a second one, paler", both);
+		Check(priced == lines, name + "the window shows the price of both ways", priced);
+		Check(still == lines, name + "the mouse moves without a new answer", still);
 		Check(pulled >= 3 && led == pulled && away == lines, name + "a pull leads it over another place, a click takes that back", led);
 		Check(tried >= 5 && built >= tried - 1 && on_ends == built, name + "the button builds it from end to end", built);
 		/* Others build all the time. Far away that changes nothing. Beside the line the game looks once more, and the click is not lost. */

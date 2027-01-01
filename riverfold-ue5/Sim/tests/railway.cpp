@@ -890,6 +890,24 @@ static void TestYard()
 		near_by.Run(3000, [&] { const RealTrain &r = near_by.T(x); if (r.state == TrainState::AtStation && !out) { out = true; near_by.T(x).serviced = near_by.e.clock.day - 1000; } back |= out && r.state == TrainState::InDepot; });
 		Check(out && back, "a train turns around for a depot just behind it");
 	}
+	{
+		/* Its two stations lie far from the only depot. It goes there when it has waited very long, not before. */
+		Settings breaks = Quiet();
+		breaks[Setting::Breakdowns] = 1;
+		Line far_off(6000, breaks);
+		far_off.Track({6400, 0}, {8400, 0});
+		const uint32_t end = far_off.Track({8400, 0}, {8600, 0});
+		far_off.Ready();
+		const uint32_t c = far_off.Platform(end);
+		for (int times : {2, tune::LONG_DUE}) {
+			const uint32_t x = far_off.Buy(far_off.depot, "Kestrel", "Coal wagon", 2);
+			far_off.Do(SetOrders{x, {Test::To(far_off.b), Test::To(c)}});
+			bool out = false, back = false;
+			far_off.Run(30000, [&] { const RealTrain &r = far_off.T(x); if (r.state == TrainState::AtStation && !out) { out = true; far_off.T(x).serviced = far_off.e.clock.day - tune::DAYS_SERVICE * times; } back |= out && r.state == TrainState::InDepot; if (out && times < tune::LONG_DUE) far_off.T(x).serviced = far_off.e.clock.day - tune::DAYS_SERVICE * times; });
+			Check(out && back == (times == tune::LONG_DUE), "a far depot is for a train that has waited very long, times", times);
+			far_off.Do(SendToDepot{x, true}); far_off.Run(40000, [&] {}); far_off.Do(SellCars{x, 0, 0});
+		}
+	}
 	Settings s = Quiet();
 	s[Setting::FirstYear] = 1954;
 	Line t(1500, s);
@@ -1180,6 +1198,7 @@ static void TestMore()
 		bool pure = true;
 		Cargo now = t.T(id).holds[0].kind;
 		const bool fine = t.Run(60000, [&] {
+			for (auto &[n, works] : t.e.industries) works.in = {}; // Room for a whole train: with less, only the empty wagons change.
 			const RealTrain &x = t.T(id);
 			for (const Hold &h : x.holds) { pure &= h.kind == x.holds[0].kind; for (const Packet &p : h.load.packets) pure &= p.kind == h.kind; }
 			if (x.holds[0].kind != now) { now = x.holds[0].kind; turns++; }
@@ -1191,6 +1210,7 @@ static void TestMore()
 		/* What nobody takes stays aboard, and those wagons stay as they are. */
 		Order keep = t.To(t.b, Loading::Available, Unloading::Keep);
 		keep.refit = Cargo::IronOre;
+		for (int k = 0; k < 5000 && t.T(id).state != TrainState::AtStation; k++) t.Step(); // New orders on the way would make it search again, in the middle of its platform.
 		t.Do(SetOrders{id, {there, keep}});
 		t.Run(30000);
 		Check(t.Balanced() && t.News(NewsKind::TrainLost) == 0, "a full train does not change");
@@ -1371,6 +1391,17 @@ static void TestMore()
 /** Signals, depots and waypoints as the player draws them, on the land of the first region. */
 static void TestBuild()
 {
+	{
+		/* Undo takes away the newest track, and with it a page of the list. What it crossed must forget it. */
+		Test t;
+		const uint32_t a = t.Track({0, 0}, {200, 0});
+		const auto few = std::make_shared<Network>(*t.net);
+		for (int i = 0; i < 140; i++) t.Track({0, 100.0 + 20 * i}, {50, 100.0 + 20 * i});
+		t.Track({100, -50}, {100, 50});
+		const auto rails = std::make_shared<Rails>();
+		const Tracks all(std::make_shared<Network>(*t.net), rails, nullptr), less(few, rails, &all);
+		Check(all.Fouled(a, 100) && !less.Fouled(a, 100), "a track forgets the one across it when undo takes that away");
+	}
 	Test t;
 	t.net = std::make_shared<Network>(*Region().Net()); t.houses = *Region().Houses();
 	t.rail.SetRails(t.net, t.rail.Plan());

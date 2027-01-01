@@ -1028,6 +1028,10 @@ en Rivals with aircraft
 # to
 en Whether companies of the computer may begin new lines with aircraft. What they have stays.
 # to
+en Real stocks
+# to
+en Harder: a works needs all its supplies together, and takes no more when its stores are full. Otherwise it takes everything, and makes something of each supply by itself.
+# to
 en January
 # to
 en February
@@ -1066,11 +1070,15 @@ en It works at half speed because of the recession.
 # to
 en It works.
 # to
+en It rests, because no station collects the {1}.
+# to
 en It rests. Its store is full, and no station collects the {1}.
 # to
 en It stands still, because its store for {1} is full.
 # to
 en It stands still, because there are no trees left around it.
+# to
+en Nobody has brought anything lately. It takes {1}.
 # to
 en Has {1}, waits for {2}.
 # to
@@ -1132,9 +1140,9 @@ en Nobody carries its cargo away
 # to
 en Business is good, so it builds
 # to
-en {1} has no room for more {2}, because its store for {3} is full. It works again when somebody carries that away{4}
+en {1} has hardly any room for more {2}, because its store for {3} is full. It works again when somebody carries that away{4}
 # to
-en {1} has no room for more {2}, because it waits for {3}. It works again when somebody brings that.
+en {1} has hardly any room for more {2}, because it waits for {3}. It works again when somebody brings that.
 # to
 en {1} makes very little now. Without good transport it will close.
 # to
@@ -1149,6 +1157,8 @@ en {1} is being built.
 en {1} cannot grow without {2}.
 # to
 en The shops of {1} have no {2} to sell.
+# to
+en Nobody brings {1} to {2}.
 # to
 en {1} stands still and waits for {2}.
 # to
@@ -7616,7 +7626,9 @@ en With half of the usual slopes. It is longer or dearer
 # to
 en Build it
 # to
-en Builds the line that you see, for the price beside it
+en Build it for {1}
+# to
+en Builds the line that you see
 # to
 en Straight
 # to
@@ -7849,6 +7861,8 @@ en Click on the hangar of your airport. There you buy aircraft.
 en Click on your depot. There you buy vehicles.
 # to
 en Well done, your railway earns money. Before a second train comes on the same track, it needs signals and a place to pass. Carry away what the works at the end make too: when their store is full, they take no more.
+# to
+en Well done, your railway earns money. Before a second train comes on the same track, it needs signals and a place to pass. Carry away what the works at the end make too: that pays once more.
 # to
 en Well done, this line earns money. Stops cost money every month, so buy some more vehicles for the same line. Longer ways pay more.
 # to
@@ -8118,7 +8132,7 @@ en They are chosen already.
 # Ui garage
 en Helicopter
 # to
-en {1} has no room for more {2}. {3}
+en {1} has hardly any room for more {2}. {3}
 # to
 
 # Ui groups
@@ -8513,6 +8527,10 @@ en It needs
 en Iron ore
 # to
 en Store
+# to
+en From 100 come
+# to
+en What it makes of 100 that come. Each supply makes something by itself, and it always takes everything
 # to
 en Came last month
 # to
@@ -9114,7 +9132,11 @@ en Last change
 # to
 en In stock {1} of {2}, came {3} and used {4} this month
 # to
+en Came {1} and used {2} this month
+# to
 en Ready {1} of {2}, made {3} and taken {4} this month
+# to
+en Made {1} and taken {2} this month
 # to
 en Width, depth and floors
 # to
@@ -13336,6 +13358,12 @@ en Very slow
 # to
 en Everything costs three times as much. Each line has to be planned well
 # to
+en Take everything
+# to
+en Harder: a works needs all its supplies together, and takes no more when its stores are full
+# to
+en A works always takes and pays what you bring, and makes something of each supply by itself
+# to
 en Nature
 # to
 en Towns and industries
@@ -14326,9 +14354,15 @@ en In which
 # to
 en {1} for it.
 # to
+en Five more
+# to
+en Buy five at once that share its orders. Then click on Start all
+# to
 en Buy another one that shares its orders
 # to
 en Buy another one with a list of orders of its own
+# to
+en Bought. They wait for you to start them
 # to
 en It brings {1}
 # to

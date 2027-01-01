@@ -200,7 +200,7 @@ static void TestLoops()
 		for (int half = 0; half < 20 && all.size() < 3; half++) {
 			Run(w, World::MONTH * 6);
 			jams += w.Rail()->jams.size();
-			for (auto &[id, r] : w.Others().all) for (const RivalLine &l : r.lines) if (l.kind == RivalLine::Kind::Train) { if (l.vehicles.size() > all.size()) all = l.vehicles; Check(l.vehicles.size() <= l.loops + 1, "never more trains than fit", double(l.loops)); }
+			for (auto &[id, r] : w.Others().all) for (const RivalLine &l : r.lines) if (l.kind == RivalLine::Kind::Train) { if (l.cargo == Cargo::People && l.vehicles.size() > all.size()) all = l.vehicles; Check(l.vehicles.size() <= l.loops + 1, "never more trains than fit", double(l.loops)); }
 		}
 		most = std::max(most, all.size());
 		if (all.size() < 3) continue;
@@ -213,7 +213,7 @@ static void TestLoops()
 		break;
 	}
 	Check(most > 2, "more than two trains on a line", double(most));
-	/* Trains that follow each other share the passengers, so the last one may find few of them. */
+	/* Trains that follow each other share the passengers, so the last one may find few of them. Not with freight: a train that waits until it is full may arrive only once in two years. */
 	Check(least > 0, "all of them earn money", double(least) / 100);
 	Check(sum > 200000 * 100, "and the line as a whole earns well", double(sum) / 100);
 	Check(jams == 0, "nobody stands face to face", double(jams));

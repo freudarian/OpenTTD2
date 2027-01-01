@@ -1312,10 +1312,11 @@ static void PlaceFolk()
 		}
 		return c;
 	};
-	const Count city = count(Folk::City, 1995, 9, false), rush = count(Folk::Office, 1995, 8, false), night = count(Folk::Office, 1995, 23, false), old = count(Folk::Office, 1930, 8, false), farm = count(Folk::Country, 1995, 9, false), winter = count(Folk::Country, 1995, 9, true, LifeLand::North);
+	const Count city = count(Folk::City, 1995, 9, false), rush = count(Folk::Office, 1995, 8, false), night = count(Folk::Office, 1995, 23, false), old = count(Folk::Office, 1930, 8, false), farm = count(Folk::Country, 1995, 9, false), frost = count(Folk::Office, 1995, 8, true), winter = count(Folk::Country, 1995, 9, true, LifeLand::North);
 	std::printf("people of a place: %d; parts %zu, offices %zu, country %zu; triangles of bodies %zu, %zu, %zu\n", city.people, city.parts, rush.parts, farm.parts, city.triangles, rush.triangles, farm.triangles);
 	for (const Count &c : {rush, night, old, farm, winter}) CHECK(std::abs(c.people - city.people) < city.people * .15 && c.parts < city.parts * 1.05 && c.triangles < city.triangles * 1.1, "a crowd costs more: %d people, %zu parts, %zu triangles", c.people, c.parts, c.triangles);
 	CHECK(city.office + city.straw == 0 && rush.office > rush.people * .35 && night.walk < rush.walk * .85 && old.office == 0, "in suits: %d, %d by day, %d by night, %d in 1930", city.office, rush.walk, night.walk, old.office);
+	CHECK(frost.office > rush.office * .5, "in suits in winter: %d, otherwise %d", frost.office, rush.office);
 	CHECK(farm.straw > farm.people * .15 && farm.office == 0 && winter.straw == 0, "straw hats: %d in summer, %d in winter", farm.straw, winter.straw);
 	/* The hour goes on while they walk: whoever is still at the same place wears the same. */
 	LifeView v; v.far = 1e6; v.year = 1995; v.folk = Folk::Office; v.hour = [](double s) { return std::fmod(s / 60, 24.0); };
@@ -1523,6 +1524,21 @@ static void Animals()
 		}
 	}
 	CHECK(small > 0, "no deer was at the edge of what is shown");
+	/* Each square has a free spot for its pigeons. For a picture they come down and stay, whoever comes. */
+	for (double wide : {18.0, 22.0, 26.0}) for (uint64_t seed = 1; seed < 7; seed++) {
+		TownArt square; square.kind = Town::Square; square.seed = seed; square.width = wide; square.depth = 24; square.trade = 1; square.ground = [](double x, double) { return -.3 - .01 * x; };
+		V3 at; const double room = FlockSpot(square, at);
+		CHECK(room > 1.5 && at.z < -.1 && at.z > -.5, "pigeons have %.1f m on a square of %.0f m, at the height %.2f", room, wide, at.z);
+		for (const Placement &p : BuildTown(square).still) if (p.piece == piece::STALL || p.piece == piece::BENCH || p.piece == piece::BANDSTAND || p.piece == piece::FOUNTAIN) CHECK(std::hypot(p.frame.o.x - at.x, p.frame.o.y - at.y) > room + 1, "pigeons walk through %s", PieceAt(p.piece).name.c_str());
+		Herd f; f.kind = Animal::Pigeons; f.seed = seed; f.radius = room; f.count = 12; f.size = 1.6; f.high = 18; f.middle = at;
+		Nerves n; n.tame = seed % 2 == 0; int sitting = 0;
+		for (double t = 100; t < 400; t += .1) {
+			const Threat boy[] = {{at, 1}}; std::vector<Placement> out; LifeView v; v.far = 1e9; v.seconds = t;
+			Stir(f, n, boy, {}, t, false); PoseAnimals(f, v, out, &n);
+			sitting += t > 160 && std::ranges::count_if(out, [](const Placement &p) { return p.piece == piece::PIGEON; }) == 12;
+		}
+		CHECK(n.tame ? sitting > 2390 : sitting < 1500, "pigeons sit in %d of 2400 moments", sitting);
+	}
 	CHECK(runs >= 8 && flights >= 30 && sat > 0, "deer ran %d times, and pigeons flew %d times and sat on roofs %d times", runs, flights, sat);
 	std::printf("Animals: %d runs of deer, %d flights of pigeons\n", runs, flights);
 }

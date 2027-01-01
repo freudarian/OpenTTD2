@@ -6,6 +6,7 @@
 #include "rvart/puff.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Misc/App.h"
 
 using namespace rv;
 
@@ -78,6 +79,15 @@ void ARvWorld::ShowLoose()
 		Where.Reset();
 		Tint.Reset();
 	}
+}
+
+TArray<FVector> ARvWorld::ShownOf(int32 Piece, const FVector2D& Near, double Far) const
+{
+	TArray<FVector> Out;
+	const UInstancedStaticMeshComponent* Part = Piece >= 0 && Piece < RV_PIECES ? Loose.Parts[Piece] : nullptr;
+	if (!Part || !Part->IsVisible() || !Part->GetStaticMesh() || Part->GetInstanceCount() < Loose.Last[Piece].Num()) return Out;
+	for (const FTransform& T : Loose.Last[Piece]) if (const FVector P = T.GetLocation() / 100; T.GetScale3D().X > 0.01 && FVector2D::Distance(FVector2D(P.X, P.Y), Near) < Far) Out.Add(P);
+	return Out;
 }
 
 /** Wheels, belts and animals of the industries near the camera, and their smoke. */
@@ -1211,6 +1221,7 @@ struct FRvLife
 	std::vector<FVector2D> WalkAt, RideAt;
 	std::vector<art::Gathering> Squares;
 	std::vector<art::Frame> Seats;         ///< Benches of squares and parks on which somebody sits.
+	double Far = 140;                      ///< Metres to which people are seen: less when there are too many.
 };
 static int32 GLifePeople = -1;
 
@@ -1272,7 +1283,7 @@ void ARvWorld::AddLife()
 	if (!GLife.Finding.IsValid() && High < 150 && (GLife.Net != Moment->Net || FVector2D::Distance(GLife.At, Eye) > 30))
 	{
 		GLife.Net = Moment->Net; GLife.At = Eye;
-		GLife.Finding = UE::Tasks::Launch(TEXT("RvLife"), [Roads = Moment->Net, Homes = Moment->Homes, Towns = Moment->Towns, Map = Moment->Map, Year = Moment->Date.year, Layout = Moment->Layout, Shared = Shared, Eye] {
+		GLife.Finding = UE::Tasks::Launch(TEXT("RvLife"), [Roads = Moment->Net, Now = Moment, Homes = Moment->Homes, Towns = Moment->Towns, Map = Moment->Map, Year = Moment->Date.year, Layout = Moment->Layout, Shared = Shared, Eye] {
 		TSharedPtr<FRvLifeFound> Out = MakeShared<FRvLifeFound>();
 		Out->Roads = Roads;
 		/* Doors that open on the pavement, for people who go into a shop or come out of a house: -RvNoFrontDoors. Those behind a garden stay shut. */
@@ -1301,10 +1312,10 @@ void ARvWorld::AddLife()
 			const double Long = E->Length() - 2 * ENDS;
 			const Vec2 Mid = E->path.At(E->Length() / 2);
 			if (FVector2D::Distance(FVector2D(Mid.x, Mid.y), Eye) > REACH + Long / 2) continue;
-			/* More people where more houses stand. */
+			/* More people where more houses stand, most near offices. */
 			int32 Houses = 0;
 			if (Homes) Houses = int32(Homes->Near({Mid.x - 45, Mid.y - 45}, {Mid.x + 45, Mid.y + 45}).size());
-			const double Each = Houses >= 14 ? 9 : Houses >= 6 ? 6 : Houses >= 1 ? 3 : 0.7;
+			const double Each = Houses && RvFolkAt(*Now, Mid) == art::Folk::Office ? 12 : Houses >= 14 ? 9 : Houses >= 6 ? 6 : Houses >= 1 ? 3 : 0.7;
 			for (const double Side : {-1.0, 1.0})
 			{
 				if ((bPath || bCycle) && Side > 0) continue;
@@ -1334,6 +1345,7 @@ void ARvWorld::AddLife()
 					if (On.s < ENDS + 1 || On.s > E->Length() - ENDS - 1 || Away < Spec.side - 0.3 || Away > Spec.side + 2.2) continue;
 					P.doors.push_back({Side > 0 ? E->Length() - ENDS - On.s : On.s - ENDS, Away + 0.3});
 				}
+				if (P.doors.size() > 1) P.people *= 2; // Most of them are inside more than half of the time: see TravelAt. Or a street with doors has half the people of one without.
 				Out->Walks.push_back(P); Out->WalkAt.push_back(FVector2D(Mid.x, Mid.y));
 			}
 		}
@@ -1348,8 +1360,16 @@ void ARvWorld::AddLife()
 			Sq.radius = FMath::Clamp(FMath::Min(H->width, H->depth) / 2 - 1.5, 3.0, 14.0);
 			Sq.people = H->kind == BuildingKind::Square ? 9 : 6;
 			Sq.seed = H->id;
-			/* The middle has a fountain, a statue or a bandstand. */
-			Sq.free = [M = Sq.middle](double x, double y) { return FMath::Square(x - M.x) + FMath::Square(y - M.y) > 9; };
+			/* The middle has a fountain, a statue or a bandstand, and nobody has his place among the pigeons. */
+			static const bool bPigeons = RvHas(TEXT("Pigeons"));
+			art::V3 Flock;
+			double Birds = 0;
+			if (const FRvReading May(*Shared); May && !bGreat)
+			{
+				if (bPigeons && H->kind == BuildingKind::Square) Birds = RvFlockOn(Shared->World->land, *Roads, *H, Flock);
+				Sq.ground = [Shared](double x, double y) { return Shared->World->land.Height(x, y) + 0.03; }; // As the paving.
+			}
+			Sq.free = [M = Sq.middle, Flock, Wide = Birds > 0 ? Birds + 1 : 0](double x, double y) { return FMath::Square(x - M.x) + FMath::Square(y - M.y) > 14 && FMath::Square(x - Flock.x) + FMath::Square(y - Flock.y) > FMath::Square(Wide); };
 			if (bGreat)
 			{
 				/* Around the fountain, between the gate, the lake and the coffee tables. */
@@ -1368,7 +1388,7 @@ void ARvWorld::AddLife()
 		return Out;
 		});
 	}
-	art::LifeView View = PeopleView(140);
+	art::LifeView View = PeopleView(GLife.Far);
 	const double Hour = Light.hour;
 	const double Out = (Hour >= 8 && Hour < 19 ? 1.0 : Hour >= 6 && Hour < 23 ? 0.4 : 0.06) * (Sky.rain > 0.6 ? 0.5 : 1.0);
 	View.busy = [Out](double) { return Out; };
@@ -1376,7 +1396,7 @@ void ARvWorld::AddLife()
 
 	if (GLifePeople > 0 && High < 150)
 	{
-		/* The nearest first, until there are enough. A person is about ten pieces, and fourteen near the camera. */
+		/* A person is about ten pieces, and fourteen near the camera. */
 		const size_t Most = size_t(GLifePeople) * (View.fine > 0 ? 14 : 10);
 		TArray<TPair<double, int32>> Order;
 		for (size_t i = 0; i < GLife.Walks.size(); i++) Order.Add({FVector2D::Distance(GLife.WalkAt[i], Eye), int32(i)});
@@ -1406,18 +1426,20 @@ void ARvWorld::AddLife()
 				UE_LOG(LogTemp, Display, TEXT("Riverfold life: stretch %llu (side %d), %d pieces: %d look where they go, %d look back"), GLife.Walks[i].seed / 2, int32(GLife.Walks[i].seed % 2), int32(A.size()), Right, Wrong);
 			}
 		}
-		if (Out > 0.3 && Sky.rain < 0.3) for (size_t i = 0; i < GLife.Seats.size() && Parts.size() < Most; i++) { View.folk = FolkAt(GLife.Seats[i].o.x, GLife.Seats[i].o.y); art::PoseSitter(GLife.Seats[i], uint64(FMath::Abs(GLife.Seats[i].o.x * 10)) * 31 + uint64(FMath::Abs(GLife.Seats[i].o.y * 10)), View, Parts); }
-		for (const art::Gathering& Sq : GLife.Squares) if (Parts.size() < Most) { View.folk = FolkAt(Sq.middle.x, Sq.middle.y); art::PoseGathering(Sq, View, Parts); }
-		for (const auto& [Far, i] : Order) { if (Parts.size() >= Most) break; View.folk = FolkAt(GLife.WalkAt[i].X, GLife.WalkAt[i].Y); art::PoseWalkers(GLife.Walks[i], View, Parts); }
-		for (size_t i = 0; i < GLife.Rides.size() && Parts.size() < Most; i++) { View.folk = FolkAt(GLife.RideAt[i].X, GLife.RideAt[i].Y); art::PoseCyclists(GLife.Rides[i], View, Parts); }
+		if (Out > 0.3 && Sky.rain < 0.3) for (size_t i = 0; i < GLife.Seats.size(); i++) { View.folk = FolkAt(GLife.Seats[i].o.x, GLife.Seats[i].o.y); art::PoseSitter(GLife.Seats[i], uint64(FMath::Abs(GLife.Seats[i].o.x * 10)) * 31 + uint64(FMath::Abs(GLife.Seats[i].o.y * 10)), View, Parts); }
+		for (const art::Gathering& Sq : GLife.Squares) { View.folk = FolkAt(Sq.middle.x, Sq.middle.y); art::PoseGathering(Sq, View, Parts); }
+		for (const auto& [Far, i] : Order) { View.folk = FolkAt(GLife.WalkAt[i].X, GLife.WalkAt[i].Y); art::PoseWalkers(GLife.Walks[i], View, Parts); }
+		for (size_t i = 0; i < GLife.Rides.size(); i++) { View.folk = FolkAt(GLife.RideAt[i].X, GLife.RideAt[i].Y); art::PoseCyclists(GLife.Rides[i], View, Parts); }
 		/* At work in the industries that are awake. */
 		if (!bNight && Moment->Life) for (auto& [Key, C] : HomeCells) if (C.Level >= 2 && !C.In().Hands.IsEmpty() && FVector::Dist2D(C.In().Origin / 100, ViewPoint) < 500) for (const FRvHands& H : C.In().Hands)
 		{
 			if (H.Site) { const auto L = Moment->Life->find(H.Site); if (L == Moment->Life->end() || L->second <= 0) continue; }
 			if (H.Station) { const FRvStationInfo* I = Moment->Infos ? Moment->Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == H.Station; }) : nullptr; if (!I || I->Waiting <= 0) continue; }
 			art::PoseCrew(H.Crew, true, H.Site + H.Station, View, Parts);
-			for (const art::Pavement& W : H.Walks) if (Parts.size() < Most) art::PoseWalkers(W, View, Parts);
+			for (const art::Pavement& W : H.Walks) art::PoseWalkers(W, View, Parts);
 		}
+		/* Too many: all are seen a little less far, so that they go one by one, the farthest first. Until version 43 the pavements beyond the limit stayed empty, and with each step that somebody took it was another one. */
+		if (const double Full = double(Parts.size()) / Most; Full > 1 || Full < 0.85) GLife.Far = FMath::Clamp(GLife.Far * (1 + FMath::Max(0.95 - Full, -1.0) * 1.5 * FMath::Min(FApp::GetDeltaTime(), 0.1)), 40.0, 140.0);
 		for (const art::Placement& Q : Parts) if (Q.piece >= 0) Loose.Add(Q);
 	}
 }

@@ -295,7 +295,7 @@ Fourteen pictures of 39 (project files, `look-39-*`). Right now: rows on the fie
 
 What to look for: `edge-small-low` and `edge-large-low` show sea up to the sky, without a line at 40 km; far land in `beach-low` a little hazier but not white; a misty morning and rain are paler, not glaring, and a night is as before (`-RvMist=1`). The colours of the mist were calculated from the pictures, not seen in the game.
 
-Not repaired here: at Low the spire of the church and some slate roofs still have streaks of shadow, less than in 38 (speed thread, `r.Shadow.Virtual.NormalBias`). No strip of light between house and shadow any more. Ribs in steep slopes that run at an angle to the grid (`beach-low` beside the airport, the right bank of `toy-bridge`). That is the shape of the land, for the maps thread.
+Not repaired here: at Low the spire of the church and some slate roofs still have streaks of shadow, less than in 38 (speed thread, `r.Shadow.Virtual.NormalBias`). No strip of light between house and shadow any more. The ribs in steep slopes (`beach-low`, the right bank of `toy-bridge`) are gone since 40, see "Banks" in [maps.md](maps.md). What is left beside a line that climbs 6%: ripples of at most 9 cm.
 
 ## Version 40 beside the chosen pictures (repairs for version 42)
 
@@ -395,3 +395,18 @@ Joris, 2027-01-01: squares grow and become modern, also where there is no free r
 - Since 2010 new town and village stations have the roof like a wave; in the cold, the desert and the rainforest half of them, the other half stays in the way of its region.
 - Squares (`CourtArt::size`, `year`): small stones, trees with round seats and a fountain or statue until 1950; large slabs in two tones, rows of trees and a clock until 1985; then long strips, hills of grass with a rim to sit on, tables, water jets and stands for bicycles.
 - Switches: `-RvNoRenewals` (buildings), `-RvNoSquares` (only the small square of before). `-RvNoCourts` leaves out all squares.
+
+## Noon in version 42
+
+In the first real pictures of 42 the pavement in the sun reads 204 to 220 of 255 at eleven (`look-42-village`, `look-42-worn`) and 139 to 157 at nine (`look-42-offices`). All of these pictures are equally bright as a whole, so the eye works as it should: with a high sun the level stones just get far more light than walls and grass, and up there the film shows only half of each difference. `NoonLess()` in `RvWorld.cpp` takes a third of a stop away while the sun is high (from about nine to three it comes and goes softly), and the light of the sky rises by as much, so that the shade stays. Not under a grey sky and not on snow. By Unreal's published sums for film tones, together with the darker stones of 43, 216 becomes about 203. Calculated, not seen in the game. `-RvNoon=0` is as in 42; any other number is in stops.
+
+### Midnight in 42
+
+`night-look-40-sea-low` and `night-look-39-edge-large-low` (`-RvHour=0`) show two faults of the game, not of the pictures.
+
+- The dark band at the horizon was back. Turned back through the tones of the film, the sky above it is 5.0, 3.2 and 1.9 times as bright as the band, nearly the 4.6, 3.7 and 2.25 of the day: the light of the moon goes the same way as that of the sun. But `SetMist` let its colour go back to white by night. Now only while the sun is low, where the evening pictures were right, and not once the moon has its light. `-RvDarkMist` takes the repair away.
+- The second picture looked like day. Both are exposed as `AutoExposureBias` asks, but there the dark sea fills the picture, and with a third to a half of the sky in clouds the eye could open up to 2.5 stops more than in a clear night. By night clouds now open it by at most 2 stops instead of 5, so such a picture gets up to about a stop darker. A clear night stays as it was. To look at: a street under a grey sky at night, which must not get too dark.
+
+Scenes of `dev.sh look` now also wait 8 seconds for the eye when an hour is asked for.
+
+People far off looked pale in `look-42-village`, but they are solid: three of them are old men with white hair seen from behind, and one has a light coat on light stone. Thin legs also get soft there, because the picture is smoothed over several frames.

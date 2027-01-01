@@ -274,6 +274,7 @@ art::PlatformSite RvPlatformOf(const Terrain& Land, const Slab& S, art::V3 Paint
 	if (S.stairs >= 0) Site.stairs.push_back(S.stairs);
 	static const bool bDoors = RvHas(TEXT("Doors"));
 	if (S.door >= 0 && bDoors) art::AddDoorStairs(Site, S.door);
+	if (S.hall_way != 0 && bDoors) art::AddDoorStairs(Site, S.HallStairs());
 	return Site;
 }
 
@@ -1550,6 +1551,8 @@ void FBuilder::AddPlatform(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh, u
 	}
 	static const bool bDoors = RvHas(TEXT("Doors"));
 	if (S.door >= 0 && bDoors) AddLook(art::BuildDoor(Site, S.door, S.door_way, [this](double X, double Y) { return Land.Height(X, Y); }));
+	/* A building beyond the tracks has a bridge of its own. */
+	if (S.hall_way != 0 && bDoors) AddLook(art::BuildDoor(Site, S.HallStairs(), S.hall_way, [this](double X, double Y) { return Land.Height(X, Y); }));
 	if (S.hall < 0) return;
 	const Vec3 P = S.HallAt();
 	const Vec2 Front = S.HallFront();
