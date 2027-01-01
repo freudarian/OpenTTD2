@@ -604,6 +604,14 @@ en Show Power station near {1}
 # to
 en On the way to the nearest {1}, {2} km/h.
 # to
+en Start all of them
+# to
+en Stop all of them
+# to
+en Service for all of them
+# to
+en Goods, grain, steel, chemicals
+# to
 
 # Sim cipher
 en Riverfold

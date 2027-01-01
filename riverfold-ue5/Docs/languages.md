@@ -78,6 +78,51 @@ to der Preis {1.of}         asks for the form. A word without it comes as it is
 - At this moment the game does not tell where a text stands, so `in button`, `in title` and `in column` only work for who calls `Say` with a place. Choose a word that fits everywhere.
 - A small word gets a capital at the beginning by itself.
 
+## How to write a translation
+
+Asked by the owner of the game on 2027-01-01, for every language: think from what the option does, not from the English words. The first Dutch was correct and still read like translated English. So:
+
+1. **One window at a time, with its picture open.** A copy of `Ui/tests/words.cpp` that writes each window as a picture is in the project files: `riverfold-dutch/parts/pics.cpp`. Read the code of the button when its purpose is not clear.
+2. **Say first in your own words what it does**: what happens when I click, what does this number tell me? Then write what a game, or a transport company, in that country calls it. Only after that look at the English again, to check that nothing is missing.
+3. **A button is an action**, in the form that programs in that language use: in Dutch and German the infinitive (`Verkopen`, `Haltes toevoegen`), not an order to the player.
+4. **One thing, one word**, in every window, tip, message and page of the help. Keep a list while you work, and change all places when a word changes. A text that names a button uses the word that is on the button.
+5. **Use the words of the trade**: gate, runway, platform, timetable, load factor, depreciation. Explain nothing with a longer description when the language has a word for it.
+6. **Settings**: a short name for what it is, then one line that says what you get. No "whether" and no "how".
+7. **Look at all windows again as pictures when you are ready.** A wrong word is seen at once between the others, and hardly ever in a list.
+
+Examples of the second Dutch round:
+
+| English | First, too literal | Now | Why |
+|---|---|---|---|
+| Last year | Laatste jaar | Vorig jaar | The year before this one |
+| Books of {1} | Boeken van {1} | Financiën van {1} | Income and costs |
+| Add stops | Haltes erbij | Haltes toevoegen | An action |
+| Empty | Leeg | Lijst wissen | It deletes all orders |
+| Driver's seat | Bestuurdersstoel | Meerijden in cabine | What you get to see |
+| Room | Ruimte | Capaciteit | How much fits in |
+| Every | Elke | Interval | Time between two vehicles |
+| Went away | Weggegaan | Verloren | Travellers that gave up |
+| Beside the line | Naast de lijn | Aankleding | Trees, fences and paths along it |
+| As it comes, By itself | Zoals het komt, Vanzelf | Automatisch | The game chooses |
+
+### English words with two meanings
+
+The translation can't see where a word stands, so these get one word where the language needs two. Each needs another English word in the code. The Dutch for it is ready at the end of `nl.txt`.
+
+| English | Where | Better English | Dutch now, and then |
+|---|---|---|---|
+| Last year | setting for the year of the final result (`Sim/src/economy.cpp`) | Final year | Vorig jaar: wrong. Laatste jaar |
+| Service | tab of the map (`map.cpp`) | Coverage | Onderhoud: wrong. Bereik |
+| Flows | tab of the map | Transport flows | Doorstroming. Vervoersstromen |
+| Building | over the bays of a yard (`bars.cpp`, `stops.cpp`) | Roof over bays | Bouwen: wrong. Overkapping |
+| People | line of departed travellers in the graph of a town (`towns.cpp`) | Passengers | Inwoners: wrong. Reizigers |
+| Number | sorting vehicles (`fleet.cpp`) | Vehicle number | Aantal: wrong. Voertuignummer |
+| Road | tab of lists of vehicles (`fleet.cpp`, `groups.cpp`, `shed.cpp`) | Road vehicles | Weg, which also means "gone". Wegvoertuigen |
+| What it does | title of a column in the list of vehicles | Status | Status, but in the settings it should be Uitleg |
+| Take away | switch in the building bars, beside Remove | Remove mode | Slopen. Sloopmodus |
+| Picture | button of a vehicle (`vehicle.cpp`) | Camera window | Beeld. Cameravenster |
+| Name | button to change a name | Rename | Naam. Naam wijzigen |
+
 ## What stays English for now
 
 Looked through on 2027-01-01. Everything that `WriteText` draws, the windows, the tips, the news, the newspaper and the ticker are translated. These are not:
