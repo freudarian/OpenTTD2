@@ -203,6 +203,41 @@ static void TestQuick()
 	Check(blank->Towns().empty() && blank->Sites().empty() && blank->Rivers().empty() && blank->Height(100, 200) == 6 && blank->Height(-3000, 77) == 6, "an empty map is flat and empty");
 }
 
+/** Names of real places: enough for the fullest map, each once, and at the right spot. */
+static void TestNames()
+{
+	for (int s = int(NameStyle::England); s < int(NameStyle::COUNT); s++) {
+		const std::string style = "style " + std::to_string(s);
+		std::vector<std::string> used;
+		Random random{uint64_t(s)};
+		for (int i = 0; i < MapChoices::MOST_TOWNS + 50; i++) used.push_back(TownName(NameStyle(s), i % 3 == 0, i % 4 == 0, i % 5 == 0, i % 40 == 0, random, used));
+		Check(std::set<std::string>(used.begin(), used.end()).size() == used.size(), (style + ": each once").c_str());
+		size_t longest = 0;
+		bool good = true;
+		for (const std::string &n : used) { longest = std::max(longest, n.size()); good &= IsText(n) && n.size() > 2 && n.find_first_of("*~=^|0123456789") == std::string::npos; }
+		Check(good && longest <= 40, (style + ": good texts, none too long").c_str(), double(longest));
+	}
+	Random one{7}, two{7};
+	Check(TownName(NameStyle::Japan, false, false, false, false, one, {}) == TownName(NameStyle::Japan, false, false, false, false, two, {}), "the same number, the same name");
+	int on_sea = 0, inland = 0;
+	for (int i = 0; i < 400; i++) {
+		auto sea = [](const std::string &n) { return n.ends_with("-sur-Mer") || n.ends_with("-Plage"); };
+		on_sea += sea(TownName(NameStyle::France, false, true, false, false, one, {}));
+		inland += sea(TownName(NameStyle::France, true, false, true, false, one, {}));
+	}
+	Check(on_sea > 50 && inland == 0, "a name with the sea in it only stands at the sea", on_sea);
+	/* The largest town of a map is a large city there. */
+	MapChoices c = Some(3, 8, Relief::Hilly, Climate::Mild);
+	c.names = NameStyle::Netherlands; c.cities = 2;
+	const auto m = MapPlan::Make(c, Threads);
+	std::string why;
+	Check(Healthy(*m, why), ("a map with real names " + why).c_str());
+	static const std::set<std::string> LARGE{"Amsterdam", "Rotterdam", "Den Haag", "Utrecht", "Eindhoven", "Groningen", "Tilburg", "Breda", "Nijmegen", "Almere", "Haarlem", "Arnhem", "Enschede", "Zaanstad", "Amersfoort", "Apeldoorn", "Zwolle", "Leeuwarden", "Maastricht", "Leiden", "Dordrecht", "Zoetermeer", "Venlo", "Deventer", "Delft", "Alkmaar", "Heerlen", "Hilversum", "Hengelo", "Purmerend", "Lelystad", "Amstelveen", "Roosendaal", "Oss", "Schiedam", "Spijkenisse", "Helmond", "Almelo", "Gouda", "Hoofddorp", "'s-Hertogenbosch", "Vlaardingen", "Zaandam"};
+	int large = 0, wrong = 0;
+	for (const TownPlace &t : m->Towns()) (t.size == TownPlace::Size::City ? large : wrong) += LARGE.count(t.name) > 0 ? 1 : 0;
+	Check(large > 0 && wrong == 0, "the names of large cities are for large towns", wrong);
+}
+
 /** Many maps of all kinds. */
 static void TestMany(int from, int to)
 {
@@ -458,6 +493,7 @@ int main(int argc, char **argv)
 	if (part == "many1") TestMany(0, 36);
 	if (part == "many2") TestMany(36, 72);
 	if (part == "groups") TestGroups();
+	if (part == "names") TestNames();
 	if (part == "large") TestLarge();
 	if (part == "ground") TestGround();
 	if (part == "edge") TestEdge();

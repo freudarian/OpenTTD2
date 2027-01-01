@@ -363,7 +363,7 @@ Result World::Found(const FoundTown &c, bool tell)
 	if (!PlanMainStreet(this->LandFor(around.get()), probe, 110, plan)) return No("There is no room for a street here. Try a flatter place.");
 	t = probe;
 	t.name = c.name;
-	if (t.name.empty()) t.name = TownName(this->map->Choices().names, this->map->RiverDistance(p.x, p.y) < 300, false, z > 150, t.random, used);
+	if (t.name.empty()) t.name = TownName(this->map->Choices().names, this->map->RiverDistance(p.x, p.y) < 300, false, z > 150, false, t.random, used);
 	all.next_town++;
 	t.largest = c.people;
 	TownData &now = all.list.emplace(t.id, t).first->second;

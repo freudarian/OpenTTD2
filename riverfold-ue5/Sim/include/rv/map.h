@@ -13,7 +13,11 @@ enum class Climate : uint8_t { Mild, North, South, Toy, COUNT };
 enum class Amount : uint8_t { None, Few, Normal, Many, COUNT };
 /** How towns lie on the map: everywhere, or in groups with open land between them. */
 enum class Spread : uint8_t { Even, Groups, COUNT };
-enum class NameStyle : uint8_t { English, Dutch, German, French, Nordic, Spanish, Invented, COUNT };
+/** The first seven are made up from our own syllables. From England on they are names of real places there, from GeoNames: see place_names.inl. */
+enum class NameStyle : uint8_t {
+	English, Dutch, German, French, Nordic, Spanish, Invented,
+	England, Wales, Scotland, Ireland, Netherlands, Belgium, Germany, Austria, Switzerland, France, Spain, Catalonia, Portugal, Italy, Norway, Sweden, Denmark, Finland, Poland, Czechia, Slovakia, Hungary, Romania, Turkey, America, LatinAmerica, Brazil, Australia, Japan, Indonesia, COUNT
+};
 template <> uint64_t Beyond<NameStyle>(); ///< Add-ons bring more, from COUNT + 1. See Catalog::names.
 
 /** Heights from a picture: 0 is dark, 65535 is light. The first row is the north side (largest y), and the first point of a row is in the west (largest x). */
@@ -287,8 +291,8 @@ struct FirstMap {
 };
 FirstMap TheRiverBend();
 
-/** A new name for a town. @p used holds all names so far. */
-std::string TownName(NameStyle style, bool river, bool coast, bool hill, Random &random, const std::vector<std::string> &used);
+/** A new name for a town. @p used holds all names so far. @p city Of real places, one of the largest. */
+std::string TownName(NameStyle style, bool river, bool coast, bool hill, bool city, Random &random, const std::vector<std::string> &used);
 /** Reads lines like "Name, x, y, people", in metres from the middle of the map. False with the number of the wrong line. */
 bool ReadTowns(const std::string &text, std::vector<TownWish> &out, int &wrong_line);
 

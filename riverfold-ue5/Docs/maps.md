@@ -35,6 +35,16 @@ Making a map of 8 x 8 km takes about 0.15 s and one of 32 x 32 km about 2.5 s on
 
 A map can also begin with a picture of heights (`MapChoices::picture`), a list of towns (`ReadTowns`) or flat empty land (`empty`). `Heights()` gives the picture back. Reading and writing files is work for the game, not for the rules.
 
+## Names of towns
+
+`NameStyle` has two kinds. The first seven are made up from our own syllables, and have not changed. From `England` on there are names of real places in 30 countries: about 600 for each, 338 for Wales and 308 for Catalonia, where the style before goes on when all are used. They come from [GeoNames](https://www.geonames.org) under CC BY 4.0, so the window Credits must name it. `TownName` chooses:
+
+- a large town (`Size::City`) gets the name of one of the 40 largest cities of that country, and no small one does;
+- a name that tells of the sea ("-sur-Mer"), a river ("-on-Trent") or a hill only stands at such a place, in about half of the towns there;
+- no name comes twice on a map.
+
+`Scripts/place_names.py` makes `Sim/src/place_names.inl`. It leaves out quarters of cities, names of more than 20 letters, and names that hurt or make people blush. All letters are in the font Nunito. Another list gives other names for the same number of a world, so don't make it again without a reason. Test: `map_test names`.
+
 ## Lighthouses and transmitters
 
 The map maker puts them down. Companies cannot place or remove them; in Creative anybody can. Add-ons bring more kinds of objects, which can have other rules: see [add-ons.md](add-ons.md). Code: `src/map_marks.cpp`, test: `mark_test`. Maps with `rules` 1 or 2 have none, so older games stay as they were.

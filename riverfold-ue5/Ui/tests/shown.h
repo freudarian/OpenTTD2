@@ -108,7 +108,9 @@ struct Canvas {
 	static Atlas atlas;
 	if (sheet.gone) return;
 	PageLook look;
-	for (const double narrow : {1.0, .62}) for (const bool pulls : {false, true}) {
+	/* One with parts beside each other is wide, and must still work when it is not. */
+	const double usual = std::any_of(sheet.parts.begin(), sheet.parts.end(), [](const Part &p) { return p.side != Part::Side::Whole; }) ? WideOf(Window::NewGame) : 720;
+	for (const double narrow : {usual / 720, 1.0, .62}) for (const bool pulls : {false, true}) {
 		look.wide = 720 * narrow; look.pulls = pulls; look.tall = 900;
 		const Page page = Lay(sheet, look, atlas);
 		if (const std::string bad = Crooked(page, &sheet); !bad.empty()) { std::printf("LAYOUT of %s (%.0f wide): %s\n", name.c_str(), look.wide, bad.c_str()); std::fflush(stdout); if (!std::getenv("RV_GO_ON")) std::exit(1); }
@@ -117,7 +119,7 @@ struct Canvas {
 	const char *folder = std::getenv("RV_PNG"), *only = std::getenv("RV_ONLY");
 	if (!folder || (only && ("," + std::string(only) + ",").find("," + name + ",") == std::string::npos)) return;
 	look.pulls = false;
-	look.wide = std::getenv("RV_WIDE") ? std::atof(std::getenv("RV_WIDE")) : 720;
+	look.wide = std::getenv("RV_WIDE") ? std::atof(std::getenv("RV_WIDE")) : usual;
 	for (const rv::art::Mood mood : {rv::art::Mood::Day, rv::art::Mood::Evening}) {
 		atlas.Set(std::getenv("RV_SCALE") ? std::atof(std::getenv("RV_SCALE")) : 4.0 / 3, mood);
 		const Page page = Lay(sheet, look, atlas);

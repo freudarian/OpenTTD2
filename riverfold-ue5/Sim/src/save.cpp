@@ -274,6 +274,10 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 		heights = l.Whole(8);
 		return true;
 	});
+	if (ok && card.version < 18 && int(choices.names) > 7) { // The styles of add-ons came after seven, and now after many more.
+		choices.names = NameStyle(int(choices.names) + int(NameStyle::COUNT) - 7);
+		ok = Known(choices.names);
+	}
 	if (!ok || !choices.Problem().empty()) return nullptr;
 	std::shared_ptr<const MapPlan> map = known;
 	/* The world that runs now keeps its own paint. */

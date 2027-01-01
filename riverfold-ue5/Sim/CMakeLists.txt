@@ -83,7 +83,7 @@ add_executable(rv_beginner tools/beginner.cpp)
 target_link_libraries(rv_beginner PRIVATE rv Threads::Threads)
 add_executable(map_test tests/map_test.cpp)
 target_link_libraries(map_test PRIVATE rv Threads::Threads)
-foreach(part quick many1 many2 groups large woods ground edge first same)
+foreach(part quick many1 many2 groups names large woods ground edge first same)
     add_test(NAME map_${part} COMMAND map_test ${part})
 endforeach()
 # A whole game on a new map.
