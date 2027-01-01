@@ -24,6 +24,7 @@ Building sites, headquarters, signs and so on change more often than houses, so 
 | `-RvNoStairs` | a railing where a street runs more than 0.9 m above the land beside it, with a flight of steps in a long row | a street along a river, or at the edge of a town on a slope, below 300 m |
 | `-RvNoCorners` | benches, bicycles, planters, a tree and a lamp beside a stop and a depot at a road | a new depot or stop with free ground beside it, below 260 m |
 | `-RvNoShores` | wet ground, shallow water, small waves and foam along the line of the water (`M_Shore`) | any river or beach, below 380 m; best from 5 to 60 m |
+| `-RvNoLushBanks` | groups of bushes, ferns and tall grass up to 14 m behind the reeds of rivers and lakes (`Bank::Lush`). Counted at a river from 100 m: 250 pieces and 0.2 M triangles more | a river from 10 to 60 m, below 380 m |
 | `-RvNoNature` | sounds of animals, small waves, reeds and road works close to the camera | a beach or reeds below 80 m; a farm that works |
 | `-RvNoGoods` | crates, sacks and milk cans that wait on platforms | a goods station, below 600 m |
 | `-RvNoFeasts` | band, flags and confetti for a minute after a first arrival | |

@@ -2334,6 +2334,13 @@ static void Shores()
 		std::vector<Placement> none; PoseBoats(all, far, 1, none); CHECK(none.empty(), "Boats far away");
 	}
 	CHECK(boats > 40, "Only %d boats", boats);
+	/* Bushes and tall grass stand on the land behind the line, and change nothing else. */
+	for (uint64_t seed = 1; seed <= 20; seed++) {
+		BankArt b; b.length = 90; b.water = seed % 2 ? Water::River : Water::Lake; b.land = static_cast<LifeLand>(seed % 4); b.seed = seed; b.along = [](double s) { Frame f; f.o = {0, s, 0}; return f; }; b.taken = [](double x, double) { return x < -11; };
+		const std::vector<Placement> bare = BuildBank(b); b.lush = 1; const std::vector<Placement> lush = BuildBank(b);
+		CHECK(lush.size() > bare.size() + 15 && lush.size() < bare.size() + 400, "bank %d: %zu things instead of %zu", static_cast<int>(seed), lush.size(), bare.size());
+		for (size_t i = 0; i < lush.size(); i++) if (i < bare.size()) CHECK(lush[i].piece == bare[i].piece && Len(lush[i].frame.o - bare[i].frame.o) < 1e-9, "the reeds moved"); else CHECK(lush[i].frame.o.x < -.7 && lush[i].frame.o.x > -11.01 && lush[i].frame.o.z > .05, "a bush at %.1f, %.1f high", lush[i].frame.o.x, lush[i].frame.o.z);
+	}
 	/* No boat where there is no room. */
 	Pond dry; dry.free = [](double, double) { return false; }; CHECK(PlanBoats(dry).empty(), "A boat on land");
 	for (uint64_t seed = 1; seed <= 40; seed++) {
