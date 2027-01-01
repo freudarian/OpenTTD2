@@ -1585,10 +1585,12 @@ void World::LookAfter(Rival &r, RivalLine &l)
 		if (worn && (ship ? this->ShipFor(l.cargo, l.size, l.at[0], l.at[1]) : BestPlane(*this->economy, l.size, (l.at[0] - l.at[1]).Length())) < 0) { close(); return; }
 	}
 	/* Those that were sent away below. */
-	for (uint32_t id : l.vehicles) if (const Unit &u = *unit(id); l.vehicles.size() > 1 && u.state == TrainState::InDepot && u.stopped) {
+	size_t left = l.vehicles.size();
+	for (uint32_t id : l.vehicles) if (const Unit &u = *unit(id); left > 1 && u.state == TrainState::InDepot && u.stopped) {
 		if (rail) this->Act(r, TrainCommand{SellCars{id, 0, 0}}); else if (ship) this->Act(r, ShipCommand{SellShip{id}}); else if (air) this->Act(r, PlaneCommand{SellPlane{id}}); else this->Act(r, TrafficCommand{SellRoad{id}});
-		return;
+		left--;
 	}
+	if (left < l.vehicles.size()) return;
 	/* A large ship or a train at a small works would wait for years until it is full. After four months it goes with what it has. */
 	if (l.cargo != Cargo::People && (ship || rail)) for (uint32_t id : l.vehicles) {
 		const Unit &u = *unit(id);
@@ -1599,7 +1601,8 @@ void World::LookAfter(Rival &r, RivalLine &l)
 	/* Too many for what there is: one waits long for its load, and the others behind it. The first one goes, so that the road is free again. */
 	const int64_t most_idle = rail || ship || air ? IDLE_LARGE : l.kind == RivalLine::Kind::Truck ? IDLE * 3 / 2 : IDLE; // A large truck needs longer until it is full.
 	uint32_t first = 0;
-	int idle = 0, behind = 0;
+	int idle = 0;
+	std::vector<std::pair<int64_t, uint32_t>> behind; // How long each stands there.
 	for (uint32_t id : l.vehicles) {
 		const Unit &u = *unit(id);
 		if (u.to_depot && u.stay) continue; // Maybe behind the next one that has to go.
@@ -1608,10 +1611,18 @@ void World::LookAfter(Rival &r, RivalLine &l)
 		const RoadVehicle *v = rail || ship || air ? nullptr : static_cast<const RoadVehicle *>(&u);
 		const int64_t stands = v && u.state == TrainState::Driving && v->waiting >= 0 ? int64_t(this->tick) - v->waiting : 0;
 		idle += loads || stands > most_idle;
-		behind += u.order == 0 && stands > QUEUED;
+		if (u.order == 0 && stands > QUEUED) behind.push_back({-stands, id});
 	}
 	/* On a road two that stand behind it are too many already, however large the fleet is: they are in the way of everybody else. */
-	if (first && l.vehicles.size() > 1 && ((idle * 2 >= int(l.vehicles.size()) && int64_t(this->tick) - unit(first)->caller.since > most_idle) || (behind >= 2 && l.cargo != Cargo::People))) { this->Tell(r, l.kind, SendToDepot{first, true}); return; }
+	if (first && l.vehicles.size() > 1 && ((idle * 2 >= int(l.vehicles.size()) && int64_t(this->tick) - unit(first)->caller.since > most_idle) || (behind.size() >= 2 && l.cargo != Cargo::People))) {
+		int64_t has = 0, fits = 0;
+		for (const Hold &h : unit(first)->holds) { has += h.load.Amount(); fits += h.room; }
+		if (has * 2 > fits) this->Tell(r, l.kind, SkipTo{first, 1}); else this->Tell(r, l.kind, SendToDepot{first, true}); // What it waited for so long is still paid.
+		/* A look comes only every few months. One at a time, a long queue would eat up all that the line ever won. So a quarter of it goes too, from the front. */
+		std::sort(behind.begin(), behind.end());
+		if (l.cargo != Cargo::People) for (size_t i = 0; i < behind.size() / 4; i++) this->Tell(r, l.kind, SendToDepot{behind[i].second, true});
+		return;
+	}
 	if (day - l.begun > 3 * YEAR && whole == int(l.vehicles.size()) && won < 0 && lost && (!brings || (rail && paid_in > 0))) { // Of a few trains one always brings something.
 		if (!rail) { close(); return; }
 		/* The track is most of the price of a railway. So first it tries with one train less, and gives that two years. */
@@ -1651,7 +1662,7 @@ void World::LookAfter(Rival &r, RivalLine &l)
 		if (this->PassingLoop(r, l) && l.vehicles.size() < l.loops + 1) this->BuyFor(r, l);
 		return;
 	}
-	if (waiting > each * 3 / 2 && !idle && !behind && (won > price * int64_t(l.vehicles.size()) / (ship || air ? 9 : 5) || (day - l.begun < YEAR && l.vehicles.size() < l.wanted)) && cash > 150 * K) this->BuyFor(r, l);
+	if (waiting > each * 3 / 2 && !idle && behind.empty() && (won > price * int64_t(l.vehicles.size()) / (ship || air ? 9 : 5) || (day - l.begun < YEAR && l.vehicles.size() < l.wanted)) && cash > 150 * K) this->BuyFor(r, l);
 }
 
 /** Money, new models and the headquarters. */

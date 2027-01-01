@@ -452,6 +452,18 @@ static void TestMore(Kind kind)
 			if (may) { const Result r = Do(*w, copy.Do(g)); Check(r.ok, word + ": a copy " + r.message); }
 			mine.clear(); all.LookAll([&](const Unit &u, Vec3) { if (u.company == fleet.company) mine.push_back(&u); });
 			Check(mine.size() == had + may, word + ": there is one more");
+			/* Five at once, from the window of the vehicle. They open their depot, where one click starts them all. */
+			if (may) {
+				Ask one = fleet;
+				one.window = Window::Vehicle; one.about = unit;
+				Given in;
+				in.number = shed;
+				const uint32_t list = Find(*w, kind, unit)->list;
+				const Ask next = Press(*w, one, 28, in, (word + ": five more").c_str());
+				int sharing = 0;
+				all.LookAll([&](const Unit &u, Vec3) { if (u.company == fleet.company) sharing += u.list == list && u.depot == shed && u.stopped && u.id > unit; });
+				Check(next.window == Window::Shed && next.about == shed && sharing >= 6, word + ": five more with the same orders wait in the depot", sharing);
+			}
 			const Button sell = *Of(Make(*w, depot), 18);
 			Check(sell.enabled && Do(*w, sell.Do()).ok, word + ": everything sold " + sell.why);
 			Keep(Make(*w, depot), "depot-" + word);

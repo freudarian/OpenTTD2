@@ -1000,7 +1000,7 @@ static void Rejoin(Mover &m, const std::map<uint32_t, MovedTo> &joined, const La
 {
 	/* Where a piece begins on the whole road, in the direction of travel. */
 	auto begin = [&](const Way &w) {
-		const MovedTo &j = joined.at(w.edge);
+		const MovedTo &j = rv::ItemOf(joined, w.edge);
 		return w.forward ? j.at : next.Of(j.edge)->length - j.at - j.length;
 	};
 	auto now = [&](Way &w) { if (auto j = joined.find(w.edge); j != joined.end()) w.edge = j->second.edge; };
@@ -1011,7 +1011,7 @@ static void Rejoin(Mover &m, const std::map<uint32_t, MovedTo> &joined, const La
 		const bool inside = here >= 0 && here <= length, known = joined.contains(s.lane.edge);
 		at += length;
 		if (s.type == Strip::Type::Lane && known) { const double more = begin(s.lane); s.from += more; s.end += more; }
-		if (s.type == Strip::Type::Turn && known && joined.contains(s.to.edge) && s.lane.forward == s.to.forward && joined.at(s.lane.edge).edge == joined.at(s.to.edge).edge && begin(s.lane) < begin(s.to)) {
+		if (s.type == Strip::Type::Turn && known && joined.contains(s.to.edge) && s.lane.forward == s.to.forward && rv::ItemOf(joined, s.lane.edge).edge == rv::ItemOf(joined, s.to.edge).edge && begin(s.lane) < begin(s.to)) {
 			/* Straight on over the crossing that goes. */
 			s.type = Strip::Type::Lane;
 			s.from = begin(s.lane) + old.End(s.lane);

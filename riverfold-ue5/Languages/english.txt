@@ -14328,9 +14328,15 @@ en In which
 # to
 en {1} for it.
 # to
+en Five more
+# to
+en Buy five at once that share its orders. Then click on Start all
+# to
 en Buy another one that shares its orders
 # to
 en Buy another one with a list of orders of its own
+# to
+en Bought. They wait for you to start them
 # to
 en It brings {1}
 # to
