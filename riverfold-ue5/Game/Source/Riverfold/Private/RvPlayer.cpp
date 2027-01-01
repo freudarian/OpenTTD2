@@ -1550,7 +1550,7 @@ void ARvPlayer::Tick(float Delta)
 	if (!World || World->IsGone()) return; // Another world comes, and with it another player.
 	const FRvEveningNow& Evening = World->Evening->Now;
 	World->bHold = bLoading && !Evening.bMenu; // Nobody loses days behind the loading picture. In the menu it is only a copy that goes on.
-	bMenu = Evening.bMenu && !Sheet && !Panes.ContainsByPredicate([](const FPane& P) { return !P.bShelf; }); // Languages open over the menu.
+	bMenu = Evening.bMenu && !Sheet && !Panes.Num(); // Every window takes the place of the menu, and brings it back when it closes.
 	WatchSketch();
 	WatchFinds();
 	Recent.Add(Delta * 1000);
@@ -2108,7 +2108,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	UFont* Font = GEngine->GetMediumFont();
 	double Sum = 0, Worst = 0;
 	for (float Ms : P->Recent) { Sum += Ms; Worst = FMath::Max(Worst, double(Ms)); }
-	if (GRvTaste.display.meter || P->bTest)
+	if ((GRvTaste.display.meter && !bStart) || P->bTest) // In the main menu only for the checks.
 	{
 		PaperBox(14 * S, 14 * S, 270 * S, 30 * S);
 		WriteText(FString::Printf(TEXT("%.0f fps   longest %.0f ms   Lumen %s"), P->Recent.Num() * 1000 / FMath::Max(1.0, Sum), Worst, P->World->IsLumenOn() ? TEXT("on") : TEXT("off")), Pale, 22 * S, 20 * S, Font, S);
