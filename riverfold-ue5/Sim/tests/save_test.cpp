@@ -309,7 +309,7 @@ static void TestLarge()
 }
 
 /** An older game opens, goes on and can be saved. */
-static void Opens(const char *name)
+static void Opens(const char *name, bool has_years = false)
 {
 	std::string why;
 	std::ifstream in(std::string(DATA) + name, std::ios::binary);
@@ -317,7 +317,7 @@ static void Opens(const char *name)
 	Check(v != nullptr, std::string(name + 1) + " opens " + why);
 	if (!v) return;
 	bool dated = true;
-	for (auto &[id, s] : v->Stops()->Plan()->slabs) dated &= s.rig || s.year == v->Money()->Today().year;
+	for (auto &[id, s] : v->Stops()->Plan()->slabs) dated &= s.rig || (has_years ? s.year > 1900 && s.year <= v->Money()->Today().year : s.year == v->Money()->Today().year);
 	Check(dated, "and its platforms have a year");
 	for (int i = 0; i < 3000; i++) v->Step();
 	auto copy = Unpack(Pack(*v->Freeze(), {}, 1, Threads), Threads, why, {}, v->Map());
@@ -337,7 +337,7 @@ static void TestRich()
 	Opens("/version7_rich.save");
 	Opens("/version8_rich.save"); // Made with the rules of 28.
 	Opens("/version9_rich.save"); // The last one with every height as it lay in memory.
-	Opens("/version17_rich.save"); // Of 46 and 47.
+	Opens("/version17_rich.save", true); // Of 46 and 47.
 }
 
 /** A game that version 1 saved: with a train between two towns and a bus stop, before there were road vehicles. */
