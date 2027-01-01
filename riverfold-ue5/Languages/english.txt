@@ -3694,6 +3694,8 @@ en Towns do not join bridges.
 # to
 en This part of the bridge opens for ships. Join it further away.
 # to
+en {1} has no room for another line between its arch or cables. Give it another kind of bridge first, such as girders or beams.
+# to
 en The land is too low here to climb over this {1}. Begin the bridge {2} m above the ground and end it at {3} m.
 # to
 en This track belongs to another company. To cross it with a bridge, begin about {1} m before it, and end as far behind it.
@@ -3701,6 +3703,8 @@ en This track belongs to another company. To cross it with a bridge, begin about
 en In this game roads and tracks may not cross at the same height. Use a bridge or a tunnel.
 # to
 en A highway and a track cannot cross at the same height. Use a bridge or a tunnel.
+# to
+en These cross at too sharp an angle: {1} degrees, and at least {2} is needed. Turn off more sharply: with a shorter piece first, or further to the side.
 # to
 en These cross at too sharp an angle: {1} degrees, and at least {2} is needed. Or begin and end further away, so that it can go over.
 # to

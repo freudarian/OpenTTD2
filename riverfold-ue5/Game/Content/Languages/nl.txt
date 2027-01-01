@@ -7805,6 +7805,11 @@ to Dit deel van de brug gaat open voor schepen. Sluit verderop aan.
 
 # to
 
+en {1} has no room for another line between its arch or cables. Give it another kind of bridge first, such as girders or beams.
+to {1} heeft tussen de bogen of kabels geen plaats voor nog een lijn. Maak er eerst een ander soort brug van, bijvoorbeeld met liggers of balken.
+
+# to
+
 en The land is too low here to climb over this {1}. Begin the bridge {2} m above the ground and end it at {3} m.
 to Het land is hier te laag om over deze {1} te klimmen. Begin de brug {2} m boven de grond en eindig op {3} m.
 when 1 n Het land is hier te laag om over dit {1} te klimmen. Begin de brug {2} m boven de grond en eindig op {3} m.
@@ -7823,6 +7828,11 @@ to In dit spel mogen wegen en sporen elkaar niet gelijkvloers kruisen. Gebruik e
 
 en A highway and a track cannot cross at the same height. Use a bridge or a tunnel.
 to Een snelweg en een spoor kunnen elkaar niet gelijkvloers kruisen. Gebruik een brug of een tunnel.
+
+# to
+
+en These cross at too sharp an angle: {1} degrees, and at least {2} is needed. Turn off more sharply: with a shorter piece first, or further to the side.
+to Deze kruisen elkaar te schuin: {1} graden, en er is minstens {2} nodig. Buig scherper af: met eerst een korter stuk, of verder naar opzij.
 
 # to
 
