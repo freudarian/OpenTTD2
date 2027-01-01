@@ -34,7 +34,7 @@ Write `rvui::` before the names, and no `using namespace rvui`: the rules have o
 | `Tools` 300 to `Demolish` 316 | | Tools to build with: [tools.md](tools.md). |
 | `Music` 317 | `taste` | The small music player: [atmosphere.md](atmosphere.md), "The player". |
 | `Fleet` 1 | `kind`, `filter`: state, cargo, group, station | Vehicles of one kind or all. Sort, search, filter, choose. Start, stop, service, to a depot, into a group, sell, one list of orders for all chosen. State 7: waits for more than a minute. Slow in a large game. |
-| `Vehicle` 2 | `kind`, `about` | What it does and why, all commands, name, refit, copy, sell, own service interval, a platform for its line, solve a jam, load, facts. |
+| `Vehicle` 2 | `kind`, `about` | What it does and why, all commands, name, refit, copy, "Five more" with the same orders (then "Start all" in the depot that opens), sell, own service interval, a platform for its line, solve a jam, load, facts. |
 | `Shed` 3 | `kind`, `about` | A depot, shipyard or hangar. For trains a `Strip`: click on wagons, also of several trains, and then on a gap, or on "New train", "Turn round", "Refit" or "Sell". `about` 0: the list of all of them. |
 | `Shop` 4 | `kind`, `about` the depot, `other` a train | What can be bought here, with facts, and why something can't. A train is put together from pieces and bought at once. |
 | `Groups` 5 | `kind` | A tree of groups: make, move into another, keep apart, name, colour, remove, start, stop, service. A click on one opens `Fleet` with it. |

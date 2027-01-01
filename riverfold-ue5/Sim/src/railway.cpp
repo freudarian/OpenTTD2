@@ -789,7 +789,9 @@ void Railway::AtStation(RealTrain &t, Scene &scene)
 			goal.what = Goal::AnyShed; goal.company = t.company;
 			Spot e = this->At(t, t.claim), b = this->At(t, std::max(0.0, t.Tail()));
 			Route a = this->Find(t, {e.edge->id, e.forward}, e.s, goal), c = this->Find(t, {b.edge->id, !b.forward}, b.s, goal);
-			if ((a.found && a.cost < DEPOT_DETOUR) || (c.found && c.cost < DEPOT_DETOUR)) { t.to_depot = true; t.stay = false; }
+			/* After a long time without any it goes to the nearest one, however far. */
+			const double most = this->Due(t, scene.economy, LONG_DUE) ? 1e18 : DEPOT_DETOUR;
+			if ((a.found && a.cost < most) || (c.found && c.cost < most)) { t.to_depot = true; t.stay = false; }
 		}
 	}
 }

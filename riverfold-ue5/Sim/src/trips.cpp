@@ -389,7 +389,7 @@ void Traffic::AtStop(RoadVehicle &v, Scene &scene)
 		Way way = s.lane;
 		if (s.court) if (auto b = scene.stations.Plan()->berths.find(s.bay); b != scene.stations.Plan()->berths.end()) { way = BaySide(*this->lanes, b->second); at = BayExit(*this->lanes, b->second); }
 		const Found f = this->Find(v, way, at, this->GoalsOf(v, scene));
-		v.to_depot = f.found && f.cost < ROAD_DETOUR;
+		v.to_depot = f.found && (f.cost < ROAD_DETOUR || this->Due(v, scene.economy, LONG_DUE));
 	}
 }
 

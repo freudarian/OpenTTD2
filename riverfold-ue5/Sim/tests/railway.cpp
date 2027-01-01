@@ -890,6 +890,24 @@ static void TestYard()
 		near_by.Run(3000, [&] { const RealTrain &r = near_by.T(x); if (r.state == TrainState::AtStation && !out) { out = true; near_by.T(x).serviced = near_by.e.clock.day - 1000; } back |= out && r.state == TrainState::InDepot; });
 		Check(out && back, "a train turns around for a depot just behind it");
 	}
+	{
+		/* Its two stations lie far from the only depot. It goes there when it has waited very long, not before. */
+		Settings breaks = Quiet();
+		breaks[Setting::Breakdowns] = 1;
+		Line far_off(6000, breaks);
+		far_off.Track({6400, 0}, {8400, 0});
+		const uint32_t end = far_off.Track({8400, 0}, {8600, 0});
+		far_off.Ready();
+		const uint32_t c = far_off.Platform(end);
+		for (int times : {2, tune::LONG_DUE}) {
+			const uint32_t x = far_off.Buy(far_off.depot, "Kestrel", "Coal wagon", 2);
+			far_off.Do(SetOrders{x, {Test::To(far_off.b), Test::To(c)}});
+			bool out = false, back = false;
+			far_off.Run(30000, [&] { const RealTrain &r = far_off.T(x); if (r.state == TrainState::AtStation && !out) { out = true; far_off.T(x).serviced = far_off.e.clock.day - tune::DAYS_SERVICE * times; } back |= out && r.state == TrainState::InDepot; if (out && times < tune::LONG_DUE) far_off.T(x).serviced = far_off.e.clock.day - tune::DAYS_SERVICE * times; });
+			Check(out && back == (times == tune::LONG_DUE), "a far depot is for a train that has waited very long, times", times);
+			far_off.Do(SendToDepot{x, true}); far_off.Run(40000, [&] {}); far_off.Do(SellCars{x, 0, 0});
+		}
+	}
 	Settings s = Quiet();
 	s[Setting::FirstYear] = 1954;
 	Line t(1500, s);

@@ -84,6 +84,8 @@ int32_t Dispatch::ColourOf(const Unit &t) const
 
 void Dispatch::Tell(const Unit &t, NewsKind kind, int weight, const std::string &text, Scene &scene) const
 {
+	/* What holds for all vehicles of a model is told once in a year, not by each of them. */
+	if (kind == NewsKind::TrainReplace) for (const News &n : scene.economy.news) if (n.kind == kind && n.company == t.company && n.text == text && scene.economy.clock.calendar - n.day < 365) return;
 	Vec3 p = this->PlaceOf(t);
 	scene.economy.Tell(kind, weight, t.company, {}, int32_t(std::lround(p.x * 1000)), int32_t(std::lround(p.y * 1000)), text, t.name, t.company, int32_t(t.id));
 }

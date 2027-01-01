@@ -644,7 +644,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x2d5d7e8d628f1090;
+	constexpr uint64_t EXPECTED = 0xd6a98a9599c4151d;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);
@@ -652,6 +652,47 @@ static void TestSame()
 	Check(digest[0] == digest[1], "one and eight threads give the same game with trains");
 	std::printf("digest: 0x%016llx\n", static_cast<unsigned long long>(digest[0]));
 	Check(digest[0] == EXPECTED, "a game with trains is the same as on the other computers");
+}
+
+/** One side of a station with eight platforms: every track runs into the one beside it, switch after switch, and two crossovers join the two sides. */
+static void TestThroat()
+{
+	MapChoices c;
+	c.seed = 3; c.width = c.depth = 8; c.empty = true;
+	NewGame g;
+	g.map = MapPlan::Make(c, Threads);
+	g.settings[Setting::Unlimited] = 1;
+	World w(g, Threads);
+	StationDraft d;
+	d.kind = StopKind::Rail; d.ax = Mm(-130); d.bx = Mm(130); d.ay = d.by = 0; d.tracks = 8; d.join = JOIN_NONE;
+	const Result station = w.Do({1, BuildStation{d}}, Threads);
+	std::vector<Vec2> ends;
+	for (auto &[id, b] : w.Stops()->Plan()->berths) { const Edge &e = *w.Net()->GetEdge(b.edge); const Vec2 p = e.path.At(b.from), q = e.path.At(b.to); ends.push_back(p.x > q.x ? p : q); }
+	std::sort(ends.begin(), ends.end(), [](Vec2 p, Vec2 q) { return p.y < q.y; });
+	Check(station.ok && ends.size() == 8, "a station with eight platforms " + station.message, double(ends.size()));
+	if (ends.size() != 8) return;
+	int refused = 0;
+	std::string first;
+	auto track = [&](Vec2 a, Vec2 b) {
+		Draft t;
+		t.kind = Kind::Track; t.ax = Mm(a.x); t.ay = Mm(a.y); t.bx = Mm(b.x); t.by = Mm(b.y);
+		const Result r = w.Do({1, Build{t}}, Threads);
+		if (!r.ok && refused++ == 0) first = r.message;
+	};
+	/* The main line leaves from the two in the middle. */
+	const double up = ends[3].y, down = ends[4].y;
+	for (Vec2 end : {ends[3], ends[4]}) track(end, {130 + 700, end.y});
+	double far = 70;
+	for (int k = 1; k < 4; k++) {
+		far += k == 1 ? 90 : k == 2 ? 70 : 100;
+		track(ends[size_t(3 - k)], {130 + far, up});
+		track(ends[size_t(4 + k)], {130 + far, down});
+	}
+	track({130 + far + 40, up}, {130 + far + 140, down});
+	track({130 + far + 160, down}, {130 + far + 260, up});
+	Check(refused == 0, "all tracks before a station with eight platforms can be built " + first, refused);
+	std::string why;
+	Check(Healthy(w, why), "and the world is healthy " + why);
 }
 
 /** A bus yard in a world: its ground, its price, and taking it away again. */
@@ -1307,7 +1348,7 @@ static void TestSquare()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"shut", TestShut}, {"handy", TestHandy}, {"square", TestSquare}, {"junction", TestJunction}, {"whole", TestWhole}, {"lost", TestLost}, {"beside", TestBeside}, {"goal", TestGoal}, {"area", TestArea}, {"bays", TestBays}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"sound", TestSound}, {"kinds", TestKinds}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"shut", TestShut}, {"handy", TestHandy}, {"square", TestSquare}, {"junction", TestJunction}, {"whole", TestWhole}, {"lost", TestLost}, {"beside", TestBeside}, {"goal", TestGoal}, {"area", TestArea}, {"bays", TestBays}, {"throat", TestThroat}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"sound", TestSound}, {"kinds", TestKinds}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

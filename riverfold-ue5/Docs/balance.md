@@ -159,3 +159,11 @@ Joris chose on 2026-12-31 that a works always takes its cargo, pays for it, and 
 - Six companies of different kinds on one mild map of 8 km, 1950 to 1980: together 174 million in the bank instead of 130, and 28 million a year instead of 19. The richest has 54 million instead of 31. So companies that live with rivals do better, by less than half; the best single one gains the most.
 - In the toy world, where most works need two supplies, companies with rivals earn two thirds more than before. They were the poorest then.
 - Few maps: read the direction, not the last digits.
+
+## The first truck
+
+Joris, 2027-01-01: ten trucks that need 16 years for their line are too expensive, and the truck must not go faster than a real one. Real heavy trucks with solid tyres drove 24 to 32 km/h and carried up to 7.6 tonnes. So the Donkey keeps its 28 km/h, and carries 8 tonnes (was 6) for 20,000 (was 34,000) and 4,000 a year (was 7,000). Joris said yes to the 8 tonnes.
+
+A newcomer's line with ten of them from 1925, on two maps of 8 km: 980,000 and 850,000 for everything, 144,000 and 96,000 a year, so 7 and 9 years in place of 16 and 35. The Ox of 1930 needs about 5. Most of the price is the road with its land, bridges and stops, which no price of a truck changes. A gravel road at a third of the price would save about one year more.
+
+Rivals choose the strongest truck on sale, not the cheapest, so from 1930 on they buy the same as before.
