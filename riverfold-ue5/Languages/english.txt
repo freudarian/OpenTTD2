@@ -502,6 +502,106 @@ en Search for a buoy
 # to
 en Search for a point
 # to
+en {1} Coal Mine
+# to
+en {1} Power Station
+# to
+en {1} Iron Ore Mine
+# to
+en {1} Fishing Ground
+# to
+en {1} Oil Field
+# to
+en {1} Food Works
+# to
+en {1} Building Yard
+# to
+en {1} Export Port
+# to
+en {1} Paper Works
+# to
+en {1} Printing Works
+# to
+en {1} Gold Mine
+# to
+en {1} Fruit Farm
+# to
+en {1} Copper Ore Mine
+# to
+en {1} Copper Smelter
+# to
+en {1} Rubber Farm
+# to
+en {1} Gem Mine
+# to
+en {1} Water Tower
+# to
+en {1} Lumber Works
+# to
+en {1} Button Hill
+# to
+en {1} Yarn Meadow
+# to
+en {1} Paint Spring
+# to
+en {1} Moonberry Grove
+# to
+en {1} Kite Works
+# to
+en {1} Plush Works
+# to
+en {1} Jam Kitchen
+# to
+en {1} Breeze Tower
+# to
+en {1} Oil Rig
+# to
+en {1} Bank
+# to
+en {1} Factory
+# to
+en {1} Farm
+# to
+en {1} Forest
+# to
+en {1} Mill
+# to
+en {1} Quarry
+# to
+en {1} Refinery
+# to
+en {1} Sawmill
+# to
+en {1} Steelworks
+# to
+en {1} Shipyard
+# to
+en Train {1}
+# to
+en Ship {1}
+# to
+en Aircraft {1}
+# to
+en Aircraft ({1})
+# to
+en Road vehicle {1}
+# to
+en Bus {1}
+# to
+en Truck {1}
+# to
+en Tram {1}
+# to
+en {1} x {2}
+# to
+en all your road vehicles
+# to
+en Number of industries
+# to
+en Power station near {1}
+# to
+en Show Power station near {1}
+# to
 
 # Sim cipher
 en Riverfold
@@ -1023,8 +1123,6 @@ en The year in which the game starts.
 en Last year
 # to
 en The final result is shown after this year. You can go on after it. 0: never.
-# to
-en Number of industries
 # to
 en Per cent of the normal number.
 # to
@@ -13413,6 +13511,8 @@ en South
 en Toy world
 # to
 en Frozen
+# to
+en Gradual
 # to
 en Lively
 # to

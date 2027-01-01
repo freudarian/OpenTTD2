@@ -637,7 +637,7 @@ to graan
 # to
 
 en animals
-to dieren
+to vee
 
 # to
 
@@ -1298,6 +1298,256 @@ to Zoek een boei
 
 en Search for a point
 to Zoek een punt
+
+# to
+
+en {1} Coal Mine
+to {1} Kolenmijn
+
+# to
+
+en {1} Power Station
+to {1} Energiecentrale
+
+# to
+
+en {1} Iron Ore Mine
+to {1} IJzermijn
+
+# to
+
+en {1} Fishing Ground
+to {1} Visgrond
+
+# to
+
+en {1} Oil Field
+to {1} Olieveld
+
+# to
+
+en {1} Food Works
+to {1} Voedselfabriek
+
+# to
+
+en {1} Building Yard
+to {1} Bouwplaats
+
+# to
+
+en {1} Export Port
+to {1} Exporthaven
+
+# to
+
+en {1} Paper Works
+to {1} Papierfabriek
+
+# to
+
+en {1} Printing Works
+to {1} Drukkerij
+
+# to
+
+en {1} Gold Mine
+to {1} Goudmijn
+
+# to
+
+en {1} Fruit Farm
+to {1} Fruitkwekerij
+
+# to
+
+en {1} Copper Ore Mine
+to {1} Kopermijn
+
+# to
+
+en {1} Copper Smelter
+to {1} Kopersmelterij
+
+# to
+
+en {1} Rubber Farm
+to {1} Rubberplantage
+
+# to
+
+en {1} Gem Mine
+to {1} Edelstenenmijn
+
+# to
+
+en {1} Water Tower
+to {1} Watertoren
+
+# to
+
+en {1} Lumber Works
+to {1} Houtzagerij
+
+# to
+
+en {1} Button Hill
+to {1} Knopenheuvel
+
+# to
+
+en {1} Yarn Meadow
+to {1} Garenweide
+
+# to
+
+en {1} Paint Spring
+to {1} Verfbron
+
+# to
+
+en {1} Moonberry Grove
+to {1} Maanbessenbos
+
+# to
+
+en {1} Kite Works
+to {1} Vliegerfabriek
+
+# to
+
+en {1} Plush Works
+to {1} Knuffelfabriek
+
+# to
+
+en {1} Jam Kitchen
+to {1} Jamkeuken
+
+# to
+
+en {1} Breeze Tower
+to {1} Briestoren
+
+# to
+
+en {1} Oil Rig
+to {1} Booreiland
+
+# to
+
+en {1} Bank
+to {1} Bank
+
+# to
+
+en {1} Factory
+to {1} Fabriek
+
+# to
+
+en {1} Farm
+to {1} Boerderij
+
+# to
+
+en {1} Forest
+to {1} Bos
+
+# to
+
+en {1} Mill
+to {1} Meelfabriek
+
+# to
+
+en {1} Quarry
+to {1} Steengroeve
+
+# to
+
+en {1} Refinery
+to {1} Raffinaderij
+
+# to
+
+en {1} Sawmill
+to {1} Zagerij
+
+# to
+
+en {1} Steelworks
+to {1} Staalfabriek
+
+# to
+
+en {1} Shipyard
+to {1} Scheepswerf
+
+# to
+
+en Train {1}
+to Trein {1}
+
+# to
+
+en Ship {1}
+to Schip {1}
+
+# to
+
+en Aircraft {1}
+to Vliegtuig {1}
+
+# to
+
+en Aircraft ({1})
+to Vliegtuigen ({1})
+
+# to
+
+en Road vehicle {1}
+to Wegvoertuig {1}
+
+# to
+
+en Bus {1}
+to Bus {1}
+
+# to
+
+en Truck {1}
+to Vrachtwagen {1}
+
+# to
+
+en Tram {1}
+to Tram {1}
+
+# to
+
+en {1} x {2}
+to {1} x {2}
+
+# to
+
+en all your road vehicles
+to al je wegvoertuigen
+
+# to
+
+en Number of industries
+to Aantal industrieën
+
+# to
+
+en Power station near {1}
+to Energiecentrale bij {1}
+
+# to
+
+en Show Power station near {1}
+to Toon Energiecentrale bij {1}
 
 # Sim cipher
 
@@ -2214,22 +2464,22 @@ to Verkochte voertuigen
 # to
 
 en Running trains
-to Gebruik treinen
+to Kosten treinen
 
 # to
 
 en Running road vehicles
-to Gebruik wegvoertuigen
+to Kosten wegvoertuigen
 
 # to
 
 en Running ships
-to Gebruik schepen
+to Kosten schepen
 
 # to
 
 en Running aircraft
-to Gebruik vliegtuigen
+to Kosten vliegtuigen
 
 # to
 
@@ -2510,11 +2760,6 @@ to Laatste jaar
 
 en The final result is shown after this year. You can go on after it. 0: never.
 to Na dit jaar zie je het eindresultaat. Daarna kun je verdergaan. 0: nooit.
-
-# to
-
-en Number of industries
-to Aantal industrieën
 
 # to
 
@@ -3139,7 +3384,7 @@ to Niemand hier neemt {1} aan.
 # to
 
 en {1} is awarded the subsidy for {2}, and is paid {3}% of the normal rate until {4}.
-to {1} krijgt de subsidie voor {2}, en krijgt {3}% van het gewone tarief tot {4}.
+to {1} krijgt de subsidie voor {2}: {3}% van het gewone tarief tot {4}.
 
 # to
 
@@ -5027,6 +5272,7 @@ to visgrond
 
 en oil field
 to olieveld
+kind n
 
 # to
 
@@ -5112,6 +5358,7 @@ to verfbron
 
 en moonberry grove
 to maanbessenbos
+kind n
 
 # to
 
@@ -5137,6 +5384,7 @@ to briestoren
 
 en oil rig
 to booreiland
+kind n
 
 # to
 
@@ -16689,7 +16937,7 @@ to Geleid door een speler
 # to
 
 en Worth
-to Waard
+to Waarde
 
 # to
 
@@ -18186,12 +18434,12 @@ to Hier komen geen voertuigen
 # to
 
 en {1} lane in each direction, up to {2} km/h
-to {1} rijstrook per richting, tot {2} km/h
+to {1} rijstrook per richting, tot {2} km/u
 
 # to
 
 en {1} lanes in each direction, up to {2} km/h
-to {1} rijstroken per richting, tot {2} km/h
+to {1} rijstroken per richting, tot {2} km/u
 
 # to
 
@@ -26305,12 +26553,14 @@ to Er is nog geen station voor.
 # to
 
 en The nearest {1}, when a service is due
-to Het dichtstbijzijnde {1}, als een beurt nodig is
+to De dichtstbijzijnde {1}, als een beurt nodig is
+when 1 n Het dichtstbijzijnde {1}, als een beurt nodig is
 
 # to
 
 en The nearest {1}, always
-to Het dichtstbijzijnde {1}, altijd
+to De dichtstbijzijnde {1}, altijd
+when 1 n Het dichtstbijzijnde {1}, altijd
 
 # to
 
@@ -29633,7 +29883,7 @@ to Sponsor
 # to
 
 en Change the plot
-to Verander het kavel
+to Verander de kavel
 
 # to
 
@@ -29698,7 +29948,7 @@ to Ander gebouw
 # to
 
 en Put something else on this plot
-to Zet iets anders op dit kavel
+to Zet iets anders op deze kavel
 
 # to
 
@@ -31129,7 +31379,7 @@ to Wat een nieuw bedrijf geleend heeft.
 # to
 
 en It rises with the costs.
-to Het stijgt mee met de kosten.
+to Stijgt mee met de kosten.
 
 # to
 
@@ -31185,6 +31435,11 @@ to Speelgoedwereld
 
 en Frozen
 to Bevroren
+
+# to
+
+en Gradual
+to Geleidelijk
 
 # to
 
@@ -34976,7 +35231,7 @@ to Hetzelfde, ver rond de stad
 # to
 
 en The streets are dug up for some months. Road vehicles of everybody hardly get through
-to De straten liggen een paar maanden open. Niemands wegvoertuigen komen er nog goed door
+to De straten liggen een paar maanden open. Wegvoertuigen komen er nauwelijks door, van niemand
 
 # to
 
@@ -35046,12 +35301,12 @@ to De stad plant een {1} en zoekt een sponsor. Als het opengaat, mag iedereen hi
 # to
 
 en The sponsor is gone. Another company can take over the project. If nobody does, the town clears the plot in {1} months.
-to De sponsor is weg. Een ander bedrijf kan het project overnemen. Doet niemand dat, dan ruimt de stad het kavel over {1} maanden op.
+to De sponsor is weg. Een ander bedrijf kan het project overnemen. Doet niemand dat, dan ruimt de stad de kavel over {1} maanden op.
 
 # to
 
 en A payment is late. After two years another company can take over, and after four the town clears the plot.
-to Een betaling is te laat. Na twee jaar kan een ander bedrijf het overnemen, en na vier ruimt de stad het kavel op.
+to Een betaling is te laat. Na twee jaar kan een ander bedrijf het overnemen, en na vier ruimt de stad de kavel op.
 
 # to
 
@@ -35101,7 +35356,7 @@ to Je bent de sponsor. De stad begint te bouwen.
 # to
 
 en Show the plot
-to Toon het kavel
+to Toon de kavel
 
 # to
 
@@ -35196,7 +35451,7 @@ to Jouw post vorige maand
 # to
 
 en {1} that came this month
-to {1} dat deze maand kwam
+to Deze maand gekomen: {1}
 
 # to
 

@@ -169,6 +169,9 @@ std::string Pretend(const std::string &s)
 	return s.empty() ? s : out + "]";
 }
 
+/** Whether both are letters, so that a word would be cut in two: "Grow" and "th of" is not the fourth of something. */
+static bool InWord(char a, char b) { auto letter = [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c & 0x80); }; return letter(a) && letter(b); }
+
 /** The first and the last piece stand at the ends. Those between are looked for from the left, or from the right. */
 bool Language::Fits(const Entry &e, const std::string &text, std::vector<std::string> &found, bool back)
 {
@@ -186,7 +189,7 @@ bool Language::Fits(const Entry &e, const std::string &text, std::vector<std::st
 				if (place == std::string::npos || place < at) return false;
 				from = place + piece.size();
 			}
-			if (end <= from) return false;
+			if (end <= from || InWord(from ? text[from - 1] : ' ', text[from]) || InWord(text[end - 1], end < text.size() ? text[end] : ' ')) return false;
 			found[size_t(e.gaps[i])] = rv::Cut(text, from, end - from);
 			if (i) end = from - e.pieces[i].size();
 		}
@@ -199,7 +202,7 @@ bool Language::Fits(const Entry &e, const std::string &text, std::vector<std::st
 			next = text.find(piece, at + 1);
 			if (next == std::string::npos || next + piece.size() > end) return false;
 		}
-		if (next <= at) return false;
+		if (next <= at || InWord(text[at - (at > 0)], at ? text[at] : ' ') || InWord(text[next - 1], next < text.size() ? text[next] : ' ')) return false;
 		found[size_t(e.gaps[i])] = rv::Cut(text, at, next - at);
 		at = next + e.pieces[i + 1].size();
 	}
@@ -216,9 +219,10 @@ static int64_t NumberIn(const std::string &s)
 }
 
 /** "coal" for "Coal", at the beginning of a sentence. */
-static std::string Capital(std::string s)
+static std::string Capital(std::string s, bool dutch = false)
 {
 	if (s.empty()) return s;
+	if (dutch && s.starts_with("ij")) return "IJ" + s.substr(2);
 	const auto c = static_cast<unsigned char>(s[0]);
 	if (c >= 'a' && c <= 'z') s[0] = char(c - 'a' + 'A');
 	else if (c == 0xC3 && s.size() > 1) if (const auto d = static_cast<unsigned char>(s[1]); d >= 0xA0 && d <= 0xBE && d != 0xB7) s[1] = char(d - 0x20); // Those of western Europe.
@@ -273,7 +277,7 @@ static int Left(const std::string &s)
 		size_t letters = 0;
 		while (i + letters < end && s[i + letters] >= 'a' && s[i + letters] <= 'z') letters++;
 		const std::string word = rv::Cut(s, i, letters);
-		n += letters >= 2 && word != "km" && word != "ha" && word != "ms" ? 100 : !letters && s[i] >= 'A' && s[i] <= 'Z' && end - i > 1;
+		n += letters >= 2 && word != "km" && word != "ha" && word != "ms" ? 1000 : 10 * (!letters && s[i] >= 'A' && s[i] <= 'Z' && end - i > 1);
 		i = end + 1;
 	}
 	return n;
@@ -334,25 +338,27 @@ Language::Said Language::Find(const std::string &english, const char *place, int
 	if (const Entry *e = this->Word(english, changes)) {
 		const std::string *to = &e->to;
 		if (*place) for (const Way &w : e->places) if (w.name == place) to = &w.to;
-		if (e->gaps.empty()) return {changes > 0 ? Capital(*to) : changes < 0 ? Small(*to) : *to, 0};
+		if (e->gaps.empty()) return {changes > 0 ? Capital(*to, this->key.starts_with("nl")) : changes < 0 ? Small(*to) : *to, 0};
 	}
 	if (const auto known = search.known.find(english); known != search.known.end()) return known->second;
 	Said best;
 	bool any = false;
-	auto better = [&](Said now) { if (!now.text.empty() && (!any || now.left < best.left)) { best = std::move(now); any = true; } return any && !best.left; };
+	auto better = [&](Said now) { if (!now.text.empty() && (!any || now.left < best.left)) { best = std::move(now); any = true; } return any && best.left <= 1; };
 	std::vector<std::string> found;
 	this->Patterns(english, found, [&](const Entry &e) {
 		if (any && --search.work < 0) return true;
-		Said now;
+		/* Of two that are equally good, the one with fewer parts: a whole sentence in a gap is better than a piece of one. */
+		Said now{"", 1};
 		now.text = this->Put(e, found, depth, search, now.left);
+		if (e.to[0] == '{' && english[0] >= 'A' && english[0] <= 'Z') now.text = Capital(now.text, this->key.starts_with("nl"));
 		return better(std::move(now));
 	});
 	/* Sentence by sentence, and a sentence that is in the list without its full stop. */
-	if (!any || best.left) if (const size_t cut = NextSentence(english); cut != std::string::npos) {
+	if (!any || best.left > 1) if (const size_t cut = NextSentence(english); cut != std::string::npos) {
 		Said a = this->Find(rv::Cut(english, 0, cut - 1), "", depth + 1, search), b = this->Find(rv::Cut(english, cut), "", depth + 1, search);
-		better({a.text + " " + b.text, a.left + b.left});
+		better({a.text + " " + b.text, a.left + b.left + 1});
 	}
-	if ((!any || best.left) && english.size() > 2 && english.back() == '.' && english[english.size() - 2] != '.') {
+	if ((!any || best.left > 1) && english.size() > 2 && english.back() == '.' && english[english.size() - 2] != '.') {
 		Said a = this->Find(rv::Cut(english, 0, english.size() - 1), "", depth + 1, search);
 		better({a.text + ".", a.left});
 	}

@@ -272,3 +272,57 @@ en Width {1} m
 en Search for a waypoint
 en Search for a buoy
 en Search for a point
+
+# Stations that are called after an industry.
+en {1} Coal Mine
+en {1} Power Station
+en {1} Iron Ore Mine
+en {1} Fishing Ground
+en {1} Oil Field
+en {1} Food Works
+en {1} Building Yard
+en {1} Export Port
+en {1} Paper Works
+en {1} Printing Works
+en {1} Gold Mine
+en {1} Fruit Farm
+en {1} Copper Ore Mine
+en {1} Copper Smelter
+en {1} Rubber Farm
+en {1} Gem Mine
+en {1} Water Tower
+en {1} Lumber Works
+en {1} Button Hill
+en {1} Yarn Meadow
+en {1} Paint Spring
+en {1} Moonberry Grove
+en {1} Kite Works
+en {1} Plush Works
+en {1} Jam Kitchen
+en {1} Breeze Tower
+en {1} Oil Rig
+en {1} Bank
+en {1} Factory
+en {1} Farm
+en {1} Forest
+en {1} Mill
+en {1} Quarry
+en {1} Refinery
+en {1} Sawmill
+en {1} Steelworks
+en {1} Shipyard
+
+# Names that the game gives.
+en Train {1}
+en Ship {1}
+en Aircraft {1}
+en Aircraft ({1})
+en Road vehicle {1}
+en Bus {1}
+en Truck {1}
+en Tram {1}
+en {1} x {2}
+en all your road vehicles
+en Number of industries
+en Power station near {1}
+en Show Power station near {1}
