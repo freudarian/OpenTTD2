@@ -444,7 +444,10 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 	/* How many lines of others there already are between two places, in either direction. */
 	auto Between = [](const RivalLine &l) { uint64_t p = uint64_t(l.from.type) << 32 | l.from.id, q = uint64_t(l.to.type) << 32 | l.to.id; if (q < p) std::swap(p, q); return std::array<uint64_t, 3>{p, q, uint64_t(l.cargo)}; };
 	std::map<std::array<uint64_t, 3>, int> theirs;
-	for (auto &[id, o] : this->rivals.all) if (id != r.company) for (const RivalLine &l : o.lines) if (!l.closing) theirs[Between(l)]++;
+	for (auto &[id, o] : this->rivals.all) if (id != r.company) {
+		for (const RivalLine &l : o.lines) if (!l.closing) theirs[Between(l)]++;
+		if (o.stage >= Rival::Stage::Checks && o.stage <= Rival::Stage::Buys) theirs[Between(o.plan)]++; // It is being built right now.
+	}
 	auto offer = [&](const RivalLine &line, Nature nature, double units, double metres, int64_t build, double worth = 1) {
 		if (stop || (!all && !MayBuild(e.settings, line.kind))) return;
 		if (auto a = r.avoid.find(KeyOf(line)); a != r.avoid.end() && a->second > e.clock.day) return;
@@ -567,6 +570,7 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 		}
 		return at->second;
 	};
+	const bool stocks = e.settings[Setting::RealStocks]; // Otherwise every works takes and pays whatever comes.
 	for (auto &[id, from] : e.industries) {
 		if (!open(from)) continue;
 		const Slots &slots = SlotsOf(from.kind);
@@ -576,9 +580,9 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 			const bool rig = SpecOf(from.kind).siting == Siting::Offshore, boat = shore.contains(id) && boats[size_t(cargo)] >= 0;
 			const double makes = MakesOf(from, k);
 			if (makes < 10) continue;
-			/* A factory stands still when nobody takes its products. Whoever supplies it should do that too. */
+			/* With real stocks a factory stands still when nobody takes its products. Whoever supplies it should do that too. */
 			double worth = 1;
-			for (const RivalLine &l : r.lines) if (l.to == Party{Party::Type::Industry, id} && !l.closing) worth = from.state == WorkState::Full ? 30 : 3; // Its own line there brings in nothing before that.
+			if (stocks) for (const RivalLine &l : r.lines) if (l.to == Party{Party::Type::Industry, id} && !l.closing) worth = from.state == WorkState::Full ? 30 : 3; // Its own line there brings in nothing before that.
 			const double left = makes * (worth > 10 || from.companies.empty() ? 0.65 : 0.3) * Steady(slots);
 			const bool road = BestRoad(cargo, *this->economy) >= 0;
 			if (!rig) for (const TownData *t : cities) if (takes(*t, cargo)) {
@@ -604,9 +608,9 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 				const double far = (from.site->Middle() - to.site->Middle()).Length();
 				if (other == id) continue;
 				/* Its store is full, or it soon will be. Who loves trains, ships or aircraft keeps the money for those, and wakes up no works. */
-				double sells = to.state == WorkState::Full ? 0.05 : SpecOf(to.kind).type == WorksClass::User || e.clock.day - to.last_taken < 60 ? 1 : r.nature <= Nature::Haulier && onward(to) ? 2 : 0.35;
+				double sells = to.state == WorkState::Full ? 0.05 : SpecOf(to.kind).type == WorksClass::User || e.clock.day - to.last_taken < 60 ? 1 : r.nature <= Nature::Haulier && onward(to) ? 2 : stocks ? 0.35 : 1;
 				/* A works that needs two things stands still with one of them. So the second one is worth more, and the first one little. */
-				if (const int with = NeedsWith(to, cargo); with >= 0) sells *= with ? 1.5 : 0.2;
+				if (const int with = stocks ? NeedsWith(to, cargo) : -1; with >= 0) sells *= with ? 1.5 : 0.2;
 				RivalLine l;
 				l.cargo = cargo; l.from = {Party::Type::Industry, id}; l.to = {Party::Type::Industry, other};
 				if (auto s = shore.find(other); boat && s != shore.end() && s->second == rv::ItemOf(shore, id) && far > 1500 && far < 14000) { l.kind = RivalLine::Kind::Ship; offer(l, Nature::Skipper, left, far, (rig ? 600 : 1000) * K, worth * sells); }
@@ -1838,7 +1842,12 @@ void World::Think(Rival &r)
 				if (plan.ok && !this->ShipsCutOff(*plan.after).empty()) { other(false); return; } // Its own ferries count too.
 				if (!plan.ok || (r.part == 0 && !stops(*plan.after, 0)) || (r.part + 1 == r.drafts.size() && !stops(*plan.after, 1))) { other(false); return; }
 				r.price += plan.cost;
-				r.part++;
+				/* The next piece goes on in this direction, as it will when this one is built. Otherwise it is checked with another bend. */
+				if (++r.part < r.drafts.size()) {
+					Draft &next = r.drafts[r.part];
+					const Vec2 end = plan.line.back().XY(), on = end + (end - plan.line[plan.line.size() - 2].XY()).Unit() * 100;
+					next.has_dir = true; next.dx = Mm(on.x); next.dy = Mm(on.y);
+				}
 				return;
 			}
 			/* First see that a shipyard fits, one part of the shore each time: two docks without one are lost money. */
@@ -2032,6 +2041,8 @@ void World::Think(Rival &r)
 				return;
 			}
 			if (!l.track.empty()) { if (mine(l.track.back()) && !away(l.track.back()) && later()) return; l.track.pop_back(); r.tries = 0; return; }
+			/* A depot that it had to leave, because a train of another line stood in it. Nobody needs it now. */
+			if (rail) for (auto &[id, d] : this->railway->Plan()->depots) if (d.company == r.company && std::none_of(r.lines.begin(), r.lines.end(), [&](const RivalLine &o) { return o.kind == l.kind && o.yard == id; })) { if (away(d.p.XY())) return; break; } // Or after the next line.
 			/* What lay below its platforms, and pieces that others were joined to: every track of its own from where no platform can be reached. */
 			if (rail) if (const std::vector<Vec2> left = this->LooseTrack(r.company); !left.empty() && (away(left[r.tries % left.size()]) || later())) return;
 			l = {};

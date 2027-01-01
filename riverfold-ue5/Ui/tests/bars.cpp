@@ -450,7 +450,8 @@ static void TestWhole()
 		int lines = 0, priced = 0, still = 0, both = 0, pulled = 0, led = 0, away = 0, tried = 0, built = 0, on_ends = 0;
 		double slowest = 0;
 		std::map<std::string, int> no;
-		for (int n = 0; n < 80 && lines < 8; n++) {
+		/* About one line in three has a second way, so look on until three have one. */
+		for (int n = 0; n < 160 && (lines < 8 || (both < 3 && lines < 16)); n++) {
 			const Vec2 at{double(random.Below(6400)) - 3200, double(random.Below(6400)) - 3200}, to{double(random.Below(6400)) - 3200, double(random.Below(6400)) - 3200};
 			if ((to - at).Length() < 1500 || w->land.Water(at.x, at.y) != Terrain::NO_WATER || w->land.Water(to.x, to.y) != Terrain::NO_WATER || w->Net()->Nearest(at, 60, kind).edge || w->Net()->Nearest(to, 60, kind).edge) continue;
 			b.hand->line = {};

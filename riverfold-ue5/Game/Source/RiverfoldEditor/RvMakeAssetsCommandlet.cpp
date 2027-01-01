@@ -47,7 +47,7 @@ static void Lose(const FString& What)
 /** The last line, and what the program returns. dev.sh shows it. */
 static int32 Tell()
 {
-	if (Lost) { UE_LOG(LogTemp, Error, TEXT("COULD NOT SAVE %d of %d files. If there were old ones, they stay: don't make a package of this."), Lost, Kept + Lost); } // Braces: UE_LOG is a block of its own, and an else after it finds no if.
+	if (Lost) { UE_LOG(LogTemp, Error, TEXT("COULD NOT SAVE %d of %d files. If there were old ones, they stay: don't make a package of this."), Lost, Kept + Lost); }
 	else UE_LOG(LogTemp, Display, TEXT("SAVED all %d files"), Kept);
 	return Lost ? 1 : 0;
 }

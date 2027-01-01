@@ -167,7 +167,7 @@ Sheet MakeStation(const World &w, const Ask &ask)
 	facts.rows.push_back(Fact("Takes", t.accepts ? Say(Kinds(t.accepts)) : !t.homes && works.empty() ? Say("nothing: nobody lives or works close enough", Tone::Warning) : Say("nothing yet", Tone::Dim)));
 	for (uint32_t id : t.industries) if (auto i = e.industries.find(id); i != e.industries.end() && i->second.state != WorkState::Building && (!t.only || t.only == id)) {
 		const Slots &slots = SlotsOf(i->second.kind);
-		for (size_t k = 0; k < slots.in.size(); k++) if (i->second.in[k] >= MostIn(i->second.kind, int(k))) facts.rows.push_back(Fact("No room now", Say(Capital(SpecOf(slots.in[k]).name) + " at " + i->second.name, Tone::Warning)));
+		for (size_t k = 0; k < slots.in.size(); k++) if (e.RoomFor(i->second, int(k)) <= 0) facts.rows.push_back(Fact("No room now", Say(Capital(SpecOf(slots.in[k]).name) + " at " + i->second.name, Tone::Warning)));
 	}
 	if (w.Cities()) if (auto town = w.Cities()->list.find(t.town); town != w.Cities()->list.end() && w.Cities()->rules.shops) for (int k = 0; k < CargosEnd(); k++) if (const Cargo c = Cargo(k); t.town_takes >> k & 1 && ShopSells(c)) {
 		const int32_t full = w.Cities()->ShopFull(town->second, c), pay = ShopPay(full);

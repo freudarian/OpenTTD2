@@ -1180,6 +1180,7 @@ static void TestMore()
 		bool pure = true;
 		Cargo now = t.T(id).holds[0].kind;
 		const bool fine = t.Run(60000, [&] {
+			for (auto &[n, works] : t.e.industries) works.in = {}; // Room for a whole train: with less, only the empty wagons change.
 			const RealTrain &x = t.T(id);
 			for (const Hold &h : x.holds) { pure &= h.kind == x.holds[0].kind; for (const Packet &p : h.load.packets) pure &= p.kind == h.kind; }
 			if (x.holds[0].kind != now) { now = x.holds[0].kind; turns++; }
@@ -1191,6 +1192,7 @@ static void TestMore()
 		/* What nobody takes stays aboard, and those wagons stay as they are. */
 		Order keep = t.To(t.b, Loading::Available, Unloading::Keep);
 		keep.refit = Cargo::IronOre;
+		for (int k = 0; k < 5000 && t.T(id).state != TrainState::AtStation; k++) t.Step(); // New orders on the way would make it search again, in the middle of its platform.
 		t.Do(SetOrders{id, {there, keep}});
 		t.Run(30000);
 		Check(t.Balanced() && t.News(NewsKind::TrainLost) == 0, "a full train does not change");

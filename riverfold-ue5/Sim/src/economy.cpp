@@ -64,6 +64,7 @@ const SettingSpec &SpecOf(Setting setting)
 		{"Rivals with trains", "Whether companies of the computer may begin new railways. What they have stays.", 0, 1, true, {1, 1, 1}},
 		{"Rivals with ships", "Whether companies of the computer may begin new lines with ships. What they have stays.", 0, 1, true, {1, 1, 1}},
 		{"Rivals with aircraft", "Whether companies of the computer may begin new lines with aircraft. What they have stays.", 0, 1, true, {1, 1, 1}},
+		{"Real stocks", "Harder: a works needs all its supplies together, and takes no more when its stores are full. Otherwise it takes everything, and makes something of each supply by itself.", 0, 1, false, {0, 0, 1}},
 	};
 	return specs[std::min(int(setting), SETTINGS - 1)];
 }
@@ -118,8 +119,8 @@ bool Economy::Healthy() const
 	if (this->clock.day < 0 || this->clock.calendar < 0 || this->costs_index <= 0 || this->pay_index <= 0) return false;
 	for (auto &[id, i] : this->industries) {
 		if (id == 0 || id >= this->next_industry || i.id != id || i.level <= 0 || i.site->id != id || i.site->kind != i.kind) return false;
-		for (size_t s = 0; s < SlotsOf(i.kind).in.size(); s++) if (i.in[s] < 0 || i.in[s] > MostIn(i.kind, int(s))) return false;
-		for (size_t s = 0; s < SlotsOf(i.kind).out.size(); s++) if (i.out[s] < 0 || i.out[s] > MostOut(i.kind, int(s))) return false;
+		for (size_t s = 0; s < SlotsOf(i.kind).in.size(); s++) if (i.in[s] < 0 || this->RoomFor(i, int(s)) < 0) return false;
+		for (size_t s = 0; s < SlotsOf(i.kind).out.size(); s++) if (i.out[s] < 0 || (i.out[s] > MostOut(i.kind, int(s)) && (this->settings[Setting::RealStocks] || SpecOf(i.kind).type == WorksClass::Producer))) return false;
 	}
 	for (auto &[id, c] : this->companies) if (id == 0 || c.id != id || c.head.size > 4 || c.years.empty() || c.years.back().start + c.years.back().Total() != c.cash) return false;
 	return true;
@@ -207,7 +208,7 @@ std::string Economy::StatusOf(const Industry &i) const
 				return "It works, but nobody collects enough of the " + Listed(full, "and") + ". What does not fit in the store is lost.";
 			}
 			return this->recession > 0 ? "It works at half speed because of the recession." : "It works.";
-		case WorkState::Resting: return "It rests. Its store is full, and no station collects the " + Listed(slots.out, "and") + ".";
+		case WorkState::Resting: return !this->settings[Setting::RealStocks] ? "It rests, because no station collects the " + Listed(slots.out, "and") + "." : "It rests. Its store is full, and no station collects the " + Listed(slots.out, "and") + ".";
 		case WorkState::Full: {
 			std::vector<Cargo> full;
 			for (size_t s = 0; s < slots.out.size(); s++) if (i.blocked >> s & 1) full.push_back(slots.out[s]);
@@ -220,9 +221,19 @@ std::string Economy::StatusOf(const Industry &i) const
 	std::vector<Cargo> has, waits;
 	const std::vector<Cargo> needs = NeedsOf(i.kind, Climate(this->settings[Setting::Climate]));
 	for (size_t s = 0; s < slots.in.size(); s++) if (std::find(needs.begin(), needs.end(), slots.in[s]) != needs.end()) (i.missing >> s & 1 ? waits : has).push_back(slots.in[s]);
-	bool together = spec.recipes[0].in[1].amount > 0;
+	if (!this->settings[Setting::RealStocks]) return "Nobody has brought anything lately. It takes " + Listed(waits, "and") + ".";
+	const bool together = spec.recipes[0].in[1].amount > 0;
 	if (together && !has.empty()) return "Has " + Listed(has, "and") + ", waits for " + Listed(waits, "and") + ".";
 	return "Waits for " + Listed(waits, together ? "and" : "or") + ".";
+}
+
+int32_t Economy::RoomFor(const Industry &i, int slot) const { return (this->settings[Setting::RealStocks] ? MostIn(i.kind, slot) : tune::TAKES_ALL) - i.in[size_t(slot)]; }
+
+bool Economy::Crowded(const Industry &i, int slot) const
+{
+	if (!this->settings[Setting::RealStocks]) return false;
+	const bool idle = i.state == WorkState::Full || i.state == WorkState::Waiting; // Then a little room comes back all the time.
+	return i.in[size_t(slot)] >= MostIn(i.kind, slot) * (idle ? 7 : 8) / 8;
 }
 
 int Economy::LifeOf(const Industry &i) const
@@ -499,10 +510,26 @@ void Economy::Work(Industry &i, Outside &outside)
 	constexpr int64_t ONE = 1000ll * tune::MONTH_TICKS;
 	std::array<int32_t, Industry::OUTS> could{}, made{};
 	i.missing = i.blocked = 0;
+	const bool open = !producer && !this->settings[Setting::RealStocks]; // It takes everything, and makes something of it at once.
+	if (open) for (size_t s = 0; s < slots.out.size(); s++) { this->lost[int(slots.out[s])] += i.out[s]; i.out[s] = 0; } // What no station took the last time.
 	bool works = false, stuck = false;
 	for (int r = 0; r < Industry::RECIPES; r++) {
 		const Recipe &recipe = spec.recipes[r];
 		if (recipe.rounds == 0) continue;
+		if (const int32_t whole = recipe.in[0].amount + recipe.in[1].amount; open && whole > 0) {
+			/* Each supply by itself, so that both together give what the recipe says. */
+			for (Recipe::Flow f : recipe.in) if (f.amount) {
+				const int s = slots.In(f.kind);
+				/* Other recipes with the same supply get their part of it. */
+				int64_t rounds = 0;
+				for (int q = r; q < Industry::RECIPES; q++) for (Recipe::Flow g : spec.recipes[q].in) if (g.amount && g.kind == f.kind) rounds += spec.recipes[q].rounds;
+				const int32_t can = int32_t(i.in[s] * int64_t(recipe.rounds) / std::max<int64_t>(rounds, 1)) / whole;
+				i.in[s] -= can * whole;
+				i.now.used[s] += can * whole;
+				for (Recipe::Flow g : recipe.out) if (g.amount) { const int o = slots.Out(g.kind); i.out[o] += can * g.amount; made[o] += can * g.amount; could[o] += can * g.amount; this->made[int(g.kind)] += can * g.amount; }
+			}
+			continue;
+		}
 		i.round[r] += recipe.rounds * speed * tune::WORK_TICKS;
 		int32_t wish = int32_t(i.round[r] / ONE), can = 1 << 20;
 		i.round[r] %= ONE;
@@ -521,6 +548,9 @@ void Economy::Work(Industry &i, Outside &outside)
 			if (room < 1) i.blocked |= uint8_t(1 << s);
 		}
 		can = std::min(can, fits);
+		/* It can make nothing. Its supplies slowly run down, so that vehicles still get rid of a part of what they bring. */
+		if (can < 1) if (const int32_t gone = int32_t(this->clock.tick * recipe.rounds / (tune::WASTE * tune::MONTH_TICKS) - (this->clock.tick - tune::WORK_TICKS) * recipe.rounds / (tune::WASTE * tune::MONTH_TICKS)))
+			for (Recipe::Flow f : recipe.in) if (f.amount) { const int s = slots.In(f.kind); i.in[s] -= std::clamp(i.in[s] - MostIn(i.kind, s) * 3 / 4, 0, gone * f.amount); }
 		stuck |= makes && fits < 1; // A power station makes nothing that can be stored: it only waits.
 		bool real = false; // Trees of the world itself.
 		if (LikeOf(i.kind) == Works::LumberWorks) {
@@ -542,11 +572,15 @@ void Economy::Work(Industry &i, Outside &outside)
 		}
 		if (LikeOf(i.kind) == Works::LumberWorks && !real) i.trees = std::max(0, i.trees - can * tune::TREES_EACH);
 	}
-	if (works) i.state = WorkState::Working;
+	if (open) {
+		const auto came = [&](size_t s) { return i.now.got[s] > 0 || (!i.past.empty() && i.past.back().got[s] > 0); };
+		for (size_t s = 0; s < slots.in.size(); s++) if (!came(s)) i.missing |= uint8_t(1 << s);
+		i.state = this->clock.day - std::max(i.last_got, i.last_taken) <= tune::AWAKE_DAYS ? WorkState::Working : WorkState::Waiting;
+	} else if (works || (stuck && !this->settings[Setting::RealStocks] && this->clock.day - i.last_taken <= tune::AWAKE_DAYS)) i.state = WorkState::Working;
 	else if (stuck) i.state = producer && this->clock.day - i.last_taken > tune::AWAKE_DAYS ? WorkState::Resting : WorkState::Full;
 	else i.state = WorkState::Waiting;
 
-	/* Stations take their share. The rest stays in the store until there is no more room. */
+	/* Stations take their share. The rest stays in the store until there is no more room, or until the next time. */
 	std::vector<Claim> claims;
 	for (size_t s = 0; s < slots.out.size(); s++) {
 		i.now.could[s] += could[s];
@@ -558,8 +592,8 @@ void Economy::Work(Industry &i, Outside &outside)
 		if (claims.empty()) continue;
 		int32_t best = 0;
 		for (const Claim &c : claims) best = std::max(best, std::min(c.rating, 1000));
-		int64_t flow = producer ? could[s] * 1000ll : made[s] * 1000ll + i.out[s] * 1000ll * tune::WORK_TICKS / (tune::DAY_TICKS * tune::DRAIN_DAYS);
-		i.share[s] += flow * best / 1000 * (1000 + tune::EXTRA_TAKE) / 1000;
+		int64_t flow = producer || open ? could[s] * 1000ll : made[s] * 1000ll + i.out[s] * 1000ll * tune::WORK_TICKS / (tune::DAY_TICKS * tune::DRAIN_DAYS);
+		i.share[s] += flow * best / 1000 * (open ? 1000 : 1000 + tune::EXTRA_TAKE) / 1000;
 		int32_t take = std::min(int32_t(i.share[s] / 1000), i.out[s]);
 		i.share[s] = std::min<int64_t>(i.share[s] - take * 1000ll, 3000);
 		if (take == 0) continue;
@@ -653,7 +687,7 @@ bool Economy::Accepts(const Drop &drop, const Packet &p, std::string *why) const
 		if (i == this->industries.end() || i->second.state == WorkState::Building || p.from == party || (!free && p.to != party)) continue;
 		int s = SlotsOf(i->second.kind).In(p.kind);
 		if (s < 0) continue;
-		if (i->second.in[s] < MostIn(i->second.kind, s)) return true;
+		if (this->RoomFor(i->second, s) > 0) return true;
 		full = i->second.name;
 	}
 	if (!full.empty()) return say("The store for " + std::string(SpecOf(p.kind).name) + " is full: " + full + ".");
@@ -700,7 +734,7 @@ Paid Economy::Deliver(const Drop &drop, Packet &packet)
 			const Industry &i = found->second;
 			int s = SlotsOf(i.kind).In(packet.kind);
 			if (s < 0) continue;
-			int32_t most = MostIn(i.kind, s), left = most - i.in[s];
+			const int32_t left = this->RoomFor(i, s), most = left + i.in[s];
 			if (left > 0 && left * 1000ll / most > emptiest) { emptiest = left * 1000ll / most; room = left; to = party; }
 		}
 		if (to.type == Party::Type::None) {
@@ -851,14 +885,18 @@ void Economy::MonthOfIndustries(Outside &outside)
 		if (i.state == WorkState::Building) continue;
 		const Party me{Party::Type::Industry, id};
 		if ((i.state == WorkState::Full || i.state == WorkState::Waiting) && !i.past.empty()) {
-			/* It has just stopped taking supplies. Vehicles go on, full, and earn nothing: their owners must hear it. */
+			/* It takes hardly any supplies now. Vehicles go on, full, and earn nothing: their owners must hear it, once until it works again. */
+			auto idle = [](const Industry::Month &m) { return std::all_of(m.used.begin(), m.used.end(), [](int32_t n) { return n == 0; }); };
+			int months = idle(i.now) ? 1 : 0;
+			for (auto m = i.past.rbegin(); months && m != i.past.rend() && idle(*m); ++m) months++;
+			const bool told = std::any_of(this->news.begin(), this->news.end(), [&](const News &n) { return n.kind == NewsKind::StationAccepts && n.about == me && n.day > this->clock.calendar - 31 * months; });
 			const Slots &slots = SlotsOf(i.kind);
 			std::vector<Cargo> stays, full, lacks;
 			for (size_t s = 0; s < slots.in.size(); s++) if (i.missing >> s & 1) lacks.push_back(slots.in[s]);
-			for (size_t s = 0; s < slots.in.size(); s++) if (i.now.got[s] == 0 && i.past.back().got[s] > 0 && i.in[s] >= MostIn(i.kind, int(s))) stays.push_back(slots.in[s]);
+			for (size_t s = 0; s < slots.in.size(); s++) if (months && !told && i.now.got[s] + i.past.back().got[s] > 0 && Crowded(i, int(s))) stays.push_back(slots.in[s]);
 			for (size_t s = 0; s < slots.out.size(); s++) if (i.blocked >> s & 1) full.push_back(slots.out[s]);
-			if (!stays.empty() && !full.empty()) this->TellServed(i, NewsKind::StationAccepts, i.name + " has no room for more " + Listed(stays, "and") + ", because its store for " + Listed(full, "and") + " is full. It works again when somebody carries that away" + (std::all_of(full.begin(), full.end(), ShopSells) ? ", to a town for example." : "."));
-			else if (!stays.empty() && !lacks.empty()) this->TellServed(i, NewsKind::StationAccepts, i.name + " has no room for more " + Listed(stays, "and") + ", because it waits for " + Listed(lacks, "and") + ". It works again when somebody brings that.");
+			if (!stays.empty() && !full.empty()) this->TellServed(i, NewsKind::StationAccepts, i.name + " has hardly any room for more " + Listed(stays, "and") + ", because its store for " + Listed(full, "and") + " is full. It works again when somebody carries that away" + (std::all_of(full.begin(), full.end(), ShopSells) ? ", to a town for example." : "."));
+			else if (!stays.empty() && !lacks.empty()) this->TellServed(i, NewsKind::StationAccepts, i.name + " has hardly any room for more " + Listed(stays, "and") + ", because it waits for " + Listed(lacks, "and") + ". It works again when somebody brings that.");
 		}
 		i.past.push_back(i.now);
 		if (i.past.size() > Industry::HISTORY) i.past.pop_front();
@@ -926,7 +964,7 @@ std::string Economy::WhyOf(const Subsidy &s, const Place &place) const
 	switch (s.want) {
 		case Want::Grow: return to + " cannot grow without " + cargo + ".";
 		case Want::Shops: return "The shops of " + to + " have no " + cargo + " to sell.";
-		case Want::Works: return to + " stands still and waits for " + cargo + ".";
+		case Want::Works: return !this->settings[Setting::RealStocks] ? "Nobody brings " + cargo + " to " + to + "." : to + " stands still and waits for " + cargo + ".";
 		case Want::Travel: return "Many people of " + from + " want to visit " + to + ".";
 		case Want::Jobs: return "Many people of " + from + " want to work in " + to + ".";
 		case Want::Harbour: return "Many people of " + from + " want to reach the harbour of " + to + ".";
