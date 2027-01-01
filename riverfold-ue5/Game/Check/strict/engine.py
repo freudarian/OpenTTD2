@@ -247,7 +247,7 @@ EOS_HConnect EOS_Platform_GetConnectInterface(EOS_HPlatform); EOS_HP2P EOS_Platf
 H('IEOSSDKManager.h','''
 class IEOSPlatformHandle { public: virtual ~IEOSPlatformHandle() = default; operator EOS_HPlatform() const { return nullptr; } };
 using IEOSPlatformHandlePtr = TSharedPtr<IEOSPlatformHandle, ESPMode::ThreadSafe>;
-class IEOSSDKManager { public: static IEOSSDKManager* Get() { return nullptr; } virtual EOS_EResult Initialize() = 0; virtual IEOSPlatformHandlePtr CreatePlatform(EOS_Platform_Options&) = 0; };
+class IEOSSDKManager { public: static IEOSSDKManager* Get() { return nullptr; } virtual bool IsInitialized() const = 0; virtual IEOSPlatformHandlePtr CreatePlatform(EOS_Platform_Options&) = 0; };
 ''','eos_sdk.h')
 H('eos_connect.h',API('EOS_CONNECT_CREATEDEVICEID','EOS_CONNECT_CREDENTIALS','EOS_CONNECT_USERLOGININFO','EOS_CONNECT_LOGIN','EOS_CONNECT_CREATEUSER','EOS_CONNECT_ADDNOTIFYAUTHEXPIRATION')+'''
 struct EOS_Connect_CreateDeviceIdOptions { int32_t ApiVersion; const char* DeviceModel; };
