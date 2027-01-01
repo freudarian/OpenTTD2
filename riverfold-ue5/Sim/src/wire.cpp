@@ -1,5 +1,6 @@
 // Riverfold: lines between computers over TCP, and finding a game on the home network.
 #include "rv/wire.h"
+#include "rv/bridge.h"
 #include "rv/cipher.h"
 #include "rv/archive.h"
 #include "rv/safe.h"
@@ -135,7 +136,7 @@ std::vector<std::string> Addresses(const std::string &text)
 	for (size_t at = 0; at <= text.size();) {
 		const size_t end = std::min(text.find(',', at), text.size());
 		out.push_back(rv::Cut(text, at, end - at));
-		if (!ReadAddress(out.back(), host, port) || out.size() > 4) return {};
+		if ((!ReadAddress(out.back(), host, port) && RelayOf(out.back()).empty()) || out.size() > 4) return {};
 		at = end + 1;
 	}
 	return out;
@@ -160,7 +161,9 @@ bool AtHome(const std::string &address)
 /* An invitation, in letters of five bits: each address with what it is and its port when that is an unusual one, a password that the game made, the begin of the mark, and a sum against mistakes. */
 static constexpr char LETTERS[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"; // Without I, L, O and U, which look like others.
 static constexpr size_t MARK_PART = 10, SUM_PART = 2;
-enum : uint8_t { FOUR = 1, SIX = 2, NAMED = 3, WORD = 4, HAS_PORT = 8 };
+enum : uint8_t { FOUR = 1, SIX = 2, NAMED = 3, WORD = 4, RELAYED = 5, HAS_PORT = 8 };
+
+static int HexOf(char c) { return c <= '9' ? c - '0' : c - 'a' + 10; }
 
 std::string Invitation(const std::string &address, const std::string &mark, const std::string &password)
 {
@@ -171,6 +174,7 @@ std::string Invitation(const std::string &address, const std::string &mark, cons
 	for (const std::string &one : all) {
 		std::string host;
 		uint16_t port = 0;
+		if (const std::string name = RelayOf(one); !name.empty()) { b.push_back(RELAYED); for (size_t i = 0; i < name.size(); i += 2) b.push_back(uint8_t(HexOf(name[i]) << 4 | HexOf(name[i + 1]))); continue; }
 		ReadAddress(one, host, port);
 		in_addr four{};
 		in6_addr six{};
@@ -224,12 +228,13 @@ static bool ReadWord(const std::string &text, std::string &address, std::string 
 		const uint8_t what = b[at] & 7;
 		const size_t port = b[at] & HAS_PORT ? 2 : 0;
 		if (b[at++] & ~(7 | HAS_PORT)) return false;
-		const size_t size = what == FOUR ? 4 : what == SIX ? 16 : (what == NAMED || what == WORD) && at < end ? b[at++] : 0;
+		const size_t size = what == FOUR ? 4 : what == SIX || what == RELAYED ? 16 : (what == NAMED || what == WORD) && at < end ? b[at++] : 0;
 		if (!size || at + size + port > end) return false;
 		if (what == WORD) { word.assign(b.begin() + ptrdiff_t(at), b.begin() + ptrdiff_t(at + size)); at += size + port; continue; }
 		char name[INET6_ADDRSTRLEN] = "";
 		std::string host;
-		if (what == NAMED) host.assign(b.begin() + ptrdiff_t(at), b.begin() + ptrdiff_t(at + size));
+		if (what == RELAYED) { host = "relay:"; for (size_t i = 0; i < size; i++) for (int k : {b[at + i] >> 4, b[at + i] & 15}) host += "0123456789abcdef"[k]; }
+		else if (what == NAMED) host.assign(b.begin() + ptrdiff_t(at), b.begin() + ptrdiff_t(at + size));
 		else { ::inet_ntop(what == FOUR ? AF_INET : AF_INET6, b.data() + at, name, sizeof name); host = name; }
 		at += size;
 		if (port) { host = (what == SIX ? "[" + host + "]" : host) + ":" + std::to_string(b[at] << 8 | b[at + 1]); at += 2; }
@@ -658,7 +663,7 @@ uint32_t Wire::Dial(const std::string &address, const std::string &must)
 		int e = 0;
 		for (const std::string &way : ways) {
 			uint16_t port = 0;
-			ReadAddress(way, host, port);
+			if (!ReadAddress(way, host, port)) continue; // "relay:" needs a Bridge.
 			addrinfo want{}, *all = nullptr;
 			want.ai_family = AF_UNSPEC; want.ai_socktype = SOCK_STREAM;
 			e = ::getaddrinfo(host.c_str(), std::to_string(port).c_str(), &want, &all);

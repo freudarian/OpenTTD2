@@ -2,6 +2,7 @@
 #include "look.h"
 #include "rvui/together.h"
 #include "../../Sim/tests/pretend_router.h"
+#include "../../Sim/tests/pretend_service.h"
 
 namespace rvui {
 
@@ -411,6 +412,64 @@ static void TestFar()
 	Check(open_one->Opened().empty(), "the end of the game closes the router");
 }
 
+/** Two homes whose routers let nobody in. */
+static void TestRelay()
+{
+	pretend::Post post;
+	pretend::Home silent(pretend::Kind{});
+	Player a, b;
+	a.t.bridge = std::make_unique<rv::online::Bridge>(std::make_unique<pretend::Friend>(post, std::string(32, 'a')));
+	b.t.bridge = std::make_unique<rv::online::Bridge>(std::make_unique<pretend::Friend>(post, std::string(32, 'b')));
+	a.t.pretended = silent.Where();
+	auto frame = [&] { a.t.Update(0.004); b.t.Update(0.004); };
+	auto says = [&](Player &q, const std::string &text) { for (const Part &p : q.See(Window::Play).parts) for (const Row &r : p.rows) for (const Cell &c : r.cells) if (c.text.starts_with(text)) return true; return false; };
+	Given port;
+	port.number = 28491;
+	a.Press(Window::Play, "Only to change when another program uses this number", port);
+	b.Press(Window::Play, "How others see you", Text("Bob"));
+	a.t.Begin(Small(), 1);
+	a.See(Window::Play, true, "play-relay-choice");
+	a.Press(Window::Play, "Open over the internet");
+	Until([&] { frame(); return says(a, "Not yet."); });
+	Check(says(a, "Not yet.") && post.boxes.empty(), "without a yes nothing goes to the service");
+	Check(a.Press(Window::Play, "Epic's relay when needed").empty() && says(a, "Yes, through Epic's relay."), "with a yes friends can come");
+	a.See(Window::Play, true, "play-relay");
+	std::string at, must, word;
+	Check(rv::online::ReadInvitation(a.t.Invitation(), at, must, &word) && at == "relay:" + std::string(32, 'a') && !word.empty(), "the invitation: " + at);
+
+	/* An address that nobody answers at comes first, as behind a closed router. */
+	const std::string both = rv::online::Invitation("127.0.0.1:9, " + at, must, word);
+	b.t.Join(both);
+	Until([&] { frame(); return b.t.Is() == Together::Role::Nothing; });
+	Check(b.t.Is() == Together::Role::Nothing && post.boxes.size() == 1, "Bob is asked first too: " + b.told.back());
+	b.See(Window::Play, true, "play-relay-guest");
+	Check(b.Press(Window::Play, "Try Epic's relay").empty(), "Bob agrees");
+	auto in = [&] { return b.t.Is() == Together::Role::Guest && b.t.Status().empty() && !b.t.Ended() && b.t.Hoped().empty(); };
+	Until([&] { frame(); return in(); });
+	Check(in() && says(a, "Yes. Somebody from outside your home has reached this computer."), "and comes in, without a password: " + b.t.Status());
+	b.See(Window::Play, true, "play-relay-in");
+	b.t.Do({0, EconomyCommand{StartCompany{}}});
+	Until([&] { frame(); return b.t.Company() != 0; });
+	const uint8_t his = b.t.Company();
+	Check(his > 1, "and has a company", his);
+
+	/* The service loses them for a while. */
+	a.Press(Window::Play, "Close for others");
+	Until([&] { frame(); return b.t.Ended() || !b.t.Status().empty(); });
+	a.Press(Window::Play, "Open over the internet");
+	b.Press(Window::Play, "Come back");
+	Until([&] { frame(); b.t.Update(0.02); return in() && b.t.Company() == his; });
+	Check(in() && b.t.Company() == his, "and comes back the same way: " + b.t.Status(), b.t.Company());
+	const std::vector<uint8_t> file = b.t.Remember();
+	b.t.Leave();
+	Player again;
+	again.t.bridge = std::make_unique<rv::online::Bridge>(std::make_unique<pretend::Friend>(post, std::string(32, 'c')));
+	Check(again.t.Recall(file) && again.Press(Window::Play, "Come back", {}, 1).empty(), "the next evening");
+	Until([&] { a.t.Update(0.004); again.t.Update(0.004); return again.t.Company() == his; });
+	Check(again.t.Company() == his, "Bob has his company again, and is not asked again", again.t.Company());
+	again.t.End(); a.t.End();
+}
+
 /* ---------------------------------------------------------------- Add-ons of a host */
 
 /* Two games with different add-ons cannot live in one program, so the host is a program of its own. */
@@ -501,7 +560,7 @@ static void TestFiles(const std::string &self)
 int main(int count, char **args)
 {
 	if (count > 1 && std::string(args[1]) == "host") return rvui::HostOfFiles();
-	if (count > 1 && std::string(args[1]) == "far") rvui::TestFar(); else if (count > 1 && std::string(args[1]) == "files") rvui::TestFiles(args[0]); else if (count > 1 && std::string(args[1]) == "follow") rvui::TestFollow(); else
+	if (count > 1 && std::string(args[1]) == "far") rvui::TestFar(); else if (count > 1 && std::string(args[1]) == "relay") rvui::TestRelay(); else if (count > 1 && std::string(args[1]) == "files") rvui::TestFiles(args[0]); else if (count > 1 && std::string(args[1]) == "follow") rvui::TestFollow(); else
 	rvui::TestPlay();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

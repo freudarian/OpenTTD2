@@ -90,7 +90,17 @@ What the window says (`Together::PartOfRouter`): it works, a friend came in from
 Where no router lets anybody in:
 
 1. **A private network of the players** (a VPN such as WireGuard or Tailscale). Its address goes into the field "Address on the internet". Finding a game does not work there, an invitation does.
-2. **Epic Online Services, peer to peer, with Epic's relay.** Joris chose it as the backup (1 January 2027). Not built yet. Players need no Epic account: a Device ID is enough.
+2. **Epic Online Services, peer to peer, with Epic's relay.** Joris chose it as the backup (1 January 2027). Players need no Epic account: a Device ID is enough. Built and tested with a pretended service; the part that talks with Epic itself is still missing, so the game shows none of it (`Together::bridge` is empty).
+
+### Through a service that brings packets
+
+`Bridge` (`Sim/include/rv/bridge.h`) puts an address of this computer itself before each player of the service. So `Wire`, its encryption and the mark of the host don't change, and Epic only sees what is locked already.
+
+- **What Unreal has to give:** one `Service` with six functions: sign in, the own name (the Product User ID, 32 numbers and letters), a fault as a sentence, send one packet (reliable, in order, at most 1,170 bytes; false when there is no room), forget somebody, and give what has come. All of it on the thread of the game. Then `together.bridge = std::make_unique<Bridge>(...)` at the start.
+- The name of the host stands in the invitation as one more address, `relay:` and the name. The guest tries the other addresses first, and the relay when nobody answers there. Coming back after a break goes the way that worked.
+- Nothing goes to Epic before the player has said yes once, in the window "Play together" (`Wishes::relay`). That sentence is not yet the agreement that Epic asks for.
+- Each player has an own address that begins with 127, so a ban and the wait after wrong passwords hold for one player. On a Mac all share 127.0.0.1.
+- Left out: the next host ("Go on as the host") is not found through the relay, and an invitation has to be sent again.
 
 ### Checked, and not checked
 

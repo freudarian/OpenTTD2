@@ -3,6 +3,7 @@
 #include "rv/cipher.h"
 #include "rv/multiplayer.h"
 #include "rv/wire.h"
+#include "pretend_service.h"
 
 #ifndef _WIN32
 #	include <netinet/in.h>
@@ -123,6 +124,52 @@ static void TestWays()
 	b.lines.clear(); b.gone = 0;
 	b.wire.Dial(host + "9, " + host + "10", a.wire.Mark());
 	Check(Until([&] { b.Poll(); return b.gone > 0; }) && b.gone == 1 && b.lines.empty(), "none of them: " + b.why);
+}
+
+/** Somebody who can only be reached through a service. */
+static void TestBridge()
+{
+	pretend::Post post;
+	const std::string anna(32, 'a'), bob(32, 'b'), cleo = "0123456789abcdef0123456789abcdef";
+	on::Bridge at_anna(std::make_unique<pretend::Friend>(post, anna)), at_bob(std::make_unique<pretend::Friend>(post, bob)), at_cleo(std::make_unique<pretend::Friend>(post, cleo));
+	Check(at_anna.Own().empty(), "nobody is known to the service before it is asked");
+	for (on::Bridge *b : {&at_anna, &at_bob, &at_cleo}) b->Begin();
+	std::string at, must;
+	const std::string word = on::Invitation("84.17.5.7, " + at_cleo.Own(), std::string(32, 'm'));
+	Check(on::ReadInvitation(word, at, must) && at == "84.17.5.7, relay:" + cleo && on::RelayOf("relay:" + cleo) == cleo && on::RelayOf("relay:12").empty() && on::RelayOf("84.17.5.7").empty(), "a name in the service stands in an invitation: " + word);
+	Check(!on::AtHome("relay:" + cleo) && on::Invitation("relay:" + cleo, std::string(32, 'm')).size() > 20, "and is not at home");
+
+	Here a, b, c;
+	a.wire.Listen(0);
+	auto poll = [&] { a.Poll(); b.Poll(); c.Poll(); at_anna.Update(); at_bob.Update(); at_cleo.Update(); };
+	b.wire.Dial("127.0.0.1:9, " + at_bob.Reach(anna), a.wire.Mark());
+	Check(Until([&] { poll(); return b.gone > 0; }) && b.lines.empty(), "as long as the game is closed nobody comes in: " + b.why);
+	b.gone = 0;
+	at_anna.Host(a.wire.Port());
+	const uint32_t line = b.wire.Dial("127.0.0.1:9, relay:" + anna + ", " + at_bob.Reach(anna), a.wire.Mark());
+	Check(Until([&] { poll(); return a.lines.size() == 1 && b.lines.size() == 1; }) && b.wire.Bond(line) == a.wire.Bond(a.lines[0]), "then somebody comes in, encrypted from end to end, " + a.address);
+	const std::string bobs = a.address;
+	c.wire.Dial(at_cleo.Reach(anna), a.wire.Mark());
+	Check(Until([&] { poll(); return a.lines.size() == 2 && c.lines.size() == 1; }) && a.address != bobs && a.address.starts_with("127.") && bobs.starts_with("127."), "another player has another address, " + a.address);
+
+	Bytes much(6'000'000), back(900'000);
+	for (size_t i = 0; i < much.size(); i++) much[i] = uint8_t(i * 2654435761u >> 24);
+	for (size_t i = 0; i < back.size(); i++) back[i] = uint8_t(i * 40503u >> 8);
+	const double t = Now();
+	a.wire.Send(a.lines[0], much); a.wire.Send(a.lines[1], back); b.wire.Send(line, back);
+	Check(Until([&] { poll(); return b.got.size() >= much.size() && c.got.size() >= back.size() && a.got.size() >= back.size(); }, 40) && b.got == much && c.got == back && a.got == back, "much at once, to both and back, ms", Now() - t);
+	Check(post.largest <= on::Bridge::PACKET, "in small packets", double(post.largest));
+
+	b.got.clear();
+	a.wire.Send(a.lines[0], Bytes(500'000, 7));
+	a.wire.Close(a.lines[0]);
+	Check(Until([&] { poll(); return b.gone > 0; }) && b.got.size() == 500'000, "the last words arrive", double(b.got.size()));
+	b.lines.clear(); b.gone = 0;
+	b.wire.Dial(at_bob.Reach(anna), a.wire.Mark());
+	Check(Until([&] { poll(); return b.lines.size() == 1; }) && a.address == bobs, "coming back, with the same address");
+	b.wire.Dial(at_bob.Reach(std::string(32, 'd')), a.wire.Mark());
+	Check(Until([&] { poll(); return b.gone > 0; }, 5), "nobody has that name: " + b.why);
+	Check(at_bob.Reach(anna).size() > 10 && post.forgotten == 0, "who still talks is not forgotten");
 }
 
 static void TestFinding()
@@ -325,6 +372,7 @@ int main()
 	TestVeil();
 	TestInvitations();
 	TestWays();
+	TestBridge();
 	TestBetween();
 #ifndef _WIN32
 	TestStrangers();
