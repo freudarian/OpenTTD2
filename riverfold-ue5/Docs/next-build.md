@@ -302,7 +302,7 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 ## Version 43
 
-Closed on 2027-01-01, only repairs still go in. An early state (89699277c) was compiled on the PC; nothing of it was played there yet. **Saves are version 15**; those of 42 and older open and play by the new standard, in which works always take their cargo. Games of 42 and 43 can't play together. **All assets again** (`dev.sh assets`). Its last line must be "SAVED all 1639 files": 1510 pieces, 68 of them once more as calm plants, 11 without leaves in two kinds, and 39 materials, trees and others. With "COULD NOT SAVE" something is old or missing, and the program ends with 1. The sounds stay as they are; when they are made again, "SAVED 117 of 117 sounds and 12 of 12 songs".
+Closed on 2027-01-01, only repairs still go in. An early state (89699277c) was compiled on the PC; nothing of it was played there yet. Tests, each run once: 312 rules (Clang), 6 of the server and the strict check on 8e5e5e90b; 312 rules with GCC and 118 of the windows on d1e8924f4, which has the same rules and windows; the models on fd987f86a, where they are the same. **Saves are version 15**; those of 42 and older open and play by the new standard, in which works always take their cargo. Games of 42 and 43 can't play together. **All assets again** (`dev.sh assets`). Its last line must be "SAVED all 1639 files": 1510 pieces, 68 of them once more as calm plants, 11 without leaves in two kinds, and 39 materials, trees and others. With "COULD NOT SAVE" something is old or missing, and the program ends with 1. The sounds stay as they are; when they are made again, "SAVED 117 of 117 sounds and 12 of 12 songs".
 
 | What | Where | How to see it |
 | --- | --- | --- |
