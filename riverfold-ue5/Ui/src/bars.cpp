@@ -80,7 +80,7 @@ static const std::vector<Bar> &AllBars()
 			{I::Shipyard, W::PlaceDepot, 3, "Shipyard", "Shipyard", "Here you buy ships", Deed::Depot},
 			{I::Dock, W::PlaceDock, 0, "Dock", "Dock", "Where ships load and unload", Deed::Station},
 			{I::Buoy, W::Points, 0, "Buoy", "Buoy", "A place on the water, for orders"},
-			{I::River, W::River, 0, "River", "Deepen a river", "Make room for larger ships"},
+			{I::River, W::River, 0, "River", "River", "Make room for larger ships"},
 			CLEAR,
 		}},
 		{W::AirBar, {

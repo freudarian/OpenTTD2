@@ -16,6 +16,7 @@ struct Frozen {
 	std::map<uint8_t, uint32_t> train_of;
 	std::shared_ptr<const Woods> woods;
 	Scars scars;
+	std::shared_ptr<const Painted> paint;
 	Economy economy;
 	Towns towns;
 	Stations stations;

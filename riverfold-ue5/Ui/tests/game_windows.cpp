@@ -293,6 +293,17 @@ static void TestRivals()
 	Check(p.Press(2, 100000000).empty() && w->Money()->companies.at(me).cash == cash + 100000000 && w->Tale().used, "money");
 	Check(p.Press(3, 1999).empty() && w->Money()->Today().year == 1999, "another year");
 	Check(p.Press(1).empty() && w->Money()->settings[Setting::Creative] && p.Press(1).empty() && !w->Money()->settings[Setting::Creative], "all free, and not");
+	/* More towns and industries, and undo. */
+	Check(!p.On(30) && !p.On(31) && !p.On(32) && !p.On(33), "the world is made only when all is free");
+	p.Press(1);
+	const size_t towns = w->Cities()->list.size(), works = w->Money()->industries.size();
+	no = p.Press(33, 5);
+	Check(no.empty() && w->Money()->industries.size() > works, "more industries " + no);
+	no = p.Press(32, 5);
+	Check(no.empty() && w->Cities()->list.size() > towns, "more towns " + no);
+	for (int i = 0; i < 2; i++) { const Result r = w->Do({me, Undo{}, me}, Threads); Check(r.ok, "undo " + r.message); }
+	Check(w->Cities()->list.size() == towns && w->Money()->industries.size() == works, "and undo takes them away");
+	p.Press(1);
 	Check(p.Press(4).empty() && w->Tale().no_crashes && p.Press(5).empty() && w->Tale().remove_all, "no crashes, remove all");
 	Given at;
 	for (auto &[id, i] : w->Money()->industries) if (SpecOf(i.kind).type == WorksClass::Producer) { for (const SitePtr &site : *w->Money()->Sites()) if (site->id == id) at.place = {site->x / 1000.0, site->y / 1000.0}; Check(p.Press(10, at).empty() && p.ask.about == id, "choose a mine"); Check(p.Press(11, 200).empty() && i.level == 2000, "twice as much"); break; }

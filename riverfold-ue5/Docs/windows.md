@@ -76,7 +76,7 @@ Write `rvui::` before the names, and no `using namespace rvui`: the rules have o
 | `GoalMaker` 214, `PageMaker` 215 | `about` | One goal or one page in the editor. |
 | `AddOns` 216 | `picked`, `filter` | In a game: which are used, and what they changed. In the main menu: choose, sort, options, lists. |
 | `Languages` 217 | `about`: 0 English, or one more than its place in the list | Only from a `Shelf`. |
-| `Creative` 218 | `about` an industry | Money, year, disasters, production. |
+| `Creative` 218 | `about` an industry | Money, year, disasters, production, new rivers, painted ground, more towns and industries. |
 | `View` 219, `Photo` 220, `SeeThrough` 221 | see `camera.h` | An extra view, taking pictures, and what is see-through or hidden. See `cameras.md`. |
 
 ### Vehicles

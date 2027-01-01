@@ -3,6 +3,7 @@
 #pragma once
 #include "rv/terrain.h"
 #include "rv/safe.h"
+#include <map>
 #include <string>
 
 namespace rv {
@@ -90,6 +91,20 @@ struct Ground { float forest, farm, sand, town, rock, marsh, snow, desert, jungl
 /** What building costs on this ground, compared with grass. */
 double GroundCost(const Ground &ground);
 
+/** What somebody painted on the ground in Creative. Green: in the south a rainforest. */
+enum class GroundPaint : uint8_t { AsMade, Green, Desert, Rock, COUNT };
+struct Painted {
+	static constexpr int CELL = 8, SIDE = 64, SQUARES = 128, HALF = SIDE * SQUARES / 2; ///< Metres, cells in a square, squares beside each other, and cells from the edge to the middle of the largest map.
+	using Square = std::array<uint8_t, SIDE * SIDE>;
+	std::map<int32_t, std::shared_ptr<const Square>> squares;
+	struct Change { int32_t cell; uint8_t before, after; };
+	uint8_t At(int i, int j) const;
+	/** Gives these cells another colour. */
+	static std::shared_ptr<const Painted> With(const Painted *old, const std::vector<Change> &cells);
+	void Save(Saver &s) const;
+	bool Load(Loader &l);
+};
+
 struct RiverPoint { Vec3 p; float width; bool lake; }; ///< z is the water. In a lake the river has no bed of its own.
 struct River {
 	std::vector<RiverPoint> points; ///< From the spring down. The water never rises.
@@ -173,6 +188,9 @@ public:
 	/** Rivers and lakes of a square as triangles, for the picture. Each triangle belongs to one square of a tiling. The sea is not in it. */
 	WaterShape WaterIn(double x0, double y0, double size) const;
 	Ground GroundAt(double x, double y, double height) const;
+	/** What is painted over the ground, or null. The only thing of a map that changes: World::PaintGround does it, between steps. */
+	std::shared_ptr<const Painted> Repainted() const { return this->any_paint.load() ? this->paint.load(std::memory_order_acquire) : nullptr; }
+	void Repaint(std::shared_ptr<const Painted> now) const { const bool any = now && !now->squares.empty(); if (!any) { now = nullptr; this->any_paint = false; } this->paint.exchange(std::move(now), std::memory_order_acq_rel); if (any) this->any_paint = true; }
 	/** Snow with the time of the year: @p winter is 1 in the middle of the winter and -1 in the middle of the summer. Only for the picture. */
 	double SnowAt(double x, double y, double height, double winter, double low = 0) const; ///< Low: from 0 to 1, how far the low land gets snow too in the winter.
 	/** The height where the snow begins here, without its small patches. Above it by one SnowRange() everything is white. 1e9: this map has no snow line. */
@@ -251,6 +269,8 @@ private:
 	int pw = 0, ph = 0;              ///< Squares of 512 m, each with the towns and fields that touch it.
 	std::vector<std::vector<uint16_t>> town_near, site_near;
 	double highest = 0, snow_line = 1e9;
+	mutable Slot<std::shared_ptr<const Painted>> paint;
+	mutable std::atomic<bool> any_paint = false; ///< Asking this takes no time.
 };
 
 /** The first map, made to teach the first line: grain from the farm to the mill. */

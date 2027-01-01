@@ -320,6 +320,29 @@ static void TestSteps()
 	std::printf("     slope from %.1f to %.1f m: the middle went from %.2f to %.2f m for %s\n", za, zb, old, now, Cash(dug).c_str());
 	Check(std::abs(now - (za + zb) / 2) <= std::abs(old - (za + zb) / 2) + 0.05, "the middle comes to the slope", now);
 	Check(Cancel(h) && h.ends.empty() && !Cancel(h), "the right button begins again");
+	/* Painting the ground and a new river: only in Creative. */
+	h = Take(*w, With(who, Window::ShapeLand, 4));
+	Check(move(h, a, true).act.commands.empty() && !See(*w, h).ok, "no painting outside Creative");
+	move(h, a, false);
+	w->Do({0, EconomyCommand{ChangeSetting{Setting::Creative, 1}}, 0}, Threads);
+	h = Take(*w, With(who, Window::ShapeLand, 4));
+	const float sand = w->land.CoverAt(a.x, a.y, w->land.Height(a.x, a.y)).desert;
+	const Reply paint = move(h, a, true);
+	Check(See(*w, h).ok && !paint.act.commands.empty() && send(paint.act).ok && w->land.CoverAt(a.x, a.y, w->land.Height(a.x, a.y)).desert > sand + 0.5f, "the ground is desert now: " + paint.say);
+	move(h, a, false);
+	bool flows = false;
+	std::string why;
+	for (int i = 0; i < 60 && !flows; i++) {
+		h = Take(*w, With(who, Window::River, 1));
+		const auto &river = w->Map()->Rivers()[size_t(i) % w->Map()->Rivers().size()];
+		const Vec2 mouth = river.points[river.points.size() / 2].p.XY(), spring = mouth + Vec2{std::cos(i * 1.0), std::sin(i * 1.0)} * 500;
+		move(h, spring, true); move(h, mouth, true);
+		const Preview seen = See(*w, h);
+		why = seen.problem;
+		if (!seen.ok) continue;
+		flows = send(move(h, mouth, false).act).ok;
+	}
+	Check(flows, "a new river: " + why);
 	/* Letting go outside the land does nothing, and the wheel stays between its limits. */
 	h = Take(*w, With(who, Window::ClearArea));
 	move(h, a, true); r = Use(*w, h, {b, false, false, 200, 0.05});

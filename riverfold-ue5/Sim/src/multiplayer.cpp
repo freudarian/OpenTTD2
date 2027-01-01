@@ -47,6 +47,8 @@ std::string TextOf(const Command &command)
 		[](const Redo &) { return "does something again"; },
 		[](const PlantTrees &) { return "plants trees"; },
 		[](const FellTrees &) { return "fells trees"; },
+		[](const PaintGround &) { return "paints the ground"; },
+		[](const FillMap &c) { return c.towns ? "fills the map with towns" : "fills the map with industries"; },
 		[](const BuildStation &) { return "builds at a station"; },
 		[](const StationCommand &) { return "changes a station"; },
 		[](const NewBridge &) { return "renews a bridge"; },
