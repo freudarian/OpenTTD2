@@ -625,9 +625,10 @@ bool Vehicle(const std::string &name, V3 company, Scene &s)
 	if (const int i = number("Train", int(Car::End)); i >= 0) {
 		CarArt c; c.car = Car(i); c.company = company; c.fill = 1; c.toy = name.ends_with("Toy");
 		switch (c.car) {
-			case Car::Grain: case Car::GrainHopper: case Car::BeamSilo: case Car::GlideSilo: c.goods = grain; break;
+			case Car::Grain: case Car::GrainHopper: case Car::BeamSilo: case Car::GlideSilo: case Car::QuickSilo: c.goods = grain; break;
 			case Car::Flat: case Car::LongFlat: case Car::BeamFlat: case Car::GlideFlat: c.goods = wood; break;
-			default: if (i == 57 || i == 62) { c.look = Goods::Rolls; c.goods = yarn; } else if (c.car >= Car::Teapot) c.goods = sweet; // The trays of the toy world.
+			case Car::QuickFlat: c.look = Goods::Containers; c.goods = Rgb(0x3D7A9E); break;
+			default: if (i == 57 || i == 62) { c.look = Goods::Rolls; c.goods = yarn; } else if (c.car >= Car::Teapot && c.car < Car::Primrose) c.goods = sweet; // The trays of the toy world.
 		}
 		const double pivot = SizeOf(c.car).pivot; Frame front, back; front.o = {pivot, 0, 0}; back.o = {-pivot, 0, 0};
 		PoseCar(c, front, back, 1.3, s.all);
