@@ -1,5 +1,6 @@
 // Riverfold: cameras that move by themselves. See rvui/camera.h.
 #include "firm.h"
+#include "garage.h"
 #include "rvui/camera.h"
 #include "rvui/vehicles.h"
 #include "rvui/wash.h"
@@ -194,6 +195,58 @@ Shot Chaser::Step(double seconds, const World &w, const Subject &s, Way way, dou
 	out.eye = eye(std::min(1.5, up + this->lift)); out.at = look;
 	out.eye.z = std::max(out.eye.z, LandAt(w, out.eye.XY()) + 2);
 	return this->last = out;
+}
+
+/* ---------------------------------------------------------------- The place of the driver */
+
+void Driver::Turn(double turn, double rise) { this->turn = std::clamp(this->turn + turn, -2.1, 2.1); this->rise = std::clamp(this->rise + rise, -.95, .8); }
+void Driver::Zoom(double times) { if (times > 0) this->high = std::clamp(this->high / times, 20.0, 65.0); }
+
+void Driver::Step(double seconds, const std::optional<Seat> &seat)
+{
+	seconds = std::clamp(seconds, 0.0, 0.1);
+	if (seat) {
+		const Vec3 &a = this->last.x, &b = seat->x;
+		const Vec3 d{seat->eye.x - this->last.eye.x, seat->eye.y - this->last.eye.y, seat->eye.z - this->last.eye.z};
+		/* A train that turns round: its driver sits at the other end now. The eyes were closed on the way. */
+		const bool jumps = !this->inside || a.x * b.x + a.y * b.y + a.z * b.z < .36 || d.x * d.x + d.y * d.y + d.z * d.z > 1600;
+		this->dark = jumps ? 1 : std::max(0.0, this->dark - seconds / OPEN);
+		this->inside = true;
+		this->last = *seat;
+	} else if (this->inside) {
+		this->dark = std::min(1.0, this->dark + seconds / CLOSE);
+		this->inside = this->dark < 1;
+	} else this->dark = std::max(0.0, this->dark - seconds / OPEN);
+	const double k = Near(14, seconds);
+	this->now_turn += (this->turn - this->now_turn) * k; this->now_rise += (this->rise - this->now_rise) * k; this->now_high += (this->high - this->now_high) * k;
+}
+
+Driver::Seat Driver::From(const std::optional<Seat> &seat) const
+{
+	Seat s = seat ? *seat : this->last;
+	const double c = std::cos(this->now_turn), q = std::sin(this->now_turn), up = this->now_rise - s.down, u = std::cos(up), r = std::sin(up);
+	const auto mix = [](Vec3 a, double k, Vec3 b, double l) { return Vec3{a.x * k + b.x * l, a.y * k + b.y * l, a.z * k + b.z * l}; };
+	const Vec3 flat = mix(s.x, c, s.y, q);
+	s.y = mix(s.y, c, s.x, -q); s.x = mix(flat, u, s.z, r); s.z = mix(s.z, u, flat, -r); s.down = 0;
+	return s;
+}
+
+double Driver::Lens(double shape) const { return std::atan(std::tan(this->now_high / 2 / 57.29577951) * std::clamp(shape, .5, 4.0)) * 2 * 57.29577951; }
+
+Dash DashOf(const World &w, uint8_t kind, uint32_t id)
+{
+	Dash d;
+	const Unit *u = kind ? Find(w, Kind(kind), id) : nullptr;
+	if (!u) return d;
+	d.name = u->name.empty() ? "Vehicle" : u->name; d.status = StatusOf(Eyes(w), Kind(kind), *u);
+	int64_t load = 0, room = 0;
+	for (const Hold &h : u->holds) { load += h.load.Amount(); room += h.room; }
+	if (room > 0) { d.full = std::clamp(double(load) / double(room), 0.0, 1.0); d.load = Count(load) + " of " + Count(room); }
+	int32_t kmh = 0;
+	for (uint16_t m : ModelsIn(Kind(kind), *u)) if (const int32_t k = ModelOf(Kind(kind), m).kmh; k > 0 && (!kmh || k < kmh)) kmh = k;
+	if (Kind(kind) == Kind::Plane) kmh = static_cast<const Plane &>(*u).kmh;
+	d.most = std::max(1.0, kmh / 3.6);
+	return d;
 }
 
 /* ---------------------------------------------------------------- The tour */

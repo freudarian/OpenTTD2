@@ -36,6 +36,16 @@ constexpr double CAR_HOLDS[] = {0, .85, 3.55};
 /** @param look As in rv::Car. With the year it gives the kind of car, and its colour. The toy world has cars of its own, the same in all years. */
 void PoseCar(uint8_t look, int year, std::span<const V3> holds, double travelled, std::vector<Placement> &out, bool toy = false);
 
+/** Carts on the streets of towns until 1940, 6.5 m long with their horse, donkey or ox: its nose, the joint and the last axle. */
+constexpr double CART_HOLDS[] = {0, 2.9, 5.6};
+struct LifeView;
+/**
+ * @param look As in rv::Car. With the world it gives the kind, its load and its colours.
+ * @param speed Metres a second. An animal stands, walks up to 1.7 and trots above that.
+ * @param alone Only the cart, after an accident.
+ */
+void PoseCart(uint8_t look, std::span<const V3> holds, double speed, double travelled, Clime clime, bool dry, const LifeView &view, std::vector<Placement> &out, bool alone = false);
+
 struct RoadMark {
 	enum class Kind : uint8_t {
 		Smoke,  ///< From the exhaust: a little when it starts, much for a breakdown.

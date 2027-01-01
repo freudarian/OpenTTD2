@@ -13,6 +13,7 @@ Async/Future.h: TFuture
 Async/ParallelFor.h: EParallelForFlags
 BoneIndices.h: FSkeletonPoseBoneIndex
 Camera/CameraComponent.h: UCameraComponent
+Camera/CameraTypes.h: FMinimalViewInfo
 CanvasItem.h: ESimpleElementBlendMode FCanvasItem FCanvasTileItem FCanvasTriangleItem FCanvasUVTri
 Commandlets/Commandlet.h: UCommandlet
 Components/AudioComponent.h: FSoundAttenuationSettings UAudioComponent

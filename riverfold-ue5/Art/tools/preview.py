@@ -3,8 +3,11 @@
 preview.py street.bin out.png  eye x y z  target x y z  [lens] [width height] [samples]
 With NIGHT=1 it is night: lamps and windows glow, and all light on the ground comes from the sum that M_Pool uses (NIGHT.md). This needs the package OpenEXR.
 With SNOW=1 there is snow on all that looks up, as the game does with its materials.
+With HAZE=1500 what is that many metres away fades into the sky.
+With FILL=8 a lamp of 8 watts hangs behind the camera.
 With BACKS=1 in the environment, faces seen from behind are pink. The game does not draw those.
 """
+import math
 import os
 import sys
 import bpy
@@ -19,6 +22,7 @@ width, height = (int(a[10]), int(a[11])) if len(a) > 11 else (960, 540)
 samples = int(a[12]) if len(a) > 12 else 48
 NIGHT = bool(os.environ.get("NIGHT"))
 SNOW = bool(os.environ.get("SNOW"))
+HAZE = float(os.environ.get("HAZE", 0))
 SURFACES = ["Plain", "Plaster", "Brick", "Stone", "Wood", "Tile", "Metal", "Glass", "Leaf", "Lamp", "Cloth", "Beam"]
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -105,6 +109,16 @@ def material(name):
         link.new(shade.outputs[0], add.inputs[1])
         link.new(through.outputs[0], add.inputs[2])
         link.new(add.outputs[0], n["Material Output"].inputs["Surface"])
+    if HAZE:  # Air between the camera and what is far away.
+        end, far, part, air, blend = n["Material Output"], n.new("ShaderNodeCameraData"), n.new("ShaderNodeMath"), n.new("ShaderNodeEmission"), n.new("ShaderNodeMixShader")
+        part.operation, part.inputs[0].default_value = "POWER", math.exp(-1 / HAZE)
+        air.inputs[0].default_value = (.46, .60, .78, 1)
+        front = end.inputs["Surface"].links[0].from_socket
+        link.new(far.outputs["View Distance"], part.inputs[1])
+        link.new(part.outputs[0], blend.inputs[0])
+        link.new(air.outputs[0], blend.inputs[1])
+        link.new(front, blend.inputs[2])
+        link.new(blend.outputs[0], end.inputs["Surface"])
     if os.environ.get("BACKS"):
         end, glow, side, pick = n["Material Output"], n.new("ShaderNodeEmission"), n.new("ShaderNodeNewGeometry"), n.new("ShaderNodeMixShader")
         front = end.inputs["Surface"].links[0].from_socket
@@ -227,10 +241,16 @@ co.location = eye
 co.rotation_euler = (target - eye).to_track_quat("-Z", "Y").to_euler()
 scene.collection.objects.link(co)
 scene.camera = co
+if os.environ.get("FILL"):  # A small lamp behind the camera, in watts, for the inside of a cab.
+    lamp = bpy.data.lights.new("fill", "POINT")
+    lamp.energy, lamp.shadow_soft_size, lamp.color = float(os.environ["FILL"]), .25, (1, .93, .82)
+    lo = bpy.data.objects.new("fill", lamp)
+    lo.location = eye - (target - eye).normalized() * .25 + Vector((0, 0, .15))
+    scene.collection.objects.link(lo)
 scene.render.engine = "CYCLES"
 scene.cycles.samples = samples
 scene.cycles.use_denoising = True
-scene.render.threads_mode, scene.render.threads = "FIXED", 4
+scene.render.threads_mode, scene.render.threads = "FIXED", int(os.environ.get("THREADS", 4))
 scene.view_settings.view_transform = "AgX"
 scene.view_settings.look = "AgX - Medium High Contrast"
 scene.view_settings.exposure = .35

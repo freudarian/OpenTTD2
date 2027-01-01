@@ -165,7 +165,7 @@ void ARvWorld::UpdateBoarding(double Now)
 						for (int32 d = 0; d < FMath::Clamp(int32(Has.size()), i == c ? 1 : 0, 2) && !L; d++)
 						{
 							const int32 Door = Has.size() > 1 ? (d + int32(Gate & 1)) % 2 : 0;
-							const FVector P = (Other.Front + Other.Back) / 2 + Way * (Has.empty() ? 0 : Has[Door].x * (RvLooksBack(T, i) ? -1 : 1));
+							const FVector P = (Other.Front + Other.Back) / 2 + Way * (Has.empty() ? 0 : Has[Door].x);
 							L = Beside(P, i, S, bRight);
 							if (!L) continue;
 							Gate = (uint64(T.Id) << 8 | uint8(i)) << 1 | uint64(Door);

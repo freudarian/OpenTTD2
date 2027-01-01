@@ -32,7 +32,7 @@ const std::vector<ShipModel> &OwnShips()
 		{"Albatross", "Large ferry with a restaurant and a view.", "ferry", 1966, 9999, 34, 1450 * F, 88 * K, 62, 50, 1080, SEA, 920, Cargo::People, 1100, 70, DECK},
 		{"Skimmer", "Flies on a cushion of air, just above the waves.", "fast ferry", 1970, 9999, 22, 1250 * F, 110 * K, 110, 60, 400, AIR, 800, Cargo::People, 190, 26, DECK},
 
-		{"Walrus", "Steam coaster that loads everything dry.", "cargo ship", 1872, 1952, 34, 520 * P, 38 * K, 32, 70, 560, COAST, 870, Cargo::Coal, 480, 22, DRY},
+		{"Walrus", "Steam coaster that loads everything dry.", "cargo ship", 1872, 1952, 34, 260 * P, 38 * K, 32, 70, 560, COAST, 870, Cargo::Coal, 480, 22, DRY},
 		{"Narwhal", "Motor ship with its own cranes.", "cargo ship", 1944, 2004, 34, 1100 * P, 64 * K, 42, 50, 980, SEA, 900, Cargo::Coal, 1350, 48, DRY},
 		{"Blue whale", "Very large. Needs a deep harbour with cranes.", "cargo ship", 1974, 9999, 34, 2300 * P, 105 * K, 46, 40, 1850, OCEAN, 930, Cargo::Coal, 3800, 90, DRY},
 

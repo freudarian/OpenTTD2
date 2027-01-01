@@ -32,6 +32,7 @@ Shape MakePiece(int i)
 	if (i == piece::TALL_FOOT) i = piece::CITY_FOOT;
 	Shape s;
 	for (const PanelKind &kind : PanelKinds()) if (kind.piece == i) { MakePanel(s, kind); return s; }
+	if (i >= piece::CAB_BRASS && i < piece::DRIVER_HOOD + piece::DRIVER_HOODS) return MakeCab(i);
 	if (i >= piece::LOCAL_HANGAR && i <= piece::LOCAL_LAST) { MakeWhole(s, PartsOfLocal(i)); return s; }
 	if (i < piece::ROOFS) { for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) MakeWalls(s, static_cast<Body>(b), static_cast<Finish>(f)); }
 	else if (i < piece::FEET) MakeRoof(s, static_cast<Body>((i - piece::ROOFS) / COVERS), static_cast<Cover>((i - piece::ROOFS) % COVERS));
@@ -42,6 +43,8 @@ Shape MakePiece(int i)
 	else if (i >= piece::STAIRS_COLD && i <= piece::FOOTBRIDGE_TOY) MakeStation(s, i);
 	else if (i >= piece::STATUE_COLD && i <= piece::STATUE_TOY) MakeLocal(s, i);
 	else if (i >= piece::OWNER_STATUE_COLD && i <= piece::OWNER_STATUE_TOY) MakeBuild(s, i);
+	else if (i >= piece::HORSE && i <= piece::CART_TOY) MakeCart(s, i);
+	else if (i == piece::TRACK_POLE || i == piece::TRACK_SPAN) MakeFence(s, i);
 	else if (i >= piece::ADOBE_GATE && i <= piece::VAULT_END) MakeAdobe(s, i);
 	else if (i >= piece::TOY_BUTTONS && i <= piece::TOY_METEOR) MakeToyDress(s, i);
 	else if (i >= piece::BODY_LONG) MakeLife(s, i);

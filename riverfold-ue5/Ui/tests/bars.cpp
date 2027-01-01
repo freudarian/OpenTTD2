@@ -347,7 +347,7 @@ static void TestLine()
 	b.Click(*w, Find(Make(*w, b.bar), BarItem::Road)->act, true);
 	auto frame = [&](Vec2 p, bool down) { Reply r = Use(*w, *b.hand, {p, true, down, 200, 0.05}); b.hand = r.hand; bool ok = true; for (const Command &c : r.act.commands) ok &= w->Do(c, threads).ok; if (!r.act.commands.empty()) b.Built(*w, ok); return !r.act.commands.empty() && ok; };
 	/* Somewhere on empty land. */
-	int chains = 0, joined = 0, arrived = 0, houses = 0;
+	int chains = 0, joined = 0, arrived = 0, houses = 0, built = 0, quiet = 0, talks = 0;
 	Random random;
 	random.state = 3;
 	for (int n = 0; n < 200 && (chains < 5 || arrived < 5); n++) {
@@ -356,6 +356,8 @@ static void TestLine()
 		b.hand->line = {};
 		frame(at, true); frame(at, false);
 		if (!frame(at + Vec2{100, 0}, true)) if (!frame(at + Vec2{100, 0}, false)) continue;
+		quiet += !See(*w, *b.hand).shown; frame(at + Vec2{101, 0}, false); quiet += !See(*w, *b.hand).shown;
+		frame(at + Vec2{110, 0}, false); talks += See(*w, *b.hand).shown; built++;
 		const Vec2 from = b.hand->line.from;
 		if (!b.hand->line.on || (from - at - Vec2{100, 0}).Length() > 3) continue;
 		/* The next point, and it arrives in the direction in which the player pulls. */
@@ -370,6 +372,7 @@ static void TestLine()
 	}
 	Check(chains >= 5 && joined == chains, "a road of several points goes on from its end", chains);
 	Check(arrived == chains, "and arrives in the chosen direction", arrived);
+	Check(quiet == built * 2 && talks == built, "nothing is said about the next piece until the mouse goes away from what was just built", built);
 	/* Depots away from everything bring their own road or track, and so near a track. */
 	for (const auto &[bar, tab] : {std::pair{Window::RailBar, 0}, std::pair{Window::RoadBar, 1}, std::pair{Window::TramBar, 2}}) {
 		b.Open(*w, Me(who), bar);

@@ -120,6 +120,9 @@ SOURCES = {
     437834: ('G06-15a_C-47 2 Engine Prop Rev and Stop.wav', 'craigsmith', CC0),
     348991: ('Powerful helicopter sound Bell 407 OK-ALB', 'bzamecnik', CC0),
     843069: ('A light breeze, the rustle of reeds. The rustle of dry grass', 'ReflektWave', CC0),
+    # Carts
+    369533: ('Hevonen ohi, kaviot / Horse passing by at a trot on asphalt, hooves clattering', 'YleArkisto', BY4),
+    437103: ('G38-10-Horse Walks on Pavement.wav', 'craigsmith', CC0),
 }
 # Name: number, first second, seconds. An engine becomes a loop.
 ENGINES = {'motor': (54909, 0.8, 9.0), 'motor2': (637514, 7.5, 9.0), 'motor3': (327925, 119.5, 8.0), 'tram': (99637, 72.5, 14.0), 'tram2': (709740, 0.4, 5.2),
@@ -148,6 +151,7 @@ LOOPS = {
     'storm': ([(716433, 14.0, 40.0, 1)], 60, False), 'fire': ([(483318, 12.0, 24.0, 1)], 50, False),
     'near_lap': ([(568819, 13.5, 32.0, 1)], 140, False), 'near_reeds': ([(843069, 0.5, 18.0, 1)], 260, True),
     'near_digger': ([(68471, 15.0, 34.0, 1)], 70, False),
+    'hooves': ([(369533, 31.0, 7.6, 1)], 110, True), 'hooves2': ([(437103, 24.0, 12.0, 1)], 130, True),  # A trot and a walk.
 }
 SHORT = {'electric': 700034, 'monorail': 647663}  # Even hums of two seconds. They become longer out of many pieces.
 # Name: number, first second, seconds, how loud, and when it begins.
@@ -271,6 +275,7 @@ def credits(path, used):
 def base(name):
     """The calculated sound that says how loud this one is, and whether it goes on."""
     if name == 'tyres': return 'motor'
+    if name.startswith('hooves'): return 'travellers'  # Hard knocks with silence between them: as loud on average as an engine would be far too loud.
     if name in ('near_lap', 'near_reeds', 'near_digger'): return 'river'
     return name if name in KNOWN_LOOPS or name in KNOWN_ONCE else name.rstrip('0123456789')
 
