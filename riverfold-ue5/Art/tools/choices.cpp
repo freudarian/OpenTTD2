@@ -3,6 +3,7 @@
 #include "rvart/build.h"
 #include "rvart/canal.h"
 #include "rvart/choice.h"
+#include "rvart/panel.h"
 #include "rvart/feast.h"
 #include "rvart/harbour.h"
 #include "rvart/head.h"
@@ -529,21 +530,21 @@ void Number(FILE *f, int v) { std::fwrite(&v, 4, 1, f); }
 
 } // namespace
 
-/** A vehicle for the shop, such as "Train12", on nothing: the number of its model in the rules. */
-bool Vehicle(const std::string &name, Scene &s)
+/** A vehicle for the shop, such as "Train12", on nothing: the number of its model in the rules. The third word is the colour of its company, 0 to 15. */
+bool Vehicle(const std::string &name, V3 company, Scene &s)
 {
 	const auto number = [&](const char *kind, int end) { const size_t n = std::string(kind).size(); const int i = name.starts_with(kind) && name.size() > n ? std::atoi(name.c_str() + n) : -1; return i < end ? i : -1; };
 	s.turn = 62; s.tilt = 17;
 	if (const int i = number("Train", int(Car::End)); i >= 0) {
-		CarArt c; c.car = Car(i); c.company = GREEN; c.fill = 1; c.wire = true;
+		CarArt c; c.car = Car(i); c.company = company; c.fill = 1; c.wire = true;
 		const double pivot = SizeOf(c.car).pivot; Frame front, back; front.o = {pivot, 0, 0}; back.o = {-pivot, 0, 0};
 		PoseCar(c, front, back, 1.3, s.all);
 	} else if (const int i = number("Road", int(Road::End)); i >= 0) {
-		RoadArt r; r.road = Road(i); r.company = GREEN; r.fill = 1;
+		RoadArt r; r.road = Road(i); r.company = company; r.fill = 1;
 		std::vector<V3> holds; for (const double b : HoldsOf(r.road)) holds.push_back({-b, 0, 0});
 		PoseRoad(r, holds, 3, s.all);
-	} else if (const int i = number("Ship", int(Boat::End)); i >= 0) { BoatArt b; b.boat = Boat(i); b.company = GREEN; b.fill = 1; PoseBoat(b, {}, s.all); }
-	else if (const int i = number("Plane", int(Plane::End)); i >= 0) { PlaneArt p; p.plane = Plane(i); p.company = GREEN; s.turn = 40; s.tilt = 28; PosePlane(p, {}, s.all); }
+	} else if (const int i = number("Ship", int(Boat::End)); i >= 0) { BoatArt b; b.boat = Boat(i); b.company = company; b.fill = 1; PoseBoat(b, {}, s.all); }
+	else if (const int i = number("Plane", int(Plane::End)); i >= 0) { PlaneArt p; p.plane = Plane(i); p.company = company; s.turn = 40; s.tilt = 28; PosePlane(p, {}, s.all); }
 	std::erase_if(s.all, [](const Placement &p) { return p.piece < 0; }); // What is not there now, such as the load of an empty wagon.
 	return !s.all.empty();
 }
@@ -562,7 +563,7 @@ int main(int argc, char **argv)
 		Make(what, s);
 		Cut(s.body, s); Land(s);
 		s.all.push_back({piece::COUNT, {}, 1, {1, 1, 1}, {1, 1, 1}});
-	} else if (!Vehicle(argv[1], s)) return 1;
+	} else if (!Vehicle(argv[1], argc > 3 ? PaintOf(std::atoi(argv[3])) : GREEN, s)) return 1;
 	std::set<int> used; for (const Placement &p : s.all) used.insert(p.piece);
 	FILE *f = std::fopen(argv[2], "wb");
 	if (f == nullptr) return 1;

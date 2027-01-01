@@ -278,7 +278,7 @@ static void Loading()
 	if (!box) return;
 	const OwnThings toy = LoadOwn({examples}, *box);
 	Check(toy.looks.size() == 6 && toy.tones.size() == 2 && toy.left.empty(), toy.left.empty() ? "the example brings six looks and two sounds" : toy.left[0], double(toy.looks.size()));
-	for (const auto &l : toy.looks) if (l.kind == rv::Good::Road) Check(l.model->wheels.size() == 4 && l.model->turning.size() == 1, "the wheels of its bus turn", double(l.model->wheels.size()));
+	for (const auto &l : toy.looks) if (l.kind == rv::Good::Road) Check(l.model->wheels.size() == 4 && l.model->turning.size() == 2, "the wheels of its bus turn", double(l.model->wheels.size()));
 	for (const auto &l : toy.looks) Check(Whole(*l.model) && (l.kind != rv::Good::House || l.model->pictures.size() == 1), "the models of the example");
 }
 
