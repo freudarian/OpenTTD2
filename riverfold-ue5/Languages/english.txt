@@ -3410,6 +3410,8 @@ en This switch is full. Join the track a little further on.
 # to
 en It cannot end where it starts. Draw it in two parts.
 # to
+en Too close to another {1} at another height. Keep at least {2} m between them, or build it as high as that one.
+# to
 en Too close to another track. Keep at least 4.2 m between them.
 # to
 en Too close to another {1}.

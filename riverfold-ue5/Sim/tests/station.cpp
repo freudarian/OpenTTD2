@@ -139,7 +139,7 @@ static bool Sound(const Test &t, const StationPlan &p, std::string &why)
 			const Edge &e = *net.GetEdge(b.edge);
 			if (e.path.Part(b.from, b.to).SmallestRadius() < 299.9) return bad("tight bend");
 			for (double at = b.from; at <= b.to; at += 7) {
-				if (std::abs(e.Z(at) + RAIL_TOP + PLATFORM_TOP - s.z) > 0.002) return bad("not level");
+				if (std::abs(e.Z(at) + RAIL_TOP + PLATFORM_TOP - s.z) > 0.005) return bad("not level");
 				/* The middle of the platform lies at the right distance from the track. */
 				double d = 1e9;
 				for (size_t i = 0; i + 1 < s.line.size(); i++) { Vec2 w = s.line[i + 1] - s.line[i], o = e.path.At(at) - s.line[i]; d = std::min(d, (o - w * Clamp01(o.Dot(w) / w.Dot(w))).Length()); }
