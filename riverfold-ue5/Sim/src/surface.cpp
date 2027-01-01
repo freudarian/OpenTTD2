@@ -144,7 +144,48 @@ static void AddPavement(Surface &m, const std::vector<Beside> &line)
 	}
 }
 
+/** A face with four corners that looks towards `out`. */
+static void Face(Surface &m, const Vec3 (&q)[4], Vec3 out)
+{
+	const uint32_t n = uint32_t(m.vertices.size());
+	for (int k = 0; k < 4; k++) m.vertices.push_back({q[k], double(k / 2), double(k % 3 > 0)});
+	const Vec3 u{q[2].x - q[0].x, q[2].y - q[0].y, q[2].z - q[0].z}, v{q[3].x - q[1].x, q[3].y - q[1].y, q[3].z - q[1].z};
+	const Vec3 normal{u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x};
+	if (normal.x * out.x + normal.y * out.y + normal.z * out.z > 0) Quad(m, n, n + 1, n + 2, n + 3); else Quad(m, n + 3, n + 2, n + 1, n);
+}
+
+/** The wall of a crossing on a bridge along one pavement, and the deck below that. As AddDeck. */
+static void AddWall(Surface &m, const std::vector<Beside> &line)
+{
+	auto at = [](const Beside &b, double more, double up) { const Vec2 q = b.p.XY() + b.out * (b.width + more); return Vec3{q.x, q.y, b.p.z + up}; };
+	constexpr double T = 0.35;
+	for (size_t i = 0; i + 1 < line.size(); i++) {
+		const Beside &a = line[i], &b = line[i + 1];
+		const Vec3 out{a.out.x + b.out.x, a.out.y + b.out.y, 0};
+		Face(m, {at(a, 0, 0), at(b, 0, 0), at(b, 0, 1.05), at(a, 0, 1.05)}, {-out.x, -out.y, 0});
+		Face(m, {at(a, 0, 1.05), at(b, 0, 1.05), at(b, T, 1.05), at(a, T, 1.05)}, {0, 0, 1});
+		Face(m, {at(a, T, 1.05), at(b, T, 1.05), at(b, T, -1), at(a, T, -1)}, out);
+		Face(m, {at(a, T, -1), at(b, T, -1), {b.p.x, b.p.y, b.p.z - 1.5}, {a.p.x, a.p.y, a.p.z - 1.5}}, {0, 0, -1});
+	}
+}
+
+static void AddTop(RoadSurface &out, const Network &net, uint32_t node, bool high);
+
 void AddCrossing(RoadSurface &out, const Network &net, uint32_t node)
+{
+	const Node *n = net.GetNode(node);
+	bool high = false;
+	if (n) for (uint32_t id : n->edges) { const Edge &e = *net.GetEdge(id); high |= e.kind == Kind::Road && e.OnBridge(e.a == node ? 0 : e.Length()); }
+	const size_t points = out.asphalt.vertices.size(), corners = out.asphalt.indices.size();
+	AddTop(out, net, node, high);
+	if (!high) return;
+	/* The underside is the asphalt once more, turned around. */
+	const uint32_t base = uint32_t(out.deck.vertices.size());
+	for (size_t i = points; i < out.asphalt.vertices.size(); i++) { Vertex v = out.asphalt.vertices[i]; v.p.z -= 1.5; v.u = v.p.x; v.v = v.p.y; out.deck.vertices.push_back(v); }
+	for (size_t i = corners; i + 2 < out.asphalt.indices.size(); i += 3) for (size_t k : {i, i + 2, i + 1}) out.deck.indices.push_back(base + out.asphalt.indices[k] - uint32_t(points));
+}
+
+static void AddTop(RoadSurface &out, const Network &net, uint32_t node, bool high)
 {
 	const Node *n = net.GetNode(node);
 	if (!n) return;
@@ -199,6 +240,7 @@ void AddCrossing(RoadSurface &out, const Network &net, uint32_t node)
 			line.push_back({clean[k], d.Unit().Left(), k + 1 == clean.size() ? y.kerb : Lerp(x.kerb, y.kerb, t), k + 1 == clean.size() ? y.side : Lerp(x.side, y.side, t)});
 		}
 		AddPavement(x.Paved() || y.Paved() ? out.pavement : out.verge, line);
+		if (high) AddWall(out.deck, line);
 	}
 	uint32_t base = uint32_t(m.vertices.size());
 	if (count == 2 && corners[0].taper && corners[1].taper && edges[0].size() == edges[1].size()) {

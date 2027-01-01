@@ -168,14 +168,14 @@ RoadChange PlanRoadChange(const Network &net, const std::vector<House> &houses, 
 		const Vec3 p = net.GetNode(node)->p;
 		if (!UpdateCuts(*after, node)) return fail(p, "There is not enough room for this crossing. The next one is too close.");
 		if (!SoundCrossing(*after, node)) return fail(p, "These roads are too close beside each other for a crossing of that width.");
+		if (!OneBed(*after, node)) return fail(p, "A bridge or a tunnel is too close to the crossing for that.");
 		plan.touched.push_back(node);
 		beside.insert(after->GetNode(node)->edges.begin(), after->GetNode(node)->edges.end());
 	}
 	for (uint32_t id : beside) {
-		const Edge &e = *after->GetEdge(id), &old = *net.GetEdge(id);
+		const Edge &e = *after->GetEdge(id);
 		if (around && around->layout && !StopsFit(*around->layout, e)) return fail(e.At(e.Length() / 2), "A stop is too close to the crossing for that. Remove it first.");
 		for (double s : e.crossings) if (s < e.cut_a + 5 || s > e.Length() - e.cut_b - 5) return fail(e.At(s), "A track is too close to the crossing for that.");
-		if ((e.cut_a > old.cut_a && !OnGround(e, 0, e.cut_a)) || (e.cut_b > old.cut_b && !OnGround(e, e.Length() - e.cut_b, e.Length()))) return fail(e.At(e.Length() / 2), "A bridge or a tunnel is too close to the crossing for that.");
 	}
 	if (!plan.houses.empty() && !c.houses) return fail(plan.houses[0]->p, plan.houses.size() == 1 ? "A house stands too close to this road for that. It would have to go." : std::to_string(plan.houses.size()) + " houses stand too close to this road for that. They would have to go.");
 	plan.cost = std::llround(cost) + plan.trees * TREE_PRICE;
