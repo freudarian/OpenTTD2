@@ -84,6 +84,8 @@ int32_t Dispatch::ColourOf(const Unit &t) const
 
 void Dispatch::Tell(const Unit &t, NewsKind kind, int weight, const std::string &text, Scene &scene) const
 {
+	/* What holds for all vehicles of a model is told once in a year, not by each of them. */
+	if (kind == NewsKind::TrainReplace) for (const News &n : scene.economy.news) if (n.kind == kind && n.company == t.company && n.text == text && scene.economy.clock.calendar - n.day < 365) return;
 	Vec3 p = this->PlaceOf(t);
 	scene.economy.Tell(kind, weight, t.company, {}, int32_t(std::lround(p.x * 1000)), int32_t(std::lround(p.y * 1000)), text, t.name, t.company, int32_t(t.id));
 }
@@ -156,9 +158,9 @@ void Dispatch::Serviced(Unit &t, bool stay, Scene &scene)
 
 void Dispatch::YearEnds(Scene &scene)
 {
-	/* One message for each company: in a large one hundreds would push all other news out of the list. */
-	struct Lost { const Unit *worst = nullptr; int many = 0; int64_t most = 0; };
-	std::map<uint8_t, Lost> lost;
+	/* One message for each company: in a large one hundreds would push all other news out of the list. It names the line that loses the most, because there something can be done. */
+	struct Lost { const Unit *worst = nullptr; int many = 0; int64_t most = 0, all = 0; };
+	std::map<uint8_t, std::map<uint32_t, Lost>> lost; // By the list of orders.
 	this->Each([&](Unit &t) {
 		const int64_t older = t.earned_before - t.cost_before;
 		t.earned_before = t.earned; t.cost_before = t.cost;
@@ -167,11 +169,29 @@ void Dispatch::YearEnds(Scene &scene)
 		const int64_t last = t.earned_before - t.cost_before;
 		t.losing = t.whole_year && last < 0 && last + older < 0 && (scene.economy.clock.day - this->BuiltOf(t) >= 730 || !this->Stops(StopKind::Dock, {}));
 		if (!t.losing || (t.stopped && t.state == TrainState::InDepot)) return;
-		Lost &l = lost[t.company];
-		l.many++;
+		Lost &l = lost[t.company][t.list];
+		l.many++; l.all -= last;
 		if (const int64_t less = t.cost_before - t.earned_before; less > l.most) { l.most = less; l.worst = &t; }
 	});
-	for (auto &[company, l] : lost) this->Tell(*l.worst, NewsKind::TrainLoss, 0, l.many == 1 ? l.worst->name + " lost " + MoneyText(l.most) + " last year." : std::to_string(l.many) + " " + this->Word() + (std::string(this->Word()) == "aircraft" ? "" : "s") + " lost money last year. The worst is " + l.worst->name + ", with " + MoneyText(l.most) + ".", scene);
+	for (auto &[company, lines] : lost) {
+		const Lost *line = nullptr;
+		int many = 0;
+		for (auto &[list, l] : lines) { many += l.many; if (!line || l.all > line->all) line = &l; }
+		const Unit &worst = *line->worst;
+		const std::string word = this->Word();
+		auto count = [&](int n) { return std::to_string(n) + " " + word + (word == "aircraft" ? "" : "s"); };
+		std::string text = many == 1 ? worst.name + " lost " + MoneyText(line->most) + " last year." : count(many) + " lost money last year. ";
+		if (many > 1) {
+			std::string name;
+			if (auto l = this->lists.find(worst.list); l != this->lists.end()) {
+				name = l->second.name;
+				int stops = 0;
+				if (name.empty()) for (const Order &o : l->second.orders) if (o.kind == OrderKind::Station && stops < 2) name += (stops++ ? " and " : "") + this->NameOf(o, scene);
+			}
+			text += line->many == 1 || name.empty() ? "The worst is " + worst.name + ", with " + MoneyText(line->most) + "." : "The worst line is " + name + ": " + count(line->many) + ", with " + MoneyText(line->all) + " together.";
+		}
+		this->Tell(worst, NewsKind::TrainLoss, 0, text, scene);
+	}
 }
 
 /* ---------------------------------------------------------------- Commands */

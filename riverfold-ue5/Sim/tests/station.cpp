@@ -159,7 +159,7 @@ static void TestPlatforms()
 	Random r{3};
 	std::map<std::string, int> problems;
 	double spent = 0;
-	int good = 0, steep = 0, sloping = 0, all = 0, halls = 0;
+	int good = 0, steep = 0, sloping = 0, all = 0, halls = 0, across = 0, even = 0;
 	bool sound = true;
 	std::string why;
 	StationPlan sloped;
@@ -182,7 +182,19 @@ static void TestPlatforms()
 		if (p.slope > 0.025) { sloping++; if (tracks == 3) { sloped = p; sloped_draft = d; } }
 		if (p.slope > 0.0307) sound = false;
 		if (!Sound(t, p, why)) sound = false;
-		for (auto &[id, s] : p.layout->slabs) halls += s.hall >= 0;
+		for (auto &[id, s] : p.layout->slabs) if (s.hall >= 0) {
+			halls++;
+			if (!s.hall_way) continue;
+			/* Beyond a track, and clear of all of them. */
+			across++;
+			const Vec2 front = s.HallFront(), h = s.HallAt().XY();
+			if (tracks % 2 || (h - s.At(s.hall).XY()).Dot(front) < 0) { sound = false; why = "the place of a building beyond a track"; }
+			for (uint32_t e : p.fresh) for (Vec2 q : p.after->GetEdge(e)->line) {
+				const Vec2 to = q - h;
+				if (std::max(std::abs(to.Dot(front)) - HALL_DEPTH / 2, std::abs(to.Cross(front)) - HALL_WIDTH / 2) < 4.5 || (q - s.HallStairsAt()).Length() < 5) { sound = false; why = "a track too close to the building"; }
+			}
+		}
+		if (tracks % 2 == 0) even++;
 		if (int(p.fresh.size()) != tracks || int(p.layout->berths.size()) != tracks || int(p.layout->slabs.size()) != (tracks + 1) / 2) { sound = false; why = "number of tracks"; }
 	}
 	std::printf("      one plan takes %.2f ms\n", spent / all);
@@ -191,6 +203,7 @@ static void TestPlatforms()
 	Check(good > 500, "a good part of random places can have a station", double(good) / all);
 	Check(sloping > 20 && steep > 100, "slopes up to 3% are levelled, steeper ones are refused", sloping);
 	Check(halls > 100, "stations with a free side get a building", halls);
+	Check(across > even / 2, "and those with tracks on all sides get one beyond the outer track", double(across) / even);
 
 	/* One at an odd angle on a slope, then the land follows. */
 	StationPlan p = t.Build(sloped_draft);
@@ -1044,7 +1057,7 @@ static void TestSame()
 		if (p.ok) h(std::as_const(*p.layout));
 	}
 	std::printf("      digest 0x%016llx\n", (unsigned long long)h.hash);
-	constexpr uint64_t EXPECTED = 0xe9fe2ec717cd0741;
+	constexpr uint64_t EXPECTED = 0xa2accf6505fd3af3;
 	Check(h.hash == EXPECTED, "the same as on every other computer");
 }
 

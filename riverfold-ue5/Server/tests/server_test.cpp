@@ -277,6 +277,33 @@ static void Play()
 	}
 }
 
+/** Who could go on when the server stops: it calls there and tells it. */
+static void GoOn()
+{
+	Plan plan = Small();
+	plan.introduces = true;
+	Evening e(Folder("heirs"), plan);
+	Check(e.Begin().empty(), "a server that lets players find each other");
+	Player &anna = e.Add("Anna"), &bert = e.Add("Bert");
+	Check(e.Until([&] { return anna.In() && bert.In(); }), "two players");
+	on::Wire door;                         // Of Anna. Bert's port is shut.
+	const secret::Key own = secret::RandomKey();
+	door.Own(own);
+	Check(door.Listen(0).empty(), "one of them listens");
+	secret::Key mark{}, wrong = secret::RandomKey();
+	const std::string text = door.Mark();
+	std::copy(text.begin(), text.end(), mark.begin());
+	anna.guest->BeFound(door.Port(), mark);
+	bert.guest->BeFound(door.Port(), wrong);
+	auto way = [&](const std::string &name) { for (const on::Heir &h : e.server->Game()->Leaves().list) if (h.name == name) return h.way; return on::Heir::Way::COUNT; };
+	Check(e.Until([&] { door.Poll({[](uint32_t, std::string) {}, [](uint32_t, const uint8_t *, size_t) {}, [](uint32_t, std::string) {}}); return way("Anna") == on::Heir::Way::Open && way("Bert") == on::Heir::Way::Shut; }), "it reaches the first, and not somebody who only says to be there");
+	Check(anna.In() && bert.In(), "both play on");
+	const uint64_t tick = e.server->Game()->Now().tick;
+	e.Type("new");
+	Check(e.Until([&] { return e.server->Game()->Now().tick < tick && anna.In() && bert.In(); }), "and go along to another world");
+	e.Stop();
+}
+
 static void Owner()
 {
 	const fs::path folder = Folder("owner");
@@ -460,6 +487,7 @@ int main(int count, char **args)
 	if (part.empty() || part == "plan") PlanFile();
 	if (part.empty() || part == "control") Sealing();
 	if (part.empty() || part == "play") Play();
+	if (part.empty() || part == "goon") GoOn();
 	if (part.empty() || part == "owner") Owner();
 	if (part.empty() || part == "managers") Managers();
 	if (part.empty() || part == "worlds") Worlds();

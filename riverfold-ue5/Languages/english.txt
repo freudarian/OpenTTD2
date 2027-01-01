@@ -1432,7 +1432,11 @@ en {1} waits in {2}.
 # to
 en {1} lost {2} last year.
 # to
-en {1} {2} lost money last year. The worst is {4}, with {5}.
+en {1} lost money last year.
+# to
+en The worst is {1}, with {2}.
+# to
+en The worst line is {1}: {2}, with {3} together.
 # to
 en {1} has no orders.
 # to
@@ -3912,7 +3916,7 @@ en holds up others while it waits.
 # to
 en hold up others while they wait.
 # to
-en Build a loop where it waits, before the branch, so that trains to other places can pass.
+en Build a loop where it waits, before the branch, so that trains to other places can pass. Where many trains cross, a bridge for one of the tracks is better.
 # to
 
 # Sim plane_models
@@ -4166,6 +4170,14 @@ en They stand face to face, and there is no place to pass between them.
 # to
 en Each one stands where another must go. Longer distances between the signals and the switches, or path signals before the switches, prevent this.
 # to
+en This has gone on for a year.
+# to
+en This has gone on for {1} years.
+# to
+en One more train waits behind them.
+# to
+en {1} more trains wait behind them.
+# to
 en can go back to a depot.
 # to
 en can turn around.
@@ -4210,7 +4222,7 @@ en {1} is not in the way itself, but no signal stands between the two. A signal 
 # to
 en and {1} more
 # to
-en While it waits, it holds up trains to other places: {1}. A loop here, before the branch, lets them pass.
+en While it waits, it holds up trains to other places: {1}. A loop here, before the branch, lets them pass. Where many trains cross, a bridge for one of the tracks is better.
 # to
 
 # Sim ring
@@ -5665,6 +5677,10 @@ en {1} is in this yard. Try again when it has left.
 en The roads have changed here. Try again.
 # to
 en {1} is on this crossing. Try again when it has passed.
+# to
+en {1} is on this road, or on its way there. Try again when it has passed.
+# to
+en {1} turns round on this crossing. Try again when it has left.
 # to
 en {1} is beside this road. Nothing can drive out on to a highway.
 # to
@@ -11710,7 +11726,7 @@ en Go on alone
 # to
 en Play on with this world as your own game. You can still open it to the others later
 # to
-en Give your internet address to everybody who plays in this game? They need it to join you when the host has stopped and you go on. You can end this later, but who has seen the address knows it.
+en Give your internet address to everybody who plays in this game? They need it to join you when the host has stopped and you go on. From now on your computer listens for them, and the host calls it once to try. Windows may ask about its firewall at that moment. You can end this later, but who has seen the address knows it.
 # to
 en The others can find you
 # to
@@ -14350,9 +14366,15 @@ en In which
 # to
 en {1} for it.
 # to
+en Five more
+# to
+en Buy five at once that share its orders. Then click on Start all
+# to
 en Buy another one that shares its orders
 # to
 en Buy another one with a list of orders of its own
+# to
+en Bought. They wait for you to start them
 # to
 en It brings {1}
 # to

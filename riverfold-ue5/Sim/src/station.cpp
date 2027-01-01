@@ -103,6 +103,13 @@ std::string Stations::NameFor(const Station &station, StopKind kind, const Econo
 
 /* ---------------------------------------------------------------- The parts */
 
+void Stations::Date(int32_t year)
+{
+	auto now = std::make_shared<Layout>(*this->layout);
+	for (auto &[id, s] : now->slabs) if (!s.year && !s.rig) s.year = year;
+	this->layout = now;
+}
+
 void Stations::SetLayout(LayoutPtr now, Economy &economy, const Place &place, StationStyle style)
 {
 	/* Which parts each station had, to look only at those that change. */
@@ -949,7 +956,7 @@ bool Stations::Healthy() const
 		bool lay = false;
 		for (auto &[n, b] : this->layout->berths) bays += b.yard == id, lay |= b.yard == id && b.Lay();
 		if (lay && (s.bays != 1 || s.rails || s.dock || s.roof || s.field.size)) return false;
-		if (bays != s.bays || s.field.size > FIELDS || (s.field.size && (s.field.stands != s.bays || !PlanOf(s)))) return false;
+		if (bays != s.bays || s.square >= std::size(SQUARES) || s.field.size > FIELDS || (s.field.size && (s.field.stands != s.bays || !PlanOf(s)))) return false;
 	}
 	for (auto &[id, l] : this->lines) for (size_t size : {l.ride.size(), l.every.size(), l.full.size(), l.left.size()}) if (size != l.stops.size()) return false;
 	for (auto &[key, w] : this->ways) if (w.from.size() != w.ticks.size()) return false;

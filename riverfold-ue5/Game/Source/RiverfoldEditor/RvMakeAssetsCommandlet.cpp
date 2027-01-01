@@ -241,13 +241,16 @@ struct FMaterialMaker
 		C->RebuildOutputs();
 		return C;
 	}
-	/** Moves far surfaces a little towards the camera, so that coarse land never covers them. The picture stays in place, and so do shadows: those are not moved, or the engine could not keep them from frame to frame (see ARvWorld::KeepShadow). */
-	void PullForward()
+	/** Moves far surfaces a little towards the camera, so that coarse land never covers them. The picture stays in place, and so do shadows: those are not moved, or the engine could not keep them from frame to frame (see ARvWorld::KeepShadow). bRed: as much as the red of its points says. */
+	void PullForward(bool bRed = false)
 	{
 		/* Measured from the camera, because positions on the map are too coarse far from the middle. */
 		auto* P = Add<UMaterialExpressionWorldPosition>();
 		P->WorldPositionShaderOffset = WPT_CameraRelativeNoOffsets;
-		auto* C = Code(TEXT("\n#if defined(SHADOW_DEPTH_SHADER) && SHADOW_DEPTH_SHADER\nreturn 0;\n#else\nfloat3 d = -RvD(P); float l = length(d); return d / max(l, 1) * clamp((l - 8000) * 0.006, 0, 9000);\n#endif\n"), CMOT_Float3, {{"P", P}});
+		UMaterialExpression* Much = P;
+		if (bRed) Much = Add<UMaterialExpressionVertexColor>();
+		auto* C = Code(bRed ? TEXT("\n#if defined(SHADOW_DEPTH_SHADER) && SHADOW_DEPTH_SHADER\nreturn 0;\n#else\nfloat3 d = -RvD(P); float l = length(d); return d / max(l, 1) * clamp((l - 8000) * 0.006, 0, 9000) * Much.r;\n#endif\n")
+			: TEXT("\n#if defined(SHADOW_DEPTH_SHADER) && SHADOW_DEPTH_SHADER\nreturn 0;\n#else\nfloat3 d = -RvD(P); float l = length(d); return d / max(l, 1) * clamp((l - 8000) * 0.006, 0, 9000);\n#endif\n"), CMOT_Float3, {{"P", P}, {"Much", Much}});
 		M->GetEditorOnlyData()->WorldPositionOffset.Expression = C;
 	}
 	void Finish(bool bInstances, bool bNanite)
@@ -434,7 +437,7 @@ return water; /* Between banks of snow it is grey and lighter: cold water with t
 		Connect(E->Normal, C, 1);
 		Connect(E->Roughness, C, 2);
 		Connect(E->Specular, C, 3);
-		if (bRiver) K.PullForward();
+		if (bRiver) K.PullForward(true);
 		K.Finish(false, false);
 	}
 	{

@@ -472,6 +472,29 @@ static void TestSignals()
 			bool out = t.Run(3000);
 			Check(out && t.rail.jams.empty(), "one goes back, and the jam is over");
 		}
+		/* When nobody solves it, the news says so each year, and how many wait behind them. */
+		{
+			Test v;
+			std::vector<uint32_t> two;
+			uint32_t from, to;
+			loop(v, false, two, from, to);
+			bool stays = v.Run(7000);
+			const uint32_t third = v.Buy(v.rail.Plan()->depots.begin()->first, "Kestrel", "Coal wagon", 2);
+			v.Do(UseOrders{third, two[0], true});
+			stays &= v.Run(1000);
+			const int first = v.News(NewsKind::TrainJam);
+			const bool still = v.Run(2 * YEAR);
+			std::string last;
+			for (const News &n : v.e.news) if (n.kind == NewsKind::TrainJam) last = n.text;
+			std::printf("      %s: %s\n      %s\n", v.T(third).name.c_str(), v.Status(third).c_str(), last.c_str());
+			Check(stays && still && first == 1 && v.News(NewsKind::TrainJam) == 3, "a jam that nobody solves is told once a year", v.News(NewsKind::TrainJam));
+			Check(last.find("for 2 years. One more train waits behind them.") != std::string::npos, "and how long it lasts, and how many wait behind");
+			/* Trains without any cargo cost money. Two of them have the same orders. */
+			int told = 0;
+			for (const News &n : v.e.news) if (n.kind == NewsKind::TrainLoss) { told++; last = n.text; }
+			std::printf("      %s\n", last.c_str());
+			Check(told > 0 && last.find("The worst line is ") != std::string::npos && last.find(": 2 trains, with ") != std::string::npos, "each year the news names the line that loses the most", told);
+		}
 		/* By themselves, when the player allows it. */
 		Test u;
 		loop(u, false, ids, a, b);
@@ -889,6 +912,24 @@ static void TestYard()
 		bool out = false, back = false;
 		near_by.Run(3000, [&] { const RealTrain &r = near_by.T(x); if (r.state == TrainState::AtStation && !out) { out = true; near_by.T(x).serviced = near_by.e.clock.day - 1000; } back |= out && r.state == TrainState::InDepot; });
 		Check(out && back, "a train turns around for a depot just behind it");
+	}
+	{
+		/* Its two stations lie far from the only depot. It goes there when it has waited very long, not before. */
+		Settings breaks = Quiet();
+		breaks[Setting::Breakdowns] = 1;
+		Line far_off(6000, breaks);
+		far_off.Track({6400, 0}, {8400, 0});
+		const uint32_t end = far_off.Track({8400, 0}, {8600, 0});
+		far_off.Ready();
+		const uint32_t c = far_off.Platform(end);
+		for (int times : {2, tune::LONG_DUE}) {
+			const uint32_t x = far_off.Buy(far_off.depot, "Kestrel", "Coal wagon", 2);
+			far_off.Do(SetOrders{x, {Test::To(far_off.b), Test::To(c)}});
+			bool out = false, back = false;
+			far_off.Run(30000, [&] { const RealTrain &r = far_off.T(x); if (r.state == TrainState::AtStation && !out) { out = true; far_off.T(x).serviced = far_off.e.clock.day - tune::DAYS_SERVICE * times; } back |= out && r.state == TrainState::InDepot; if (out && times < tune::LONG_DUE) far_off.T(x).serviced = far_off.e.clock.day - tune::DAYS_SERVICE * times; });
+			Check(out && back == (times == tune::LONG_DUE), "a far depot is for a train that has waited very long, times", times);
+			far_off.Do(SendToDepot{x, true}); far_off.Run(40000, [&] {}); far_off.Do(SellCars{x, 0, 0});
+		}
 	}
 	Settings s = Quiet();
 	s[Setting::FirstYear] = 1954;

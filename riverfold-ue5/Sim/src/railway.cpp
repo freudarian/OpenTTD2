@@ -789,7 +789,9 @@ void Railway::AtStation(RealTrain &t, Scene &scene)
 			goal.what = Goal::AnyShed; goal.company = t.company;
 			Spot e = this->At(t, t.claim), b = this->At(t, std::max(0.0, t.Tail()));
 			Route a = this->Find(t, {e.edge->id, e.forward}, e.s, goal), c = this->Find(t, {b.edge->id, !b.forward}, b.s, goal);
-			if ((a.found && a.cost < DEPOT_DETOUR) || (c.found && c.cost < DEPOT_DETOUR)) { t.to_depot = true; t.stay = false; }
+			/* After a long time without any it goes to the nearest one, however far. */
+			const double most = this->Due(t, scene.economy, LONG_DUE) ? 1e18 : DEPOT_DETOUR;
+			if ((a.found && a.cost < most) || (c.found && c.cost < most)) { t.to_depot = true; t.stay = false; }
 		}
 	}
 }
@@ -851,9 +853,9 @@ void Railway::Crash(RealTrain &a, RealTrain &b, Scene &scene)
 void Railway::FindJams(Scene &scene)
 {
 	const int64_t tick = scene.economy.clock.tick;
-	auto waits = [&](uint32_t id) -> uint32_t {
+	auto waits = [&](uint32_t id, bool leaves = false) -> uint32_t {
 		auto t = this->trains.find(id);
-		return t != this->trains.end() && t->second.state == TrainState::Driving && t->second.speed == 0 && t->second.blocker != id && t->second.waiting_since >= 0 && tick - t->second.waiting_since >= JAM_TICKS ? t->second.blocker : 0;
+		return t != this->trains.end() && (leaves || t->second.state == TrainState::Driving) && t->second.speed == 0 && t->second.blocker != id && t->second.waiting_since >= 0 && tick - t->second.waiting_since >= JAM_TICKS ? t->second.blocker : 0;
 	};
 	std::vector<Jam> now;
 	std::map<uint32_t, uint32_t> seen_from;
@@ -869,9 +871,12 @@ void Railway::FindJams(Scene &scene)
 	for (Jam &jam : now) {
 		for (const Jam &old : this->jams) if (old.trains == jam.trains) { jam = old; break; }
 		const bool fresh = jam.why.empty();
+		int64_t since = 0;
+		for (uint32_t id : jam.trains) since = std::max(since, rv::ItemOf(this->trains, id).waiting_since);
+		const int64_t stands = tick - since;
 		jam.turn = 0;
 		for (uint32_t id : jam.trains) if (this->CanBackOut(rv::ItemOf(this->trains, id), scene, jam.depot)) { jam.turn = id; break; }
-		if (!fresh) continue;
+		if (!fresh && (stands < YEAR_TICKS || stands % YEAR_TICKS >= JAM_TICKS)) continue; // Each year once more: it never ends by itself, and holds up more and more trains.
 		std::string names;
 		for (size_t i = 0; i < jam.trains.size(); i++) names += (i == 0 ? "" : i + 1 == jam.trains.size() ? " and " : ", ") + rv::ItemOf(this->trains, jam.trains[i]).name;
 		bool face = false;
@@ -881,8 +886,19 @@ void Railway::FindJams(Scene &scene)
 		}
 		jam.why = names + " wait for each other. " + (face ? "They stand face to face, and there is no place to pass between them." : "Each one stands where another must go. Longer distances between the signals and the switches, or path signals before the switches, prevent this.");
 		const RealTrain &first = rv::ItemOf(this->trains, jam.trains[0]);
+		int behind = 0;
+		for (auto &[id, t] : this->trains) {
+			uint32_t at = id;
+			auto in = [&] { return std::find(jam.trains.begin(), jam.trains.end(), at) != jam.trains.end(); };
+			if (in()) continue;
+			for (int k = 0; k < 200 && at && !in(); k++) at = waits(at, true); // Also one that cannot leave its platform.
+			behind += at && in();
+		}
+		const int64_t years = stands / YEAR_TICKS;
+		const std::string held = (years == 0 ? "" : years == 1 ? std::string(" This has gone on for a year.") : " This has gone on for " + std::to_string(years) + " years.")
+			+ (behind == 0 ? "" : behind == 1 ? std::string(" One more train waits behind them.") : " " + std::to_string(behind) + " more trains wait behind them.");
 		std::string way = jam.turn ? " " + rv::ItemOf(this->trains, jam.turn).name + (jam.depot ? " can go back to a depot." : " can turn around.") : "";
-		scene.economy.Tell(NewsKind::TrainJam, 1, first.company, {}, int32_t(std::lround(first.block_x * 1000)), int32_t(std::lround(first.block_y * 1000)), jam.why + way, first.name, first.company, int32_t(first.id));
+		scene.economy.Tell(NewsKind::TrainJam, 1, first.company, {}, int32_t(std::lround(first.block_x * 1000)), int32_t(std::lround(first.block_y * 1000)), jam.why + held + way, first.name, first.company, int32_t(first.id));
 	}
 	this->jams = std::move(now);
 }
@@ -1175,7 +1191,7 @@ std::string Railway::HoldText(const RealTrain &t, const Scene &scene) const
 	}
 	if (!count) return "";
 	if (count > 3) names += Text(" and %d more", count - 3);
-	return Text("While it waits, it holds up trains to other places: %s. A loop here, before the branch, lets them pass.", names.c_str());
+	return "While it waits, it holds up trains to other places: " + names + ". A loop here, before the branch, lets them pass. Where many trains cross, a bridge for one of the tracks is better.";
 }
 
 bool Railway::Pose(const RealTrain &t, int car, double behind, Vec3 &front, Vec3 &back) const

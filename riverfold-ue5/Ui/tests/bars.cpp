@@ -402,13 +402,13 @@ static void TestLine()
 /** A whole line from two clicks: two proposals, a point in between, and the button that builds it. */
 static void TestWhole()
 {
-	auto w = Rails(3);
-	const uint8_t who = Largest(*w);
 	const Parallel threads = Threads;
-	const_cast<Economy &>(*w->Money()).settings[Setting::Unlimited] = 1;
-	Random random;
-	random.state = 11;
 	for (Window bar : {Window::RailBar, Window::RoadBar}) {
+		auto w = Rails(3); // Each in the same world: the tracks of the first part cut up the land for the roads.
+		const uint8_t who = Largest(*w);
+		const_cast<Economy &>(*w->Money()).settings[Setting::Unlimited] = 1;
+		Random random;
+		random.state = 11;
 		const std::string name = bar == Window::RailBar ? "track: " : "road: ";
 		const rv::Kind kind = bar == Window::RailBar ? rv::Kind::Track : rv::Kind::Road;
 		Bench b;
@@ -450,8 +450,8 @@ static void TestWhole()
 		int lines = 0, priced = 0, still = 0, both = 0, pulled = 0, led = 0, away = 0, tried = 0, built = 0, on_ends = 0;
 		double slowest = 0;
 		std::map<std::string, int> no;
-		/* About one line in three has a second way, so look on until three have one. */
-		for (int n = 0; n < 160 && (lines < 8 || (both < 3 && lines < 16)); n++) {
+		const int enough = kind == rv::Kind::Track ? 8 : 24; // The world changes with the rules. Of eight roads the share is luck, and tracks take long.
+		for (int n = 0; n < enough * 10 && lines < enough; n++) {
 			const Vec2 at{double(random.Below(6400)) - 3200, double(random.Below(6400)) - 3200}, to{double(random.Below(6400)) - 3200, double(random.Below(6400)) - 3200};
 			if ((to - at).Length() < 1500 || w->land.Water(at.x, at.y) != Terrain::NO_WATER || w->land.Water(to.x, to.y) != Terrain::NO_WATER || w->Net()->Nearest(at, 60, kind).edge || w->Net()->Nearest(to, 60, kind).edge) continue;
 			b.hand->line = {};
@@ -515,11 +515,11 @@ static void TestWhole()
 		}
 		std::printf("     %s%d lines, both ways %d, led %d, point away %d, built %d of %d with both ends %d, slowest %.0f ms\n", name.c_str(), lines, both, led, away, built, tried, on_ends, slowest);
 		for (auto &[why, times] : no) std::printf("       %d times: %s\n", times, why.c_str());
-		Check(lines >= 6, name + "the game finds a way", lines);
-		Check(both >= 3, name + "and often a second one, paler", both);
+		Check(lines * 4 >= enough * 3, name + "the game finds a way", lines);
+		Check(both * 8 >= enough * 3, name + "and often a second one, paler", both);
 		Check(priced == lines, name + "the window shows the price of both ways", priced);
 		Check(still == lines, name + "the mouse moves without a new answer", still);
-		Check(pulled >= 3 && led == pulled && away == lines, name + "a pull leads it over another place, a click takes that back", led);
+		Check(pulled * 8 >= enough * 3 && led == pulled && away == lines, name + "a pull leads it over another place, a click takes that back", led);
 		Check(tried >= 5 && built >= tried - 1 && on_ends == built, name + "the button builds it from end to end", built);
 		/* Others build all the time. Far away that changes nothing. Beside the line the game looks once more, and the click is not lost. */
 		int far_away = 0, once_more = 0, dearer = 0;
@@ -542,9 +542,12 @@ static void TestWhole()
 			const bool at_once = frame({0, 0}, false);
 			if (far_away < 2) { Check(at_once, name + "it builds at once when something was built far away " + said); far_away++; continue; }
 			Check(!at_once && b.hand->line.on, name + "it looks again when something was built beside it");
-			if (!See(*w, *b.hand).ok) continue;
+			const Preview after = See(*w, *b.hand);
+			if (!after.ok) continue;
+			const int64_t paid = p.cost.value_or(0);
+			const bool dear = last || after.cost.value_or(0) > paid + paid / 20; // The street beside it can need a bridge.
 			const bool then = frame({0, 0}, false);
-			if (last) { Check(!then && b.hand->line.on && said.find("costs more") != std::string::npos, name + "and asks when it became dearer"); dearer++; } else { Check(then, name + "and then it builds without another click " + said); once_more++; }
+			if (dear) { Check(!then && b.hand->line.on && said.find("costs more") != std::string::npos, name + "and asks when it became dearer"); dearer += last; } else { Check(then, name + "and then it builds without another click " + said); once_more++; }
 		}
 		Check(far_away == 2 && once_more == 2 && dearer == 2, name + "clicks in a busy world", far_away * 100 + once_more * 10 + dearer);
 		b.hand->line = {};

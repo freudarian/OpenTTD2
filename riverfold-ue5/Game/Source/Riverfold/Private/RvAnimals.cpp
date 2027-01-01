@@ -52,7 +52,7 @@ struct FRvGround
 
 double RvFlockOn(const Terrain& Land, const Network& Net, const Building& Square, art::V3& Middle)
 {
-	if (Square.great == GreatStep::None) return art::FlockSpot(RvTownArt(Land, Net, Square), Middle);
+	if (Square.great == GreatStep::None) return art::FlockSpot(RvTownArt(Land, Net, Square, nullptr), Middle);
 	/* On a great one beside the fountain, not between its gate, the lake and the coffee tables. */
 	const Vec2 M = Square.p.XY() + Square.Front() * (8 * Square.depth / 70 - 6);
 	Middle = {M.x, M.y, Square.p.z};

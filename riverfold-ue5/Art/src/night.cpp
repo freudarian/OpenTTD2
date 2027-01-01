@@ -246,7 +246,7 @@ NightPlan PlanNight(std::span<const NightLight> lights, V3 eye, const NightNow &
 bool LitAllNight(int i)
 {
 	auto in = [i](int a, int b) { return i >= a && i <= b; };
-	return in(piece::KESTREL, piece::GRAIN_WAGON) || in(piece::CRICKET, piece::TRAILER) || in(piece::HAZEL_TRAM, piece::OAK_TRAM) || in(piece::MOLEHILL, piece::LARKSPUR) || in(piece::VAN_WAGON, piece::SWIFT_COACH) || in(piece::OTTER, piece::STURGEON) || in(piece::DANDELION, piece::HOVERFLY) || in(piece::HERON, piece::BEAM_STABLE) || in(piece::MOONBEAM, piece::GLIDE_STABLE) || in(piece::TOY_AXLE, piece::WHIRLIGIG) || i == piece::AIRSHIP || i == piece::SUBMARINE;
+	return in(piece::KESTREL, piece::GRAIN_WAGON) || in(piece::CRICKET, piece::TRAILER) || in(piece::HAZEL_TRAM, piece::OAK_TRAM) || in(piece::MOLEHILL, piece::LARKSPUR) || in(piece::VAN_WAGON, piece::SWIFT_COACH) || in(piece::OTTER, piece::STURGEON) || in(piece::DANDELION, piece::HOVERFLY) || in(piece::HERON, piece::BEAM_STABLE) || in(piece::MOONBEAM, piece::GLIDE_STABLE) || in(piece::TOY_AXLE, piece::WHIRLIGIG) || in(piece::TOY_BUTTONS, piece::TOY_METEOR) || i == piece::AIRSHIP || i == piece::SUBMARINE;
 }
 
 /* ---- The models. ---- */

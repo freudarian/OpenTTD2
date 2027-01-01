@@ -9,7 +9,18 @@
 #include "rv/tuning.h"
 
 static const Parallel PARALLEL = Threads;
-namespace rv { struct TestVehicles { static void End(World &w, uint8_t company) { w.Closed(company); } }; } // What a bankruptcy does.
+namespace rv { struct TestVehicles {
+	static void End(World &w, uint8_t company) { w.Closed(company); }
+	/** A year of a station with so many people, in a town with so many. */
+	static void Year(World &w, uint32_t id, int32_t come, int32_t live)
+	{
+		Station &s = w.stations->all.at(id);
+		s.town = 1; s.rated[Cargo::People].in_month = come; w.towns->list[1].people = live;
+		for (int i = 0; i < 12; i++) { w.tick += World::MONTH; w.MonthOfSquare(s); }
+		w.tick -= 12 * World::MONTH; s.town = 0; s.rated.erase(Cargo::People); w.towns->list.erase(1);
+	}
+	static void Set(World &w, const Slab &s) { w.SetSlab(s); }
+}; } // What a bankruptcy does.
 
 static World NewWorld(uint32_t seed, int size)
 {
@@ -132,6 +143,7 @@ static void TestLine()
 	const RealTrain &t = w.Rail()->trains.at(id);
 	std::printf("  a year in %.0f ms; %s; earned %.0f, cost %.0f; %.1f km\n  %s\n", Now() - now, t.name.c_str(), double(t.earned + t.earned_before) / 100, double(t.cost + t.cost_before) / 100, t.travelled / 1000, Status(w, id).c_str());
 	Check(t.earned + t.earned_before > 0, "it earns money", double(t.earned + t.earned_before) / 100);
+	Check(!w.Stops()->Plan()->slabs.empty() && std::all_of(w.Stops()->Plan()->slabs.begin(), w.Stops()->Plan()->slabs.end(), [&](const auto &s) { return s.second.rig || s.second.year == w.Money()->Today().year - 1 || s.second.year == w.Money()->Today().year; }), "each platform knows the year in which it was built");
 	Check(w.Stops()->all.at(b.to).company == 1 && w.Money()->companies.at(1).id == 1, "both towns are served");
 	Check(static_cast<const Railway *>(w.Rail())->FactsOf(1, w.Money()->clock.day).vehicles == 1, "the company has a vehicle");
 
@@ -160,9 +172,11 @@ static void TestLine()
 	if (divided) {
 		const Signal &s = w.Rail()->Plan()->signals.at(signal);
 		Check((w.Net()->GetEdge(s.edge)->At(s.s).XY() - at.XY()).Length() < 0.01, "at the same place");
+		const Vec3 was = w.Rail()->HeadOf(w.Rail()->trains.at(id));
 		r = w.Do({1, Undo{}}, Threads);
-		for (int i = 0; i < 1100 && !r.ok; i++) { Run(w, 1); r = w.Do({1, Undo{}}, Threads); }
-		Check(r.ok || r.message.find("late") != std::string::npos || r.message.find("train") != std::string::npos, "undo works as soon as the train has gone " + r.message);
+		std::string why;
+		Check(r.ok && w.Net()->GetEdge(edge) && w.Rail()->Plan()->signals.at(signal).edge == edge && Healthy(w, why), "undo makes the track whole again " + r.message + why);
+		Check((w.Rail()->HeadOf(w.Rail()->trains.at(id)).XY() - was.XY()).Length() < 0.01, "at once, and the train on it stays where it is");
 	}
 	const int64_t earned = t.earned + t.earned_before;
 	Run(w, 6 * World::MONTH);
@@ -630,7 +644,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x1e0182a5e0d627e8;
+	constexpr uint64_t EXPECTED = 0xa6db8b9b63f9087a;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);
@@ -638,6 +652,47 @@ static void TestSame()
 	Check(digest[0] == digest[1], "one and eight threads give the same game with trains");
 	std::printf("digest: 0x%016llx\n", static_cast<unsigned long long>(digest[0]));
 	Check(digest[0] == EXPECTED, "a game with trains is the same as on the other computers");
+}
+
+/** One side of a station with eight platforms: every track runs into the one beside it, switch after switch, and two crossovers join the two sides. */
+static void TestThroat()
+{
+	MapChoices c;
+	c.seed = 3; c.width = c.depth = 8; c.empty = true;
+	NewGame g;
+	g.map = MapPlan::Make(c, Threads);
+	g.settings[Setting::Unlimited] = 1;
+	World w(g, Threads);
+	StationDraft d;
+	d.kind = StopKind::Rail; d.ax = Mm(-130); d.bx = Mm(130); d.ay = d.by = 0; d.tracks = 8; d.join = JOIN_NONE;
+	const Result station = w.Do({1, BuildStation{d}}, Threads);
+	std::vector<Vec2> ends;
+	for (auto &[id, b] : w.Stops()->Plan()->berths) { const Edge &e = *w.Net()->GetEdge(b.edge); const Vec2 p = e.path.At(b.from), q = e.path.At(b.to); ends.push_back(p.x > q.x ? p : q); }
+	std::sort(ends.begin(), ends.end(), [](Vec2 p, Vec2 q) { return p.y < q.y; });
+	Check(station.ok && ends.size() == 8, "a station with eight platforms " + station.message, double(ends.size()));
+	if (ends.size() != 8) return;
+	int refused = 0;
+	std::string first;
+	auto track = [&](Vec2 a, Vec2 b) {
+		Draft t;
+		t.kind = Kind::Track; t.ax = Mm(a.x); t.ay = Mm(a.y); t.bx = Mm(b.x); t.by = Mm(b.y);
+		const Result r = w.Do({1, Build{t}}, Threads);
+		if (!r.ok && refused++ == 0) first = r.message;
+	};
+	/* The main line leaves from the two in the middle. */
+	const double up = ends[3].y, down = ends[4].y;
+	for (Vec2 end : {ends[3], ends[4]}) track(end, {130 + 700, end.y});
+	double far = 70;
+	for (int k = 1; k < 4; k++) {
+		far += k == 1 ? 90 : k == 2 ? 70 : 100;
+		track(ends[size_t(3 - k)], {130 + far, up});
+		track(ends[size_t(4 + k)], {130 + far, down});
+	}
+	track({130 + far + 40, up}, {130 + far + 140, down});
+	track({130 + far + 160, down}, {130 + far + 260, up});
+	Check(refused == 0, "all tracks before a station with eight platforms can be built " + first, refused);
+	std::string why;
+	Check(Healthy(w, why), "and the world is healthy " + why);
 }
 
 /** A bus yard in a world: its ground, its price, and taking it away again. */
@@ -1227,9 +1282,73 @@ static void TestWhole()
 	Check(over >= 2 && refused == 0, "a line across it goes over it, and what is shown is built", over * 100 + level * 10 + refused);
 }
 
+/** The square before the building of a station: it grows, makes room for roads, is renewed, and is saved. */
+static void TestSquare()
+{
+	MapChoices c;
+	c.width = c.depth = 4; c.empty = true;
+	NewGame g;
+	g.map = MapPlan::Make(c, Threads);
+	for (Setting s : {Setting::Disasters, Setting::Breakdowns, Setting::Rivals, Setting::Industries}) g.settings[s] = 0;
+	g.settings[Setting::Unlimited] = 1;
+	World w(g, Threads);
+	for (int tracks : {1, 2}) {
+		StationDraft d;
+		d.ax = Mm(0); d.bx = Mm(200); d.ay = d.by = Mm(tracks * 400); d.tracks = tracks; d.join = JOIN_NONE;
+		const Result r = w.Do({1, BuildStation{d}}, Threads);
+		Check(r.ok, "a station " + r.message, tracks);
+		if (!r.ok) return;
+		auto slab = [&]() -> const Slab & { for (auto &[id, s] : w.Stops()->Plan()->slabs) if (s.station == r.id && s.hall >= 0) return s; std::abort(); };
+		const Vec2 front = slab().HallFront(), at = slab().HallAt().XY();
+		w.Do({1, PlantTrees{Mm((at + front * 14).x), Mm((at + front * 14).y), 15000}}, Threads);
+		const int trees = w.Trees()->Count(at + front * 14, 15);
+		TestVehicles::Year(w, r.id, 0, 0);
+		const int32_t year = slab().square_year;
+		Check(slab().square == 1 && year == w.Money()->Today().year, "a small square", slab().square);
+		TestVehicles::Year(w, r.id, 1200, 1000);
+		Check(slab().square == 1, "stays small in a small town");
+		TestVehicles::Year(w, r.id, 1200, 2500);
+		Check(slab().square == 2, "grows with the people and the town", slab().square);
+		TestVehicles::Year(w, r.id, 5000, 12000);
+		Check(slab().square == 3, "and again", slab().square);
+		TestVehicles::Year(w, r.id, 0, 300);
+		Check(slab().square == 3, "never shrinks by itself");
+		Check(w.Trees()->Count(at + front * 14, 15) < trees, "its trees are gone", double(trees - w.Trees()->Count(at + front * 14, 15)));
+		bool kept = true;
+		const std::vector<Paved> paved = PavedIn(w.Stops()->Plan().get(), nullptr, nullptr, at - Vec2{50, 50}, at + Vec2{50, 50});
+		for (double out = SQUARE_IN + 0.1; out < SQUARES[3].out; out += 1) for (double side = 0.1 - SQUARES[3].half; side < SQUARES[3].half; side += 1) {
+			const Vec2 p = at + front * out + front.Left() * side;
+			kept &= slab().OnSquare(p, 0) && std::any_of(paved.begin(), paved.end(), [&](const Paved &x) { return (x.p - p).Length() < x.radius; });
+		}
+		Check(kept, "no house or works is built on it");
+		std::string why;
+		const auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why);
+		Check(copy && copy->Digest() == w.Digest() && copy->Stops()->Plan()->slabs.at(slab().id) == slab(), "it is saved " + why);
+		/* A road goes first. */
+		const Vec2 middle = at + front * 26;
+		Check(w.Do(Line(Kind::Road, middle - front.Left() * 90, middle + front.Left() * 90), Threads).ok && slab().square == 1, "a road makes it smaller", slab().square);
+		Check(w.Do({1, Undo{}}, Threads).ok && slab().square == 1, "undo of the road");
+		TestVehicles::Year(w, r.id, 5000, 12000);
+		Check(slab().square == 3, "it grows back");
+		Slab old = slab();
+		old.square_year -= SQUARE_YEARS; old.year -= STATION_YEARS + 8;
+		TestVehicles::Set(w, old);
+		TestVehicles::Year(w, r.id, 0, 0);
+		Check(slab().square == 3 && slab().square_year == year && !slab().renewed, "and is renewed after many years, but not a station that nobody uses");
+		TestVehicles::Year(w, r.id, STATION_BUSY, 0);
+		Check(slab().renewed == year && slab().year == old.year, "a busy one is modernised", slab().renewed);
+		old = slab(); old.year = year; old.renewed = 0;
+		TestVehicles::Set(w, old);
+	}
+	const size_t slabs = w.Stops()->Plan()->slabs.size();
+	Result undone;
+	while ((undone = w.Do({1, Undo{}}, Threads)).ok) {}
+	Check(w.Stops()->Plan()->slabs.empty(), "undo takes stations away that have a square: " + undone.message, double(slabs));
+}
+
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"shut", TestShut}, {"handy", TestHandy}, {"junction", TestJunction}, {"whole", TestWhole}, {"lost", TestLost}, {"beside", TestBeside}, {"goal", TestGoal}, {"area", TestArea}, {"bays", TestBays}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"sound", TestSound}, {"kinds", TestKinds}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"shut", TestShut}, {"handy", TestHandy}, {"square", TestSquare}, {"junction", TestJunction}, {"whole", TestWhole}, {"lost", TestLost}, {"beside", TestBeside}, {"goal", TestGoal}, {"area", TestArea}, {"bays", TestBays}, {"throat", TestThroat}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"sound", TestSound}, {"kinds", TestKinds}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

@@ -13,7 +13,7 @@ SKIP = {"secret.cpp", "save.cpp", "gauge.cpp", "sound.cpp", "names.cpp", "shelf.
 # Lines of the game itself that only makers see: the log, the tests, the settings file and the names of files.
 MAKERS = re.compile(r"UE_LOG|RvSlowSay|Is\.Lines|FRvSlow |Slow\.Part|GConfig|FParse|Param\(|Check\(|Steps\.Add|KeyReport|ProjectSavedDir|LoadObject|CVar|Report \+=|Text \+=|TEXT\(\"Rv|RvHas\(|Put\(TEXT|TCHAR\* (const )?(Names|Signs)\[|const Signs\[|PictureFolder\(|CreateDefaultSubobject|FPaths::|BCFRVXY|/Game/|/Engine/")
 
-TESTS = re.compile(r"::(PressKeys|RunTest|FinishTest|Shoot\w*|PlayMusic|UpdateSky)\(|^void RvKeep|Path\(|Places\(")
+TESTS = re.compile(r" ListCard\(|::(PressKeys|RunTest|FinishTest|Shoot\w*|PlayMusic|UpdateSky)\(|^void RvKeep|Path\(|Places\(")
 
 
 def for_players(text):

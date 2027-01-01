@@ -338,12 +338,15 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 			if (i.options.size() < 2) Grey(b, "You have no groups yet. Make one in the window for groups.");
 			more.buttons.push_back(Grey(b, no));
 		}
-		for (int share = 0; share < 2; share++) {
+		for (int way = 0; way < 3; way++) {
+			const bool share = way > 0;
+			const int many = way == 2 ? 5 : 1;
 			const std::vector<Shed> sheds = ShedsOf(w, kind, ask.company);
 			int64_t cost = 0;
 			std::string gone;
 			for (uint16_t m : ModelsIn(kind, u)) { cost += e.Cost(ModelOf(kind, m).price, Setting::BuildingCosts); if (!all.Sells(ask.company, m, e.Today().year)) gone = "The " + all.ModelName(ask.company, m) + " is not for sale any more."; }
 			Input i;
+			cost *= many;
 			i.need = Need::Pick; i.question = std::string("In which ") + ShedWord(kind) + "? It costs " + Cash(cost);
 			const bool tram = kind == Kind::Road && static_cast<const RoadVehicle &>(u).Model().tram;
 			/* The nearest first. */
@@ -361,7 +364,12 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 				i.options.push_back({d->id, "Depot", d->name, why.empty(), why, d->id == u.depot});
 			}
 			if (any) nowhere.clear();
-			Button b = Press(23 + share, share ? "Shared" : "Copy", share ? "Copy, same orders" : "Copy", share ? "Buy another one that shares its orders" : "Buy another one with a list of orders of its own", i, [ask, kind, id = u.id, share](const Given &g) {
+			Button b = Press(many > 1 ? 28 : 23 + share, share ? "Shared" : "Copy", many > 1 ? "Five more" : share ? "Copy, same orders" : "Copy", many > 1 ? "Buy five at once that share its orders. Then click on Start all" : share ? "Buy another one that shares its orders" : "Buy another one with a list of orders of its own", i, [ask, kind, id = u.id, share, many](const Given &g) {
+				if (many > 1) {
+					Act a = Send(ask, std::vector<Command>(size_t(many), CopyOf(ask, kind, id, uint32_t(g.number), true)), "Bought. They wait for you to start them");
+					a.go = About(ask, Window::Shed, kind, uint32_t(g.number));
+					return a;
+				}
 				Act a = Send(ask, {CopyOf(ask, kind, id, uint32_t(g.number), share != 0)}, "Bought. It waits for you to start it");
 				a.go = About(ask, Window::Vehicle, kind, 0); a.about_new = true;
 				return a;

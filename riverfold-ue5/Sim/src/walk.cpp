@@ -72,7 +72,7 @@ Walk::Walk(const Place &place, const Layout &layout, const std::vector<const Ber
 				auto side = [&](Vec2 off) { for (Vec2 p : s.line) seed(cell(p + off), 15); };
 				if (s.door >= 0) side(s.Direction(s.door).Left() * s.door_way);
 				if (s.hall >= 0) hall = true;
-				if (s.hall >= 0) side(s.HallFront() * (s.width / 2 + HALL_BEHIND + HALL_DEPTH));
+				if (s.hall >= 0) side(s.HallFront() * (s.HallFar() + HALL_DEPTH));
 			}
 			if (!hall || barrier == Barrier::Water) for (const Source &o : this->stops) if (o.berth->kind == StopKind::Rail) beside(*o.berth);
 			if (open.empty()) for (const Source &o : this->stops) if (o.berth->kind == StopKind::Rail) for (Vec2 p : o.berth->line) seed(cell(p), 0);

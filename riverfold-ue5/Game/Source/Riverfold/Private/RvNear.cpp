@@ -225,8 +225,8 @@ struct FFinder
 			const int32 Stage = int32(Step) * 3 + art::StageOf(Part);
 			FRvThingPtr T = Want(ERvNear::Site, B.id, ToV(B.p), Join(Stage, uint32(B.floors)), FMath::Max(B.width, B.depth) / 2);
 			if (!T) continue;
-			art::TownArt House = RvTownArt(Land, *Now.Net, B);
-			House.clime = RvClimeOf(Now.Map.get()); House.halls = true; // So that the walls grow where those of the finished building will stand.
+			art::TownArt House = RvTownArt(Land, *Now.Net, B, Now.Towns.get());
+			House.clime = RvClimeOf(Now.Map.get()); House.halls = true; House.dry = House.clime != art::Clime::Hot || RvDryAt(Land, B.p.XY()); // So that the walls grow where those of the finished building will stand.
 			art::BuildSiteArt Art = art::SiteOf(House);
 			Art.step = art::BuildSiteArt::Step(Step);
 			Art.part = Part;
@@ -265,7 +265,7 @@ struct FFinder
 			if (B.great == GreatStep::Finished)
 			{
 				/* Paving over the lawn, from its steps to the pavement. */
-				const double Room = RvTownArt(Land, *Now.Net, B).front + 0.2;
+				const double Room = RvTownArt(Land, *Now.Net, B, nullptr).front + 0.2;
 				const int32 Many = FMath::CeilToInt32(Room / 3);
 				for (int32 i = 0; i < Many && Room > 0.5; i++)
 				{
@@ -869,7 +869,7 @@ struct FFinder
 				for (double X = 12; X <= 60; X += 6) { const art::V3 P = F.At({X, 0, 0}); bLand |= !Wet(P.x, P.y); }
 				return bLand ? art::Water::River : FMath::Abs(Level) < 0.05 ? art::Water::Sea : art::Water::Lake;
 			};
-			static const bool bStrips = RvHas(TEXT("Shores"));
+			static const bool bStrips = RvHas(TEXT("Shores")), bLush = RvHas(TEXT("LushBanks"));
 			if (bStrips)
 			{
 				art::BankArt Whole;
@@ -899,7 +899,7 @@ struct FFinder
 				Art.length = FMath::Min(100.0, S.back() - From);
 				Art.along = [OnLine, From](double D) { return OnLine(From + D); };
 				Art.height = [&GroundAt, Along = Art.along](double D, double X) { const art::Frame F = Along(D); const art::V3 P = F.At({X, 0, 0}); return GroundAt(P.x, P.y) - F.o.z; };
-				Art.sandy = Sandy;
+				Art.sandy = Sandy; Art.lush = bLush;
 				Art.taken = [this, At](double X, double Y) { return X < At.x || Y < At.y || X >= At.x + SQUARE || Y >= At.y + SQUARE || Taken(X, Y, 3); };
 				Art.water = WaterOf(Art.along(Art.length / 2));
 				Art.land = Climate; Art.houses = Houses; Art.people = Ask.bPeople; Art.year = Now.Date.year;
