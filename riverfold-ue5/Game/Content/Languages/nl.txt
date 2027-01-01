@@ -41755,3 +41755,38 @@ to Je eigen muziek staat in de map MP3
 
 en Looking in the folder MP3...
 to Map MP3 doorzoeken...
+
+# to
+
+en Before you play
+to Voordat je speelt
+
+# to
+
+en You may install and play Riverfold. It stays the property of its maker.
+to Je mag Riverfold installeren en spelen. Het blijft eigendom van de maker.
+
+# to
+
+en Riverfold comes as it is, without a promise that it always works. As far as the law allows, its maker is not liable for damage.
+to Je krijgt Riverfold zoals het is, zonder belofte dat het altijd werkt. Voor zover de wet het toestaat, is de maker niet aansprakelijk voor schade.
+
+# to
+
+en Riverfold contains Unreal Engine and Epic Online Services of Epic Games. For these, Epic Games, its partners and the maker of Riverfold give no warranties, conditions or promises of any kind, and accept no liability.
+to Riverfold bevat Unreal Engine en Epic Online Services van Epic Games. Daarvoor geven Epic Games, zijn partners en de maker van Riverfold geen garanties, voorwaarden of beloften van welke aard ook, en aanvaarden zij geen aansprakelijkheid.
+
+# to
+
+en Only if you say yes to Epic's relay, Epic sees your internet address and with whom you play.
+to Alleen als je ja zegt tegen de tussenserver (relay) van Epic, ziet Epic je internetadres en met wie je speelt.
+
+# to
+
+en Rights that the law of your country gives you stay yours.
+to Rechten die de wet van je land je geeft, blijven van jou.
+
+# to
+
+en I agree
+to Ik ga akkoord

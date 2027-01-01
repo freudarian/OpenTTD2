@@ -12804,6 +12804,20 @@ en Quit without saving
 # to
 en Sound, music and choices
 # to
+en You may install and play Riverfold. It stays the property of its maker.
+# to
+en Riverfold comes as it is, without a promise that it always works. As far as the law allows, its maker is not liable for damage.
+# to
+en Riverfold contains Unreal Engine and Epic Online Services of Epic Games. For these, Epic Games, its partners and the maker of Riverfold give no warranties, conditions or promises of any kind, and accept no liability.
+# to
+en Only if you say yes to Epic's relay, Epic sees your internet address and with whom you play.
+# to
+en Rights that the law of your country gives you stay yours.
+# to
+en Before you play
+# to
+en I agree
+# to
 
 # Ui orders
 en a {1} that is gone

@@ -142,4 +142,38 @@ Page StartPage(const StartMenu &menu, const PageLook &look, Kit &kit)
 	return page;
 }
 
+Page TermsPage(bool asks, const PageLook &look, Kit &kit)
+{
+	using rv::art::Skin;
+	constexpr double WIDE = 660, EDGE = 28, TEXT = EDGE + 26, LINE = 21, BUTTON = 180;
+	static const char *const terms[] = {
+		"You may install and play Riverfold. It stays the property of its maker.",
+		"Riverfold comes as it is, without a promise that it always works. As far as the law allows, its maker is not liable for damage.",
+		"Riverfold contains Unreal Engine and Epic Online Services of Epic Games. For these, Epic Games, its partners and the maker of Riverfold give no warranties, conditions or promises of any kind, and accept no liability.",
+		"Only if you say yes to Epic's relay, Epic sees your internet address and with whom you play.",
+		"Rights that the law of your country gives you stay yours."};
+	Page page;
+	Pen pen(page, look, kit);
+	page.wide = WIDE;
+	pen.Skin(Skin::Window, 0, 0, WIDE, 0); // As high as the text, below.
+	pen.Text(pen.Say("Before you play"), EDGE, 36, 24, Ink::Ink, SIGNS);
+	double y = 74;
+	for (int i = 0; i < int(std::size(terms)); i++, y += 8) {
+		pen.Text(std::to_string(i + 1) + ".", EDGE, y, 16, Ink::Ink, 1);
+		for (const std::string &line : pen.Wrap(pen.Say(terms[i]), WIDE - TEXT - EDGE, 16)) { pen.Text(line, TEXT, y, 16); y += LINE; }
+	}
+	auto button = [&](Start start, const char *text, double x, bool main) {
+		Hit &hit = pen.Listen(Hit::What::Give, x, y, BUTTON, 42);
+		hit.give = int32_t(start);
+		const bool over = pen.Hovers();
+		pen.Skin(main ? Skin::ButtonOn : over && look.down ? Skin::ButtonDown : over ? Skin::ButtonOver : Skin::Button, x, y, BUTTON, 42);
+		pen.Text(pen.Cut(pen.Say(text), BUTTON - 16, 17, 1), x + BUTTON / 2, y + 21, 17, main ? Ink::OnAmber : Ink::Ink, 1, 'm');
+	};
+	if (asks) { button(Start::SaveAndQuit, "Quit", WIDE - EDGE - 2 * BUTTON - 12, false); button(Start::Agree, "I agree", WIDE - EDGE - BUTTON, true); }
+	else button(Start::Terms, "Close", WIDE - EDGE - BUTTON, false);
+	page.high = page.bottom = y + 42 + 22;
+	page.items.front().h = page.high;
+	return page;
+}
+
 } // namespace rvui

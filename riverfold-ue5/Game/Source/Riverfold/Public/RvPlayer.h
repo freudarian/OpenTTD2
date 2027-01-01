@@ -51,6 +51,7 @@ enum ERvCamera { RvCamera = 1004, RvCameraPhoto, RvCameraSee, RvCameraView, RvCa
 extern rvui::Taste GRvTaste; extern rvui::Frames GRvFrames; /* Where the player left the windows: kept with the settings. */ rv::Jukebox& RvJukebox(); extern FString GRvSong; namespace rvui { class OwnMusic; } std::shared_ptr<rvui::OwnMusic> RvOwnMusic(); ///< Music: volume from 0 to 10, the switch, a wish for the next song, and the song that has just begun.
 extern int32 GRvLoud[6]; ///< Volume from 0 to 10: all sounds, then vehicles, places, weather, events and building.
 void RvKeepLoud(bool bWrite);
+bool RvAgreed(bool bNow = false);        ///< To the text of rvui::TermsPage. Until then nothing of the game works.
 void RvKeepSoon();                       ///< The settings that GConfig holds go to the disk a moment after the last change.
 void RvFillCard();                       ///< In every frame, with -RvFillCard=N only: N MB of the graphics card are taken, to test smaller cards.
 void RvKeepWhenQuiet();                  ///< In every frame: writes them when that moment has come.
@@ -108,6 +109,7 @@ public:
 	int32 Tool = RvLook;
 	double Radius = 45, Strength = 1;
 	bool bCredits = false; ///< The list of recordings by others.
+	bool bTerms = false;   ///< Over it: what each player accepted, to read again.
 	bool bHelp = true, bFollow = false, bHasPoint = false, bTest = false, bLoading = false;
 	float Loaded = 0;                  ///< From 0 to 1.
 	void ChooseQuality(float Delta);   ///< Looks which quality this computer can show, while Display::choose is on.
@@ -506,6 +508,7 @@ private:
 	uint32 MapShown[2] = {0, 0};                  ///< The numbers of the pictures in them.
 	void DrawMenu(ARvPlayer& P, float S);
 	void DrawStart(ARvPlayer& P, float S);        ///< The main menu.
+	void DrawChoices(ARvPlayer& P, TFunctionRef<rvui::Page(const rvui::PageLook&)> Make, rvui::PageLook Like, double X, double Y, float Alpha = 1, bool bFree = true); ///< Free: nothing lies over it.
 	float Covered = 1;                            ///< How much the loading picture hides: it goes over into that menu,
 	FBox2D LogoAt = FBox2D(ForceInit);            ///< and its logo to this place there.
 	bool bWasHidden = false; double HiddenSince = 0; ///< Tells for some seconds how the windows come back.
