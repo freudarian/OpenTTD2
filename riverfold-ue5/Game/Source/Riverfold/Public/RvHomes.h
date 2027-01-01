@@ -87,6 +87,8 @@ bool RvDepotLooks(); ///< -RvNoDepotLooks: all depots of bricks.
 bool RvDryAt(const rv::Terrain& Land, rv::Vec2 P);
 /** A building of a town as the models want it, without what depends on its neighbours. */
 rv::art::TownArt RvTownArt(const rv::Terrain& Land, const rv::Network& Net, const rv::Building& B);
+/** Where the pigeons of a square live. People walk around it. @return How wide, 0: no place. */
+double RvFlockOn(const rv::Terrain& Land, const rv::Network& Net, const rv::Building& Square, rv::art::V3& Middle);
 /** An airport as the models want it, with stands and hangars in the order of the rules. False: it is no airport. */
 bool AirportArtOf(const rv::Slab& S, const rv::Layout& Stops, rv::art::AirportArt& Art);
 /** x along a direction, z up. */

@@ -990,7 +990,7 @@ void Stir(const Herd &h, Nerves &n, std::span<const Threat> threats, std::span<c
 	if (!deer) {
 		const bool up = n.turn % 2 != 0;
 		const double sat = now - n.begun - FLIGHT - h.count * LAG;
-		if (moves || (calm && (up || seats.empty()))) return;
+		if (moves || (calm && (up || seats.empty())) || (n.tame && !up)) return;
 		if (!calm && !(close < 0 && !up && sat > 14) && sat < Dice(h.seed, n.turn, 65).In(up ? 18 : 40, up ? 36 : 80)) return;
 		if (!up) n.seats.assign(seats.begin(), seats.end());
 		n.turn += !up && n.seats.empty() ? 2 : 1; n.begun = now;

@@ -182,8 +182,7 @@ static void Shops()
 	Check(w.Cities()->Trade(w.Cities()->list.at(id)) > 800, "shops: they are full", w.Cities()->Trade(w.Cities()->list.at(id)));
 	Check(w.Homes()->Find(square->id, square->p.XY()) != nullptr, "shops: the square is still there");
 	shoot("look-shops-full", "38-shops-full", "the same square after a year of food and goods: more stalls, with awnings and wares. No stall stands in another or on the street");
-	const Vec2 side{Cos(square->id * 2.4), Sin(square->id * 2.4)}; // As in RvAnimals.cpp.
-	Shot("look-shops-full", "42-pigeons", square->p.XY() + side * 6, TurnOf(side * -1), 17, -34, "hour 11", "pigeons on the square of a town: they walk and peck beside what stands in its middle, and at times all fly up together. None stands in a stall or in a person");
+	Shot("look-shops-full", "42-pigeons", square->p.XY(), TurnOf(square->Front() * -1), 15, -34, "birds Pigeon 11 5 20", "ten pigeons or more in the middle of the picture, on the paving of the square of a town: they walk and peck. None floats or stands in a stall or in a person");
 	Shot("look-shops-full", "38-shops-window", square->p.XY(), -55, 420, -32, Open(Window::Town, id), "the window of the town says how full its shops are, and that it grows faster because of it");
 	/* People by place: near offices, and in the smallest town. */
 	const TownData &t = Largest(w), *village = &t;
@@ -458,7 +457,7 @@ static void Worlds(Climate climate, const std::string &word)
 	Check(airport != 0, word + ": an airport");
 	if (climate == Climate::North) for (auto &[id, b] : w.Stops()->Plan()->slabs) if (b.dock && !b.rig) { // Where RvAnimals.cpp puts them.
 		const Vec2 out = b.Direction(b.Length() / 2).Left();
-		Shot(save, "42-gulls", b.At(b.Length() / 2).XY() + out * (b.width / 2 + 34), TurnOf(out) + 50, 80, -14, "hour 11", "gulls over the water before a dock: they glide, turn and come down on the water, and none flies through the quay or a ship");
+		Shot(save, "42-gulls", b.At(b.Length() / 2).XY() + out * (b.width / 2 + 34), TurnOf(out) + 50, 80, -14, "birds Seagull 11 3 50", "gulls over the water before a dock: they glide, turn and come down on the water, and none flies through the quay or a ship");
 		break;
 	}
 	if (dock) Shot(save, "38-dock-" + word, port, TurnOf(port - water) + 35, 100, -24, "clean", "a harbour in the look of its world (" + word + "): its own hall, crane and quay, worn concrete, and people at work. It stands the right way round, with its quay at the water");
