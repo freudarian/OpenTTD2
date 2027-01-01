@@ -438,7 +438,9 @@ void Traffic::LeaveYards(Scene &scene)
 		int64_t first = tick;
 		for (const RoadVehicle *v : list) if (v->waiting >= 0) first = std::min(first, v->waiting);
 		if (this->lanes->streets->yards.contains(yard) && tick - first >= YARD_NEWS && tick - first < YARD_NEWS + ROAD_SEARCH / 3) this->Tell(*list.front(), NewsKind::TrainJam, 1, "Vehicles have been waiting for three months to get out of " + rv::ItemOf(this->lanes->streets->yards, yard).name + ", because the road in front of it is full. Fewer vehicles, or a depot beside a quieter road, would help.", scene);
-		std::stable_sort(list.begin(), list.end(), [](const RoadVehicle *a, const RoadVehicle *b) { return a->searched < b->searched; });
+		/* Who has just come in goes to the end. Otherwise, at a busy gate, those who come for service leave before those who have waited for a quarter of an hour. */
+		auto since = [tick](const RoadVehicle *v) { return v->searched < 0 ? tick : v->searched; };
+		std::stable_sort(list.begin(), list.end(), [&](const RoadVehicle *a, const RoadVehicle *b) { return since(a) < since(b); });
 		for (RoadVehicle *v : list) {
 			const int64_t before = this->searches;
 			if (this->gate_of.contains(yard)) break;
