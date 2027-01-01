@@ -10,6 +10,8 @@ namespace rv {
 enum class Relief : uint8_t { Flat, Hilly, Mountains, HighMountains, COUNT };
 enum class Climate : uint8_t { Mild, North, South, Toy, COUNT };
 enum class Amount : uint8_t { None, Few, Normal, Many, COUNT };
+/** How towns lie on the map: everywhere, or in groups with open land between them. */
+enum class Spread : uint8_t { Even, Groups, COUNT };
 enum class NameStyle : uint8_t { English, Dutch, German, French, Nordic, Spanish, Invented, COUNT };
 template <> uint64_t Beyond<NameStyle>(); ///< Add-ons bring more, from COUNT + 1. See Catalog::names.
 
@@ -62,6 +64,8 @@ struct MapChoices {
 	Amount rivers = Amount::Normal, lakes = Amount::Normal, wetlands = Amount::Normal;
 	Amount towns = Amount::Normal, industries = Amount::Normal, trees = Amount::Normal;
 	uint8_t cities = 255;          ///< How many towns are large. 255: what fits the size of the map.
+	Spread spread = Spread::Even;  ///< Proposal, not in saved games yet: see PlaceTowns.
+	uint16_t town_number = 0, site_number = 0; ///< So many, instead of `towns` and `industries`. 0: those decide. Not in saved games yet.
 	Climate climate = Climate::Mild;
 	uint8_t snow = 35;             ///< North: percent of the land with snow.
 	uint8_t desert = 35;           ///< South: percent of the land that is desert.

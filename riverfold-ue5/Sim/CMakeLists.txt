@@ -68,6 +68,8 @@ target_link_libraries(rv_headers PRIVATE rv)
 # New maps: see Docs/maps.md.
 add_executable(rv_map tools/map_picture.cpp)
 target_link_libraries(rv_map PRIVATE rv Threads::Threads)
+add_executable(rv_worlds tools/worlds.cpp) # Kinds of new worlds side by side.
+target_link_libraries(rv_worlds PRIVATE rv Threads::Threads)
 add_executable(rv_long tools/long_game.cpp)
 target_link_libraries(rv_long PRIVATE rv Threads::Threads)
 add_executable(rv_rich tools/rich_save.cpp)
