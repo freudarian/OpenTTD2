@@ -563,7 +563,9 @@ static void TestMany()
 	Check(all.size() > 4 && Of(Make(*w, ask), 32) && !Of(Make(*w, ask), 32)->enabled && !Of(Make(*w, ask), 33)->enabled, "nothing is chosen yet", double(all.size()));
 	ask = Press(*w, ask, 26, {}, "choose all");
 	Check(ask.picked.size() == all.size() && !Of(Make(*w, ask), 26)->enabled, "all of them, also on other pages", double(ask.picked.size()));
-	Check(!Of(Make(*w, ask), 32)->enabled, "none can be sold on the road");
+	size_t stands = 0; // By chance one may be in a depot just now.
+	for (uint32_t id : all) stands += NotStanding(Kind::Road, *Find(*w, Kind::Road, id)).empty();
+	Check(Of(Make(*w, ask), 32)->enabled == (stands > 0), "only those in a depot can be sold", double(stands));
 
 	Given given;
 	given.number = all[1];

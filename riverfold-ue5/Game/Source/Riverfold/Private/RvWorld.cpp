@@ -2174,6 +2174,20 @@ void ARvWorld::Visit(int32 Index, bool bShow, double Now)
 /** Towns of the desert stand on sand as far as their houses go: see M_Land. A town that grew by a tenth gets its land made again, not one house at a time. */
 void ARvWorld::PaintTowns()
 {
+	/* For measuring: -RvSandAgain=5 makes the land of the nearest desert town again every 5 seconds. In play a town takes many years to grow by a tenth. */
+	static const double Again = [] { double S = 0; FParse::Value(FCommandLine::Get(), TEXT("RvSandAgain="), S); return S; }();
+	if (static double Last = 0; Again > 0 && Sands && !Sands->IsEmpty() && FPlatformTime::Seconds() - Last > Again)
+	{
+		Last = FPlatformTime::Seconds();
+		TMap<uint32, FVector> Rest = *Sands;
+		uint32 Nearest = 0;
+		double Best = 1e18;
+		for (const auto& [Id, At] : Rest) if (const double D = FVector::DistSquared2D(At, ViewPoint); D < Best) { Best = D; Nearest = Id; }
+		RvSlowSay(FString::Printf(TEXT("-RvSandAgain: the land of a town of %.0f m, %.0f m away"), Rest[Nearest].Z, FMath::Sqrt(Best)));
+		Rest.Remove(Nearest);
+		Sands = MakeShared<const TMap<uint32, FVector>, ESPMode::ThreadSafe>(MoveTemp(Rest));
+		SandsOf.reset();
+	}
 	if (!Moment || !Moment->Towns || Moment->Towns == SandsOf) return;
 	SandsOf = Moment->Towns;
 	if (RvClimeOf(Moment->Map.get()) != art::Clime::Hot) return;
