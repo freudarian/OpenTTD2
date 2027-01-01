@@ -130,6 +130,54 @@ void Arcade(Shape &s)
 	for (double k : {-1.0, 1.0}) s.Box({D - T - .03, k > 0 ? HALF - .02 : -W, SPRING - .1}, {D + .05, k > 0 ? W : -HALF + .02, SPRING + .02}, Wall.Times(.93), .01);
 }
 
+/** A cloth for shade over a lane, on ropes between four poles at the walls. 4.5 m stay free below it, for buses and trucks. */
+void LaneCloth(Shape &s)
+{
+	constexpr double SIDE = LANE_WIDE / 2 - .12, IN = LANE_WIDE / 2 - .55, HALF = 1.55, HIGH = 5.55;
+	const Paint cloth = Made(Surface::Cloth, 0xFFFFFF, .85, true), pale = Made(Surface::Cloth, 0xF6E9CE, .9), pole = Made(Surface::Wood, 0x8A6546, .8), rope = Made(Surface::Plain, 0xC9B48A, .9);
+	constexpr int N = 14, M = 8;
+	const auto at = [](int i, int k) {
+		const double u = 2.0 * i / N - 1, v = 2.0 * k / M - 1, sag = (1 - u * u) * .62 + (1 - v * v) * .10;
+		return V3{v * HALF * (1 - .10 * (1 - u * u)), u * IN, HIGH - .06 - sag + .10 * u * v};
+	};
+	for (int i = 0; i < N; i++) for (int k = 0; k < M; k++) {
+		const Paint &p = k % 2 ? pale : cloth;
+		const V3 a = at(i, k), b = at(i, k + 1), c = at(i + 1, k + 1), d = at(i + 1, k), low{0, 0, -.015};
+		s.Quad(b, c, d, a, p); s.Quad(d + low, c + low, b + low, a + low, p.Times(.75));
+	}
+	for (double x : {-1.0, 1.0}) for (double y : {-1.0, 1.0}) {
+		s.Bar({x * (HALF + .1), y * SIDE, -.1}, {x * (HALF + .1), y * SIDE, HIGH + .22}, .055, .045, 8, pole);
+		s.Blob({x * (HALF + .1), y * SIDE, HIGH + .25}, {.07, .07, .07}, 8, pole);
+		s.Bar({x * (HALF + .1), y * SIDE, HIGH + .05}, at(y > 0 ? N : 0, x > 0 ? M : 0), .014, .014, 5, rope, false);
+	}
+}
+
+/** An arch of clay that holds two houses apart, as over the lanes of old towns in the desert. */
+void LaneArch(Shape &s)
+{
+	constexpr double W = LANE_WIDE / 2, T = .55, HALF = 3.66, SPRING = 3.35, RISE = 2.2, TOP = 6.15;
+	constexpr int N = 28;
+	const auto low = [](double y) { const double u = std::min(1.0, std::abs(y) / HALF); return SPRING + RISE * std::sqrt(1 - u * u); };
+	const auto high = [](double y) { return TOP + .55 * std::pow(std::max(0.0, std::cos(y / W * Pi / 2)), 1.5); };
+	for (double side : {1.0, -1.0}) {
+		const double x = side * T;
+		const auto front = [&](double a, double b, double la, double lb) { if (side > 0) s.Quad({x, a, la}, {x, b, lb}, {x, b, high(b)}, {x, a, high(a)}, Wall); else s.Quad({x, b, lb}, {x, a, la}, {x, a, high(a)}, {x, b, high(b)}, Wall.Times(.96)); };
+		front(-W, -HALF, -.5, -.5); front(HALF, W, -.5, -.5);
+		for (int i = 0; i < N; i++) { const double a = -HALF + 2 * HALF * i / N, b = a + 2 * HALF / N; front(a, b, low(a), low(b)); }
+		/* A raised edge around the opening, and two round holes that take weight off the arch. */
+		for (int i = 0; i < N; i++) { const double a = Pi * i / N, b = Pi * (i + 1) / N; const auto p = [&](double t, double q) { return V3{x + side * .05, (HALF + q) * std::cos(t), SPRING + (RISE + q) * std::sin(t)}; }; if (side > 0) s.Quad(p(a, 0), p(a, .26), p(b, .26), p(b, 0), Limestone.Times(.95)); else s.Quad(p(b, 0), p(b, .26), p(a, .26), p(a, 0), Limestone.Times(.92)); }
+		for (double k : {-1.0, 1.0}) s.Box({side > 0 ? x - .01 : x - .06, k > 0 ? HALF - .02 : -W, SPRING - .14}, {side > 0 ? x + .06 : x + .01, k > 0 ? W : -HALF + .02, SPRING + .02}, Limestone, .01);
+	}
+	for (int i = 0; i < N; i++) {
+		const double a = -HALF + 2 * HALF * i / N, b = a + 2 * HALF / N, c = -W + 2 * W * i / N, d = c + 2 * W / N;
+		s.Quad({-T, a, low(a)}, {-T, b, low(b)}, {T, b, low(b)}, {T, a, low(a)}, Wall.Times(.82));
+		s.Quad({T + .08, c, high(c)}, {T + .08, d, high(d)}, {-T - .08, d, high(d)}, {-T - .08, c, high(c)}, Limestone);
+		for (double side : {1.0, -1.0}) { const double x = side * (T + .08); if (side > 0) s.Quad({x, c, high(c) - .16}, {x, d, high(d) - .16}, {x, d, high(d)}, {x, c, high(c)}, Limestone); else s.Quad({x, d, high(d) - .16}, {x, c, high(c) - .16}, {x, c, high(c)}, {x, d, high(d)}, Limestone); }
+	}
+	s.Quad({T, -HALF, -.5}, {-T, -HALF, -.5}, {-T, -HALF, SPRING}, {T, -HALF, SPRING}, Wall.Times(.9));
+	s.Quad({-T, HALF, -.5}, {T, HALF, -.5}, {T, HALF, SPRING}, {-T, HALF, SPRING}, Wall.Times(.9));
+}
+
 /** A tower that catches the wind above the roofs and leads it down into the rooms. 2.6 m wide, 6.4 m high. */
 void WindTower(Shape &s)
 {
@@ -252,6 +300,8 @@ void MakeLocal(Shape &s, int index)
 		case piece::NORTH_PORCH: Porch(s); break;
 		case piece::NORTH_SPIRE: Spire(s); break;
 		case piece::ARCADE: Arcade(s); break;
+		case piece::LANE_CLOTH: LaneCloth(s); break;
+		case piece::LANE_ARCH: LaneArch(s); break;
 		case piece::WIND_TOWER: WindTower(s); break;
 		case piece::SUN_GRID: SunGrid(s); break;
 		case piece::CLAUSTRA: Claustra(s); break;

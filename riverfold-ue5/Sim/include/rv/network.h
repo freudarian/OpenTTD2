@@ -98,7 +98,7 @@ struct RoadSpec {
 	bool cars;               ///< Everybody may drive here. Otherwise only trams.
 	double kerb;             ///< Height of what lies beside the asphalt.
 	bool path;               ///< For people on foot or on a bicycle. No vehicle comes here.
-	bool Paved() const { return this->kerb > 0.1; } ///< With pavements. Otherwise verges of grass or gravel.
+	bool Paved() const { return this->kerb > 0.1 || (this->cars && this->kmh <= 30); } ///< With pavements, or a lane that is paved from wall to wall. Otherwise verges of grass or gravel.
 };
 const RoadSpec &SpecOf(RoadKind road);
 inline bool HasDoors(RoadKind road) { return road < RoadKind::Highway || road == RoadKind::Lane; } ///< Houses, yards and stops can stand beside it.

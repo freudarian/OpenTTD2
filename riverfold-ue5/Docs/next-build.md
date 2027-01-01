@@ -300,11 +300,12 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 ## Version 45, so far
 
-Open since 2027-01-01 on top of 44 (ebafbfc9f), not built in Unreal. **Saves are version 17** (narrow lanes). Games of 44 and 45 can't play together. **All assets again**: 1600 pieces, 68 of them once more as calm plants, so the last line must be "SAVED all 1729 files" (calculated). A repair of 44 is made on top of ebafbfc9f, and the same change comes here.
+Open since 2027-01-01 on top of 44 (ebafbfc9f), not built in Unreal. **Saves are version 17** (narrow lanes). Games of 44 and 45 can't play together. **All assets again**: 1602 pieces, 68 of them once more as calm plants, so the last line must be "SAVED all 1731 files" (calculated), materials too. A repair of 44 is made on top of ebafbfc9f, and the same change comes here.
 
 | What | Where | How to see it |
 | --- | --- | --- |
-| Narrow lanes: the side streets of new towns in the desert, and a road for players. Still with the surface of a town street | [roads.md](roads.md), [towns.md](towns.md) | a new game in the desert: side streets of 8 m, people and cars on them, no lamps or trees (their pavement is 1 m wide); "Narrow lane" in the road window |
+| Narrow lanes: the side streets of new towns in the desert, and a road for players. Stones from wall to wall, cloth, arches, lamps and people | [look.md](look.md), "Narrow lanes in the desert"; [roads.md](roads.md), [towns.md](towns.md) | `look 45-lane`, and the list at the end of that part of look.md; "Narrow lane" in the road window; off with -RvNoLaneLife |
+| Scenes for what is new in 44 and 45 (also the river bank) | `Ui/tools/looks.cpp` | `look 44-`: squares of three sizes, stations of 1900, 1970, 1998 and 2012, two renewed ones, a river, streets in the cold, the desert and the rainforest |
 | Mail vans load and unload at bus stops. Until 44 they looked for truck stops and never earned anything | [stations.md](stations.md) | a bus line in a town, then a Magpie with the orders of the bus |
 | The shop shows a model for the chosen cargo; Share and Copy are grey for orders with the wrong kind of stop; the advice of a line names a detour | [survey.md](survey.md) | the same line; the numbers are in [balance.md](balance.md), "The mail van and the tram of 1925" |
 | Who has just come into a depot goes to the end of the queue | [roads.md](roads.md) | nothing to see, a test of random commands found it |

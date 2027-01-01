@@ -58,6 +58,23 @@ struct PavementArt {
 /** Everything stands within .85 m of the road, so that people have the rest. */
 std::vector<Placement> BuildPavement(const PavementArt &art);
 
+/** What a lane finds at one place of its edge. */
+struct LaneWall {
+	double away = 0;                  ///< From the middle of the lane to the wall. 0: no house stands here.
+	double edge = 0, door = 1e9;      ///< Along the lane to the end of that house, and to the nearest door on this side.
+	V3 colour{1, 1, 1};               ///< Of the clay of that house, for an arch.
+};
+/** A narrow lane between the houses of a town in the desert (RoadKind::Lane). */
+struct LaneArt {
+	SafeFunction<Frame(double s)> along; ///< The middle of the lane, upright, with x along it and y to the left.
+	SafeFunction<LaneWall(double s, int side)> wall; ///< Side: 1 left, -1 right.
+	double length = 0;
+	uint64_t seed = 0;
+};
+constexpr double LANE_FREE = 4.5;     ///< Free for buses and trucks below cloth and arches, over the 6 m where they drive.
+/** Lamps on the walls, jars, cloth for shade from wall to wall, and now and then an arch. */
+std::vector<Placement> BuildLane(const LaneArt &art);
+
 /** A bit of free ground at a corner of two streets, or between two houses. */
 struct PatchArt {
 	Frame frame;                      ///< Its middle on the land, with x to the largest street.
