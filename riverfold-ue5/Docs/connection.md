@@ -96,16 +96,41 @@ Where no router lets anybody in:
 
 `Bridge` (`Sim/include/rv/bridge.h`) puts an address of this computer itself before each player of the service. So `Wire`, its encryption and the mark of the host don't change, and Epic only sees what is locked already.
 
-- **What Unreal has to give:** one `Service` with six functions: sign in, the own name (the Product User ID, 32 numbers and letters), a fault as a sentence, send one packet (reliable, in order, at most 1,170 bytes; false when there is no room), forget somebody, and give what has come. All of it on the thread of the game. Then `together.bridge = std::make_unique<Bridge>(...)` at the start.
+- `Service` is what a service has to give: sign in, the own name (the Product User ID, 32 numbers and letters), a fault as a sentence, whether somebody new may come, send one packet (reliable, in order, at most 1,170 bytes; false when there is no room), forget somebody, and give what has come. All of it on the thread of the game.
+- **For Epic that is `RvEpic.cpp`**, with the library that comes with the engine (modules `EOSSDK` and `EOSShared`, the plugin stands in `Riverfold.uproject`). It gets a name for this computer ("Device ID") and signs in with it, so nobody needs an account. Epic is told the name "Player" and "PC", never the name in the game. The sign-in is good for an hour and renews itself. After a fault it tries again every 30 seconds.
+- A host lets somebody in only while the game is open. Who asks at another moment hears nothing. Epic advises a secret word for each game on top of that. We have none: who once had an invitation can see the address of that home while a game is open, as with the direct way.
 - The name of the host stands in the invitation as one more address, `relay:` and the name. The guest tries the other addresses first, and the relay when nobody answers there. Coming back after a break goes the way that worked.
 - Nothing goes to Epic before the player has said yes once, in the window "Play together" (`Wishes::relay`). That sentence is not yet the agreement that Epic asks for.
 - Each player has an own address that begins with 127, so a ban and the wait after wrong passwords hold for one player. On a Mac all share 127.0.0.1.
 - Left out: the next host ("Go on as the host") is not found through the relay, and an invitation has to be sent again.
 
+### The codes for Epic
+
+They stand in `Secrets/epic-relay.txt` at the top of the repository. Git ignores that folder, and the codes never go into a message, a log or a commit.
+
+```
+ProductId=
+SandboxId=
+DeploymentId=
+ClientId=
+ClientSecret=
+```
+
+- `Riverfold.Build.cs` reads them, writes `Secrets/epic-relay.gen.h` beside them, and only `RvEpic.cpp` includes that. Without the file, or with an empty line, the game is built without the relay and says so while building. Another git worktree has no such folder. After the file was made for the first time, change `Riverfold.Build.cs` or make the project files again, or the build doesn't look.
+- All five end up inside the game that players get, also the secret: Epic's library needs it. Somebody can dig it out and pose as a copy of Riverfold, no more: the policy of the client is "Peer2Peer", which [Epic](https://dev.epicgames.com/docs/epic-online-services/eos-fundamentals/client-and-client-policy/client-policy-reference) means for programs that nobody trusts. **Never** put codes with the policy "TrustedServer" there. Against misuse: a new client in the Developer Portal, and new codes in the next version.
+- **Does Epic take them?** Start the game with `-RvTryRelay`. The log then says "Epic's relay: signed in, and the name has 32 letters", or why not. This needs the internet, and makes one nameless player at Epic.
+- **Is no code where it should not be?** In Git Bash, in `riverfold-ue5`. It shows names and numbers only; each number must be 0, and the last line must stay empty:
+
+```
+while read -r L; do L=${L%$'\r'}; case $L in Client*=?*|ProductId=?*|SandboxId=?*|DeploymentId=?*) echo "${L%%=*}: $(grep -rlF --include=*.log --include=*.txt --include=*.ini --include=*.json -- "${L#*=}" Game/Saved Packaged | wc -l)";; esac; done < ../Secrets/epic-relay.txt
+find Packaged -name 'epic-relay*'
+```
+
 ### Checked, and not checked
 
 - `router_test` plays routers of eleven kinds. `play_windows far` uses the window with one. A real router program (miniupnpd 2.3.4) between two pretended homes, in network namespaces of Linux: a friend outside came into a game with the copied message after a second, by PCP and by UPnP alone, and nothing stayed open afterwards.
 - A provider that shares addresses: measured in 2017, 1 of 280 lines of Ziggo had it ([arXiv 1704.01296](https://arxiv.org/abs/1704.01296)); mobile internet nearly always ([arXiv 1605.05606](https://arxiv.org/abs/1605.05606)). UPnP worked in about 40% of homes there, in 2016.
+- `RvEpic.cpp` has been read strictly against the names in Epic's own pages, not built. **Nobody has signed in yet**, and no two players have met through the relay. One computer can't try that alone: both programs would have the same name at Epic.
 - **Not checked:** a real router at home, `GetBestRoute` and the firewall on Windows, IPv6 with a real router, and a router that closes the way by itself.
 - On a Mac the game guesses that the router has the first address of the home network.
 - From Epic's own pages: [P2P needs only the Connect login](https://dev.epicgames.com/docs/epic-online-services/multiplayer/nat-p2p-interface/p2p-intro), [no Epic account](https://dev.epicgames.com/docs/epic-online-services/eos-get-started/connect-reference), direct first and the relay after it, [no fee](https://onlineservices.epicgames.com/licensing).

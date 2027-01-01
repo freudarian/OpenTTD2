@@ -17459,6 +17459,14 @@ en BROKEN: a thread or an object ended the program
 en asked to close
 # to
 
+# Game RvEpic
+en Epic's relay cannot be reached. Is this computer online?
+# to
+en Epic's relay does not know this version of the game.
+# to
+en Epic's relay does not work at the moment.
+# to
+
 # Game RvEvening
 en {1} ms of it was work for many threads and took {2} ms
 # to
