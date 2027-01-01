@@ -98,9 +98,11 @@ Since version 46 roads and tracks join, split and cross on a bridge, with level 
 - Refused, each with its own sentence: a road and a track that would cross on a bridge; a bridge with an arch, a truss or cables beside the deck (`BridgeSpec::room`); a part that opens for ships; towns, which never join bridges by themselves; canals; and everything in a tunnel. A junction just outside the mouth does the same as one in a tunnel, and can be seen.
 - Two tracks that cross have no node, as on the ground.
 
-For the picture: below a road junction the rules make walls and an underside (`RoadSurface::deck`), and the bridges of the arms begin behind it. Two tracks beside a switch lie on two decks that overlap: `SharedSide(net, edge, s, left)` tells where no railing may stand. **When a track is built or taken away on a bridge, draw the other bridges near it again too**: a track that is only crossed does not change itself.
+**The tool Bridge** goes over the roads and tracks between its two clicks and never makes a crossing (`Planner::Leaps`: steady, and `Wish::Structures`), except from one deck to another of the same height. Where there is no room it says how far before and behind, or how much higher, the bridge must begin and end. Played on hills at 180 places: 22 fitted at once, and of 129 that were given distances 111 fitted with these; in most of the others a house or an industry was in the way. It takes the kind of road that was being drawn, and its window shows that kind.
 
-Checked with `bridge_test deck`, `deck_wild1` to `3`, `decked_road` and `decked_rail`. Left out: a junction has no pillars of its own, so a very wide one hangs between those of its arms.
+For the picture: below a road junction the rules make walls, an underside and pillars, not where something runs below (`RoadSurface::deck`), and the bridges of the arms begin behind it. Two tracks beside a switch lie on two decks that overlap: `SharedSide(net, edge, s, left)` tells where no railing may stand. **When a track is built or taken away on a bridge, draw the other bridges near it again too**: a track that is only crossed does not change itself.
+
+Checked with `bridge_test deck`, `leap`, `deck_wild1` to `3`, `decked_road` and `decked_rail`.
 
 ## Yards with bays
 

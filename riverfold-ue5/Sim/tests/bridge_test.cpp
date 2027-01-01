@@ -408,6 +408,17 @@ static void TestDeck()
 			double low = 1e9;
 			for (const Vertex &v : s.deck.vertices) low = std::min(low, double(v.p.z));
 			Check(!s.deck.indices.empty() && low < n.p.z - 1, "  it has walls and an underside", n.p.z - low);
+			Check(low < w.land.Height(n.p.x, n.p.y), "  and a pillar down to the ground", low);
+			/* A road that passes below the middle of it: no pillar stands on that. */
+			const double turn = c.b.y < c.a.y ? 1 : -1;
+			if (Draw(w, Kind::Road, RoadKind::Street, n.p.XY() + Vec2{-90, 110 * turn}, n.p.XY() + Vec2{90, -110 * turn}, 0, 0).ok) {
+				RoadSurface t;
+				AddCrossing(t, *w.Net(), n.id);
+				double near = 1e9;
+				for (const Vertex &v : t.deck.vertices) if (v.p.z < n.p.z - 5) for (const auto &e : w.Net()->edges) if (e && !e->OnBridge(0) && !e->OnBridge(e->Length())) near = std::min(near, NearestOf(*e, v.p.XY()).distance);
+				Check(near > 5, "  no pillar on a road below it", near);
+				w.Do({1, Undo{}}, Threads);
+			} else std::printf("      nothing passes below it\n");
 		} else {
 			int shared = 0, far = 0;
 			for (uint32_t id : n.edges) { const Edge &e = *w.Net()->GetEdge(id); const double near = 6, off = 250; for (bool left : {false, true}) { shared += SharedSide(*w.Net(), e, e.a == n.id ? near : e.Length() - near, left); far += e.Length() > off && SharedSide(*w.Net(), e, e.a == n.id ? off : e.Length() - off, left); } }
@@ -442,6 +453,40 @@ static void TestDeck()
 	};
 	refused("an arch", Kind::Road, BridgeKind::SteelArch, Kind::Road, {0, 0}, {60, -300}, 0, 0);
 	refused("a track across a road", Kind::Road, BridgeKind::Auto, Kind::Track, {60, -400}, {-60, 400}, 10, 10);
+}
+
+/** The tool Bridge asks for a steady line of bridges: it goes over what lies there, or says how. */
+static void TestLeap()
+{
+	auto leap = [](World &w, Kind kind, double before, double behind, double up) {
+		Command c = Line(kind, {0, -before}, {0, behind}, up, up);
+		Draft &d = std::get<Build>(c.what).draft;
+		d.steady = d.straight = true; d.wish = Draft::Wish::Structures;
+		if (kind == Kind::Track) d.straight = false;
+		return w.Do(c, Threads);
+	};
+	for (Kind below : {Kind::Road, Kind::Track}) for (Kind kind : {Kind::Road, Kind::Track}) {
+		World w = Flat();
+		std::string why;
+		Check(Draw(w, below, RoadKind::Highway, {-500, 0}, {500, 0}, 0, 0).ok, "something to cross");
+		Result r = leap(w, kind, 60, 60, 0);
+		double before = 0, behind = 0;
+		int up = 0;
+		const size_t at = r.message.find("Begin the bridge"), more = r.message.find("up to ");
+		Check(!r.ok && at != std::string::npos && more != std::string::npos && std::sscanf(r.message.c_str() + at, "Begin the bridge %lf m before it, and end it %lf", &before, &behind) == 2 && std::sscanf(r.message.c_str() + more, "up to %d", &up) == 1, "  too short: " + r.message);
+		auto over = [&](const char *what) {
+			int roads = 0;
+			for (const auto &e : w.Net()->edges) roads += e != nullptr;
+			Check(r.ok && roads == 2 && Decks(w).empty() && Healthy(w, why), std::string("  it goes over with the ") + what + " that it asks for " + r.message + why, roads);
+			if (r.ok) w.Do({1, Undo{}}, Threads);
+		};
+		r = leap(w, kind, before, behind, 0);
+		over("length");
+		r = leap(w, kind, 60, 60, up);
+		over("height");
+		/* Without that wish a road crosses a road at the same height, as always. */
+		if (below == Kind::Road && kind == Kind::Road) { r = Draw(w, kind, RoadKind::Street, {0, -60}, {0, 60}, 0, 0); Check(r.ok && Healthy(w, why) && w.Net()->nodes.size() > 5, "  and a usual road makes a crossing " + r.message); }
+	}
 }
 
 /** Roads and tracks at random heights over hills that mostly begin or end on a bridge that is there, with removals and other kinds of bridges between them. */
@@ -567,7 +612,7 @@ static void Decked(Kind kind)
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"work", TestWork}, {"draw", TestDraw}, {"locked", TestLocked}, {"road", [] { Share(Kind::Road); }}, {"track", [] { Share(Kind::Track); }}, {"deck", TestDeck}, {"deck_wild1", [] { TestWildDeck(1); }}, {"deck_wild2", [] { TestWildDeck(2); }}, {"deck_wild3", [] { TestWildDeck(3); }}, {"decked_road", [] { Decked(Kind::Road); }}, {"decked_rail", [] { Decked(Kind::Track); }}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"work", TestWork}, {"draw", TestDraw}, {"locked", TestLocked}, {"road", [] { Share(Kind::Road); }}, {"track", [] { Share(Kind::Track); }}, {"deck", TestDeck}, {"leap", TestLeap}, {"deck_wild1", [] { TestWildDeck(1); }}, {"deck_wild2", [] { TestWildDeck(2); }}, {"deck_wild3", [] { TestWildDeck(3); }}, {"decked_road", [] { Decked(Kind::Road); }}, {"decked_rail", [] { Decked(Kind::Track); }}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
