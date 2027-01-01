@@ -25,6 +25,22 @@ Nothing is counted before `BeginStory`, so a maker can take their time.
 
 When the story has to choose something by itself, or goals depend on each other, write it as a text: see [scripts.md](scripts.md). Goals and pages of both kinds can be mixed.
 
+## The scenarios that come with the game
+
+`rv/tales.h`: `Scenarios()` is the list for the menu, `GameOf` makes the land and the rules, and `StoryOf` gives the commands for the goals and pages, with `BeginStory` at the end. They are made anew each time, so a new version of saved games does not matter. The land of two of them is drawn by a formula, as a picture of heights. Test: `story_test tales_same`.
+
+Each was played by a test player with the clicks of a player, normal money and no help (version 48). A year takes a quarter of an hour.
+
+| Key | What is asked | Won after | Time there is |
+| --- | --- | --- | --- |
+| `River` | 100 t of grain to the mill, 400 passengers from Alderbend | 21 months: 5 trucks, 4 buses | no end |
+| `Islands` | 250 passengers each way between three towns | 39 months: 3 ferry lines with 3 ships each | no end |
+| `Winter` | 250 t of coal. After that 1,500 t, which is not needed to win | 18 months; 6.5 years: two lines of 8 trucks | 2 and 7 years |
+| `Pass` | 400 t of iron ore through the mountains | 6.7 years: 6 km of track for 6.4 million, borrowed, and one train that waits until it is full | 8 years |
+| `Desert` | water, then food, then a quarter more people | 1.4, 3.8 and 12.3 years: three truck lines and 4 buses | 3, 6 and 15 years |
+
+A new one: a line in `Scenarios()`, its land in `GameOf`, its goals in `StoryOf`. Play it before you give it a last day.
+
 ## Playing one
 
 `World::Tale()` is the `Story`. For each company there is a `Career`:

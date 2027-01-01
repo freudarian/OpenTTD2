@@ -5607,6 +5607,132 @@ en Open, but cut off
 en Too shallow, narrow or low
 # to
 
+# Sim tales
+en River
+# to
+en The River Bend
+# to
+en A farm, a mill and one small town beside a wide river. A good place to learn the trade.
+# to
+en Feed the mill, and bring people to Alderbend.
+# to
+en Islands
+# to
+en Three islands
+# to
+en Three islands with a town each, and no bridge is long enough. Whoever has a ship has friends everywhere.
+# to
+en Connect the three islands by ship.
+# to
+en Winter
+# to
+en The long winter
+# to
+en The stoves of the largest town go out one by one, and the coal lies in the hills.
+# to
+en Bring coal before the second winter is over.
+# to
+en Pass
+# to
+en Over the pass
+# to
+en The ore lies west of the mountains and the steelworks stands east of them. Everybody says that a railway cannot cross.
+# to
+en Bring iron ore through the mountains.
+# to
+en Roses in the desert
+# to
+en A town in the desert dreams of gardens. Without water and food nobody stays.
+# to
+en Make the town in the desert grow.
+# to
+en Newcomer
+# to
+en Carrier
+# to
+en Director
+# to
+en Legend
+# to
+en The farm has more grain than it can store, and the mill stands still. Somebody has to bring them together.
+# to
+en Build a stop for trucks at both, and a road depot between them. Then buy two or three trucks.
+# to
+en The mill turns
+# to
+en The miller waves from the window, white from head to foot.
+# to
+en Alderbend hears of it. Its people would like to go somewhere too: a bus through the town is a good beginning.
+# to
+en A town that travels
+# to
+en Nobody in Alderbend walks any more when it rains.
+# to
+en A good start
+# to
+en You know the trade now. The whole river lies open: go on here, or try something harder.
+# to
+en From {1} one can see the lights of {2} and {3}. Nobody has ever been there and back in one day.
+# to
+en Begin with one ferry between two towns: a landing in each of them, a ship depot in the water and two ships. Build close to the houses, for people do not walk far.
+# to
+en The first crossing
+# to
+en Half of {1} stood on the quay. The other half was on board.
+# to
+en One town on three islands
+# to
+en They share a football club now, and quarrel about its name.
+# to
+en The stoves of {1} go out one by one.
+# to
+en There is coal in the hills. Bring it to any power station that you like, before the second winter is over. Trucks are ready sooner than a railway.
+# to
+en Warm hands
+# to
+en Children skate on the pond again, and the mayor of {1} takes off a glove to shake your hand.
+# to
+en The other towns have heard of it. They need six times as much, and have five years.
+# to
+en Too late
+# to
+en Spring came by itself. Nobody says anything about it, and that is worse.
+# to
+en The end of the winter
+# to
+en Everybody is warm. There will be a statue of a coal wagon.
+# to
+en Three engineers have looked at these mountains, and three went home.
+# to
+en There is one low place in the wall, and where that is not low enough there are tunnels. Choose a strong engine and keep the slopes gentle. You have eight years.
+# to
+en The first ore
+# to
+en The steelworks is black with smoke, and everybody is happy about it.
+# to
+en Now there is steel. Somebody will want it.
+# to
+en Three went home
+# to
+en And now there are four. The mountains do not mind.
+# to
+en In {1} a glass of water costs more than a glass of wine.
+# to
+en Bring water from a spring to the water tower, and food to the town. Only then it can grow. Buses help as well: a town grows where people can travel.
+# to
+en The fountain
+# to
+en There is water in the fountain of {1}. The oldest people say that they remember it, but nobody believes them.
+# to
+en The first market
+# to
+en Melons, bread and a queue around the corner. Keep it coming, every month.
+# to
+en Roses
+# to
+en Behind each new house is a small garden, and in each garden stands a rose. They named one after you.
+# to
+
 # Sim town
 en small advertising
 # to
@@ -6497,8 +6623,6 @@ en Dock
 en Where ships load and unload
 # to
 en A place on the water, for orders
-# to
-en River
 # to
 en Make room for larger ships
 # to
@@ -13957,8 +14081,6 @@ en So far
 en Time left
 # to
 en Not needed to win
-# to
-en Too late
 # to
 en {1} there, {2} back
 # to
