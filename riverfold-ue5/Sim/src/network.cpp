@@ -63,6 +63,7 @@ const RoadSpec &SpecOf(RoadKind road)
 		{"Tram track", 1890, 1, 3.4, 3.4, 0.6, 70, 25, 0.08, 2700, false, 0.02, false}, // Two tracks on grass.
 		{"Footpath", 1, 1, 1.0, 1.1, 0.3, 5, 4, 0.16, -13800, false, 0.02, true},
 		{"Cycle path", 1880, 1, 1.5, 1.6, 0.4, 20, 9, 0.08, -10800, false, 0.02, true}, // Since the first bicycles with two equal wheels.
+		{"Narrow lane", 1, 1, 3.0, 3.0, 1.0, 30, 12, 0.10, -4000, true, 0.02, false}, // The side streets of towns in the desert.
 	};
 	return list[road < RoadKind::COUNT ? int(road) : 0];
 }

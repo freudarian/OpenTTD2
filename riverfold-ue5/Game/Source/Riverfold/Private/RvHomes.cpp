@@ -463,6 +463,7 @@ struct FBuilder
 	void AddHands(const art::WorksLook& Look, uint32 Site, uint32 Station);
 	void AddKerbsides(const FRvMoment& Now, const FBox2D& Square);
 	void AddGreens(const FRvMoment& Now, const FBox2D& Square);
+	void AddLanes(const FRvMoment& Now, const FBox2D& Square);
 	void AddEntrances(const FRvMoment& Now, const FBox2D& Square);
 	void AddGround(const WorksSite& Site, FRvMesh& Mesh);
 	void AddFields(const WorksSite& Site, const FRvMoment& Now, FRvMesh& Mesh);
@@ -1046,6 +1047,64 @@ void FBuilder::AddKerbsides(const FRvMoment& Now, const FBox2D& Square)
 			};
 			for (const art::Placement& Q : art::BuildPavement(Art)) Add(Q);
 		}
+	}
+}
+
+/** Lamps on the walls, cloth and arches over the narrow lanes of towns in the desert: art::BuildLane. A lane belongs to the square that has its middle. */
+void FBuilder::AddLanes(const FRvMoment& Now, const FBox2D& Square)
+{
+	static const bool bOn = RvHas(TEXT("LaneLife"));
+	if (!bOn || !bRich || !Homes) return;
+	constexpr double ENDS = 7;
+	for (const uint32 Id : Net.Near(Square.Min.X, Square.Min.Y, Square.Max.X, Square.Max.Y))
+	{
+		const Edge* E = Net.GetEdge(Id);
+		if (!E || E->kind != Kind::Road || E->road != RoadKind::Lane || E->tram || !Within(Square, E->path.At(E->Length() / 2))) continue;
+		if (std::any_of(E->bridge.begin(), E->bridge.end(), [](uint8 Bed) { return Bed != 0; })) continue;
+		const double Edge = RulesOf(*E).side;
+		/* The houses on both sides, and their doors. */
+		struct FHouse { int32 Side; double From, To, Away; art::V3 Colour; };
+		TArray<FHouse> Houses;
+		TArray<std::pair<int32, double>> Doors;
+		const Vec2 Mid = E->path.At(E->Length() / 2);
+		const double Reach = E->Length() / 2 + 20;
+		for (const BuildingPtr& H : Homes->Near(Mid - Vec2{Reach, Reach}, Mid + Vec2{Reach, Reach}))
+		{
+			if (H->empty || H->great != GreatStep::None || H->kind == BuildingKind::Square || H->kind == BuildingKind::Park) continue;
+			const Vec2 Wall = H->p.XY() + H->Front() * (H->depth / 2);
+			const Hit On = NearestOf(*E, Wall);
+			if (On.distance > Edge + 2.5) continue;
+			const Vec2 Left = E->path.Direction(On.s).Left();
+			const int32 Side = (Wall - E->path.At(On.s)).Dot(Left) > 0 ? 1 : -1;
+			if (H->Front().Dot(Left) * Side > -0.9) continue;
+			art::TownArt Art = RvTownArt(Land, Net, *H, Now.Towns.get());
+			Art.varied = Art.halls = true; Art.clime = Clime; Art.dry = Clime != art::Clime::Hot || RvDryAt(Land, H->p.XY());
+			art::V3 Colour{1, 1, 1};
+			for (const art::Placement& P : art::BuildTown(Art).still)
+			{
+				if (P.piece >= art::piece::ADOBE_BLANK && P.piece <= art::piece::ADOBE_SHOP) Colour = P.tint;
+				if (art::IsFrontDoor(P.piece) && P.frame.o.z < H->p.z + 1.2) Doors.Add({Side, NearestOf(*E, {P.frame.o.x, P.frame.o.y}).s});
+			}
+			Houses.Add({Side, On.s - H->width / 2, On.s + H->width / 2, On.distance, Colour});
+		}
+		if (Houses.IsEmpty()) continue;
+		art::LaneArt Art;
+		Art.length = E->Length() - 2 * ENDS;
+		Art.seed = Id;
+		Art.along = [E, ENDS](double S) {
+			const double Where = FMath::Clamp(ENDS + S, 0.0, E->Length());
+			const Vec2 D = E->path.Direction(Where), Q = E->path.At(Where), L = D.Left();
+			art::Frame F;
+			F.o = {Q.x, Q.y, E->Z(Where)}; F.x = {D.x, D.y, 0}; F.y = {L.x, L.y, 0};
+			return F;
+		};
+		Art.wall = [&](double S, int Side) {
+			art::LaneWall W;
+			for (const FHouse& H : Houses) if (H.Side == Side && S + ENDS >= H.From && S + ENDS <= H.To) { W.away = H.Away; W.edge = FMath::Min(S + ENDS - H.From, H.To - S - ENDS); W.colour = H.Colour; }
+			for (const auto& [At, Where] : Doors) if (At == Side) W.door = FMath::Min(W.door, FMath::Abs(Where - S - ENDS));
+			return W;
+		};
+		for (const art::Placement& Q : art::BuildLane(Art)) Add(Q);
 	}
 }
 
@@ -1889,7 +1948,7 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 		B.AddBuilding(*H, Now.Day);
 	}
 	B.Wear = 0;
-	B.AddKerbsides(Now, Wanted.Square);
+	B.AddKerbsides(Now, Wanted.Square); B.AddLanes(Now, Wanted.Square);
 	B.AddGreens(Now, Wanted.Square); B.AddEntrances(Now, Wanted.Square);
 	FRvMesh Fields, Bodies;
 	Mark(rvui::Thing::Industries);

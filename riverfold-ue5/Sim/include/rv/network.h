@@ -84,7 +84,7 @@ double TrackSpeed(Rail rail, double curve);
 bool Carries(Rail track, Rail needs);
 
 /** Kinds of roads. Town streets are what towns build. */
-enum class RoadKind : uint8_t { Street, Country, Avenue, Highway, Tramway, Footpath, Cyclepath, COUNT };
+enum class RoadKind : uint8_t { Street, Country, Avenue, Highway, Tramway, Footpath, Cyclepath, Lane, COUNT };
 struct RoadSpec {
 	const char *name;
 	int32_t from;            ///< Year.
@@ -98,10 +98,10 @@ struct RoadSpec {
 	bool cars;               ///< Everybody may drive here. Otherwise only trams.
 	double kerb;             ///< Height of what lies beside the asphalt.
 	bool path;               ///< For people on foot or on a bicycle. No vehicle comes here.
-	bool Paved() const { return this->kerb > 0.1; } ///< With pavements. Otherwise verges of grass or gravel.
+	bool Paved() const { return this->kerb > 0.1 || (this->cars && this->kmh <= 30); } ///< With pavements, or a lane that is paved from wall to wall. Otherwise verges of grass or gravel.
 };
 const RoadSpec &SpecOf(RoadKind road);
-inline bool HasDoors(RoadKind road) { return road < RoadKind::Highway; } ///< Houses, yards and stops can stand beside it.
+inline bool HasDoors(RoadKind road) { return road < RoadKind::Highway || road == RoadKind::Lane; } ///< Houses, yards and stops can stand beside it.
 
 /* Canals. A ship of 11 m wide that lies 3.5 m deep fits, see Docs/canals.md. */
 constexpr double CANAL_HALF = 10, CANAL_DEPTH = 4; ///< Metres: half the width of the water, and its depth.

@@ -108,7 +108,7 @@ static std::string NameOf(const Layer &l)
 }
 static const char *IconOf(const Layer &l)
 {
-	static const char *const ROADS[] = {"Street", "Country", "Avenue", "Highway", "TramRails", "Footpath", "Cycleway"};
+	static const char *const ROADS[] = {"Street", "Country", "Avenue", "Highway", "TramRails", "Footpath", "Cycleway", "Lane"};
 	switch (l.what) {
 		case Layer::What::Trees: return "Trees";
 		case Layer::What::Road: return l.road < RoadKind::COUNT ? ROADS[size_t(l.road)] : "Street";
@@ -126,7 +126,7 @@ static std::vector<Option> Things(int32_t year, bool last)
 	auto put = [&](const Layer &l, int kind, int32_t from) { const bool can = from && from <= year; out.push_back({int(l.what) << 8 | kind, IconOf(l), NameOf(l), can, can ? "" : from ? "Not before " + std::to_string(from) + "." : "Nobody makes this yet.", false, -1}); };
 	Layer l;
 	l.what = Layer::What::Road;
-	for (RoadKind r : {RoadKind::Footpath, RoadKind::Cyclepath, RoadKind::Street, RoadKind::Country, RoadKind::Avenue, RoadKind::Highway, RoadKind::Tramway}) { l.road = r; put(l, int(r), SpecOf(r).from); }
+	for (RoadKind r : {RoadKind::Footpath, RoadKind::Cyclepath, RoadKind::Lane, RoadKind::Street, RoadKind::Country, RoadKind::Avenue, RoadKind::Highway, RoadKind::Tramway}) { l.road = r; put(l, int(r), SpecOf(r).from); }
 	l.what = Layer::What::Track;
 	for (int i = 0; i < int(Rail::COUNT); i++) { l.rail = Rail(i); put(l, i, SpecOf(Rail(i)).from); }
 	out.push_back({int(Layer::What::Plots) << 8, "House", "Building plots", true, "", false, -1});

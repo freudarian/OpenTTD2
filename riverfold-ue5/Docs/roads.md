@@ -74,7 +74,7 @@ A test looks at each vehicle on its real place, all the time, and fails when two
 - A vehicle without a way drives around, so that it does not block a road.
 - After 30 seconds at a crossing somebody goes before the larger road. After 75 seconds it may stand on the crossing, but only when those in front of it wait for each other in a circle. When the first one loads, or is broken down, the crossing stays free for the others. When all in a circle have waited two and a half minutes for each other, one is towed to the nearest own depot, with a message. The same happens to the first of a queue that stands so long although nobody is in its way and no gate is closed (`Jammed`). In such a circle also count: a tram that wants to turn around at the end of its rails, somebody who overtook and can't come back into its lane, and places kept free for others to cross the road. Private cars that stand too long drive into a driveway.
 - Whoever waits for a full load comes at once when it is called to its depot. This holds for trains, ships and aircraft too.
-- A depot lets out one vehicle at a time. One that is waited for too long before its gate is passed, and tried again after going around.
+- A depot lets out one vehicle at a time. Who has just come in goes to the end of the queue. One that is waited for too long before its gate is passed, and tried again after going around.
 - In a queue that creeps along there is never a gap. Who has waited 30 seconds at the gate of a depot or in a bay (`LetIn`) borrows the piece of road in front of it: the next one behind that place stops, and one comes out. Whoever wanted to turn off to the other side then goes along with the queue and turns later. When somebody has waited three months in a depot all the same, the news says it.
 - A truck that waits in the road for a full load holds up everybody behind it. When the goods for its load stand in that queue, it waits for ever: in a played world for 30 years. The rules leave it there, because the player asked for it, but after three months the news names it once for the first vehicle that wants to go on to another place (`Keeper`), as with ships and docks.
 - Private cars: one for 30 people, from 1905 to 1965 more and more, at most 2,500 on the map. They come out of driveways and go into them, do not turn on purpose into jams, and stay off highways when they begin.
@@ -116,6 +116,8 @@ Trams leave towards both sides also beside a track that is only for trams. So a 
 For the picture: rails follow the same `BayLine` ways, `In` and `Out` for each bay and `Join` once, also with `far` where `BayFar` says so, with wires above them. The rails of all bays lie on each other in the lane at the back and the lane along the front.
 
 ## Paths and tolls
+
+`RoadKind::Lane` is a street of 8 m in all (6 m and 1 m on each side), for all vehicles in both directions at 30 km/h. Towns in the desert build it as their side streets, and players find it in the road window.
 
 `RoadKind::Footpath` and `RoadKind::Cyclepath` are drawn like every road, but no vehicle comes there (`RoadSpec::path`). They are narrow, cheap and may be steep or bend sharply. They join streets and cross tracks, but not highways: there they need a bridge. No stops, depots or houses stand beside them (`HasDoors`). For vehicles the crossing with a path does not exist, so traffic never waits there. A rule about how far people walk can use them as edges of the network.
 

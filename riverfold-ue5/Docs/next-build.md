@@ -298,9 +298,24 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
-## Version 44, so far
+## Version 45, so far
 
-Open since 2027-01-01, not built in Unreal. **Saves are version 16**; those of 43 and older open (tried with a game of 43 and with full-2020). Games of 43 and 44 can't play together. **All assets again**, materials too: 1578 pieces, 68 of them once more as calm plants, so the last line must be "SAVED all 1707 files". A repair of 43 is made on top of f44050640, never from here.
+Open since 2027-01-01 on top of 44 (ebafbfc9f), not built in Unreal. **Saves are version 17** (narrow lanes). Games of 44 and 45 can't play together. **All assets again**: 1602 pieces, 68 of them once more as calm plants, so the last line must be "SAVED all 1731 files" (calculated), materials too. A repair of 44 is made on top of ebafbfc9f, and the same change comes here.
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| Narrow lanes: the side streets of new towns in the desert, and a road for players. Stones from wall to wall, cloth, arches, lamps and people | [look.md](look.md), "Narrow lanes in the desert"; [roads.md](roads.md), [towns.md](towns.md) | `look 45-lane`, and the list at the end of that part of look.md; "Narrow lane" in the road window; off with -RvNoLaneLife |
+| Scenes for what is new in 44 and 45 (also the river bank) | `Ui/tools/looks.cpp` | `look 44-`: squares of three sizes, stations of 1900, 1970, 1998 and 2012, two renewed ones, a river, streets in the cold, the desert and the rainforest |
+| After the pictures of 44: towns in the desert stand on sand, blank desert walls are flat, trees and plants of each world, paler seams in city asphalt | [look.md](look.md), "What the pictures of 44 showed" | **first the picture v44-south4-street again from the same place: are the stepped lines on the blank wall gone?** If not, the cause is another one. Then v44-south13-city-street, the edge of a desert town, a desert town at a river, a square in each world |
+| Mail vans load and unload at bus stops. Until 44 they looked for truck stops and never earned anything | [stations.md](stations.md) | a bus line in a town, then a Magpie with the orders of the bus |
+| The shop shows a model for the chosen cargo; Share and Copy are grey for orders with the wrong kind of stop; the advice of a line names a detour | [survey.md](survey.md) | the same line; the numbers are in [balance.md](balance.md), "The mail van and the tram of 1925" |
+| For a first ship or aircraft: the tool for docks names the nearest towns and works on the same water; the tool for airports says "The longest flight now" and "To your nearest airport", in red when that is too far; the orders of a ship have "How this line does", with advice when it leaves less than 35% full | [ships.md](ships.md), [aircraft.md](aircraft.md), [windows.md](windows.md); numbers in [balance.md](balance.md), "The first ships and aircraft of 1925" | 1925, the dock tool at a lake with two towns; the airport tool after a first airport |
+| Who has just come into a depot goes to the end of the queue | [roads.md](roads.md) | nothing to see, a test of random commands found it |
+| Depots, hangars and terminals by region, **switched off until Joris has chosen** | [look.md](look.md), "Depots, hangars and terminals of a region", also how to switch them on | nothing may look different from 44 |
+
+## Version 44
+
+Since 2027-01-01, not built in Unreal by the thread that joined it. To take: ebafbfc9f, or the same with repairs. **Saves are version 16**; those of 43 and older open (tried with a game of 43 and with full-2020). Games of 43 and 44 can't play together. **All assets again**, materials too: 1578 pieces, 68 of them once more as calm plants, so the last line must be "SAVED all 1707 files". A repair of 43 is made on top of f44050640, never from here.
 
 **Only the materials again:** when all assets of 44 were made from c058879ab or later, `Scripts/dev.sh assets -RvOnly=M_Road+M_Pavement+M_Art+M_ArtOwn+M_ArtGlass` is enough for the quieter village streets and the dirt at the walls. It deletes nothing, makes no pieces, and must end with "SAVED all 5 files" (calculated, never run). Without quotes or commas: a comma ends the list.
 

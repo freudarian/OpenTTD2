@@ -730,7 +730,7 @@ static Sheet DrawPanel(const World &w, const Ask &given)
 		const int now = Or(ask, L_SORT, 0);
 		for (int i = 0; i < int(Rail::COUNT); i++) { const RailSpec &s = SpecOf(Rail(i)); kinds.push_back(Grey(Pictured(100 + i, ask, L_SORT, i, i == now, PICTURES[i], ICONS[i], s.name, s.kmh ? "Up to " + std::to_string(s.kmh) + " km/h" : "Only bends and slopes hold trains up"), i ? NotYet(s.from, year) : "")); }
 	} else if (tab == 1) {
-		static const char *const PICTURES[] = {"RoadStreet", "RoadCountry", "RoadAvenue", "RoadHighway", "RoadTramway", "RoadFootpath", "RoadCyclepath"}, *const ICONS[] = {"Street", "Country", "Avenue", "Highway", "TramRails", "Footpath", "Cycleway"};
+		static const char *const PICTURES[] = {"RoadStreet", "RoadCountry", "RoadAvenue", "RoadHighway", "RoadTramway", "RoadFootpath", "RoadCyclepath", "RoadLane"}, *const ICONS[] = {"Street", "Country", "Avenue", "Highway", "TramRails", "Footpath", "Cycleway", "Lane"};
 		const int now = std::max(0, Or(ask, L_SORT, 0));
 		for (int i = 0; i < int(RoadKind::COUNT); i++) if (RoadKind(i) != RoadKind::Tramway) {
 			const RoadSpec &s = SpecOf(RoadKind(i));

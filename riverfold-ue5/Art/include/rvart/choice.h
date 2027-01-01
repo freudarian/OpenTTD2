@@ -12,7 +12,7 @@ namespace rv::art {
 	X(StationHalt) X(StationVillage) X(StationTown) X(StationGlass) X(PlatformBeside) X(StationEntrance) X(WaypointRail) \
 	X(ArmsPath) X(ArmsOneWay) X(ArmsBlock) X(ArmsEntrance) X(ArmsExit) X(ArmsCombined) \
 	X(LampsPath) X(LampsOneWay) X(LampsBlock) X(LampsEntrance) X(LampsExit) X(LampsCombined) \
-	/* Roads */ X(RoadStreet) X(RoadCountry) X(RoadAvenue) X(RoadHighway) X(RoadTramway) X(RoadFootpath) X(RoadCyclepath) \
+	/* Roads */ X(RoadStreet) X(RoadCountry) X(RoadAvenue) X(RoadHighway) X(RoadTramway) X(RoadFootpath) X(RoadCyclepath) X(RoadLane) \
 	X(DepotRoad) X(BusStop) X(BusBay) X(BusYard) X(BusHall) X(TruckStop) X(TruckBay) X(TruckYard) X(TruckHall) X(WaypointRoad) \
 	/* Trams */ X(DepotTram) X(TramStop) X(TramYard) X(TramHall) \
 	/* Waterways */ X(Canal) X(Lock) X(Aqueduct) X(Shipyard) X(DockLanding) X(DockQuay) X(DockHarbour) X(Buoy) \

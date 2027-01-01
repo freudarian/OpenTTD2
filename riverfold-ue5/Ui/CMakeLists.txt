@@ -27,7 +27,7 @@ set(RVUI_ICONS "${CMAKE_CURRENT_SOURCE_DIR}/../Art/include/rvart/icon.h" CACHE F
 add_executable(vehicle_windows tests/vehicle_windows.cpp)
 target_link_libraries(vehicle_windows PRIVATE rvui Threads::Threads)
 target_compile_definitions(vehicle_windows PRIVATE ICONS="${RVUI_ICONS}")
-foreach(part look press ships aircraft wagons orders more large full many)
+foreach(part look press ships aircraft wagons mail orders more large full many)
     add_test(NAME ui_vehicles_${part} COMMAND vehicle_windows ${part})
 endforeach()
 set_tests_properties(ui_vehicles_large PROPERTIES RUN_SERIAL TRUE) # It measures time.
@@ -64,7 +64,7 @@ endforeach()
 add_executable(tool_windows tests/tool_windows.cpp)
 target_link_libraries(tool_windows PRIVATE rvui Threads::Threads)
 target_compile_definitions(tool_windows PRIVATE ICONS="${RVUI_ICONS}")
-foreach(part look use ships aircraft measure help steps plans money designs)
+foreach(part look use ships aircraft measure help steps plans money reach designs)
     add_test(NAME ui_tools_${part} COMMAND tool_windows ${part})
 endforeach()
 # Whole lines, built only with the clicks of a player.

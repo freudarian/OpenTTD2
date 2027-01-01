@@ -183,7 +183,7 @@ While a road is drawn, the row "Connects" names the towns that can reach each ot
 
 ## How a line does
 
-In the orders of a train or road vehicle, "How this line does" tells how long a round takes and how long it would take with a free way, what the line can carry in a month, and what it earned this year and last. The tip has each leg. With advice, when the rules know something better.
+In the orders of a train, road vehicle or ship, "How this line does" tells how long a round takes and how long it would take with a free way, what the line can carry in a month, and what it earned this year and last. The tip has each leg. With advice, when the rules know something better.
 
 ## The same news many times
 

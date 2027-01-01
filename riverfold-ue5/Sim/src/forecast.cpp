@@ -2,6 +2,7 @@
 #include "rv/forecast.h"
 #include "rv/tuning.h"
 #include <algorithm>
+#include <queue>
 
 namespace rv {
 
@@ -212,11 +213,50 @@ static void Between(const World &world, uint32_t from, uint32_t to, Kind kind, b
 	}
 }
 
+/** How far a bus or truck really drives from one station to the next: a stop is on one side of the road, and it turns round only where there is room. @param side Where it stands: the direction of that road. After it: where it arrives. Edge 0: on any side. @return 0: not known. */
+static double Driven(const World &world, uint32_t from, uint32_t to, StopKind kind, Way &side)
+{
+	const LanesPtr lanes = world.Roads()->Map();
+	const Lanes &l = *lanes;
+	struct Open { double far; uint32_t state; bool operator>(const Open &o) const { return this->far != o.far ? this->far > o.far : this->state > o.state; } };
+	std::priority_queue<Open, std::vector<Open>, std::greater<>> open;
+	std::map<uint32_t, double> best, goal; // By direction of a road: how far, and how far on it the stop is.
+	double found = 1e18;
+	const Way begin = side;
+	auto arrive = [&](Way w, double far) { if (far < found) { found = far; side = w; } };
+	auto put = [&](Way w, double far) { const uint32_t state = w.edge * 2 + w.forward; if (const auto [i, fresh] = best.try_emplace(state, far); !fresh) { if (i->second <= far) return; i->second = far; } open.push({far, state}); };
+	auto each = [&](uint32_t station, const auto &go) {
+		for (auto &[id, b] : world.Stops()->Plan()->berths) if (b.station == station && b.kind == kind && !(b.yard && b.rails) && l.Of(b.edge)) for (bool f : {true, false}) {
+			const Way w{b.edge, f};
+			const double length = l.Of(b.edge)->length, middle = (b.from + b.to) / 2;
+			if (l.LanesOf(w) && (b.yard || l.Serves(w, b))) go(w, f ? middle : length - middle, length);
+		}
+	};
+	each(to, [&](Way w, double on, double) { const auto i = goal.try_emplace(w.edge * 2 + w.forward, on).first; i->second = std::min(i->second, on); });
+	each(from, [&](Way w, double on, double length) {
+		if (begin.edge && !(w == begin)) return;
+		if (const auto g = goal.find(w.edge * 2 + w.forward); g != goal.end() && g->second > on) arrive(w, g->second - on);
+		put(w, length - on);
+	});
+	/* `far` counts until the end of that road. */
+	while (!open.empty() && open.top().far < found) {
+		const Open o = open.top();
+		open.pop();
+		if (rv::ItemOf(best, o.state) < o.far) continue;
+		const Way w{o.state / 2, (o.state & 1) != 0};
+		if (const Crossing *c = l.At(l.EndOf(w))) for (const Turn &t : c->turns) if (static_cast<const Way &>(t.from) == w && !t.rails && l.Of(t.to.edge)->cars) {
+			if (const auto g = goal.find(t.to.edge * 2 + t.to.forward); g != goal.end()) arrive(t.to, o.far + g->second);
+			put(t.to, o.far + l.Of(t.to.edge)->length);
+		}
+	}
+	return found < 1e18 ? found : 0;
+}
+
 LineLook LookAtLine(const World &world, Kind kind, uint32_t list)
 {
 	LineLook out;
-	if (!world.Stops() || !world.Money() || (kind == Kind::Track ? !world.Rail() : kind != Kind::Road || !world.Roads())) return out;
-	const Dispatch &all = kind == Kind::Track ? static_cast<const Dispatch &>(*world.Rail()) : static_cast<const Dispatch &>(*world.Roads());
+	if (!world.Stops() || !world.Money() || (kind == Kind::Track ? !world.Rail() : kind == Kind::Canal ? !world.Fleet() : !world.Roads())) return out;
+	const Dispatch &all = kind == Kind::Track ? static_cast<const Dispatch &>(*world.Rail()) : kind == Kind::Canal ? static_cast<const Dispatch &>(*world.Fleet()) : static_cast<const Dispatch &>(*world.Roads());
 	const auto l = all.lists.find(list);
 	const auto line = world.Stops()->lines.find(list);
 	if (l == all.lists.end() || line == world.Stops()->lines.end() || line->second.stops.size() < 2) return out;
@@ -224,14 +264,17 @@ LineLook LookAtLine(const World &world, Kind kind, uint32_t list)
 	out.name = l->second.name;
 	Rider rider;
 	bool tram = false;
+	StopKind stop = StopKind::Bus;
 	int64_t room = 0;
+	bool goods = false;
 	auto count = [&](const Unit &u) {
 		out.vehicles++;
 		out.earned += u.earned + u.earned_before; out.cost += u.cost + u.cost_before;
-		for (const Hold &h : u.holds) room += h.room;
+		for (const Hold &h : u.holds) { room += h.room; goods |= h.kind != Cargo::People && h.kind != Cargo::Mail; }
 	};
 	if (kind == Kind::Track) { for (auto &[id, t] : world.Rail()->trains) if (t.list == list) { count(t); if (!rider.Good()) rider = RiderOf(world, t); } }
-	else for (auto &[id, v] : world.Roads()->vehicles) if (v.list == list) { count(v); if (!rider.Good()) { rider = RiderOf(world, v); tram = v.Model().tram; } }
+	else if (kind == Kind::Canal) { for (auto &[id, v] : world.Fleet()->ships) if (v.list == list) count(v); }
+	else for (auto &[id, v] : world.Roads()->vehicles) if (v.list == list) { count(v); if (!rider.Good()) { rider = RiderOf(world, v); tram = v.Model().tram; stop = KerbFor(v.Model().load); } }
 	if (!out.vehicles) return out;
 
 	auto ride = [&](uint32_t from, uint32_t to) {
@@ -248,7 +291,7 @@ LineLook LookAtLine(const World &world, Kind kind, uint32_t list)
 		leg.from = s.stops[i]; leg.to = s.stops[(i + 1) % n];
 		leg.real = int32_t(s.ride[i] / SECOND);
 		leg.full = s.full[i] / 10;
-		const Journey j = ride(leg.from, leg.to);
+		const Journey j = kind == Kind::Canal ? Journey{} : ride(leg.from, leg.to);
 		if (j.ok) { leg.expected = std::max(1, int32_t(std::lround(j.seconds))); leg.metres = j.metres; } else { known = false; if (gap < 0 && kind == Kind::Road && !PlacesOf(world, leg.from, kind, tram).empty() && !PlacesOf(world, leg.to, kind, tram).empty()) gap = int(i); }
 		out.real += leg.real + STAY_TICKS / SECOND; out.expected += leg.expected + STAY_TICKS / SECOND;
 		if (j.ok && leg.real > leg.expected * 3 / 2 + 20 && (worst < 0 || leg.real - leg.expected > out.legs[size_t(worst)].real - out.legs[size_t(worst)].expected)) worst = int(i);
@@ -261,9 +304,18 @@ LineLook LookAtLine(const World &world, Kind kind, uint32_t list)
 	if (gap >= 0) out.advice = "No road leads from " + name(out.legs[size_t(gap)].from) + " to " + name(out.legs[size_t(gap)].to) + " any more.";
 	else if (worst >= 0) {
 		const LineLook::Leg &leg = out.legs[size_t(worst)];
-		out.advice = "From " + name(leg.from) + " to " + name(leg.to) + " takes " + std::to_string(leg.real) + " seconds, and " + std::to_string(leg.expected) + " would be possible. Something is in the way.";
+		out.advice = "From " + name(leg.from) + " to " + name(leg.to) + " takes " + std::to_string(leg.real) + " seconds, and " + std::to_string(leg.expected) + " would be possible. Others hold it up: full streets, or too many vehicles for one stop.";
+		double far = 0;
+		if (Way side; kind == Kind::Road && !tram && Driven(world, out.legs[(size_t(worst) + n - 1) % n].from, leg.from, stop, side) > 0) far = Driven(world, leg.from, leg.to, stop, side);
+		if (far > leg.metres * 1.5) out.advice = "From " + name(leg.from) + " to " + name(leg.to) + " it drives " + std::to_string(int(std::lround(far / 10)) * 10) + " m instead of " + std::to_string(int(std::lround(leg.metres / 10)) * 10) + ", because it finds no place to turn round before. At a stop with bays it turns at once.";
 	} else if (slow.ok && slow.heavy) out.advice = "A hill on this line is too steep for a full vehicle.";
 	else if (slow.ok && slow.slowest < rider.top * 0.45) out.advice = "One place holds up everybody: only " + std::to_string(int(slow.slowest * 3.6)) + " km/h, where " + std::to_string(int(rider.top * 3.6 + 0.5)) + " would be possible.";
+	/* A large ship takes what lies there and sails with a tenth of its load for half a year. */
+	else if (goods && kind != Kind::Road && std::all_of(s.left.begin(), s.left.end(), [](int64_t t) { return t >= 0; }) && std::none_of(l->second.orders.begin(), l->second.orders.end(), [](const Order &o) { return o.load == Loading::FullAll || o.load == Loading::FullAny; })) {
+		const LineLook::Leg &best = *std::max_element(out.legs.begin(), out.legs.end(), [](const LineLook::Leg &a, const LineLook::Leg &b) { return a.full < b.full; });
+		if (best.full < 1) out.advice = "It goes empty: nothing that it carries waits at its stops.";
+		else if (best.full < 35) out.advice = "It leaves " + name(best.from) + " only " + std::to_string(best.full) + "% full. Choose that order and let it wait until all is full, or use a smaller model.";
+	}
 	out.ok = true;
 	return out;
 }

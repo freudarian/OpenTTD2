@@ -3,6 +3,7 @@
 #include "rvart/road.h"
 #include "rvart/harbour.h"
 #include "rvart/line.h"
+#include "rvart/local.h"
 #include <algorithm>
 
 namespace rv::art {
@@ -24,6 +25,18 @@ int RoadTree(Clime clime, bool dry, int pick)
 	constexpr int ALL[5][3] = {{piece::OAK, piece::BIRCH, piece::APPLE}, {piece::SPRUCE, piece::BIRCH, piece::PINE}, {piece::PALM, piece::CACTUS, piece::ACACIA}, {piece::PALM, piece::JUNGLE, piece::PALM}, {piece::LOLLY, piece::LOLLY, piece::LOLLY}};
 	return ALL[PortLook(clime, dry) + 1][pick % 3];
 }
+int PlantOf(int piece, Clime clime, bool dry)
+{
+	struct Row { int mild, kinds[4]; }; // Cold, desert, rainforest, toys.
+	constexpr Row ALL[] = {
+		{piece::OAK, {piece::BIRCH, piece::PALM, piece::JUNGLE, piece::LOLLY}}, {piece::BEECH, {piece::SPRUCE, piece::ACACIA, piece::PALM, piece::CONE}}, {piece::BIRCH, {piece::SPRUCE, piece::PALM, piece::PALM, piece::LOLLY}},
+		{piece::APPLE, {piece::APPLE, piece::CITRUS, piece::CITRUS, piece::LOLLY}}, {piece::WILLOW, {piece::WILLOW, piece::PALM, piece::JUNGLE, piece::CONE}}, {piece::PINE, {piece::PINE, piece::ACACIA, piece::PALM, piece::CONE}},
+		{piece::BUSH, {piece::BUSH, piece::GORSE, piece::FERN, piece::BUSH}}, {piece::HAZEL, {piece::HAZEL, piece::GORSE, piece::FERN, piece::HAZEL}}, {piece::FERN, {piece::FERN, piece::DUNE_GRASS, piece::FERN, piece::FERN}}, {piece::HEDGE, {piece::HEDGE, piece::DUNE_GRASS, piece::HEDGE, piece::HEDGE}},
+	};
+	const int world = PortLook(clime, dry);
+	if (world >= 0) for (const Row &row : ALL) if (row.mild == piece) return row.kinds[world];
+	return piece;
+}
 V3 LawnColour(Clime clime, bool dry) { constexpr uint32_t ALL[] = {0x9DBB5E, 0x86A565, 0xE0BF88, 0x7DAE52, 0xF7C9D8}; return Rgb(ALL[PortLook(clime, dry) + 1]); }
 
 /* ---- Depots. ---- */
@@ -39,6 +52,9 @@ WorksLook BuildRoadDepot(const RoadDepotArt &d, const Frame &gate)
 	if (look == DepotLook::Brick) {
 		Add(out.still, piece::ROAD_DEPOT_HALL, f, wall);
 		Add(out.still, d.tram ? piece::TRAM_DEPOT_FRONT : piece::ROAD_DEPOT_FRONT, f, wall);
+	} else if (d.local && look == DepotLook::Steel && (d.clime == Clime::Cold || d.clime == Clime::Hot)) {
+		LocalHall h; h.frame = f; h.width = 17.2; h.depth = 13.6; h.half = ROAD_DEPOT_DOOR / 2; h.clime = d.clime; h.dry = d.dry; h.seed = d.seed;
+		const TownLook hall = BuildLocalHall(h); out.still.insert(out.still.end(), hall.still.begin(), hall.still.end());
 	} else {
 		const DepotColours c = ColoursOf(look, d.clime, d.dry, d.seed);
 		const int coat = look == DepotLook::Log ? 1 : look == DepotLook::Clay ? 2 : look == DepotLook::Steel ? 3 : look == DepotLook::Toy ? 4 : 0;
@@ -46,7 +62,8 @@ WorksLook BuildRoadDepot(const RoadDepotArt &d, const Frame &gate)
 		Add(out.still, piece::ROAD_FRONT_WOOD + coat, f, c.wall);
 		if (coat != 2) Add(out.still, coat >= 3 ? piece::ROAD_ROOF_ARCH : look == DepotLook::Hut ? piece::ROAD_ROOF_THATCH : piece::ROAD_ROOF_SHINGLE, f, coat >= 3 ? c.roof : PLAIN);
 	}
-	Add(out.still, DiscOf(d.tram ? StopFor::Tram : StopFor::Bus), f.Moved({look == DepotLook::Brick ? .10 : .24, 0, 7.55}), d.company, {1, 1, 1}, 2.9);
+	const bool low = d.local && look == DepotLook::Steel && d.clime == Clime::Hot && !d.dry; // A roof that floats leaves no wall for a large sign.
+	Add(out.still, DiscOf(d.tram ? StopFor::Tram : StopFor::Bus), f.Moved({look == DepotLook::Brick ? .10 : .24, 0, low ? 6.05 : 7.55}), d.company, {1, 1, 1}, low ? 1.3 : 2.9);
 	for (double k : {1.0, -1.0}) { Add(out.still, piece::WALL_LAMP, f.Moved({.18, k * (ROAD_DEPOT_DOOR / 2 + .25), 4.35}), PLAIN, {1, 1, 1}, 1.3); out.marks.push_back({Mark::Kind::Lamp, f.At({.8, k * (ROAD_DEPOT_DOOR / 2 + .25), 4.3}), 10}); }
 	for (double x : {-3.65, -6.95, -10.25}) out.marks.push_back({Mark::Kind::Lamp, f.At({x, 0, 5.3}), 9});
 	/* What stands beside the door. */

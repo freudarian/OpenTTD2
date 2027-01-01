@@ -49,7 +49,7 @@ struct StationArt {
 	int renewed = 0;            ///< In which it was last modernised, or 0. See KeepsOldStation. Not in the toy world, and needs `varied`.
 };
 /** Whether a station that is modernised keeps its old building and gets a part of glass or concrete, and does not become all new. */
-bool KeepsOldStation(uint64_t station);
+inline bool KeepsOldStation(uint64_t station) { return Random(station ^ 0x0D1D).Chance(.5); }
 /** A colour for ironwork and signs that fits a station. Give it to its building and all its platforms. */
 V3 StationAccent(uint64_t station, Clime clime);
 /** The building with its clocks, signs, lamps and flags. The hands of the clocks point up. Safe on any thread. */
