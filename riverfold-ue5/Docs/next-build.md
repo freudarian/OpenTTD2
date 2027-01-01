@@ -302,7 +302,7 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 Open since 2027-01-01 on top of 45 (4fcff504a), not built in Unreal. Saves stay version 17. A repair of 45 is made on top of 4fcff504a, and the same change comes here.
 
-**16 new pieces, 1618 in all**, no materials. When all assets were made from 4fcff504a: `Scripts/dev.sh assets -RvOnly=SM_Stairs_Cold+SM_Stairs_Desert+SM_Stairs_Rain+SM_Stairs_Toy+SM_Footbridge_Cold+SM_Footbridge_Desert+SM_Footbridge_Rain+SM_Footbridge_Toy+SM_Statue_Cold+SM_Statue_Desert+SM_Statue_Rain+SM_Statue_Toy+SM_Owner_Statue_Cold+SM_Owner_Statue_Desert+SM_Owner_Statue_Rain+SM_Owner_Statue_Toy`, which must end with "SAVED all 20 files": the four old ones are written again too, because their names are part of the new ones. Otherwise all assets: "SAVED all 1747 files". Both calculated, never run.
+**16 new pieces, 1618 in all**, no materials (all assets again would end with "SAVED all 1747 files", calculated). When all assets were made from 4fcff504a: `Scripts/dev.sh assets -RvOnly=SM_Stairs_Cold+SM_Stairs_Desert+SM_Stairs_Rain+SM_Stairs_Toy+SM_Footbridge_Cold+SM_Footbridge_Desert+SM_Footbridge_Rain+SM_Footbridge_Toy+SM_Statue_Cold+SM_Statue_Desert+SM_Statue_Rain+SM_Statue_Toy+SM_Owner_Statue_Cold+SM_Owner_Statue_Desert+SM_Owner_Statue_Rain+SM_Owner_Statue_Toy`, which must end with "SAVED all 20 files": the four old ones are written again too, because their names are part of the new ones. Otherwise all assets: "SAVED all 1747 files". Both calculated, never run.
 
 | What | Where | How to see it |
 | --- | --- | --- |
