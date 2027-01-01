@@ -14,5 +14,5 @@ Everything is in `logo/`, as SVG and as PNG with a clear background.
 Not above the main menu: Joris wants no title there.
 
 - **Program:** `Game/Build/Windows/Application.ico` (16, 24, 32, 40, 48, 64 and 256 pixels). Unreal takes it when the program is built, not when it is only packaged. Windows can go on showing the old icon from its own cache.
-- **While the program starts:** `Game/Content/Splash/Splash.bmp`. Not tried yet. If it stays away in the packaged game, add `Splash` to the folders that are always staged as loose files (`DirectoriesToAlwaysStageAsNonUFS`).
-- **Loading screen in the game:** `ARvHud::DrawAll` draws `riverfold-logo.png` in the middle, above the bar. `Scripts/dev.sh` and `mac.sh` copy it to `Game/Content/Choices`, from where the game reads it. Not tried in Unreal yet.
+- **While the program starts:** `Game/Content/Splash/Splash.bmp`, the loading picture with the logo and without its train. If it stays away in the packaged game, add `Splash` to the folders that are always staged as loose files (`DirectoriesToAlwaysStageAsNonUFS`).
+- **Loading screen in the game:** at the top of the loading picture, see [opening.md](../Docs/opening.md). `Scripts/dev.sh` and `mac.sh` copy `riverfold-logo.png` to `Game/Content/Choices`, from where the game reads it.

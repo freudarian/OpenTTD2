@@ -532,6 +532,7 @@ private:
 	void BeginPaper(float S);
 	void EndPaper();
 	void DrawAll(ARvPlayer& P, float S);
+	void DrawOpening(const ARvPlayer& P, float S);       ///< The train of the loading picture, over everything else.
 	rvui::PageLook PaperLook() const;                    ///< For small pages: colours of companies, and translations.
 	void DrawMesh(ARvPlayer& P, struct FRvDrawn& Drawn, const FVector2D& At); ///< Draws a page with its corner there.
 	void DrawPlain(const rvui::Page& Page, const FVector2D& At, const FLinearColor& Tint, int32 From, int32 To); ///< Without the texture of the paper look.
