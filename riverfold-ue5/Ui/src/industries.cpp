@@ -127,7 +127,7 @@ Sheet MakeIndustry(const World &w, const Ask &ask)
 	if (!slots.in.empty()) {
 		Part in;
 		in.kind = Part::Kind::Table; in.title = stocks ? "It needs" : "It takes"; in.empty = "Nothing.";
-		in.columns = {Title(ask, 0, "Cargo", "Iron ore", false, true), stocks ? Title(ask, 0, "Store", "10,000 of 10,000 in store") : Title(ask, 0, "100 give", "60 fuel, 30 chemicals", false, false, "What it makes of 100 that come. Each supply makes something by itself, and it always takes everything"), Title(ask, 0, "Came last month", "10,000", true)};
+		in.columns = {Title(ask, 0, "Cargo", "Iron ore", false, true), stocks ? Title(ask, 0, "Store", "10,000 of 10,000 in store") : Title(ask, 0, "From 100 come", "60 fuel, 30 chemicals", false, false, "What it makes of 100 that come. Each supply makes something by itself, and it always takes everything"), Title(ask, 0, "Came last month", "10,000", true)};
 		const std::vector<Cargo> needs = NeedsOf(i.kind, climate);
 		for (size_t k = 0; k < slots.in.size() && k < i.in.size(); k++) {
 			if (std::find(needs.begin(), needs.end(), slots.in[k]) == needs.end()) continue;

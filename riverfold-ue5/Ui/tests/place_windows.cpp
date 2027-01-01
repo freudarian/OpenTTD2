@@ -57,9 +57,9 @@ static void TestPlaces()
 		/* The two ways of a works: only with real stocks it has stores. */
 		auto says = [&](const char *what) { for (const Part &p : Make(w, For(Window::Industry, factory->id)).parts) { for (const Column &c : p.columns) if (c.title == what) return true; } return false; };
 		int32_t &real = const_cast<Economy &>(*w.Money()).settings[Setting::RealStocks];
-		Check(says("100 give") && !says("Store"), "a works says what it makes of each supply");
+		Check(says("From 100 come") && !says("Store"), "a works says what it makes of each supply");
 		real = 1;
-		Check(says("Store") && !says("100 give"), "or how full its stores are");
+		Check(says("Store") && !says("From 100 come"), "or how full its stores are");
 		Look(w, For(Window::Industry, factory->id), "factory-stocks");
 		real = 0;
 	}

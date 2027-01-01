@@ -8516,6 +8516,8 @@ en Iron ore
 # to
 en Store
 # to
+en From 100 come
+# to
 en What it makes of 100 that come. Each supply makes something by itself, and it always takes everything
 # to
 en Came last month
