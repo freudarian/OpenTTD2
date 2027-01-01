@@ -1634,7 +1634,11 @@ en the next stop
 # to
 en No road leads from {1} to {2} any more.
 # to
-en From {1} to {2} takes {3} seconds, and {4} would be possible. Others hold it up: full streets, or too many vehicles for one stop.
+en From {1} to {2} takes {3} seconds, and {4} would be possible. {5}
+# to
+en Other trains hold it up: too few signals, or too few platforms at a station.
+# to
+en Others hold it up: full streets, or too many vehicles for one stop.
 # to
 en From {1} to {2} it drives {3} m instead of {4}, because it finds no place to turn round before. At a stop with bays it turns at once.
 # to
