@@ -81,12 +81,14 @@ rv::art::PlatformSite RvPlatformOf(const rv::Terrain& Land, const rv::Slab& S, r
 bool RvVaried();
 /** Shelters, yards, roundabouts, crossings and cars of each world and time: Docs/look.md, "Along the streets of each world". Off with -RvNoStreetWorlds. */
 bool RvStreetWorlds();
+/** Buildings that belong to their region: Docs/look.md. Off with -RvNoRegions. */
+bool RvRegions();
 /** The climate for the models, and whether a place in the south is a desert and not a jungle. */
 rv::art::Clime RvClimeOf(const rv::MapPlan* Map);
 bool RvDepotLooks(); ///< -RvNoDepotLooks: all depots of bricks.
 bool RvDryAt(const rv::Terrain& Land, rv::Vec2 P);
 /** A building of a town as the models want it, without what depends on its neighbours. */
-rv::art::TownArt RvTownArt(const rv::Terrain& Land, const rv::Network& Net, const rv::Building& B);
+rv::art::TownArt RvTownArt(const rv::Terrain& Land, const rv::Network& Net, const rv::Building& B, const std::vector<rv::TownSpot>* Towns);
 /** Where the pigeons of a square live. People walk around it. @return How wide, 0: no place. */
 double RvFlockOn(const rv::Terrain& Land, const rv::Network& Net, const rv::Building& Square, rv::art::V3& Middle);
 /** An airport as the models want it, with stands and hangars in the order of the rules. False: it is no airport. */

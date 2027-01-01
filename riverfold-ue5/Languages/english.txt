@@ -11714,7 +11714,7 @@ en Go on alone
 # to
 en Play on with this world as your own game. You can still open it to the others later
 # to
-en Give your internet address to everybody who plays in this game? They need it to join you when the host has stopped and you go on. You can end this later, but who has seen the address knows it.
+en Give your internet address to everybody who plays in this game? They need it to join you when the host has stopped and you go on. From now on your computer listens for them, and the host calls it once to try. Windows may ask about its firewall at that moment. You can end this later, but who has seen the address knows it.
 # to
 en The others can find you
 # to

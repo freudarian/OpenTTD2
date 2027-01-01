@@ -652,6 +652,7 @@ void MakeCityWall(Shape &s, int i)
 		case piece::TURRET_TOP: Turret(s, 2); break;
 		default: TowerRoof(s); break;
 	}
+	if ((i >= piece::MANSARD && i <= piece::MANSARD_HIGH) || i == piece::TURRET_TOP) for (Triangle &t : s.triangles) if (t.paint.surface == Surface::Tile) t.paint.tinted = true; // Each world has roofs of its own: Recolour in town.cpp.
 }
 
 } // namespace rv::art
