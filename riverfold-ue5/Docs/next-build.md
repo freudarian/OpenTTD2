@@ -298,6 +298,15 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
+## Version 47, models
+
+On top of e71fee584, not built in Unreal. No change of saves or rules. **2 new pieces, 1620 in all**, no materials: `Scripts/dev.sh assets -RvOnly=SM_Track_Pole+SM_Track_Span`, which must end with "SAVED all 2 files" (calculated, never run).
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| Telegraph poles, fences, shrubs and tall grass beside tracks outside towns | [near.md](near.md), "Sides of tracks" | a track through open land, from 30 m: wires hang from pole to pole, nothing stands on a crossing, before a signal or at a platform. Off with -RvNoTrackSides. To measure: a low flight along a track with and without it |
+| Depots, garages, hangars and terminals belong to their region in the cold, desert and rainforest worlds | [look.md](look.md), "Depots, hangars and terminals of a region" | a depot and a large airport in each of the three, built after 1985. Off with -RvNoRegions |
+
 ## Version 46
 
 Closed on 2027-01-01, on top of 45 (4fcff504a and its repair 4203f768f), not built in Unreal; only repairs still go in. Saves stay version 17.
