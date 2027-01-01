@@ -610,9 +610,109 @@ static void Decked(Kind kind)
 	std::printf("      %d times straight on, %d times aside\n", straight, aside);
 }
 
+/** A railway on a bridge: two tracks side by side with crossovers, a branch from both, a line across and a depot behind a switch. Trains use all of it while something is built there and undone again. */
+static void TestElevated()
+{
+	World w = Flat();
+	const_cast<Economy &>(*w.Money()).settings[Setting::Breakdowns] = 0; // No services: the depot lies on the wrong side for them.
+	constexpr double UP = 10, D = 5;
+	std::string why;
+	Result r;
+	auto must = [&](const char *what) { Check(r.ok && Healthy(w, why), std::string(what) + " " + r.message + why); return r.id; };
+	auto track = [&](const char *what, Vec2 a, Vec2 b, double ua, double ub) { r = Draw(w, Kind::Track, RoadKind::Street, a, b, ua, ub); must(what); };
+	/* In one piece it gets cables, which have no room beside them. What goes on from its end has. */
+	r = Draw(w, Kind::Track, RoadKind::Street, {-600, 0}, {600, 0}, UP, UP);
+	must("a long bridge");
+	r = Draw(w, Kind::Track, RoadKind::Street, {0, 0}, {300, -150}, UP, UP);
+	Check(!r.ok && r.message.find("pieces of at most 1000 m") != std::string::npos, "nothing joins it between its cables, and it says what to do: " + r.message);
+	r = Draw(w, Kind::Track, RoadKind::Street, {600, 0}, {1150, 0}, UP, 0);
+	must("but a line goes on from its end");
+	while (w.Do({1, Undo{}}, Threads).ok) {}
+
+	auto station = [&](Vec2 a, Vec2 b) { StationDraft s; s.ax = Mm(a.x); s.ay = Mm(a.y); s.bx = Mm(b.x); s.by = Mm(b.y); s.tracks = 2; s.join = JOIN_NONE; r = w.Do({1, BuildStation{s}}, Threads); return must("a station"); };
+	/** The two open ends that are nearest to a place, in order of x or y. */
+	auto ends = [&](Vec2 p, bool x) {
+		std::vector<std::pair<double, Vec2>> all;
+		for (const NodePtr &n : w.Net()->nodes) if (n && n->edges.size() == 1) all.push_back({(n->p.XY() - p).Length(), n->p.XY()});
+		std::sort(all.begin(), all.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
+		Vec2 a = all.at(0).second, b = all.at(1).second;
+		if (x ? b.x < a.x : b.y < a.y) std::swap(a, b);
+		return std::array<Vec2, 2>{a, b};
+	};
+	const uint32_t west = station({-1560, -2}, {-1430, -2}), east = station({1560, 7}, {1430, 7}), south = station({330, -1330}, {330, -1200}), north = station({-300, 1400}, {-300, 1270}), other = station({-300, -1330}, {-300, -1200});
+	const auto at_west = ends({-1420, 2}, false), at_east = ends({1420, 2}, false), at_south = ends({330, -1190}, true), at_north = ends({-300, 1260}, true), at_other = ends({-300, -1190}, true);
+	for (double x = -600; x < 600; x += 400) track("the deck", {x, 0}, {x + 400, 0}, UP, UP);
+	track("a ramp", {-600, 0}, {-1150, 0}, UP, 0); track("a ramp", {600, 0}, {1150, 0}, UP, 0);
+	auto beside = [&](double a, double b) { Draft d = std::get<Build>(Line(Kind::Track, {a, 0}, {b, 0}).what).draft; d.beside = Draft::Beside::Parallel; d.apart = Mm(D); r = w.Do({1, Build{d}}, Threads); };
+	beside(-1150, 1150);
+	Check(!r.ok && r.message.find("pieces of at most 1000 m") != std::string::npos, "the whole second track is too long for one bridge, and it says what to do: " + r.message);
+	for (Vec2 part : {Vec2{-1150, -500}, Vec2{-500, 300}, Vec2{300, 1150}}) { beside(part.x, part.y); must("a second track beside it"); }
+	for (int i : {0, 1}) { track("to the west", {-1150, i * D}, at_west[size_t(i)], 0, 0); track("to the east", {1150, i * D}, at_east[size_t(i)], 0, 0); }
+	track("crossover", {-580, 0}, {-490, D}, UP, UP); track("crossover", {-470, D}, {-380, 0}, UP, UP); track("crossover", {380, 0}, {470, D}, UP, UP); track("crossover", {490, D}, {580, 0}, UP, UP);
+	track("the branch", {-60, 0}, {200, -400}, UP, UP); track("its ramp", {200, -400}, {300, -950}, UP, 0); for (Vec2 p : at_south) track("its station", {300, -950}, p, 0, 0);
+	r = Draw(w, Kind::Track, RoadKind::Street, {-120, D}, {200, -400}, UP, UP);
+	Check(!r.ok && r.message.find("Turn off more sharply") != std::string::npos, "from the far track it has to cross the near one: " + r.message);
+	track("with a narrower bend", {-180, D}, {-40, -260}, UP, UP);
+	auto on = [&](Vec2 p) { const Hit h = w.Net()->Nearest(p, 60, Kind::Track); return h.edge ? w.Net()->GetEdge(h.edge)->At(h.s).XY() : p; };
+	track("it joins the branch", {-40, -260}, on({240, -650}), UP, 5); track("from the east", {360, 0}, on({215, -480}), UP, UP);
+	track("a line across", {-300, 400}, {-300, -400}, UP, UP);
+	for (int i : {1, -1}) { track("its ramp", {-300, i * 400.0}, {-300, i * 950.0}, UP, 0); track("its station", {-300, i * 950.0}, i > 0 ? at_north[0] : at_other[1], 0, 0); }
+	track("a track to a depot", {-250, D}, {250, 260}, UP, 0); track("level", {250, 260}, {340, 300}, 0, 0); track("another one", {-300, 1400}, {-300, 1477}, 0, 0);
+	auto rails = [&](RailTool tool, Vec2 a, Vec2 b, int every) { RailDraft d; d.tool = tool; d.ax = Mm(a.x); d.ay = Mm(a.y); d.bx = Mm(b.x); d.by = Mm(b.y); d.one_way = true; if (every) { d.drag = true; d.every = every; } r = w.Do({1, BuildRails{d}}, Threads); return r.id; };
+	const uint32_t yards[2] = {rails(RailTool::Depot, {343, 301}, {}, 0), rails(RailTool::Depot, {-300, 1480}, {}, 0)};
+	Check(yards[0] && yards[1] && Decks(w).size() == 11, "two depots, and a deck with many switches", double(Decks(w).size()));
+	rails(RailTool::Signal, {-345, -1}, {345, -1}, 120); must("signals to the east");
+	rails(RailTool::Signal, {365, D + 1}, {-365, D + 1}, 120); must("signals to the west");
+	for (Vec2 p : {Vec2{-480, 2}, Vec2{480, 2}, Vec2{200, -400}, Vec2{-250, D}, Vec2{-180, D}, Vec2{-60, 0}, Vec2{360, 0}, Vec2{300, -950}}) rails(RailTool::Junction, p, {}, 0); // Where none is missing it says so.
+
+	std::map<uint32_t, std::pair<uint32_t, int>> calls; // Of each train: the last station, and how many.
+	const struct { uint32_t yard; uint32_t a, b; } lines[] = {{yards[0], east, west}, {yards[0], south, west}, {yards[0], east, south}, {yards[1], other, north}};
+	for (const auto &l : lines) {
+		std::vector<uint16_t> models(1);
+		for (size_t i = 0; i < TrainModels().size(); i++) if (TrainModels()[i].power && TrainModels()[i].needs == Rail::Plain && OnSale(TrainModels()[i], w.Money()->Today().year)) models[0] = uint16_t(i);
+		for (size_t i = 0; i < TrainModels().size() && models.size() < 4; i++) if (!TrainModels()[i].power && TrainModels()[i].load == Cargo::People && TrainModels()[i].needs == Rail::Plain && OnSale(TrainModels()[i], w.Money()->Today().year)) models.resize(4, uint16_t(i));
+		r = w.Do({1, TrainCommand{BuyTrain{l.yard, models, 0}}}, Threads);
+		const uint32_t id = must("a train");
+		Order a, b;
+		a.target = l.a; b.target = l.b;
+		w.Do({1, TrainCommand{SetOrders{id, {a, b}}}}, Threads); w.Do({1, TrainCommand{RunTrain{id, true}}}, Threads);
+		calls[id] = {};
+	}
+	auto run = [&](int steps) {
+		for (int i = 0; i < steps; i++) { w.Step(&PARALLEL); w.changed.clear(); for (auto &[id, c] : calls) if (const uint32_t at = w.Rail()->trains.at(id).caller.last_station; at != c.first) c = {at, c.second + 1}; }
+	};
+	Random random{7};
+	int built = 0, bridges = 0, late = 0, wrong = 0;
+	for (int i = 0; i < 700 && !wrong; i++) {
+		run(70);
+		const std::string before = Shape(w);
+		const size_t signals = w.Rail()->Plan()->signals.size();
+		const uint32_t what = random.Below(6);
+		const double x = double(random.Below(1100)) - 550, y = double(random.Below(500)) - 400, side = random.Below(2) ? D : 0, more = random.Below(600);
+		if (what < 2) r = Draw(w, Kind::Track, RoadKind::Street, {x, side}, {x + more - 300, y}, 0, what ? UP : 0);
+		else if (what == 2) r = Draw(w, Kind::Track, RoadKind::Street, {x, 300}, {x + more / 3 - 100, -300}, UP, UP);
+		else if (what == 3) r = w.Do({1, Remove{Mm(x), Mm(side)}}, Threads);
+		else if (what == 4) { r = w.Do({1, NewBridge{Mm(x), Mm(side), BridgeKind(1 + random.Below(5))}}, Threads); bridges += r.ok; }
+		else rails(RailTool::Signal, {x, side ? D + 1 : -1}, {}, 0);
+		if (!r.ok) { wrong += Shape(w) != before; continue; }
+		built++;
+		wrong += !Healthy(w, why);
+		run(int(random.Below(60)));
+		r = w.Do({1, Undo{}}, Threads);
+		late += !r.ok;
+		wrong += !r.ok || Shape(w) != before || w.Rail()->Plan()->signals.size() != signals || !Healthy(w, why);
+	}
+	Check(!wrong && built > 200 && bridges > 50, "what is built there can be undone below the trains " + r.message + why, built);
+	Check(late == 0, "also another kind of bridge", bridges);
+	int least = 1000;
+	for (const auto &[id, c] : calls) least = std::min(least, c.second);
+	Check(least >= 6, "and all trains go on over the switches", least);
+	Check(w.Rail()->trains.size() == 4 && SameCopy(w, why), "saved and loaded with traffic on it " + why);
+}
+
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"work", TestWork}, {"draw", TestDraw}, {"locked", TestLocked}, {"road", [] { Share(Kind::Road); }}, {"track", [] { Share(Kind::Track); }}, {"deck", TestDeck}, {"leap", TestLeap}, {"deck_wild1", [] { TestWildDeck(1); }}, {"deck_wild2", [] { TestWildDeck(2); }}, {"deck_wild3", [] { TestWildDeck(3); }}, {"decked_road", [] { Decked(Kind::Road); }}, {"decked_rail", [] { Decked(Kind::Track); }}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"work", TestWork}, {"draw", TestDraw}, {"locked", TestLocked}, {"road", [] { Share(Kind::Road); }}, {"track", [] { Share(Kind::Track); }}, {"deck", TestDeck}, {"leap", TestLeap}, {"deck_wild1", [] { TestWildDeck(1); }}, {"deck_wild2", [] { TestWildDeck(2); }}, {"deck_wild3", [] { TestWildDeck(3); }}, {"decked_road", [] { Decked(Kind::Road); }}, {"decked_rail", [] { Decked(Kind::Track); }}, {"elevated", TestElevated}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
