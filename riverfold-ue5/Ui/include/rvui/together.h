@@ -60,6 +60,7 @@ public:
 	/* ---- Others */
 	enum class Role : uint8_t { Nothing, Alone, Open, Joining, Guest };
 	Role Is() const;
+	std::string Differed() const { return this->guest ? this->guest->Report() : std::string(); } ///< Where the world of this guest became different from the host's, for the makers. Empty: never.
 	std::string Open();                    ///< Lets others in, with the choices of the window. Gives what went wrong, or nothing.
 	void Shut();                           ///< The guests go, and the game goes on.
 	std::string Invitation() const;        ///< One word for a friend. Empty: this game is not open, or has no address.

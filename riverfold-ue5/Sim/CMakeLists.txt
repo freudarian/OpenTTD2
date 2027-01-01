@@ -241,7 +241,7 @@ endforeach()
 # Bridges that open for ships: see Docs/opening-bridges.md.
 add_executable(bridge_test tests/bridge_test.cpp)
 target_link_libraries(bridge_test PRIVATE rv Threads::Threads)
-foreach(part work draw locked road track deck leap deck_wild1 deck_wild2 deck_wild3 decked_road decked_rail)
+foreach(part work draw locked road track deck leap deck_wild1 deck_wild2 deck_wild3 decked_road decked_rail elevated)
     add_test(NAME bridge_${part} COMMAND bridge_test ${part})
 endforeach()
 
