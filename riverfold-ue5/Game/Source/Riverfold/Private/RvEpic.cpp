@@ -142,7 +142,8 @@ namespace
 		{
 			if (Platform) return true;
 			IEOSSDKManager* Library = IEOSSDKManager::Get();
-			const EOS_EResult Result = Library ? Library->Initialize() : EOS_EResult::EOS_NotConfigured;
+			/* The plugin starts the library itself when it loads; UE 5.9 has no Initialize to call here. */
+			const EOS_EResult Result = Library && Library->IsInitialized() ? EOS_EResult::EOS_Success : EOS_EResult::EOS_NotConfigured;
 			if (Result != EOS_EResult::EOS_Success) { Fail(TEXT("the library did not start"), Result); return false; }
 			EOS_Platform_Options Game = {};
 			Game.ApiVersion = EOS_PLATFORM_OPTIONS_API_LATEST;
