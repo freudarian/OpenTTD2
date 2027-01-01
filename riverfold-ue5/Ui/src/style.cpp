@@ -117,7 +117,7 @@ std::string Money(const Figure &f, const Style &s)
 	/* Small amounts keep what comes after the dot, and so do "1.5 m" and "12 k" beside a graph. */
 	if (v >= 1e6 || (v >= 9.995 && f.part.empty())) return Grouped(std::to_string(std::llround(v)), s);
 	const int64_t cents = std::llround(v * 100);
-	std::string part = std::to_string(cents % 100 + 100).substr(1);
+	std::string part = rv::Cut(std::to_string(cents % 100 + 100), 1);
 	if (part == "00") part.clear(); else if (f.part.size() == 1 && part[1] == '0') part.pop_back();
 	return Grouped(std::to_string(cents / 100), s) + (part.empty() ? "" : (s.groups == Style::Groups::Dot ? "," : ".") + part);
 }

@@ -200,7 +200,10 @@ std::vector<std::string> Dispatch::OddOf(const OrderList &list, const Scene &sce
 	uint64_t carries = 0;
 	if (roll) { if (auto r = roll->lists.find(list.id); r != roll->lists.end()) carries = r->second.carries; }
 	else this->Each([&](const Unit &t) { if (t.list == list.id) for (const Hold &h : t.holds) if (h.room > 0) carries |= 1ull << int(h.kind); });
-	if (carries) for (const Order &o : list.orders) if (o.refit != NOTHING) carries |= 1ull << int(o.refit);
+	if (carries) for (const Order &o : list.orders) {
+		if (o.refit != NOTHING) carries |= 1ull << int(o.refit);
+		if (o.any) this->Each([&](const Unit &t) { if (t.list == list.id) carries |= this->CanCarry(t); });
+	}
 	if (carries && stops > 1) {
 		bool loads = false, known = false;
 		for (const Order &o : list.orders) if (o.kind == OrderKind::Station && !o.pass && o.load != Loading::Nothing) if (auto s = scene.stations.all.find(o.target); s != scene.stations.all.end()) {

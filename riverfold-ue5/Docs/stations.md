@@ -35,6 +35,14 @@ Orders to load: what is there, full with all kinds, full with any kind, nothing.
 
 **Another cargo on the way.** An order for a station with `refit` changes the vehicle there, after unloading and before loading. Only what is empty changes: single wagons of a train, or the whole of another vehicle. It costs a 120th part of the price of what changes (a 12th in a depot, with `REFIT_STOP` in tuning.h) and 10 seconds. Without money, or when nothing can carry it, the vehicle goes on with what it had, and `Caller::why` tells the reason for its window. Give `refit` to every stop of the list where it matters: coal there, iron ore back.
 
+**Whatever waits.** An order for a station with `any` (and `refit` NOTHING) changes what is empty for the cargo of which most waits there, at the same price.
+
+- It only takes what it can carry and what another stop of its orders takes, or where it unloads everything. So nothing stays aboard for ever. People and mail must want to go where it goes.
+- Each empty wagon counts what the ones before it already take, so one train can leave with coal and ore. When two cargoes are equal, or nothing waits, it keeps what it has and pays nothing.
+- While it waits for a full load, it looks again once in a second: an empty wagon for whose cargo nothing came takes another one.
+- Cargo that is made near the station begins to wait there as soon as such a vehicle comes. In the original only the cargo that a vehicle carries at that moment does, so at a new station this order finds nothing else there.
+- Only at stations, as in the original: in a depot nothing waits.
+
 ## For the picture
 
 - `Slab`: `line` and `At(s)` for the middle at the height of the top, `width` 4 or 7 m, `left` and `right` (not 0: a track on that side), `stairs` (where the stairs of a footbridge begin, the same on all platforms that were built together), `hall` with `HallAt()` and `HallFront()` for the station building. With `hall_way` not 0 the building stands so far to the left (below 0: right) of the platform, beyond the outer track, and its covered bridge comes down at `HallStairs()` on the platform. Left is `Direction.Left()`, so from x towards y. `PlatformSite` in `Art` has x to the right: check the side once on the screen.
