@@ -26,6 +26,7 @@
 #include "rvart/train.h"
 #include "rvart/way.h"
 #include "rvart/landmark.h"
+#include "rvart/seat.h"
 #include "rvart/leaf.h"
 #include "rvart/life.h"
 #include "rvart/shore.h"
@@ -2799,6 +2800,97 @@ static void Verges()
 	for (int i = piece::FIELD_HEDGE; i <= piece::TALL_LAMP; i++) CHECK(kinds[i] > 0, "%s is never used", PieceAt(i).name.c_str());
 }
 
+static void Carts()
+{
+	LifeView view; view.seconds = 7; view.year = 1910;
+	const Clime climes[] = {Clime::Mild, Clime::Cold, Clime::Hot, Clime::Hot, Clime::Toy};
+	int used[piece::COUNT] = {};
+	std::map<int, size_t> counts; // Triangles.
+	size_t most = 0;
+	for (int world = 0; world < 5; world++) for (int look = 0; look < 256; look += world < 1 ? 1 : 5) {
+		const V3 holds[] = {{0, 0, 0}, {-CART_HOLDS[1], .1, 0}, {-CART_HOLDS[2], .3, 0}};
+		std::vector<Placement> out, alone;
+		PoseCart(static_cast<uint8_t>(look), holds, 3, look * .37, climes[world], world == 2, view, out);
+		PoseCart(static_cast<uint8_t>(look), holds, 0, 0, climes[world], world == 2, view, alone, true);
+		size_t triangles = 0;
+		for (const Placement &p : out) {
+			if (p.piece < 0) continue;
+			used[p.piece]++;
+			if (!counts.count(p.piece)) counts[p.piece] = MakePiece(p.piece).triangles.size();
+			triangles += counts[p.piece];
+			CHECK(std::isfinite(p.frame.o.x + p.frame.x.x + p.frame.z.z) && p.frame.o.x < .1 && p.frame.o.x > -6.6 && std::abs(p.frame.o.y) < 1.8 && p.frame.o.z > -.05 && p.frame.o.z < 3, "%s is not at its cart", PieceAt(p.piece).name.c_str());
+		}
+		most = std::max(most, triangles);
+		for (const Placement &p : alone) CHECK(p.piece < piece::HORSE || p.piece > piece::TOY_HORSE, "An animal after an accident");
+	}
+	for (int i = piece::HORSE; i <= piece::CART_TOY; i++) CHECK(used[i] > 0, "%s is never used", PieceAt(i).name.c_str());
+	std::printf("a cart has at most %zu triangles\n", most);
+	/* A hoof on the ground stands still, and never goes below it. */
+	for (const double speed : {1.3, 3.2}) for (int world = 1; world < 4; world++) {
+		std::vector<V3> before;
+		int down = 0, all = 0;
+		for (int i = 0; i < 400; i++) {
+			const double gone = i * .01;
+			const V3 holds[] = {{gone, 0, 0}, {gone - CART_HOLDS[1], 0, 0}, {gone - CART_HOLDS[2], 0, 0}};
+			std::vector<Placement> out;
+			PoseCart(5, holds, speed, gone, climes[world], world == 2, view, out);
+			std::vector<V3> feet;
+			for (const Placement &p : out) if (p.piece == piece::HORSE_SHIN) feet.push_back(p.frame.At({0, 0, -.52 * p.scale}));
+			CHECK(feet.size() == 4, "%zu legs", feet.size());
+			for (size_t k = 0; k < feet.size(); k++) {
+				all++;
+				CHECK(feet[k].z > -.02 && feet[k].z < .25, "A hoof at %.3f m", feet[k].z);
+				if (i == 0 || feet[k].z > .0005 || before[k].z > .0005) continue;
+				down++;
+				CHECK(std::abs(feet[k].x - before[k].x) < .004, "A hoof slides %.1f mm in 10 at %.1f m/s", (feet[k].x - before[k].x) * 1000, speed);
+			}
+			before = feet;
+		}
+		CHECK(down > all * .3, "Hooves are on the ground for %d of %d", down, all);
+	}
+}
+
+static void TrackSides()
+{
+	auto ground = [](double x, double y) { return 3 * std::sin(x * .02) + 2 * std::sin(y * .03); };
+	int kinds[piece::COUNT] = {};
+	for (int k = 0; k < 160; k++) {
+		TrackSideArt a;
+		a.clime = static_cast<Clime>(k % 4); a.dry = k / 4 % 2; a.seed = k * 7; a.length = 60 + k; a.ground = ground; a.near = k % 3 > 0;
+		a.along = [&](double s) { Frame f; f.o = {0, s, 0}; f.x = {-1, 0, 0}; f.y = {0, -1, 0}; return f; };
+		a.poles = [](double) { return true; };
+		a.taken = [&](double, double y, double room) { return std::abs(y - 42) < room + 5; };
+		a.fenced = [](double, double y) { return y > 90; };
+		const std::vector<Placement> all = BuildTrackSide(a), same = BuildTrackSide(a);
+		CHECK(all.size() > 2 && all.size() == same.size() && all.size() < a.length * 2, "%zu things beside %.0f m of track", all.size(), a.length);
+		int poles = 0, spans = 0;
+		for (const Placement &p : all) {
+			kinds[p.piece]++;
+			poles += p.piece == piece::TRACK_POLE; spans += p.piece == piece::TRACK_SPAN;
+			const double x = -p.frame.o.x;
+			CHECK(x > 3.2 && x < 11.1, "%s stands %.1f m from a track", PieceAt(p.piece).name.c_str(), x);
+			if (p.piece == piece::TRACK_SPAN) {
+				/* Both ends hang where a pole has its caps. */
+				for (const double end : {-20.0, 20.0}) {
+					const V3 q = p.frame.At({0, end * p.stretch.y, 6.35 * p.stretch.z});
+					bool found = false;
+					for (const Placement &o : all) if (o.piece == piece::TRACK_POLE) found |= Len(o.frame.At({0, 0, 6.35}) - q) < .02;
+					CHECK(found, "Wires end in the air at %.1f", q.y);
+				}
+				continue;
+			}
+			CHECK(std::abs(p.frame.o.z - ground(p.frame.o.x, p.frame.o.y)) < .5 && p.frame.z.z > .7, "%s off the ground", PieceAt(p.piece).name.c_str());
+			CHECK(std::abs(p.frame.o.y - 42) > 3, "%s stands on a crossing", PieceAt(p.piece).name.c_str());
+			CHECK(p.piece < piece::FIELD_POST || p.piece > piece::FIELD_RAILS || p.frame.o.y < 90.1, "Two fences at one place");
+		}
+		CHECK(poles >= 2 && spans == poles - 1, "%d poles with %d spans", poles, spans);
+		a.poles = nullptr;
+		for (const Placement &p : BuildTrackSide(a)) CHECK(p.piece != piece::TRACK_POLE && p.piece != piece::TRACK_SPAN, "A pole that nobody asked for");
+	}
+	for (const int i : {piece::TRACK_POLE, piece::TRACK_SPAN, piece::FIELD_WIRES, piece::FIELD_RAILS, piece::HAZEL, piece::CACTUS, piece::JUNGLE, piece::BIRCH, piece::LOLLY}) CHECK(kinds[i] > 0, "%s is never used", PieceAt(i).name.c_str());
+	CHECK(BuildTrackSide({}).empty(), "Something beside no track");
+}
+
 static void Ditches()
 {
 	int parts = 0, wet = 0, all = 0;
@@ -3162,8 +3254,59 @@ static void LocalHalls()
 	d.year = e.year = 2010; const auto now = BuildDepot(d, {}).still; CHECK(std::none_of(now.begin(), now.end(), [](const Placement &p) { return p.piece == piece::SHED_WALL || p.piece == piece::DEPOT_STEEL; }), "a late depot has walls of steel in the cold");
 }
 
+/** In every vehicle the driver sits in the cab, sees the world through the windscreen, and nothing hangs right before the eyes. */
+static void Seats()
+{
+	int cabs = 0, used[static_cast<int>(Cab::End)] = {};
+	std::set<int> hoods;
+	const auto look = [&](const std::string &name, Seat seat, const Frame &at, std::vector<Placement> parts, double least) {
+		if (seat.cab == Cab::None) return;
+		cabs++; used[static_cast<int>(seat.cab)]++;
+		const size_t own = parts.size();
+		const std::vector<Placement> before = parts;
+		PoseRide(seat, {}, at, parts);
+		std::vector<Placement> cab; PoseCab(seat, {}, at, cab);
+		CHECK(parts.size() == own + cab.size() && parts.size() > own, "%s: no piece more or less", name.c_str());
+		int hood = 0; double close = 1e9;
+		for (size_t i = 0; i < own; i++) { if (parts[i].piece >= piece::DRIVER_HOOD && parts[i].piece < piece::BODY_CHEST) { hood++; hoods.insert(parts[i].piece); CHECK(HoodOf(before[i].piece) == parts[i].piece && BodyOfHood(parts[i].piece) == before[i].piece, "%s: its own hood", name.c_str()); } }
+		CHECK(hood >= 1, "%s has a hood", name.c_str());
+		/* Rays to the horizon and a little above it, 11 degrees to each side: below lies the hood. */
+		const V3 eye = at.At(seat.eye); constexpr int N = 5; V3 ray[N * 3]; bool shut[N * 3] = {};
+		for (int i = 0; i < N * 3; i++) ray[i] = at.Way(Norm(V3{1, (i % N - 2) * .1, (i / N) * .05}));
+		for (const Placement &p : parts) if (p.piece >= 0) for (const Triangle &t : MakePiece(p.piece).triangles) {
+			V3 w[3]; for (int i = 0; i < 3; i++) { const V3 q = t.p[i], k = p.stretch * p.scale; w[i] = p.frame.At({q.x * k.x, q.y * k.y, q.z * k.z}) - eye; }
+			const V3 n = Cross(w[1] - w[0], w[2] - w[0]); const double off = -Dot(n, w[0]);
+			if (off <= 0) continue; // It shows its back.
+			for (const V3 &q : w) close = std::min(close, Len(q));
+			for (int i = 0; i < N * 3; i++) if (!shut[i] && Dot(n, ray[i]) < 0) shut[i] = Dot(Cross(w[0], w[1]), ray[i]) <= 0 && Dot(Cross(w[1], w[2]), ray[i]) <= 0 && Dot(Cross(w[2], w[0]), ray[i]) <= 0;
+		}
+		const int free = static_cast<int>(std::count(std::begin(shut), std::end(shut), false));
+		CHECK(free >= least * N * 3, "%s: only %d of %d rays go out of the window", name.c_str(), free, N * 3);
+		CHECK(close > .28, "%s: something %.2f m before the eyes", name.c_str(), close);
+	};
+	for (int i = 0; i < static_cast<int>(Road::End); i++) for (int turned = 0; turned < 2; turned++) {
+		RoadArt a; a.road = static_cast<Road>(i); a.turned = turned; if (turned && !SeatOf(a.road).both) continue;
+		std::vector<V3> holds; for (double b : HoldsOf(a.road)) holds.push_back({40 - b, 7, 2});
+		std::vector<Placement> parts; PoseRoad(a, holds, 3, parts); look("road vehicle " + std::to_string(i) + (turned ? " turned" : ""), SeatOf(a.road), SeatFrame(a.road, holds), parts, .6);
+	}
+	for (int i = 0; i < static_cast<int>(Car::End); i++) for (int way = 0; way < 4; way++) {
+		CarArt a; a.car = static_cast<Car>(i); a.toy = way & 1; const bool back = way & 2; const CarSize size = SizeOf(a.car);
+		Frame f, b; f.o = {size.pivot, 0, 0}; b.o = {-size.pivot, 0, 0};
+		std::vector<Placement> parts; PoseCar(a, f, b, 3, parts);
+		Seat seat = SeatOf(a.car); const Frame at = SeatFrame(seat, BodyOf(a, f, b), {back ? -1.0 : 1.0, 0, 0}, size.length);
+		if (back) CHECK(at.x.x < -.99 && (seat.cab != Cab::None || at.At(seat.eye).x < -size.length / 2), "car %d: from its other end", i);
+		look("car " + std::to_string(i) + (a.toy ? " in the toy world" : "") + (back ? ", backwards" : ""), seat, at, parts, .6);
+	}
+	for (int i = 0; i < static_cast<int>(Boat::End); i++) { BoatArt a; a.boat = static_cast<Boat>(i); a.fill = 1; std::vector<Placement> parts; PoseBoat(a, {}, parts); look("ship " + std::to_string(i), SeatOf(a.boat), {}, parts, .6); }
+	for (int i = 0; i < static_cast<int>(Plane::End); i++) { PlaneArt a; a.plane = static_cast<Plane>(i); a.turns = .3; std::vector<Placement> parts; PosePlane(a, {}, parts); look("aircraft " + std::to_string(i), SeatOf(a.plane), {}, parts, a.plane == Plane::Dandelion ? .25 : .5); }
+	CHECK(hoods.size() == piece::DRIVER_HOODS, "%zu of %d hoods are used", hoods.size(), static_cast<int>(piece::DRIVER_HOODS));
+	for (int i = 1; i < static_cast<int>(Cab::End); i++) CHECK(used[i] > 0, "nobody uses cab %d", i);
+	std::printf("%d views from a driver's place\n", cabs);
+}
+
 int main()
 {
+	Seats();
 	Lanes();
 	LocalHalls();
 	LocalBuildings();
@@ -3176,6 +3319,8 @@ int main()
 	Nooks();
 	Verges();
 	Ditches();
+	TrackSides();
+	Carts();
 	StreetWorlds();
 	StreetLamps();
 	Boarding();

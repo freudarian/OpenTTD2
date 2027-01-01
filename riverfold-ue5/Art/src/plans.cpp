@@ -1,3 +1,4 @@
+#include "rvart/seat.h"
 #include "rvart/harbour.h"
 #include "rvart/street.h"
 #include <algorithm>
@@ -425,7 +426,7 @@ double LightScale(const Shape &s)
 bool KeepsBare(int i)
 {
 	using namespace piece;
-	return (i >= COW && i <= HEN) || i == LUGGAGE || i == DUCK || i == GULL || (i >= WAITER_A && i <= WAITER_D) || (i >= BODY_GENT && i <= BUTTERFLY) || (i >= BODY_SUIT_A && i <= DEER_SHIN) || (i >= BODY_LONG && i <= PHONE) || (i >= BODY_CHEST && i < COUNT) || (i >= SHEEP && i <= PIG) || (i >= SAIL_LEFT && i <= SAIL_RIGHT) || i == ROWER || i == OAR || i == SWAN_BOAT || i == ANGLER || i == GREY_HERON || i == FISH ||
+	return (i >= COW && i <= HEN) || i == LUGGAGE || i == DUCK || i == GULL || (i >= WAITER_A && i <= WAITER_D) || (i >= BODY_GENT && i <= BUTTERFLY) || (i >= BODY_SUIT_A && i <= DEER_SHIN) || (i >= BODY_LONG && i <= PHONE) || (i >= HORSE && i <= TOY_HORSE) || (i >= BODY_CHEST && i < COUNT) || (i >= SHEEP && i <= PIG) || (i >= SAIL_LEFT && i <= SAIL_RIGHT) || i == ROWER || i == OAR || i == SWAN_BOAT || i == ANGLER || i == GREY_HERON || i == FISH ||
 		(i >= HAMMER && i <= HAND_FLAG) || i == CONFETTO || (i >= LOAD_BOX && i <= STRONG_BOX) || i == LOAD_PIG;
 }
 
@@ -531,9 +532,12 @@ Piece PieceAt(int i)
 		"Local_Hangar_Cold_Small", "Local_Hangar_Cold_Middle", "Local_Hangar_Cold_Large", "Local_Hangar_Desert_Small", "Local_Hangar_Desert_Middle", "Local_Hangar_Desert_Large", "Local_Hangar_Rain_Small", "Local_Hangar_Rain_Middle", "Local_Hangar_Rain_Large", "Local_Bay_City_Cold", "Local_Bay_City_Desert", "Local_Bay_City_Desert_Porch", "Local_Bay_City_Rain", "Local_Bay_City_Rain_High", "Local_Bay_Large_Cold", "Local_Bay_Large_Desert", "Local_Bay_Large_Desert_Porch", "Local_Bay_Large_Rain", "Local_Bay_Large_Rain_High", "Local_End_Cold", "Local_End_Desert", "Local_End_Rain",
 		"Lane_Cloth", "Lane_Arch",
 		"Stairs_Cold", "Stairs_Desert", "Stairs_Rain", "Stairs_Toy", "Footbridge_Cold", "Footbridge_Desert", "Footbridge_Rain", "Footbridge_Toy",
-		"Statue_Cold", "Statue_Desert", "Statue_Rain", "Statue_Toy", "Owner_Statue_Cold", "Owner_Statue_Desert", "Owner_Statue_Rain", "Owner_Statue_Toy",
+		"Statue_Cold", "Statue_Desert", "Statue_Rain", "Statue_Toy", "Owner_Statue_Cold", "Owner_Statue_Desert", "Owner_Statue_Rain", "Owner_Statue_Toy", "Track_Pole", "Track_Span",
+		"Horse", "Horse_Head", "Donkey_Head", "Ox_Body", "Ox_Head", "Horse_Arm", "Horse_Thigh", "Horse_Shin", "Toy_Horse", "Cart_Shafts", "Cart_Reins", "Cart_Dray", "Cart_Van", "Cart_Carriage", "Cart_Shade", "Cart_Hoop", "Cart_Toy",
+		"Cab_Brass", "Cab_Round", "Cab_Modern", "Cab_Tram", "Cab_Steam", "Cab_Desk", "Cab_Wheelhouse", "Cab_Bridge", "Cab_Cockpit", "Cab_Toy", "Cab_Needle", "Cab_Wheel_Brass", "Cab_Wheel_Round", "Cab_Wheel_Modern", "Cab_Wheel_Toy", "Cab_Helm", "Cab_Crank", "Cab_Regulator", "Cab_Lever", "Cab_Yoke",
 	};
-	static_assert(std::size(OTHER) == piece::BODY_CHEST - piece::WINDOW);
+	static_assert(std::size(OTHER) == piece::DRIVER_HOOD - piece::WINDOW);
+	if (i >= piece::DRIVER_HOOD && i < piece::BODY_CHEST) return {"Hood_" + PieceAt(BodyOfHood(i)).name};
 	if (i >= piece::BODY_CHEST && i < piece::COUNT) return {PieceAt(piece::BodyOf((i - piece::BODY_CHEST) % piece::BODY_KINDS)).name + (i < piece::BODY_HEAD ? "_Chest" : "_Head")};
 	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
 	if (i < piece::FEET) return {std::string("Roof_") + BODY[(i - piece::ROOFS) / COVERS] + "_" + COVER[(i - piece::ROOFS) % COVERS]};
@@ -620,6 +624,7 @@ bool LiesFlat(int i)
 
 int DetailOf(int i)
 {
+	if (i == piece::TRACK_POLE || i == piece::TRACK_SPAN) return i == piece::TRACK_POLE ? 2 : 3;
 	if (i >= piece::GLASS_PANEL && i < piece::BODY_CHEST) return i == piece::LANE_CLOTH || (i >= piece::STAIRS_COLD && i <= piece::STATUE_TOY) ? 1 : 0;
 	if (i >= piece::BODY_SUIT_A) return i == piece::VINE || i == piece::STREET_CLOCK ? 2 : 3;
 	if (i >= piece::STATION_BLOCKS) return 0;

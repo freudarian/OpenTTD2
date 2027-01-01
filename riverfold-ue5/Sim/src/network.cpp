@@ -1466,10 +1466,12 @@ struct Planner {
 					for (double d = 20; d <= 600; d += 10) { const Vec2 q = c.p + way * d; const double ground = this->land.Height(q.x, q.y), water = this->land.Water(q.x, q.y, ground); if (this->Climb(c, std::max(0.0, low - ground - this->rules.drop)) + 10 <= d && water == Terrain::NO_WATER) return d; }
 					return 0.0;
 				};
-				const double from = far((p.path.At(0) - c.p).Unit()), to = far((p.path.At(p.length) - c.p).Unit()), up = std::ceil(low - std::min(p.line.front().z, p.line.back().z));
+				const double from = far((p.path.At(0) - c.p).Unit()), to = far((p.path.At(p.length) - c.p).Unit());
+				/* Or each end as high as the bridge must be. On a hill the two are not the same: both the same metres higher would be too steep. */
+				const double begin = std::max(0.0, std::ceil(low - p.line.front().z + p.draft.a_up / 1000.0)), end = std::max(0.0, std::ceil(low - p.line.back().z + p.draft.b_up / 1000.0));
 				const char *const what = e.kind == Kind::Track ? "track" : "road";
-				if (from > 0 && to > 0) this->Fail(this->Point(c.s), "No room to climb over this %s. Begin the bridge %.0f m before it, and end it %.0f m behind it. Or begin and end it up to %.0f m higher.", what, from, to, up);
-				else this->Fail(this->Point(c.s), "The land is too low here to climb over this %s. Begin and end the bridge up to %.0f m higher.", what, up);
+				if (from > 0 && to > 0) this->Fail(this->Point(c.s), "No room to climb over this %s. Begin the bridge %.0f m before it, and end it %.0f m behind it. Or begin it %.0f m above the ground and end it at %.0f m.", what, from, to, begin, end);
+				else this->Fail(this->Point(c.s), "The land is too low here to climb over this %s. Begin the bridge %.0f m above the ground and end it at %.0f m.", what, begin, end);
 			}
 			if (this->Foreign(e) && e.kind == Kind::Track) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "This track belongs to another company. To cross it with a bridge, begin about %.0f m before it, and end as far behind it.", std::ceil((RulesOf(Kind::Track).room + tune::DECK_THICK) / this->rules.grade / 10) * 10); }
 			if (e.kind != p.draft.kind && this->around && !this->around->level_crossings) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "In this game roads and tracks may not cross at the same height. Use a bridge or a tunnel."); }

@@ -155,6 +155,53 @@ static void TestPhoto()
 	Check(name == "Riverfold AB Zwölf 1962-03-04 2.png", "a name for a file: " + name);
 }
 
+static void TestDriver()
+{
+	const auto dot = [](Vec3 a, Vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; };
+	const auto seat = [](double at, double way) { Driver::Seat s; s.eye = {at, 0, 2}; s.x = {std::cos(way), std::sin(way), 0}; s.y = {-std::sin(way), std::cos(way), 0}; return s; };
+	Driver d;
+	Check(!d.Inside(), "nobody sits there yet");
+	d.Step(FRAME, seat(0, 0));
+	Check(d.Inside() && d.Dark() == 1, "the eyes are closed while one sits down");
+	for (int i = 0; i < 60; i++) d.Step(FRAME, seat(i * .5, 0));
+	Driver::Seat s = d.From(seat(30, 0));
+	Check(d.Dark() == 0 && s.eye.x == 30 && std::abs(s.x.z + std::sin(.08)) < 1e-9 && s.x.y == 0, "it looks ahead, a little down");
+	d.Turn(1, .2);
+	for (int i = 0; i < 60; i++) d.Step(FRAME, seat(30, 0));
+	s = d.From(seat(30, 0));
+	Check(std::abs(std::atan2(s.x.y, s.x.x) - 1) < 1e-4 && std::abs(s.x.z - std::sin(.12)) < 1e-4 && std::abs(dot(s.x, s.y)) + std::abs(dot(s.y, s.z)) + std::abs(dot(s.z, s.x)) < 1e-9 && std::abs(dot(s.z, s.z) - 1) < 1e-9 && s.z.z > .9 && d.Aside(), "the mouse turns the head");
+	d.Turn(20, 20);
+	for (int i = 0; i < 90; i++) d.Step(FRAME, seat(30, 0));
+	s = d.From(seat(30, 0));
+	Check(std::abs(std::atan2(s.x.y, s.x.x) - 2.1) < 1e-3 && s.z.z > .7, "not further than a neck");
+	d.LookAhead();
+	const double wide = d.Lens(16.0 / 9);
+	Check(std::abs(wide - 79.3) < .5 && d.Lens(21.5 / 9) > wide, "as wide as the screen", wide);
+	d.Zoom(100);
+	for (int i = 0; i < 60; i++) d.Step(FRAME, seat(30, 0));
+	Check(d.Lens(16.0 / 9) < 40 && !d.Aside(), "nearer");
+	d.Step(FRAME, seat(30, 3.1));
+	Check(d.Dark() == 1 && d.From(seat(30, 3.1)).x.x < -.9, "a train turns round: dark for a moment");
+	for (int i = 0; i < 40; i++) d.Step(FRAME, seat(30, 3.1));
+	Check(d.Dark() == 0, "and open again");
+	d.Step(FRAME, {});
+	Check(d.Inside() && d.Dark() > 0 && d.From({}).eye.x == 30, "into a depot");
+	for (int i = 0; i < 90; i++) d.Step(FRAME, {});
+	Check(!d.Inside() && d.Dark() == 0, "then one looks from outside");
+	d.Step(FRAME, seat(50, 0));
+	Check(d.Inside() && d.Dark() == 1, "until it comes out");
+
+	auto w = Busy(3);
+	const auto dash = [&](Kind kind, const auto &list) { for (const auto &[id, u] : list) { const Dash x = DashOf(*w, uint8_t(kind), id); if (x.name.empty() || x.status.empty() || x.most < 2 || x.full < 0 || x.full > 1 || u.speed > x.most * 1.2) { Check(false, u.name + ": its dials", x.most); return; } } Check(!list.empty(), "dials", double(list.size())); };
+	dash(Kind::Train, w->Rail()->trains); dash(Kind::Road, w->Roads()->vehicles); dash(Kind::Ship, w->Fleet()->ships); dash(Kind::Plane, w->Air()->planes);
+	Check(DashOf(*w, uint8_t(Kind::Train), 999999).name.empty(), "a train that is gone has none");
+	Ask me;
+	me.company = me.player = w->Money()->companies.begin()->first; me.window = Window::Vehicle; me.kind = uint8_t(Kind::Train); me.about = w->Rail()->trains.begin()->first;
+	int seats = 0;
+	for (const Part &p : Make(*w, me).parts) for (const Button &b : p.buttons) if (b.act.look && b.act.look->drive) seats += b.act.look->follow == me.about;
+	Check(seats == 1, "a button in its window", seats);
+}
+
 static void TestWindows()
 {
 	auto w = Busy(3);
@@ -198,6 +245,7 @@ int main(int count, char **args)
 	const std::string part = count > 1 ? args[1] : "";
 	if (part.empty() || part == "tour") rvui::TestTour();
 	if (part.empty() || part == "chase") rvui::TestChase();
+	if (part.empty() || part == "driver") rvui::TestDriver();
 	if (part.empty() || part == "glass") rvui::TestGlass();
 	if (part.empty() || part == "photo") rvui::TestPhoto();
 	if (part.empty() || part == "windows") rvui::TestWindows();

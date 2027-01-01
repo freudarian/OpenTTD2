@@ -479,8 +479,10 @@ void ARvPlayer::EndUi(const FUiWork& Work)
 		}
 		if (Act.look)
 		{
+			if (IsDriving()) RideAlong(nullptr);
 			GoTo(FVector2D(Act.look->p.x, Act.look->p.y), Act.look->far);
 			if (Act.look->follow) { Chosen = Act.look->follow; bFollow = true; }
+			if (const rvui::Way Ride = rvui::Way::Ride; Act.look->follow && Act.look->drive) RideAlong(&Ride);
 		}
 		if (Act.close) { ClosePane(PaneOf(Slot)); return; }
 	}

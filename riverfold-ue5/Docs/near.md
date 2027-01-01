@@ -14,6 +14,7 @@ Building sites, headquarters, signs and so on change more often than houses, so 
 | `-RvNoPoints` | boards of waypoints, with their name | |
 | `-RvNoBanks` | jetties, beach huts, reeds, stones, plants, anglers, small boats | any water, below 380 m |
 | `-RvNoFences` | posts and wires (rails in the north and the toy world) on both sides of a track through fields | `FencesOf`, below 420 m |
+| `-RvNoTrackSides` | telegraph poles with wires, a fence with gaps, shrubs and tall grass on both sides of a track outside towns | `TrackSides` in RvNear.cpp, `BuildTrackSide` in fence.cpp, below 900 m; grass, wires and fences below 330 m |
 | `-RvNoVerges` | hedges, walls, wild flowers and rows of trees along country roads; trees and lamps along avenues outside towns; rails, posts and lamps along highways | `Verges`, below 900 m; any road between two towns |
 | `-RvNoDitches` | ditches beside tracks, below 420 m, and beside country roads, avenues and highways, together with their verges. Needs the new material `M_Ditch` (`dev.sh assets`) | `Ditches` and `Verges`; a level road between two towns. One mesh for each piece of line |
 | `-RvNoRocks` | loose rocks with small stones and plants | `StonesIn`, below 420 m |
@@ -782,3 +783,19 @@ To check in Unreal: the walk from the side at 5 m; the step at 45 m where elbows
 shortcut: whoever goes around the outside of a bend by somebody's hand drags a foot a little, change this if it is seen. From further away short sleeves look long, and children have no winter clothes.
 
 Clip: project file riverfold-art/unreal-life/people-up-close.mp4.
+
+## Sides of tracks (version 47)
+
+Joris chose it on 2027-01-01 from riverfold-art/unreal-life/track-sides-idea.png in the project files. Measured from the middle of the track: ditch at 4.15 m, grass from 3.3 to 6.4 m, poles at 5.75 m, fence at 6.6 m, shrubs from 7.6 to 11 m. No fence where a field of a farm has one already, none in the south. Nothing stands at a platform, on a road, in water, in a town (three buildings within 45 m) or where the land is more than 1.4 m above or below the track: `Full` and `Slopes` decide there.
+
+The poles keep to one side of the whole line, also where its pieces run the other way, and two tracks beside each other have one line of poles, at their outer side. Monorails and maglevs have none. The wires end where a line turns through the angle in `Art.poles`, at a station and at a junction.
+
+Cost, counted in the full world from 30, 100 and 500 m above a line: 156, 430 and 580 more pieces in the picture, about 0.25, 0.25 and 0.05 M more triangles drawn. Not measured on a graphics card.
+
+## Horses and carts (version 47)
+
+`PoseCart` in rvart/road.h (cart.cpp, models in cart_models.cpp), beside `PoseCar`. 6.5 m from nose to tail, `CART_HOLDS`. Horses in the mild and the cold world with a baker's van, a carriage for people or an open wagon with eight loads; donkeys with a shade cloth in the desert; oxen with a roof of palm leaves in the rainforest; a wooden horse on wheels with balls in the toy world. Kind, load, coat and paint follow from `look`. Picture: riverfold-art/unreal-life/horses-and-carts.png in the project files.
+
+An animal walks up to 1.7 m/s and trots above that, except the ox. A hoof on the ground stands still within 0.4 mm for each centimetre (test `Carts`). In a bend the feet slide a little to the side, and for half a second between a walk and a trot. Drivers and passengers are the people of `PoseSitter`, so they follow the decade and are only there within its distance.
+
+Cost, counted: at most 101,000 triangles for a cart with its people and load up close, all in pieces that the far shapes cover. Not measured on a graphics card.

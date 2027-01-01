@@ -182,6 +182,7 @@ void ARvPlayer::Play(float Delta)
 	/* Escape closes what is open. With nothing open and no tool in hand, it brings the main menu. */
 	if (Hit(EKeys::Escape) && bMenu && !Panes.Num()) World->Loop().Escape(); // A window over the menu closes first.
 	else if (Hit(EKeys::Escape) && bHidden) bHidden = false;
+	else if (Hit(EKeys::Escape) && IsDriving()) RideAlong(nullptr);
 	else if (Hit(EKeys::Escape) && DropLoad()) {}
 	else if (Hit(EKeys::Escape) && (bUiAsked || HasHand() || Bench.bar.window != rvui::Window::None) && EscapeUi()) {}
 	else if (Hit(EKeys::Escape)) { if (Panes.Num() && Panes.Last().bShelf) EscapeUi(); else if (Sheet && !bChain) OpenSheet(RvNoSheet); else if (bChain) EndChain(); else if (Tool != RvLook) ChooseTool(RvLook); else if (Panes.Num()) EscapeUi(); else if (bChart) ShowMap(false); else if (!bTest) PoseThen([](rvui::GameLoop& Game) { Game.ToMenu(); }); }

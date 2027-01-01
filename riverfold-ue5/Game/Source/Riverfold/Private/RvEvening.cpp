@@ -162,6 +162,13 @@ void URvEvening::Look()
 	const rvui::Together& With = Game->together;
 	const rvui::Together::Role Role = With.Is();
 	Now.bGuest = Role == rvui::Together::Role::Guest;
+	/* Two worlds that became different: only this text says where, and after the next loading nothing else shows it. */
+	static size_t Differed = 0;
+	if (const std::string Why = With.Differed(); Why.size() != Differed)
+	{
+		if (Why.size() > Differed) { const FString Text = UTF8_TO_TCHAR(Why.c_str() + Differed); UE_LOG(LogTemp, Warning, TEXT("Riverfold: the worlds differ. %s"), *Text); RvNote(TEXT("The worlds differ. ") + Text); }
+		Differed = Why.size();
+	}
 	const int32 Here = int32(Role) * 2 + With.Ended();
 	if (Here != WasHere) { WasHere = Here; Visit++; Answers.clear(); }
 	Now.bOthers = Now.bGuest || Role == rvui::Together::Role::Open;

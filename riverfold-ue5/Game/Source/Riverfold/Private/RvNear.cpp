@@ -20,7 +20,7 @@ using namespace rv;
 
 const TCHAR* RvNearName(ERvNear What)
 {
-	static const TCHAR* Names[] = {TEXT("Sites"), TEXT("Works"), TEXT("Heads"), TEXT("Statues"), TEXT("Points"), TEXT("Banks"), TEXT("Goods"), TEXT("Feasts"), TEXT("Walls"), TEXT("Tolls"), TEXT("Rings"), TEXT("RoadSigns"), TEXT("WordSigns"), TEXT("LandPosts"), TEXT("Closed"), TEXT("Fences"), TEXT("Rocks"), TEXT("Verges"), TEXT("Ditches"), TEXT("TreeFeet"), TEXT("Slopes"), TEXT("Views"), TEXT("Greats"), TEXT("Paths"), TEXT("Stairs"), TEXT("Corners"), TEXT("Hedges")};
+	static const TCHAR* Names[] = {TEXT("Sites"), TEXT("Works"), TEXT("Heads"), TEXT("Statues"), TEXT("Points"), TEXT("Banks"), TEXT("Goods"), TEXT("Feasts"), TEXT("Walls"), TEXT("Tolls"), TEXT("Rings"), TEXT("RoadSigns"), TEXT("WordSigns"), TEXT("LandPosts"), TEXT("Closed"), TEXT("Fences"), TEXT("Rocks"), TEXT("Verges"), TEXT("Ditches"), TEXT("TreeFeet"), TEXT("Slopes"), TEXT("Views"), TEXT("Greats"), TEXT("Paths"), TEXT("Stairs"), TEXT("Corners"), TEXT("Hedges"), TEXT("TrackSides")};
 	static_assert(UE_ARRAY_COUNT(Names) == int32(ERvNear::COUNT));
 	return Names[int32(What)];
 }
@@ -59,6 +59,7 @@ TSharedPtr<const FRvMore, ESPMode::ThreadSafe> TakeMore(const World& W, const FR
 {
 	const Economy* E = W.Money();
 	if (!E) return nullptr;
+	RvTakePaints(*E);
 	TSharedRef<FRvMore, ESPMode::ThreadSafe> M = MakeShared<FRvMore, ESPMode::ThreadSafe>();
 	M->Lands = W.Bought();
 	for (const auto& [Id, D] : W.Trouble().now) M->Troubles.push_back(D);
@@ -157,6 +158,7 @@ struct FFinder
 	FRvNearFound Out;
 	TSet<uint64> Seen;
 	const double Began = FPlatformTime::Seconds();
+	const uint32 Paints = RvPaintTurn();
 	struct FSlabAt { const Slab* S; Vec2 M; double Length; };
 	TArray<FSlabAt> Slabs;                             ///< Platforms and docks, with their middle.
 	bool bLines = true;                                ///< Whether roads, tracks or canals are near the bank that is being made.
@@ -171,6 +173,7 @@ struct FFinder
 	FRvThingPtr Want(ERvNear What, uint64 Id, const FVector& P, uint32 State, double Size = 0)
 	{
 		if (!RvHas(What) || (What == ERvNear::Slope && Ask.bNoSlopes)) return nullptr;
+		State = Join(State, Paints); // Most of them show a colour of a company.
 		const uint64 Key = uint64(What) << 56 | Id;
 		const TPair<uint32, uint8>* Have = Ask.Have.Find(Key);
 		const double Far = FMath::Max(0.0, FVector::Dist(P, Ask.Eye) - Size) / Ask.Reach;
@@ -1196,6 +1199,73 @@ struct FFinder
 		}
 	}
 
+	/* ---- What grows and stands beside tracks outside towns: fences, shrubs, tall grass and telegraph poles. ---- */
+	void TrackSides()
+	{
+		if (!RvHas(ERvNear::TrackSide) || !Now.Map) return;
+		constexpr double PART = 200; // As in Slopes.
+		const art::Clime Clime = RvClimeOf(Now.Map.get());
+		const double R = FarOf(ERvNear::TrackSide) * 1.12;
+		const Place Here = Around();
+		for (const uint32 Id : Edges(R))
+		{
+			const Edge* E = Now.Net->GetEdge(Id);
+			if (!E || E->kind != Kind::Track || E->Length() < 12) continue;
+			const int32 Parts = FMath::CeilToInt32(E->Length() / PART);
+			const double Long = E->Length() / Parts;
+			FBeside L;
+			uint32 Line = 0;
+			std::vector<Vec3> Posts; // Fences of fields, see Fences().
+			bool bGathered = false;
+			for (int32 Part = 0; Part < Parts; Part++)
+			{
+				const double From = Part * Long;
+				const Vec3 Mid = E->At(From + Long / 2);
+				if (Away(Mid.x, Mid.y) - Long / 2 > R * Ask.Reach) continue;
+				if (Now.Homes && Now.Homes->Near({Mid.x - 45, Mid.y - 45}, {Mid.x + 45, Mid.y + 45}).size() >= 3) continue; // Gardens.
+				if (!Line)
+				{
+					Line = AroundLine(*E, Join(uint32(E->crossings.size()), E->Length()), L) | 1;
+					if (Now.Sites) for (const SitePtr& S : *Now.Sites) if (SpecOf(S->kind).fields && (S->Middle() - E->At(E->Length() / 2).XY()).Length() < E->Length() / 2 + 600) Line = Join(Line, S->id) | 1;
+				}
+				FRvThingPtr T = Want(ERvNear::TrackSide, uint64(Id) << 8 | uint64(Part & 255), ToV(Mid), Line, Long / 2);
+				if (!T) continue;
+				if (!bGathered)
+				{
+					bGathered = true;
+					Gather(L, 13);
+					std::vector<Field> All;
+					if (RvHas(ERvNear::Fence) && Now.Sites) for (const SitePtr& S : *Now.Sites) if (SpecOf(S->kind).fields && (S->Middle() - E->At(E->Length() / 2).XY()).Length() < E->Length() / 2 + 600) for (const Field& F : FieldsOf(*S, Here)) All.push_back(F);
+					for (const std::vector<Vec3>& One : FencesOf(*E, All, Here)) Posts.insert(Posts.end(), One.begin(), One.end());
+				}
+				for (int32 Side = 0; Side < 2; Side++)
+				{
+					art::TrackSideArt Art;
+					Art.length = Long; Art.seed = (uint64(Id) << 9 | uint64(Part)) * 2 + Side; Art.clime = Clime; Art.near = T->Level >= 3;
+					Art.dry = Clime != art::Clime::Hot || RvDryAt(Land, Mid.XY());
+					Art.along = [E, Side, From, Long](double At) {
+						const double Where = From + FMath::Clamp(At, 0.0, Long);
+						const Vec2 Out2 = E->path.Direction(Where).Left() * (Side ? 1.0 : -1.0), Q = E->path.At(Where);
+						art::Frame F;
+						F.o = {Q.x, Q.y, E->Z(Where)};
+						F.x = {Out2.x, Out2.y, 0};
+						F.y = {-Out2.y, Out2.x, 0};
+						return F;
+					};
+					/* One side for the whole line, also where its pieces run the other way: to the left of who travels to this half of the compass. Of two tracks beside each other, the outer one has the poles. */
+					if (E->rail == Rail::Plain || E->rail == Rail::Electric) Art.poles = [E, Side, From](double At) {
+						const Vec2 D = E->path.Direction(From + At);
+						return (D.x * 0.94 + D.y * 0.34 > 0) == (Side == 1); // An odd angle: many lines lead straight north or east.
+					};
+					Art.ground = [this](double X, double Y) { return Land.Height(X, Y); };
+					Art.taken = [this, &L](double X, double Y, double Room) { return Full(L, X, Y, Room); };
+					Art.fenced = [&Posts](double X, double Y) { for (const Vec3& P : Posts) if (FMath::Abs(P.x - X) < 4 && FMath::Abs(P.y - Y) < 4) return true; return false; };
+					T->Add(art::BuildTrackSide(Art));
+				}
+			}
+		}
+	}
+
 	/* ---- The banks beside tracks and roads outside towns. ---- */
 	void Slopes()
 	{
@@ -1635,7 +1705,7 @@ struct FFinder
 
 	void All()
 	{
-		Sites(); Greats(); Works(); Heads(); Statues(); Points(); Goods(); Feasts(); Walls(); Roads(); Property(); Banks(); Fences(); Rocks(); Hedges(); Feet(); Verges(); Ditches(); Slopes(); Views(); Stops(); Stairs();
+		Sites(); Greats(); Works(); Heads(); Statues(); Points(); Goods(); Feasts(); Walls(); Roads(); Property(); Banks(); Fences(); TrackSides(); Rocks(); Hedges(); Feet(); Verges(); Ditches(); Slopes(); Views(); Stops(); Stairs();
 		for (const auto& [Key, State] : Ask.Have) if (!Seen.Contains(Key)) Out.Gone.Add(Key);
 	}
 };

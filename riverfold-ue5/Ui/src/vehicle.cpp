@@ -266,6 +266,9 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 		work.buttons.push_back(run);
 	}
 	work.buttons.push_back(Press(2, "Camera", "Follow", "The camera goes with it", show));
+	Act drive = show;
+	drive.look->drive = true;
+	work.buttons.push_back(Grey(Press(16, "Drive", "Driver's seat", "See the world as its driver does", drive), no));
 	{
 		Ask view = About(ask, Window::View, kind, u.id);
 		view.tab = int32_t(Way::Beside);

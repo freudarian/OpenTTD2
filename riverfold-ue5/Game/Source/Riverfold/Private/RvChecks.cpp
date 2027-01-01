@@ -143,7 +143,7 @@ void ARvPlayer::PressChecks(float Delta)
 	auto LookAt = [this, Do, Wait, Until](std::function<FVector()> Where, double Far, double InPitch) {
 		Do([this, Where, Far, InPitch] {
 			const FVector P = Where();
-			CloseUi(); ChooseTool(RvLook); bFollow = false;
+			CloseUi(); ChooseTool(RvLook); RideAlong(nullptr); bFollow = false;
 			Focus = WantedFocus = FVector(P.X, P.Y, 0); Distance = WantedDistance = Far; Yaw = WantedYaw = P.Z; Pitch = WantedPitch = InPitch;
 			FocusHeight = World->Surface(P.X, P.Y);
 		});
@@ -991,17 +991,19 @@ void ARvPlayer::PressChecks(float Delta)
 					});
 					LookAt([] { return Run().Mark; }, Far, Slope);
 				}
-				else if (Act == TEXT("follow"))
+				else if (Act == TEXT("follow") || Act == TEXT("drive"))
 				{
-					Do([this, Check, Name, Turn, Id = uint32(Number(10))] {
+					Do([this, Check, Name, Turn, bDrives = Act == TEXT("drive"), Id = uint32(Number(10))] {
 						FVector P, F;
 						const bool bThere = World->TrainAt(Id, P, F);
 						Check(bThere, Name + TEXT(": it is on its way"));
 						if (!bThere) return;
 						Chosen = Id; bFollow = true;
 						Yaw = WantedYaw = FMath::RadiansToDegrees(FMath::Atan2(F.Y, F.X)) + Turn;
+						if (const rvui::Way Ride = rvui::Way::Ride; bDrives) RideAlong(&Ride);
 					});
 					Until(12, [this] { return World->IsComplete(); });
+					if (Act == TEXT("drive")) return [this] { return IsDriving() && World->Driven.Is.IsSet(); };
 				}
 				else if (Act == TEXT("line"))
 				{
@@ -1050,7 +1052,11 @@ void ARvPlayer::PressChecks(float Delta)
 						Do([this, Check, Name] { Check(BenchDone == Run().Before + 1, Name + TEXT(": its tool built it. ") + Message); });
 						return [] { return true; };
 					}
-					auto Refused = [this] { return Seen.shown && !Seen.ok && !Seen.problem.empty() && BenchDone == Run().Before; };
+					/* No window lies over the place of the mouse, where the reason stands. */
+					auto Refused = [this, InSight] {
+						FVector2D At;
+						return Seen.shown && !Seen.ok && !Seen.problem.empty() && BenchDone == Run().Before && HeldAt && InSight(*HeldAt, At) && !Panes.ContainsByPredicate([&](const FPane& P) { return P.Box.bIsValid && P.Box.IsInside(At); });
+					};
 					Until(30, Refused);
 					return Refused;
 				}
