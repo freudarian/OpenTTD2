@@ -2055,6 +2055,7 @@ void Panels()
 		for (int i = 0; i < static_cast<int>(Skin::End); i++) for (double k : {1.0, 4.0 / 3, 2.0}) {
 			const SkinPicture s = DrawSkin({static_cast<Skin>(i), k, m});
 			CHECK(s.pixels.size() == static_cast<size_t>(s.side) * s.side * 4 && s.side == 2 * s.corner + 2 && s.out < s.corner, "skin %d has the wrong size", i);
+			if (i >= static_cast<int>(Skin::Coin)) continue; // Medals have one size.
 			/* What is stretched must not change along it. */
 			const size_t mid = static_cast<size_t>(s.corner);
 			for (int j = 0; j < s.side; j++) for (int c = 0; c < 4; c++) CHECK(s.pixels[(static_cast<size_t>(j) * s.side + mid) * 4 + c] == s.pixels[(static_cast<size_t>(j) * s.side + mid + 1) * 4 + c], "skin %d cannot be stretched to the side", i);

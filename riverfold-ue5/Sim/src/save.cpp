@@ -335,6 +335,8 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 	for (auto &[who, had] : w->stations->early) for (int32_t n : had) if (n < 0 || n > tune::FIRST_YEAR) return nullptr;
 	for (auto &list : tiles) for (auto &[tile, now] : list) w->land.Load(tile, std::move(now));
 
+	/* The history of the companies begins with what is still in the news. */
+	if (card.version < 18) for (const News &n : w->economy->news) w->economy->Remember(n);
 	if (card.version < 16) w->stations->Date(w->economy->Today().year);
 
 	if (!w->Joined(waits, parallel)) return nullptr;

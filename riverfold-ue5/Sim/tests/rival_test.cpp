@@ -354,20 +354,23 @@ static void TestGreat()
 /** Hardly anybody takes down again what is half built: the places for the stops are there, and it waits for money or finds another way. */
 static void TestHalf()
 {
-	World w = NewWorld(3, 8, 7, 0, 1);
-	std::map<uint8_t, Rival::Stage> before;
 	int half = 0;
 	size_t lines = 0;
-	for (int i = 0; i < World::MONTH * 42; i++) {
-		Run(w, 1);
-		for (auto &[id, r] : w.Others().all) {
-			Rival::Stage &was = before[id];
-			half += r.stage == Rival::Stage::Tears && was >= Rival::Stage::First && was <= Rival::Stage::Buys;
-			was = r.stage;
+	/* Three worlds together, because in a single one it is chance whether two companies want the same place. */
+	for (uint32_t seed : {3u, 4u, 5u}) {
+		World w = NewWorld(seed, 8, 7, 0, 1);
+		std::map<uint8_t, Rival::Stage> before;
+		for (int i = 0; i < World::MONTH * 30; i++) {
+			Run(w, 1);
+			for (auto &[id, r] : w.Others().all) {
+				Rival::Stage &was = before[id];
+				half += r.stage == Rival::Stage::Tears && was >= Rival::Stage::First && was <= Rival::Stage::Buys;
+				was = r.stage;
+			}
 		}
+		for (auto &[id, r] : w.Others().all) lines += r.lines.size();
 	}
-	for (auto &[id, r] : w.Others().all) lines += r.lines.size();
-	Check(lines > 15 && half <= 5, "of " + std::to_string(lines) + " lines so many were given up halfway", half); // 3, and 16 before.
+	Check(lines > 45 && half * 10 <= int(lines), "of " + std::to_string(lines) + " lines so many were given up halfway", half); // One of three, before they looked well.
 }
 
 /** Who has many lines still thinks of new ones, and old vehicles become the best model on sale, one by one. */

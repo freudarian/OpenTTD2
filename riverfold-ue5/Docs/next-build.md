@@ -315,7 +315,7 @@ Open since 2027-01-01 on top of 47, not built in Unreal. Saves are version 18 (t
 
 **Playing over the internet**: [two-homes.md](two-homes.md) is the plan for the first try. Riverfold.Build.cs names a new library of Windows, iphlpapi.lib.
 
-**Epic's relay** (`RvEpic.cpp`, never built; [connection.md](connection.md), "The codes for Epic"). The codes are in `Secrets/epic-relay.txt` on the PC. New: the plugin EOSShared, so the project files have to be made again. Two names are from memory, because Epic's pages don't show them: `IEOSSDKManager::Initialize` and `CreatePlatform(EOS_Platform_Options&)`, in `Engine/Plugins/Online/EOSShared`. Then start once with `-RvTryRelay` and look for codes in the logs, as that page says.
+**Epic's relay** (`RvEpic.cpp`, never built; [connection.md](connection.md), "The codes for Epic"). The codes are in `Secrets/epic-relay.txt` on the PC. New: the plugin EOSShared, so the project files have to be made again. Then start once with `-RvTryRelay` and look for codes in the logs, as that page says.
 
 **Carts, and depots and airports of a region**: `look 48-cart` shows a cart from close by and fails when none is drawn. In 1925 there is one cart for about two hundred people, so a picture of any street seldom has one. `look 48-depot`, `look 48-airport`: a rail depot, a road depot and an international airport, each in the cold, the desert and the rainforest.
 
@@ -463,6 +463,19 @@ Not built in Unreal. Saves are version 18; older ones open, with everything allo
 | Playing as another company | [scenarios.md](scenarios.md), "The sandbox" | Creative, "Play as": all windows, colours and the money above belong to the other company; its computer waits until you leave it |
 | Repaired: a vehicle that waited at a crossing drove on into nothing for good when the crossing grew over the whole of it, because a road there was made wider (`Traffic::Allowed`) | traffic.cpp | nothing to see |
 | Repaired: with debts the money above the land kept the sign of the dollar | RvPlayer.cpp | a company below nothing, with euros |
+
+## Version 48, history book and achievements
+
+Not built in Unreal. New files `UiAnnals.cpp` and `UiMedals.cpp`, one icon (`Medal`) and seven skins in the atlas, no assets. Saves are version 18. [medals.md](medals.md), and [windows.md](windows.md), "The history book".
+
+| What | How to see it |
+| --- | --- |
+| The history book | the book in the row of small buttons at the top left, or "History book" in the window of your company. At 1440 x 1080 the row has no room for the book and the medal, and then leaves them out. In a game of 46 it begins with the last news. Turn the pages with the arrows, choose a year, and another company |
+| Its photos are brown until 1929, grey until 1985, then in colour | three years of an old game: the photo comes within a few seconds, and keeps its colour when the newspaper opens at the same time |
+| Achievements | the medal beside it, and the medal in the strip of the main menu. Point at one: what it asks, and how far you are |
+| A card when one is earned | build a first train line: at the first train a medal comes down at the top, with a sound, and goes again. Two at once come one after the other. It covers no button that is needed |
+| They stay | close the game, start it again: the medals are still there, also in the main menu |
+| Nothing in Creative | the window says why |
 
 ## Version 47, so far
 

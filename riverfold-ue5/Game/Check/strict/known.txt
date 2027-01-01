@@ -4,7 +4,7 @@
 # New for version 31 and found in the documentation of 5.9: FPlatformMemoryConstants (GenericPlatform/GenericPlatformMemory.h, behind HAL/PlatformMemory.h),
 # OnHandleSystemError (Misc/CoreDelegates.h), FRHIGlobals::FGpuInfo (RHIGlobals.h). Not found there: GRHIAdapterName and GErrorHist as names of their own.
 # New for version 48 and found in the documentation of 5.9: FHttpModule, IHttpRequest, IHttpResponse, IHttpBase. The two delegates are aliases in IHttpRequest.h.
-# New for version 48, NOT yet proven by a build: the headers of Epic's library (modules EOSSDK and EOSShared). The types are as in https://dev.epicgames.com/docs/api-ref, the class IEOSSDKManager is from memory.
+# New for version 48, NOT yet proven by a build: the headers of Epic's library (modules EOSSDK and EOSShared). The types are as in https://dev.epicgames.com/docs/api-ref, IsInitialized and CreatePlatform of IEOSSDKManager were read on the PC.
 Animation/AnimSequence.h: UAnimSequence
 Animation/AnimSequenceBase.h: UAnimSequenceBase
 Animation/AnimationAsset.h: FAnimExtractContext FDeltaTimeRecord UAnimationAsset

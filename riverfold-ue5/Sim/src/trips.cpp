@@ -350,7 +350,7 @@ void Traffic::Arrive(RoadVehicle &v, Scene &scene)
 	Caller &c = v.caller;
 	c.vehicle = v.id; c.company = v.company; c.fleet = Fleet::Road; c.line = v.list;
 	c.stop = this->StopOf(rv::ItemOf(this->lists, v.list), v.order);
-	c.kmh = v.kmh;
+	c.kmh = v.kmh; c.ware = this->FirstWare() + v.model;
 	c.age = (scene.economy.clock.day - v.built) / 365;
 	c.load = o->load; c.unload = o->unload; c.refit = o->refit; c.any = o->any ? this->MayBring(v, v.order, scene) : 0;
 	const int32_t length = v.Model().length;

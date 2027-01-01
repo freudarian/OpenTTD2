@@ -176,6 +176,8 @@ static void Overview(const World &w, const Ask &ask, const Company &c, bool own,
 		map.tab = int32_t(MapView::Profit);
 		more.buttons.push_back(Press(54, "Map", "Profit", "A map of your lines: which earn money and which lose it", Go(map)));
 	}
+	more.buttons.push_back(Press(55, "Story", "History book", own ? "What your company did, year after year" : "What this company did, year after year", Go(Open(ask, Window::History, c.id))));
+	if (own) more.buttons.push_back(Press(56, "Medal", "Achievements", "The medals that you have earned", Go(Open(ask, Window::Medals))));
 	if (own) more.buttons.push_back(Press(53, "Subsidy", "Subsidies", "Connections that pay extra", Go(Open(ask, Window::Subsidies))));
 	s.parts.push_back(more);
 }
