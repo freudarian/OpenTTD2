@@ -24,7 +24,7 @@ void PoseConfetti(const FeastArt &feast, double seconds, std::vector<Placement> 
 /* ---- Statues. ---- */
 
 /** The owner of a company, in a town that is thankful. x is where the statue looks; it needs 2 m around it. */
-std::vector<Placement> BuildStatue(const Frame &frame, V3 company, uint64_t seed);
+std::vector<Placement> BuildStatue(const Frame &frame, V3 company, Clime clime = Clime::Mild, bool dry = true);
 /** Places for several of them around the middle of a square, looking outwards. */
 std::vector<Frame> StatuePlaces(const Frame &middle, double radius, int many);
 

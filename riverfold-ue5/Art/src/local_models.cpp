@@ -289,7 +289,92 @@ void Planks(Shape &s, bool window)
 	if (window) Small(s, 0, LOW, 2 * A, HIGH - LOW, 3);
 }
 
+
+/* ---- Statues on squares: an animal of each world. ---- */
+
+/** Looks along x. 0 a reindeer, 1 a camel, 3 a horse of wood that rocks. */
+void Beast(Shape &s, int world)
+{
+	const bool camel = world == 1, toy = world == 3;
+	const Paint hide = toy ? Made(Surface::Plain, 0xFFF3DE, .4) : Made(Surface::Metal, 0x7A5B3A, .45), dark = toy ? ToyPaint(0) : hide.Times(.75), gilt = Made(Surface::Metal, 0xE0AC45, .3);
+	const double back = camel ? 1.22 : toy ? 1.10 : 1.05;
+	s.Blob({0, 0, back}, {.66, .25, camel ? .27 : .28}, 22, hide); s.Blob({.40, 0, back + .05}, {.30, .235, .29}, 16, hide); s.Blob({-.42, 0, back + .03}, {.28, .24, .27}, 16, hide);
+	if (camel) { s.Blob({-.05, 0, back + .30}, {.34, .17, .27}, 16, hide); s.Blob({.02, 0, back + .17}, {.30, .275, .17}, 16, Made(Surface::Tile, 0x2F86A8, .4)); for (double k : {-1.0, 1.0}) for (int i = 0; i < 5; i++) s.Bar({-.22 + i * .12, k * .27, back + .12}, {-.22 + i * .12, k * .29, back - .12}, .02, .03, 6, gilt); }
+	/* Legs: the front one on the left is lifted a bit. */
+	for (double x : {.46, -.46}) for (double k : {-1.0, 1.0}) {
+		const bool up = x > 0 && k > 0 && !toy; const double fx = toy ? x * 1.45 : x + (up ? .22 : k * .06), fz = up ? .30 : toy ? .24 : .03;
+		const V3 leg[] = {{x, k * .14, back - .05}, {x + (x > 0 ? .05 : -.05) + (up ? .16 : 0), k * .15, back * .5 + (up ? .12 : .02)}, {fx, k * .15, fz + .06}};
+		s.Tube(leg, .105, .05, 10, hide); s.Blob({fx + .02, k * .15, fz + .03}, {.075, .055, .055}, 8, dark);
+	}
+	/* Neck and head. */
+	const V3 head = camel ? V3{1.02, 0, 1.92} : V3{.98, 0, 1.78};
+	if (camel) { const V3 neck[] = {{.50, 0, back + .05}, {.78, 0, back + .08}, {.90, 0, back + .36}, {.92, 0, 1.90}}; s.Tube(neck, .17, .095, 14, hide); }
+	else { const V3 neck[] = {{.45, 0, back + .08}, {.68, 0, back + .38}, {.86, 0, 1.78}}; s.Tube(neck, .20, .11, 14, hide); }
+	s.Blob(head, {.20, .105, .12}, 16, hide); s.Blob(head + V3{.18, 0, -.05}, {.13, .08, .085}, 14, toy ? hide : hide.Times(.9));
+	for (double k : {-1.0, 1.0}) { s.Blob(head + V3{-.12, k * .12, .09}, {.05, .07, .035}, 8, hide); s.Blob(head + V3{.08, k * .095, .04}, {.02, .015, .02}, 8, Made(Surface::Plain, 0x2A2320, .3)); }
+	if (world == 0) {
+		for (double k : {-1.0, 1.0}) {
+			const V3 a[] = {head + V3{-.05, k * .05, .10}, head + V3{-.28, k * .24, .38}, head + V3{-.20, k * .42, .72}, head + V3{.06, k * .42, .94}}; s.Tube(a, .034, .016, 8, hide.Times(1.15));
+			for (int i = 0; i < 4; i++) { const V3 from = i < 2 ? Mix(a[1], a[2], i * .6) : Mix(a[2], a[3], (i - 2) * .55); s.Bar(from, from + V3{.17 - .02 * i, k * .03, .14 + .02 * i}, .022, .010, 6, hide.Times(1.15)); }
+			const V3 brow[] = {head + V3{-.05, k * .05, .10}, head + V3{.12, k * .09, .24}, head + V3{.25, k * .04, .30}}; s.Tube(brow, .026, .014, 7, hide.Times(1.15));
+		}
+		s.Blob({.66, 0, back + .10}, {.13, .13, .24}, 12, hide.Times(1.1)); s.Blob({-.70, 0, back + .12}, {.09, .06, .09}, 8, hide.Times(1.1));
+	} else if (camel) { const V3 tail[] = {{-.66, 0, back + .05}, {-.76, 0, back - .15}, {-.74, 0, back - .42}}; s.Tube(tail, .03, .018, 7, hide); s.Blob({-.74, 0, back - .46}, {.04, .04, .08}, 8, dark); }
+	else {
+		for (int i = 0; i < 8; i++) s.Blob(Mix({.50, 0, back + .36}, {.84, 0, 1.94}, i / 7.0) + V3{-.07, 0, .02}, {.10, .05, .10}, 10, ToyPaint(1)); // Mane.
+		const V3 tail[] = {{-.66, 0, back + .10}, {-.86, 0, back + .05}, {-.92, 0, back - .30}}; s.Tube(tail, .06, .09, 10, ToyPaint(1));
+		s.Blob({-.02, 0, back + .18}, {.30, .265, .17}, 16, ToyPaint(4)); s.Blob({-.26, 0, back + .34}, {.07, .20, .09}, 12, ToyPaint(4));
+		for (double k : {-1.0, 1.0}) { V3 rock[9]; for (int i = 0; i < 9; i++) { const double a = (i - 4) * .20; rock[i] = {1.45 * std::sin(a), k * .17, .06 + 1.45 * (1 - std::cos(a))}; } s.Tube(rock, .06, .06, 8, ToyPaint(0)); for (int i = 0; i < 3; i++) s.Blob({.02 - .30 + i * .28, k * .245, back - .06 + .03 * (i % 2)}, {.05, .03, .05}, 8, ToyPaint(2 + i)); }
+		for (double x : {-.8, .8}) s.Bar({x, -.17, .28}, {x, .17, .28}, .045, .045, 8, ToyPaint(2));
+	}
+}
+
+/** A large bird of the forest on a stump, with its wings half open. */
+void ForestBird(Shape &s)
+{
+	const Paint bronze = Made(Surface::Metal, 0x7A5B3A, .45), gilt = Made(Surface::Metal, 0xE0AC45, .3), green = Made(Surface::Metal, 0x4E8A74, .5);
+	const V3 stump[] = {{0, 0, -.02}, {.04, .02, .35}, {-.02, 0, .62}}; s.Tube(stump, .30, .20, 12, Old); const V3 twig[] = {{0, .1, .42}, {.05, .40, .60}, {.15, .56, .84}}; s.Tube(twig, .07, .03, 8, Old);
+	Random r(9311); for (int i = 0; i < 5; i++) Leaf(s, {.15, .56, .80}, Norm({r.Around(1), r.Around(1), .5}), {0, 0, 1}, .26, .12, Vary(green, r, .1));
+	s.Blob({0, 0, 1.06}, {.25, .22, .40}, 20, bronze); s.Blob({.10, 0, 1.02}, {.19, .17, .30}, 16, gilt); s.Blob({.10, 0, 1.52}, {.19, .16, .19}, 18, bronze); s.Blob({.20, 0, 1.47}, {.12, .12, .12}, 12, gilt);
+	/* A long bill, bent down. */
+	const V3 bill[] = {{.22, 0, 1.56}, {.45, 0, 1.60}, {.64, 0, 1.53}, {.74, 0, 1.40}}; s.Tube(bill, .095, .03, 12, gilt); const V3 below[] = {{.24, 0, 1.47}, {.44, 0, 1.49}, {.63, 0, 1.43}}; s.Tube(below, .06, .025, 10, bronze.Times(.8));
+	for (double k : {-1.0, 1.0}) {
+		s.Blob({.21, k * .125, 1.57}, {.035, .025, .035}, 8, green); s.Bar({.06, k * .09, .58}, {.05, k * .09, .78}, .035, .05, 8, gilt); for (int i = -1; i <= 1; i++) s.Bar({.06, k * .09, .62}, {.20, k * .09 + i * .05, .60}, .02, .014, 6, gilt);
+		for (int i = 0; i < 8; i++) { const double t = i / 7.0; const V3 from = V3{-.02 - .04 * t, k * (.20 + .42 * t), 1.26 + .26 * t}, way = Norm({-.30, k * (.25 + .75 * t), -1.05 + .75 * t}); Leaf(s, from, way, {1, 0, .2}, .62 + .18 * t, .17, i % 3 == 2 ? gilt : i % 2 ? green : bronze); Leaf(s, from + way * .6 + V3{.0, 0, .01}, -way, {-1, 0, -.2}, .58, .15, bronze.Times(.9)); }
+		const V3 arm[] = {{.0, k * .16, 1.24}, {-.02, k * .40, 1.44}, {-.06, k * .66, 1.55}}; s.Tube(arm, .075, .03, 8, bronze);
+	}
+	for (int i = 0; i < 5; i++) { const V3 way = Norm({-.75, (i - 2) * .14, -.80}); Leaf(s, {-.14, 0, .84}, way, {-.8, 0, .7}, .82, .17, i % 2 ? green : bronze); }
+}
+
 } // namespace
+
+void WorldPlinth(Shape &s, int world)
+{
+	Random r(9300 + world);
+	if (world == 0) {
+		/* A rock with a cut front, and low plants of the north around it. */
+		const Paint rock = Made(Surface::Stone, 0x8D9096, .9), moss = Made(Surface::Leaf, 0x7C8A4A, .9);
+		{ const Placed turned(s, s.at.Turned(Pi / 7)); // A flat side to the front.
+		s.Lathe({0, 0, -.4}, {{1.30, 0}, {1.24, .55}, {1.02, .90}, {.96, 1.6}, {.90, 2.1}, {.78, 2.46}, {.66, 2.50}, {0, 2.50}}, 7, rock); }
+		for (int i = 0; i < 11; i++) { const double a = i * 2 * Pi / 11 + r.Around(.2), q = r.In(.20, .42), d = 1.32 - q * .3; s.Blob({d * std::cos(a), d * std::sin(a), q * .35}, {q, q * .8, q * .8}, 7, Vary(rock, r, .1)); }
+		for (int i = 0; i < 40; i++) { const double a = r.In(0, 2 * Pi), d = r.In(1.35, 1.75); Leaf(s, {d * std::cos(a), d * std::sin(a), -.02}, Norm({r.Around(.5), r.Around(.5), 1}), {std::cos(a), std::sin(a), 0}, r.In(.14, .28), .05, Vary(i % 3 ? moss : Made(Surface::Leaf, 0xA85C8C, .85), r, .15)); }
+	} else if (world == 1) {
+		/* Steps of clay with a band of tiles. */
+		const Paint clay = Made(Surface::Plaster, 0xEBD2A6, .92), stone = Made(Surface::Stone, 0xD9B98A, .85);
+		s.Box({-1.40, -1.40, -.4}, {1.40, 1.40, .22}, stone, .03); s.Box({-1.08, -1.08, .22}, {1.08, 1.08, .46}, stone, .03); s.Box({-.72, -.72, .46}, {.72, .72, 1.92}, clay, .04); s.Box({-.84, -.84, 1.92}, {.84, .84, 2.10}, stone, .03); s.Box({-.80, -.80, .46}, {.80, .80, .62}, clay, .03);
+		for (int k = 0; k < 4; k++) { const Placed p(s, s.at.Turned(k * Pi / 2)); for (int i = 0; i < 6; i++) { const double y = -.55 + i * .22; const V3 c[] = {{0, y - .11, 1.68}, {0, y, 1.55}, {0, y + .11, 1.68}, {0, y, 1.81}}; s.Plate(c, .71, .735, Made(Surface::Tile, i % 2 ? 0x2F86A8 : 0xF3EAD6, .35)); } }
+	} else if (world == 2) {
+		/* A drum of dark stone with moss, and ferns around it. */
+		const Paint stone = Made(Surface::Stone, 0x7E7C6C, .9), moss = Made(Surface::Leaf, 0x6C8C3A, .95);
+		s.Lathe({0, 0, -.4}, {{1.25, 0}, {1.25, .62}, {1.18, .68}, {.86, .70}, {.80, .78}, {.76, 2.18}, {.90, 2.28}, {.90, 2.46}, {.84, 2.50}, {0, 2.50}}, 14, stone); s.Lathe({0, 0, 1.58}, {{.772, 0}, {.84, .03}, {.84, .15}, {.765, .18}}, 14, Made(Surface::Stone, 0xA6A08A, .9));
+		for (int i = 0; i < 16; i++) { const double a = r.In(0, 2 * Pi), z = i % 2 ? .27 : 1.94, d = i % 2 ? 1.12 : .86, q = r.In(.10, .20); s.Blob({d * std::cos(a), d * std::sin(a), z}, {q, q, q * .45}, 7, Vary(moss, r, .15)); }
+		for (int i = 0; i < 12; i++) { const double a = i * Pi / 6 + r.Around(.15); const V3 at{1.34 * std::cos(a), 1.34 * std::sin(a), -.05}; for (int k = 0; k < 7; k++) { const double b = a + (k - 3) * .5; Leaf(s, at, Norm({std::cos(b), std::sin(b), r.In(.9, 1.7)}), {0, 0, 1}, r.In(.42, .68), .13, Vary(Made(Surface::Leaf, k % 3 ? 0x3F8A3A : 0x6BAA48, .75), r, .12)); } }
+	} else {
+		/* Blocks from a box of toys. */
+		s.Lathe({0, 0, -.4}, {{1.40, 0}, {1.40, .60}, {1.34, .66}, {0, .66}}, 28, ToyPaint(4)); for (int i = 0; i < 14; i++) { const double a = i * Pi / 7; s.Blob({1.39 * std::cos(a), 1.39 * std::sin(a), .06}, {.11, .11, .11}, 10, i % 2 ? Made(Surface::Plain, 0xFFF8EA, .4) : ToyPaint(2)); }
+		for (int i = 0; i < 2; i++) { const Placed p(s, s.at.Moved({0, 0, .26 + i * .92}).Turned(i ? .32 : -.08)); const double h = .78 - i * .06; s.Box({-h, -h, 0}, {h, h, .92}, ToyPaint(i ? 1 : 0), .07); for (int k = 0; k < 4; k++) { const Placed q(s, s.at.Turned(k * Pi / 2)); s.Box({h - .01, -h * .68, .15}, {h + .03, h * .68, .77}, Made(Surface::Plain, 0xFFF8EA, .45), .02); ToyButton(s, Frame{}.Moved({h + .03, 0, .46}).Tipped(Pi / 2), .20, ToyPaint(k + 2 + i), 10); } }
+	}
+}
 
 void MakeLocal(Shape &s, int index)
 {
@@ -303,6 +388,11 @@ void MakeLocal(Shape &s, int index)
 		case piece::LANE_CLOTH: LaneCloth(s); break;
 		case piece::LANE_ARCH: LaneArch(s); break;
 		case piece::WIND_TOWER: WindTower(s); break;
+		case piece::STATUE_COLD: case piece::STATUE_DESERT: case piece::STATUE_RAIN: case piece::STATUE_TOY: {
+			WorldPlinth(s, index - piece::STATUE_COLD);
+			const Placed up(s, s.at.Moved({0, 0, 2.10})); index == piece::STATUE_RAIN ? ForestBird(s) : Beast(s, index - piece::STATUE_COLD);
+			break;
+		}
 		case piece::SUN_GRID: SunGrid(s); break;
 		case piece::CLAUSTRA: Claustra(s); break;
 		case piece::LOUVRES: Louvres(s); break;

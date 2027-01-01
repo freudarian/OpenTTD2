@@ -189,8 +189,8 @@ static void Platforms()
 			bays += cover;
 			if (cover) covers.insert(p.piece);
 			ends += p.piece == piece::CANOPY_END || p.piece == piece::CANOPY_SLIM_END;
-			if (p.piece > piece::CANOPY_SLIM_POSTS && !cover && p.piece != piece::HAND_HOUR && p.piece != piece::HAND_MINUTE && p.piece != piece::STAIRS) stands.push_back({s, p.piece});
-			for (double from : site.stairs) CHECK(p.piece <= piece::CANOPY_SLIM_POSTS || cover || p.piece == piece::STAIRS || s < from - .5 || s > from + STAIRS_LENGTH, "%s stands in the stairs", PieceAt(p.piece).name.c_str());
+			if (p.piece > piece::CANOPY_SLIM_POSTS && !cover && p.piece != piece::HAND_HOUR && p.piece != piece::HAND_MINUTE && !IsStairs(p.piece)) stands.push_back({s, p.piece});
+			for (double from : site.stairs) CHECK(p.piece <= piece::CANOPY_SLIM_POSTS || cover || IsStairs(p.piece) || s < from - .5 || s > from + STAIRS_LENGTH, "%s stands in the stairs", PieceAt(p.piece).name.c_str());
 		}
 		CHECK(ends % 2 == 0 && posts == bays + ends / 2, "a roof is not closed, or has no posts");
 		std::sort(stands.begin(), stands.end());
@@ -1590,7 +1590,7 @@ static void Stations()
 		for (const Placement &p : got.still) {
 			const V3 q = p.frame.o;
 			CHECK(q.x > a.x0 && q.x < a.x1 + .2 && std::abs(q.y) < a.half + 1, "%s stands beside a square of size %d at %.1f, %.1f", PieceAt(p.piece).name.c_str(), size, q.x, q.y);
-			CHECK(std::abs(q.y) > 1.9 || p.piece == piece::SPOUT || p.piece == piece::FOUNTAIN || p.piece == piece::STATUE, "%s stands in the way to the door (%d, %d)", PieceAt(p.piece).name.c_str(), size, year);
+			CHECK(std::abs(q.y) > 1.9 || p.piece == piece::SPOUT || p.piece == piece::FOUNTAIN || p.piece == piece::STATUE || (p.piece >= piece::STATUE_COLD && p.piece <= piece::STATUE_TOY), "%s stands in the way to the door (%d, %d)", PieceAt(p.piece).name.c_str(), size, year);
 		}
 		const Shape floor = PaveCourt(a);
 		int down = 0; for (const Triangle &t : floor.triangles) down += Cross(t.p[1] - t.p[0], t.p[2] - t.p[0]).z < -1e-9;
@@ -1929,8 +1929,8 @@ void Places()
 		const WorksLook door = BuildDoor(p, at, way, [](double, double) { return .3; });
 		CHECK(door.still.size() == BuildDoor(before, at, way, [](double, double) { return .3; }).still.size(), "an entrance is not the same before its stairs are added");
 		V3 landing, first{1e9, 0, 0};
-		for (const Placement &q : BuildPlatform(p)) if (q.piece == piece::STAIRS) landing = q.frame.At({0, STAIRS_LENGTH - .9, BRIDGE_HEIGHT});
-		for (const Placement &q : door.still) if (q.piece == piece::FOOTBRIDGE && Len(q.frame.o - landing) < Len(first - landing)) first = q.frame.o;
+		for (const Placement &q : BuildPlatform(p)) if (IsStairs(q.piece)) landing = q.frame.At({0, STAIRS_LENGTH - .9, BRIDGE_HEIGHT});
+		for (const Placement &q : door.still) if ((q.piece == piece::FOOTBRIDGE || (q.piece >= piece::FOOTBRIDGE_COLD && q.piece <= piece::FOOTBRIDGE_TOY)) && Len(q.frame.o - landing) < Len(first - landing)) first = q.frame.o;
 		CHECK(std::abs(Len(first - landing) - 1.9) < .3, "the bridge begins %.2f m from the stairs", Len(first - landing));
 		const V3 out = p.along(at).At({-way, 0, 0});
 		for (const Placement &q : door.still) if (q.piece == piece::DOOR_SHAFT) CHECK(std::hypot(q.frame.o.x - out.x, q.frame.o.y - out.y) < .01 && q.frame.o.z == .3 && Dot(q.frame.x, out - landing) > 0, "the tower stands in the wrong place");
@@ -2377,6 +2377,18 @@ static void Greens()
 /** Narrow lanes: buses and trucks fit below everything, and no pole stands before a door. */
 static void Lanes()
 {
+	/* Footbridges and statues of the other worlds fit where those of the mild world stand, and take about as many triangles. */
+	for (const auto &[clime, dry] : {std::pair{Clime::Cold, true}, {Clime::Hot, true}, {Clime::Hot, false}, {Clime::Toy, true}}) for (int was : {piece::STAIRS, piece::FOOTBRIDGE, piece::STATUE, piece::OWNER_STATUE}) {
+		const int i = OfWorld(was, clime, dry);
+		const Shape s = MakePiece(i), plain = MakePiece(was);
+		CHECK(i != was && OfWorld(was, Clime::Mild, true) == was, "%s has no form of its own", PieceAt(was).name.c_str());
+		CHECK(s.triangles.size() < plain.triangles.size() * 2, "%s has %zu triangles", PieceAt(i).name.c_str(), s.triangles.size());
+		for (const Triangle &t : s.triangles) for (const V3 &v : t.p) {
+			if (was == piece::FOOTBRIDGE) CHECK(v.z > -.225 && std::abs(v.y) < 1.1 && std::abs(v.x) < 1.5 && (v.z < .02 || v.z > 1.9 || std::abs(v.x) > .5), "%s at %.2f %.2f %.2f", PieceAt(i).name.c_str(), v.x, v.y, v.z);
+			if (was == piece::STAIRS) CHECK(v.z > -.5 && v.y > -.5 && v.y < STAIRS_LENGTH + .5 && std::abs(v.x) < 1.4 && !(std::abs(v.x) < .5 && v.y > STAIRS_LENGTH - 2.2 && v.y < STAIRS_LENGTH - .3 && v.z > BRIDGE_HEIGHT + .01 && v.z < BRIDGE_HEIGHT + 1.7), "%s at %.2f %.2f %.2f", PieceAt(i).name.c_str(), v.x, v.y, v.z);
+			if (was == piece::STATUE || was == piece::OWNER_STATUE) CHECK(std::hypot(v.x, v.y) < 2.05 && v.z < 5.3, "%s at %.2f %.2f %.2f", PieceAt(i).name.c_str(), v.x, v.y, v.z);
+		}
+	}
 	for (int piece : {piece::LANE_CLOTH, piece::LANE_ARCH}) for (const Triangle &t : MakePiece(piece).triangles) for (const V3 &v : t.p) {
 		CHECK(std::abs(v.y) > 3.01 || v.z >= LANE_FREE, "%s hangs at %.2f, %.2f m", PieceAt(piece).name.c_str(), v.y, v.z);
 		CHECK(std::abs(v.y) < 4.31, "%s reaches %.2f m to the side", PieceAt(piece).name.c_str(), v.y);

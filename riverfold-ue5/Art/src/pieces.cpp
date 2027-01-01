@@ -39,6 +39,9 @@ Shape MakePiece(int i)
 	else if (i == piece::DEPOT_FRONT || i == piece::DEPOT_DOOR) MakeWorksWall(s, i);
 	else if (i == piece::STATION_WAVE || i == piece::STATION_WAVE_PART) MakeStationLook(s, i);
 	else if ((i >= piece::NORTH_GABLE && i <= piece::NORTH_PANE) || i == piece::LANE_CLOTH || i == piece::LANE_ARCH) MakeLocal(s, i);
+	else if (i >= piece::STAIRS_COLD && i <= piece::FOOTBRIDGE_TOY) MakeStation(s, i);
+	else if (i >= piece::STATUE_COLD && i <= piece::STATUE_TOY) MakeLocal(s, i);
+	else if (i >= piece::OWNER_STATUE_COLD && i <= piece::OWNER_STATUE_TOY) MakeBuild(s, i);
 	else if (i >= piece::ADOBE_GATE && i <= piece::VAULT_END) MakeAdobe(s, i);
 	else if (i >= piece::TOY_BUTTONS && i <= piece::TOY_METEOR) MakeToyDress(s, i);
 	else if (i >= piece::BODY_LONG) MakeLife(s, i);

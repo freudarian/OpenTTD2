@@ -58,7 +58,7 @@ TownLook BuildStation(const StationArt &art);
 /** Pieces on a platform. Like BuildHouse, it always gives the same for the same site. */
 std::vector<Placement> BuildPlatform(const PlatformSite &site);
 /** Footbridge between the tops of two stairs that begin at a and b. */
-std::vector<Placement> BuildFootbridge(const Frame &a, const Frame &b, V3 accent);
+std::vector<Placement> BuildFootbridge(const Frame &a, const Frame &b, V3 accent, Clime clime = Clime::Mild, bool dry = true);
 /** The part that bends: paving, walls and ramps. Not a piece, so make it for each platform. */
 Shape PlatformBody(const PlatformSite &site);
 /** What grows against the walls of a platform, on sides without a track. `free` says where there is room. Needs `land`. */

@@ -353,7 +353,7 @@ struct FFinder
 			for (art::Frame F : art::StatuePlaces(FrameAt(Best->p, Best->Front()), Room >= 10 ? 7.5 : FMath::Max(3.6, Room - 2.5), All.Num()))
 			{
 				F.o.z = Land.Height(F.o.x, F.o.y);
-				T->Add(art::BuildStatue(F, RvPaint(All[i]), Town * 31 + All[i]));
+				T->Add(art::BuildStatue(F, RvPaint(All[i]), RvVaried() ? RvClimeOf(Now.Map.get()) : art::Clime::Mild, RvDryAt(Land, Best->p.XY())));
 				i++;
 			}
 		}

@@ -592,7 +592,7 @@ void Greener::Plaza(int tile, V3 paint)
 	const auto grow = [&](int below, double x, double y, double half, double grown) { if (this->Put(below, x, y, half)) { this->used.pop_back(); this->Shade(x, y, grown); this->used.push_back({x, y, half}); } };
 	const double what = this->r.Unit(), room = std::min(hx, hy);
 	if (room > 5 && what < .45) this->Put(piece::FOUNTAIN, 0, 0, 2.8, 0, .75);
-	else if (room > 4 && what < .65) this->Put(piece::STATUE, 0, 0, 1.7, 0, .85);
+	else if (room > 4 && what < .65) this->Put(OfWorld(piece::STATUE, this->art.clime, this->art.dry), 0, 0, 1.7, 0, .85);
 	else grow(piece::ROUND_BENCH, 0, 0, 1.35, 1.05);
 	for (double a : {-1.0, 1.0}) for (double b : {-1.0, 1.0}) if (room > 3.5) grow(piece::TREE_GRATE, a * (hx - 1), b * (hy - 1), .7, .9);
 	/* Benches with their backs to the edge, and planters on the sides that lead past the square. */

@@ -569,7 +569,7 @@ public:
 		for (double k : {-1.0, 1.0}) {
 			const Frame corner = f.Moved({k * (w - 2.4), line + .4, .06});
 			if (pick == 0) this->Put(p, piece::ROUND_BENCH, corner, 1.3);
-			else if (pick == 1 && k > 0) this->Put(p, piece::STATUE, corner.Turned(-Pi / 2), 1.6, {1, 1, 1}, .85);
+			else if (pick == 1 && k > 0) this->Put(p, this->works.varied ? OfWorld(piece::STATUE, this->works.clime, this->works.dry) : piece::STATUE, corner.Turned(-Pi / 2), 1.6, {1, 1, 1}, .85);
 			else if (pick == 2 && k > 0) this->Put(p, piece::AD_COLUMN, corner, .9);
 			else if (pick == 3) this->Put(p, piece::FLOWER_RING, corner, .9, {1, 1, 1}, 1.35);
 			else this->Put(p, this->Dry() ? piece::SHADE_SEAT : piece::ROUND_BENCH, corner, 1.5, this->Dry() ? this->cloth : V3{1, 1, 1}, this->Dry() ? .9 : 1);

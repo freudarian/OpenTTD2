@@ -56,9 +56,9 @@ void PoseConfetti(const FeastArt &a, double t, List &out)
 	}
 }
 
-std::vector<Placement> BuildStatue(const Frame &frame, V3 company, uint64_t seed)
+std::vector<Placement> BuildStatue(const Frame &frame, V3 company, Clime clime, bool dry)
 {
-	(void)seed;
+	if (const int own = OfWorld(piece::OWNER_STATUE, clime, dry); own != piece::OWNER_STATUE) return {{own, frame, 1, company, PLAIN}};
 	return {{piece::STATUE_BED, frame, 1, PLAIN, PLAIN}, {piece::OWNER_STATUE, frame, 1, company, PLAIN}};
 }
 std::vector<Frame> StatuePlaces(const Frame &middle, double radius, int many)
@@ -90,7 +90,7 @@ std::vector<Placement> SampleFeast(int which, double seconds, Shape &body)
 		const SiteLook l = BuildFeast(a); out = l.still; PoseCrew(l.crew, false, 5, v, out); PoseConfetti(a, 4 + seconds * 0, out);
 	} else if (which == 1) {
 		ground(-9, 9, -9, 9, 0, 0xD8CDB6); constexpr uint32_t C[] = {0xB8352F, 0x2F6B9E, 0xE0A02E}; int i = 0;
-		for (const Frame &f : StatuePlaces({}, 3.6, 3)) { const List one = BuildStatue(f, Rgb(C[i]), i); out.insert(out.end(), one.begin(), one.end()); i++; }
+		for (const Frame &f : StatuePlaces({}, 3.6, 3)) { const List one = BuildStatue(f, Rgb(C[i])); out.insert(out.end(), one.begin(), one.end()); i++; }
 	} else {
 		ground(-20, 20, 6, 14, 0, 0x57565C); Frame t; for (const Placement &p : BuildWaypoint(t.Moved({0, -4, .35}), true, Rgb(0xB8352F))) out.push_back(p); for (const Placement &p : BuildWaypoint(t.Moved({3, 14, 0}), false, Rgb(0x2F6B9E))) out.push_back(p);
 		for (double k : {-1.0, 1.0}) body.Box({-20, -4 + k * .75 - .04, .15}, {20, -4 + k * .75 + .04, .35}, Made(Surface::Metal, 0x9AA0A4, .4));

@@ -1628,7 +1628,7 @@ void FBuilder::AddPlatform(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh, u
 			art::Frame There = Here;
 			const Vec3 P = Next->At(Next->stairs);
 			There.o = {P.x, P.y, Next->z};
-			for (const art::Placement& Q : art::BuildFootbridge(Here, There, Paint)) Add(Q);
+			for (const art::Placement& Q : art::BuildFootbridge(Here, There, Paint, RvVaried() ? Clime : art::Clime::Mild, Site.dry)) Add(Q);
 		}
 	}
 	static const bool bDoors = RvHas(TEXT("Doors"));
