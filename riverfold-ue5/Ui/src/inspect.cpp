@@ -596,9 +596,16 @@ bool OfIndustry(Making &m)
 	if (i.trees_full) m.now.Text("Trees", std::to_string(i.trees) + " of " + std::to_string(i.trees_full));
 	if (!i.change.empty()) { m.now.Text("Last change", i.change); m.now.Day("On", i.change_day); }
 	List stock("Cargo");
+	const bool stocks = e.settings[Setting::RealStocks];
 	auto put = [&](Cargo c, const std::string &text) { stock.Put(NameOf(c).c_str(), Say(text)); stock.part.rows.back().cells[0].icon = IconOf(c); };
-	for (size_t k = 0; k < slots.in.size() && k < size_t(rv::Industry::INS); k++) if (slots.in[k] != NOTHING) put(slots.in[k], "In stock " + Count(i.in[k]) + " of " + Count(MostIn(i.kind, int(k))) + ", came " + Count(i.now.got[k]) + " and used " + Count(i.now.used[k]) + " this month");
-	for (size_t k = 0; k < slots.out.size() && k < size_t(rv::Industry::OUTS); k++) if (slots.out[k] != NOTHING) put(slots.out[k], "Ready " + Count(i.out[k]) + " of " + Count(MostOut(i.kind, int(k))) + ", made " + Count(i.now.made[k]) + " and taken " + Count(i.now.taken[k]) + " this month");
+	for (size_t k = 0; k < slots.in.size() && k < size_t(rv::Industry::INS); k++) if (slots.in[k] != NOTHING) {
+		const std::string came = Count(i.now.got[k]), used = Count(i.now.used[k]);
+		put(slots.in[k], stocks ? "In stock " + Count(i.in[k]) + " of " + Count(MostIn(i.kind, int(k))) + ", came " + came + " and used " + used + " this month" : "Came " + came + " and used " + used + " this month");
+	}
+	for (size_t k = 0; k < slots.out.size() && k < size_t(rv::Industry::OUTS); k++) if (slots.out[k] != NOTHING) {
+		const std::string made = Count(i.now.made[k]), taken = Count(i.now.taken[k]);
+		put(slots.out[k], stocks ? "Ready " + Count(i.out[k]) + " of " + Count(MostOut(i.kind, int(k))) + ", made " + made + " and taken " + taken + " this month" : "Made " + made + " and taken " + taken + " this month");
+	}
 	if (!stock.part.rows.empty()) m.more.push_back(stock.part);
 	m.TownNear(at);
 	return true;

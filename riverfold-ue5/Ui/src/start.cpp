@@ -263,6 +263,14 @@ Sheet MakeNewGame(const Shelf &shelf, const Ask &given)
 		pace.buttons.push_back(b);
 	}
 	s.parts.push_back(std::move(pace));
+	Part works;
+	works.kind = Part::Kind::Buttons; works.title = "Industries";
+	for (int real = 0; real < 2; real++) {
+		Button b = Press(24 + real, real ? "Industries" : "Goods", real ? "Real stocks" : "Take everything", real ? "Harder: a works needs all its supplies together, and takes no more when its stores are full" : "A works always takes and pays what you bring, and makes something of each supply by itself", Send(ask, {By(ask, EconomyCommand{ChangeSetting{Setting::RealStocks, real}})}));
+		b.pressed = shelf.settings[Setting::RealStocks] == real;
+		works.buttons.push_back(b);
+	}
+	s.parts.push_back(std::move(works));
 
 	Part tabs;
 	tabs.kind = Part::Kind::Buttons;

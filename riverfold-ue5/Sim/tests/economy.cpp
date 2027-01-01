@@ -399,7 +399,9 @@ static void TestPlaces()
 static void TestWork()
 {
 	Town t;
-	Economy e(1, Quiet(), {});
+	Settings real = Quiet();
+	real[Setting::RealStocks] = 1;
+	Economy e(1, real, {});
 	uint8_t me = uint8_t(e.Do(0, StartCompany{}, t).id), rival = uint8_t(e.Do(0, StartCompany{}, t).id);
 	uint32_t farm = Put(e, Works::Farm, 0, 0), mill = Put(e, Works::Mill, 4000000, 0), steel = Put(e, Works::Steelworks, 0, 5000000);
 	auto run = [&](int days) { for (int i = 0; i < days * tune::DAY_TICKS; i++) e.Step(t); };
@@ -478,7 +480,16 @@ static void TestWork()
 	for (int n = 0; n < 6; n++) month(false);
 	Check(r.state == WorkState::Full && r.out[0] == MostOut(Works::Refinery, 0), "when nobody takes the fuel either, it stands still: " + e.StatusOf(r));
 	std::vector<std::string> told;
-	for (const News &n : e.news) if (n.text.find("has no room for more") != std::string::npos) told.push_back(n.text);
+	for (const News &n : e.news) if (n.text.find("has hardly any room for more") != std::string::npos) told.push_back(n.text);
+	const int slot = SlotsOf(Works::Refinery).In(Cargo::Oil), most = MostIn(Works::Refinery, slot);
+	const int64_t brought = e.delivered[int(Cargo::Oil)], fueled = e.made[int(Cargo::Fuel)];
+	for (int n = 0; n < 6; n++) month(false);
+	const int64_t took = e.delivered[int(Cargo::Oil)] - brought;
+	Check(took > 0 && took < 14 * 30 * 6 / 2 && e.made[int(Cargo::Fuel)] == fueled, "its oil slowly runs down, so ships still get rid of a part", double(took) / (14 * 30 * 6));
+	run(720);
+	Check(r.in[size_t(slot)] == most * 3 / 4, "but three quarters stay, for when it works again", double(r.in[size_t(slot)]) / most);
+	told.clear();
+	for (const News &n : e.news) if (n.text.find("has hardly any room for more") != std::string::npos) told.push_back(n.text);
 	Check(told.size() == 1 && told[0].find("oil") != std::string::npos && told[0].find("fuel") != std::string::npos, "and who brings the oil hears it, once: " + (told.empty() ? "" : told[0]), double(told.size()));
 	/* And a works that needs two things, and only one comes. */
 	const uint32_t lone = Put(e, Works::Steelworks, 18000000, 18000000);
@@ -493,6 +504,43 @@ static void TestWork()
 	for (const News &n : e.news) if (n.text.find("because it waits for") != std::string::npos) told.push_back(n.text);
 	Check(e.industries.at(lone).state == WorkState::Waiting && told.size() == 1 && told[0].find("iron ore") != std::string::npos && told[0].find("coal") != std::string::npos, "who brings only one of two things hears it, once: " + (told.empty() ? "" : told[0]), double(told.size()));
 	Check(Balanced(e, t, nullptr), "and all of it is counted");
+}
+
+/** Without real stocks a works takes everything, and makes something of each supply by itself. */
+static void TestOpen()
+{
+	Town t;
+	Economy e(1, Quiet(), {});
+	const uint8_t me = uint8_t(e.Do(0, StartCompany{}, t).id);
+	const uint32_t steel = e.Insert(Works::Steelworks, 5000000, 0), power = e.Insert(Works::PowerStation, 0, 5000000), refinery = e.Insert(Works::Refinery, 9000000, 0), mine = e.Insert(Works::CoalMine, 0, 0);
+	const Industry &s = e.industries.at(steel), &r = e.industries.at(refinery);
+	auto run = [&](int days) { for (int i = 0; i < days * tune::DAY_TICKS; i++) e.Step(t); };
+	auto bring = [&](uint32_t to, Cargo c, int32_t amount) { Drop d; d.company = me; d.x = 5000000; d.industries = {to}; Packet p = e.Make(c, amount, {}); const Paid paid = e.Deliver(d, p); return p.amount == 0 && paid.amount == amount && paid.total > 0; };
+	run(4);
+	Check(s.state == WorkState::Waiting && e.StatusOf(s) == "Nobody has brought anything lately. It takes iron ore and coal.", e.StatusOf(s));
+	Check(bring(steel, Cargo::IronOre, 50000) && bring(steel, Cargo::IronOre, 50000), "it takes and pays far more than a store holds");
+	run(4);
+	Check(e.made[int(Cargo::Steel)] == 60000 && s.state == WorkState::Working && e.StatusOf(s) == "It works.", "steel from ore alone: " + e.StatusOf(s), double(e.made[int(Cargo::Steel)]));
+	bring(steel, Cargo::Coal, 200); bring(steel, Cargo::IronOre, 300);
+	run(4);
+	Check(e.made[int(Cargo::Steel)] == 60300, "both together give what the recipe says", double(e.made[int(Cargo::Steel)]));
+	bring(refinery, Cargo::Oil, 100);
+	run(4);
+	Check(e.made[int(Cargo::Fuel)] == 60 && e.made[int(Cargo::Chemicals)] == 30, "a refinery makes both of its products", double(e.made[int(Cargo::Fuel)]));
+	/* What no station takes is gone, and stops nobody. */
+	Check(e.lost[int(Cargo::Steel)] == 60300 && Balanced(e, t, nullptr), "steel that nobody collects is lost, and counted");
+	t.Add(1, me, s, 600);
+	const int64_t before = e.made[int(Cargo::Steel)];
+	for (int n = 0; n < 200; n++) { bring(steel, Cargo::IronOre, 37); run(1); }
+	Check(std::abs(double(t.Waiting(Cargo::Steel)) / double(e.made[int(Cargo::Steel)] - before) - 0.6) < 0.02 && s.Carried(3) > 55 && s.Carried(3) < 65, "a station gets its share by its rating", double(t.Waiting(Cargo::Steel)));
+	Check(Balanced(e, t, nullptr) && bring(power, Cargo::Coal, 90000), "a power station takes everything too");
+	run(tune::AWAKE_DAYS * 3);
+	Check(s.state == WorkState::Waiting && e.LifeOf(s) == 0 && e.StatusOf(e.industries.at(mine)).find("full") == std::string::npos, "without supplies it falls silent, and a mine that rests is not full: " + e.StatusOf(e.industries.at(mine)));
+	Check(std::none_of(e.news.begin(), e.news.end(), [](const News &n) { return n.text.find("room for more") != std::string::npos; }), "nobody hears that something is full");
+	Economy again(9, Settings(), {});
+	bring(steel, Cargo::Coal, 90000);
+	Check(again.Restore(e.Save()) && again.Digest() == e.Digest(), "saved with more than a store holds");
+	Check(!e.Do(0, ChangeSetting{Setting::RealStocks, 1}, t).ok, "a game keeps its choice");
 }
 
 static void TestGrowth()
@@ -642,8 +690,8 @@ static void TestCompany()
 	const Subsidy *offer = nullptr;
 	for (int i = 0; i < 20 * YEAR && !offer; i++) { g.Step(t3); for (auto &[id, q] : g.subsidies) if (q.kind == Cargo::Coal) offer = &q; }
 	Check(offer && offer->from.id == mine && offer->to.id == power, "a subsidy is offered: " + (g.news.empty() ? std::string() : g.news.back().text));
-	if (offer) Check(offer->want == Want::Works && g.WhyOf(*offer, t3.Here()).find("waits for coal") != std::string::npos, "because the power station waits: " + g.WhyOf(*offer, t3.Here()));
-	Check(offer && g.StatusOf(g.industries.at(power)) == "Waits for coal.", "and says so itself: " + g.StatusOf(g.industries.at(power)));
+	if (offer) Check(offer->want == Want::Works && g.WhyOf(*offer, t3.Here()).find("brings coal") != std::string::npos, "because the power station waits: " + g.WhyOf(*offer, t3.Here()));
+	Check(offer && g.StatusOf(g.industries.at(power)) == "Nobody has brought anything lately. It takes coal.", "and says so itself: " + g.StatusOf(g.industries.at(power)));
 	if (offer) {
 		auto bring = [&](uint8_t company) { Packet q = g.Make(Cargo::Coal, 10, {Party::Type::Industry, mine}); Drop d; d.company = company; d.x = 6000000; d.industries = {power}; return g.Deliver(d, q); };
 		int64_t usual = UnitPay(Cargo::Coal, 6000, 0) * 10;
@@ -736,7 +784,7 @@ struct Chaos {
 		e.Populate(t);
 		for (int i = 0; i < 4; i++) e.Do(0, StartCompany{i > 1}, t);
 	}
-	static Settings Hard(int climate) { Settings s(2); s[Setting::Climate] = climate; s[Setting::Production] = PRODUCTION_LIVELY; s[Setting::BuyHealthy] = 1; return s; }
+	static Settings Hard(int climate) { Settings s(2); s[Setting::Climate] = climate; s[Setting::Production] = PRODUCTION_LIVELY; s[Setting::BuyHealthy] = 1; s[Setting::RealStocks] = climate % 2; return s; }
 	void Tick()
 	{
 		e.Step(t);
@@ -843,7 +891,7 @@ static void TestWild()
 /** The same on every computer, see TestSame in test.cpp. */
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x5cd641087c211897;
+	constexpr uint64_t EXPECTED = 0x84e2656184bcfe62;
 	Chaos c(12);
 	for (int i = 0; i < 8 * YEAR; i++) c.Tick();
 	std::printf("digest: 0x%016llx\n", static_cast<unsigned long long>(c.e.Digest()));
@@ -864,9 +912,10 @@ static void TestWishes()
 	bool once = true;
 	for (int i = 0; i < 12 * YEAR; i++) {
 		if (i % (20 * tune::DAY_TICKS) == 0) {
-			h.industries.at(cook).in.fill(200);
-			h.industries.at(cook).out.fill(0);
-			Drop d; d.company = carrier; d.x = 6000000; d.industries = {burn};
+			Drop d; d.company = carrier; d.x = 6000000; d.industries = {cook};
+			Packet meat = h.Make(Cargo::Animals, 100, {});
+			h.Deliver(d, meat);
+			d.industries = {burn};
 			Packet p = h.Make(Cargo::Coal, 1, {Party::Type::Industry, dig});
 			h.Deliver(d, p);
 		}
@@ -880,7 +929,7 @@ static void TestWishes()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; void (*run)(); } parts[] = {{"cargo", TestCargo}, {"places", TestPlaces}, {"work", TestWork}, {"growth", TestGrowth}, {"company", TestCompany}, {"wishes", TestWishes}, {"firstline", TestFirstLine}, {"wild", TestWild}, {"same", TestSame}};
+	struct Part { const char *name; void (*run)(); } parts[] = {{"cargo", TestCargo}, {"places", TestPlaces}, {"work", TestWork}, {"open", TestOpen}, {"growth", TestGrowth}, {"company", TestCompany}, {"wishes", TestWishes}, {"firstline", TestFirstLine}, {"wild", TestWild}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

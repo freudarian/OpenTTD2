@@ -390,6 +390,8 @@ static void TestNewGame()
 
 	Check(button(Make(shelf, ask), 20).pressed, "quick prices, when nothing is chosen");
 	for (int i : {1, 2, 0}) Check(follow(button(Make(shelf, ask), 20 + i).act) && button(Make(shelf, ask), 20 + i).pressed && NextWorld(shelf, {}).settings[Setting::BuildingCosts] == (i == 1 ? 165 : i == 2 ? 300 : 100), "prices " + std::to_string(i));
+	Check(button(Make(shelf, ask), 24).pressed, "industries that take everything, when nothing is chosen");
+	for (int i : {1, 0}) Check(follow(button(Make(shelf, ask), 24 + i).act) && button(Make(shelf, ask), 24 + i).pressed && NextWorld(shelf, {}).settings[Setting::RealStocks] == i, "real stocks " + std::to_string(i));
 
 	/* All rows of all pages: each step that a click can take, and the way back. */
 	int rows = 0;

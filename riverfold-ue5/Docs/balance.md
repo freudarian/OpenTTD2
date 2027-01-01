@@ -104,3 +104,58 @@ In brackets the worst and the best map. No careful company closed in any of thes
 - Interest stayed at 3.5% (`Setting::Interest`, level normal). It is what holds back the desert, where a beginner earns the least and keeps a loan of five to eight million. 2.5% would lift that too, but everybody who borrows much gets it, also good players. What a truck or bus costs stays as well: it earns its own price in two to three years.
 - An airfield counts as about 13 stops, so one aircraft does not pay for two of them. Two or three do.
 - What breaks a company sooner than any price is a works that takes nothing more: a mill whose store of food is full, or a steelworks with ore and no coal. Every vehicle to it then drives round full and earns nothing. The news tells the owner in both cases, once.
+
+## With real stocks: a works that takes nothing more
+
+This is about the harder choice for a new game. In the standard no works is ever full.
+
+Played on 2026-12-31 for version 40 with the same careful player, on the same three maps in each climate. It closes a line to a full works or carries its products away, but that alone was not enough: 18 of its 66 lines with cargo could not unload for three months or longer, and 7 of them for a year or longer. Now such a works uses up its supplies at a quarter of its speed (`WASTE`). No line stood still for three months any more.
+
+What the company keeps in a year from 1930 to 1934, counted as above, in thousands. The last column also has the lower prices for the goods of the toy world.
+
+| Climate | Before | With both changes |
+|---|---|---|
+| Mild | 155 (-151 to 243) | 243 (155 to 266) |
+| North | 277 (-92 to 541) | 349 (230 to 541) |
+| Desert | -37 (-125 to 64) | 73 (-29 to 87) |
+| Toy world | 985 (328 to 1,112) | 321 (-97 to 491) |
+
+## The standard since version 43: a works takes everything
+
+Joris chose on 2026-12-31 that a works always takes its cargo, pays for it, and makes something of each supply by itself. The recipe stayed: 100 of both supplies together give what they gave before, and one supply alone gives its own part of that. So a chain of two supplies brings no more than it did, and one alone brings less, but never nothing. Prices and payments stayed the same. Compared on the same maps with the rules just before this change (dabdb6174, version 42 with better railways of rivals), called version 42 here:
+
+**The first railway that the game advises**, 16 worlds (four climates, maps 1 to 4), five years: it still earned in the fifth year in 4 of 16 with version 42, in 9 of 16 when the stores decided the advice, and in 15 of 16 now.
+
+**The careful beginner**, ten years from 1925, two rivals. What the company keeps in a year, the mean of 1930 to 1934 on each of two maps of 8 km, in thousands:
+
+| Climate | Version 42 | Now | Real stocks (first map only) |
+|---|---|---|---|
+| Mild | 430 and 372 | 634 and 446 | 430 |
+| North | -255 and 311 | -259 and 320 | -255 |
+| Desert | 75 and -334 | 265 and -327 | 232 |
+| Toy world | -41 and 48 | 4 and -23 | -88 |
+
+**Ten years with twelve rivals** on three maps in each climate. What their lines earn, for each company in the tenth year, in thousands:
+
+| Climate | Version 42 | Now | Real stocks |
+|---|---|---|---|
+| Mild | 4,089 | 4,023 | 4,337 |
+| North | 3,853 | 3,803 | 4,325 |
+| Desert | 3,937 | 4,238 | 3,998 |
+| Toy world | 3,476 | 5,839 | 3,855 |
+
+**One company of the computer alone from 1950 to 1990**: money in the bank in 1990, and what it had paid for great works of towns until then, in millions:
+
+| Map | Version 42 | Now |
+|---|---|---|
+| Mild, 8 km, map 1 | 98.7 and 75.2 | 82.5 and 101.3 |
+| Mild, 8 km, map 2 | 30.3 and 72.1 | 41.3 and 17.5 |
+| Mild, 16 km, map 1 | 23.4 and 143.8 | 28.9 and 70.4 |
+| North, 8 km, map 2 | 19.4 and 96.2 | 39.3 and 118.1 |
+| Toy world, 8 km, map 1 | 37.9 and 7.6 | 41.5 and 43.5 |
+
+- Nobody becomes suddenly rich. The sums differ in both directions, because one other choice early in a game changes all that follows.
+- They are much lower than the 251 to 794 million of version 39. That is not from this change: companies pay a lot for great works of towns now.
+- Six companies of different kinds on one mild map of 8 km, 1950 to 1980: together 174 million in the bank instead of 130, and 28 million a year instead of 19. The richest has 54 million instead of 31. So companies that live with rivals do better, by less than half; the best single one gains the most.
+- In the toy world, where most works need two supplies, companies with rivals earn two thirds more than before. They were the poorest then.
+- Few maps: read the direction, not the last digits.
