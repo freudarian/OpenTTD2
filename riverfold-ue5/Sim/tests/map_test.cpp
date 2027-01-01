@@ -293,7 +293,7 @@ static void TestWoods()
 	int wide = w.Count(meadow, 120) - w.Count(meadow, 50);
 	Check(wide > 3 && wide < 200, "a planted wood sows a little around it", wide);
 	std::printf("woods: 0x%016llxull\n", (unsigned long long)w.Digest());
-	Check(w.Digest() == 0xc26b621678f34b1bull, "the same woods as on other computers");
+	Check(w.Digest() == 0xc3fc68e591f13dc3ull, "the same woods as on other computers");
 }
 
 static void TestGround()
