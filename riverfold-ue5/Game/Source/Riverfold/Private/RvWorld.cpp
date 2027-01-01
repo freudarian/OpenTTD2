@@ -935,6 +935,7 @@ void ARvWorld::UpdateSky(float Delta)
 	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("PlainStreets"), bWear && !bPlainStreets ? 0.f : 1.f);
 	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("Grit"), Showing.bCalm || Showing.Detail < 0.8 ? 0.f : 1.f); // The rough stone and plaster of towns, from close by.
 	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("Reach"), float(Showing.Detail)); // How far hedges stand: RvNear.cpp.
+	if (SkyValues && Moment) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("World"), Moment->Map ? float(Moment->Map->Choices().climate) : 0.f); // Here, not with the weather: pictures of -RvShots have a fixed sky, and showed the ground of the mild world in every world until 45.
 	/* A test that asks for an hour gets its light. The sky does not fall asleep again in this game: after that it holds an hour with about the same sun, in fine weather. */
 	if (bFixed && Pose && Pose->hour >= 0) bAwake = true;
 	if (bFixed && !bAwake && Mist) SetMist(*Mist, Pose ? rvui::WeatherFor(*Pose, {}) : Weather{}, 0); // Pictures of a test have the mist of the game as well.
@@ -1129,7 +1130,6 @@ void ARvWorld::UpdateSky(float Delta)
 		}
 		Put(TEXT("Wet"), float(Sky.wet));
 		Put(TEXT("White"), float(Sky.white));
-		Put(TEXT("World"), Moment->Map ? float(Moment->Map->Choices().climate) : 0.f);
 		Put(TEXT("Lamps"), On / 64.f);
 		Put(TEXT("LampGlow"), LampGlow);
 		Put(TEXT("Windows"), LitWindows);
@@ -2174,6 +2174,20 @@ void ARvWorld::Visit(int32 Index, bool bShow, double Now)
 /** Towns of the desert stand on sand as far as their houses go: see M_Land. A town that grew by a tenth gets its land made again, not one house at a time. */
 void ARvWorld::PaintTowns()
 {
+	/* For measuring: -RvSandAgain=5 makes the land of the nearest desert town again every 5 seconds. In play a town takes many years to grow by a tenth. */
+	static const double Again = [] { double S = 0; FParse::Value(FCommandLine::Get(), TEXT("RvSandAgain="), S); return S; }();
+	if (static double Last = 0; Again > 0 && Sands && !Sands->IsEmpty() && FPlatformTime::Seconds() - Last > Again)
+	{
+		Last = FPlatformTime::Seconds();
+		TMap<uint32, FVector> Rest = *Sands;
+		uint32 Nearest = 0;
+		double Best = 1e18;
+		for (const auto& [Id, At] : Rest) if (const double D = FVector::DistSquared2D(At, ViewPoint); D < Best) { Best = D; Nearest = Id; }
+		RvSlowSay(FString::Printf(TEXT("-RvSandAgain: the land of a town of %.0f m, %.0f m away"), Rest[Nearest].Z, FMath::Sqrt(Best)));
+		Rest.Remove(Nearest);
+		Sands = MakeShared<const TMap<uint32, FVector>, ESPMode::ThreadSafe>(MoveTemp(Rest));
+		SandsOf.reset();
+	}
 	if (!Moment || !Moment->Towns || Moment->Towns == SandsOf) return;
 	SandsOf = Moment->Towns;
 	if (RvClimeOf(Moment->Map.get()) != art::Clime::Hot) return;
