@@ -89,6 +89,21 @@ A test looks at each vehicle on its real place, all the time, and fails when two
 
 Choices: 28 m to the middle of the road if there is room, else 24, 20 or 16 m; the player can choose 16 to 40 m. Small ones cost speed: in a busy town with one at each second crossing, buses drove 5.2 m/s with ordinary crossings, 4.9 to 5.3 with 28 m, 4.3 with 20 m and 2.5 with 16 m. Who is on the ring goes first, there are never lights, and vehicles enter while it is less than half full. No trams, highways, bridges, stops or depots on it.
 
+## Junctions on a bridge
+
+Since version 46 roads and tracks join, split and cross on a bridge, with level decks and with ramps. Code: `CheckDeck` and `ShareDeck` in `src/network.cpp`, the deck in `AddCrossing` (`src/surface.cpp`). Saves did not change: a bridge is still a property of each metre of a line.
+
+- All arms of a road junction begin on a bridge, or all on the ground (`OneBed`), because the picture of a junction is one piece.
+- A new line stays on the bridge until it is clear of the other one (`ShareDeck`), and takes the same kind of bridge where it can.
+- Refused, each with its own sentence: a road and a track that would cross on a bridge; a bridge with an arch, a truss or cables beside the deck (`BridgeSpec::room`); a part that opens for ships; towns, which never join bridges by themselves; canals; and everything in a tunnel. A junction just outside the mouth does the same as one in a tunnel, and can be seen.
+- Two tracks that cross have no node, as on the ground.
+
+**The tool Bridge** goes over the roads and tracks between its two clicks and never makes a crossing (`Planner::Leaps`: steady, and `Wish::Structures`), except from one deck to another of the same height. Where there is no room it says how far before and behind, or how much higher, the bridge must begin and end. Played on hills at 180 places: 22 fitted at once, and of 129 that were given distances 111 fitted with these; in most of the others a house or an industry was in the way. It takes the kind of road that was being drawn, and its window shows that kind.
+
+For the picture: below a road junction the rules make walls, an underside and pillars, not where something runs below (`RoadSurface::deck`), and the bridges of the arms begin behind it. Two tracks beside a switch lie on two decks that overlap: `SharedSide(net, edge, s, left)` tells where no railing may stand. **When a track is built or taken away on a bridge, draw the other bridges near it again too**: a track that is only crossed does not change itself.
+
+Checked with `bridge_test deck`, `leap`, `deck_wild1` to `3`, `decked_road` and `decked_rail`.
+
 ## Yards with bays
 
 For busy stops of buses or trucks (rv/bays.h). `BuildStation` makes one when `StationDraft::bays` is 2 to 10; the mouse gives the road and its side. It joins a station like any other stop, also one with trains.

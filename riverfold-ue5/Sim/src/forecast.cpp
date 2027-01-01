@@ -266,11 +266,11 @@ LineLook LookAtLine(const World &world, Kind kind, uint32_t list)
 	bool tram = false;
 	StopKind stop = StopKind::Bus;
 	int64_t room = 0;
-	bool goods = false;
+	uint64_t goods = 0; // One bit for each kind that they carry, without people and mail.
 	auto count = [&](const Unit &u) {
 		out.vehicles++;
 		out.earned += u.earned + u.earned_before; out.cost += u.cost + u.cost_before;
-		for (const Hold &h : u.holds) { room += h.room; goods |= h.kind != Cargo::People && h.kind != Cargo::Mail; }
+		for (const Hold &h : u.holds) { room += h.room; if (SpecOf(h.kind).group != CargoGroup::People) goods |= uint64_t(1) << int(h.kind); }
 	};
 	if (kind == Kind::Track) { for (auto &[id, t] : world.Rail()->trains) if (t.list == list) { count(t); if (!rider.Good()) rider = RiderOf(world, t); } }
 	else if (kind == Kind::Canal) { for (auto &[id, v] : world.Fleet()->ships) if (v.list == list) count(v); }
@@ -304,16 +304,25 @@ LineLook LookAtLine(const World &world, Kind kind, uint32_t list)
 	if (gap >= 0) out.advice = "No road leads from " + name(out.legs[size_t(gap)].from) + " to " + name(out.legs[size_t(gap)].to) + " any more.";
 	else if (worst >= 0) {
 		const LineLook::Leg &leg = out.legs[size_t(worst)];
-		out.advice = "From " + name(leg.from) + " to " + name(leg.to) + " takes " + std::to_string(leg.real) + " seconds, and " + std::to_string(leg.expected) + " would be possible. Others hold it up: full streets, or too many vehicles for one stop.";
+		out.advice = "From " + name(leg.from) + " to " + name(leg.to) + " takes " + std::to_string(leg.real) + " seconds, and " + std::to_string(leg.expected) + " would be possible. " + (kind == Kind::Track ? "Other trains hold it up: too few signals, or too few platforms at a station." : "Others hold it up: full streets, or too many vehicles for one stop.");
 		double far = 0;
 		if (Way side; kind == Kind::Road && !tram && Driven(world, out.legs[(size_t(worst) + n - 1) % n].from, leg.from, stop, side) > 0) far = Driven(world, leg.from, leg.to, stop, side);
 		if (far > leg.metres * 1.5) out.advice = "From " + name(leg.from) + " to " + name(leg.to) + " it drives " + std::to_string(int(std::lround(far / 10)) * 10) + " m instead of " + std::to_string(int(std::lround(leg.metres / 10)) * 10) + ", because it finds no place to turn round before. At a stop with bays it turns at once.";
 	} else if (slow.ok && slow.heavy) out.advice = "A hill on this line is too steep for a full vehicle.";
 	else if (slow.ok && slow.slowest < rider.top * 0.45) out.advice = "One place holds up everybody: only " + std::to_string(int(slow.slowest * 3.6)) + " km/h, where " + std::to_string(int(rider.top * 3.6 + 0.5)) + " would be possible.";
 	/* A large ship takes what lies there and sails with a tenth of its load for half a year. */
-	else if (goods && kind != Kind::Road && std::all_of(s.left.begin(), s.left.end(), [](int64_t t) { return t >= 0; }) && std::none_of(l->second.orders.begin(), l->second.orders.end(), [](const Order &o) { return o.load == Loading::FullAll || o.load == Loading::FullAny; })) {
+	else if (goods && kind != Kind::Road && std::none_of(l->second.orders.begin(), l->second.orders.end(), [](const Order &o) { return o.load == Loading::FullAll || o.load == Loading::FullAny; })) {
 		const LineLook::Leg &best = *std::max_element(out.legs.begin(), out.legs.end(), [](const LineLook::Leg &a, const LineLook::Leg &b) { return a.full < b.full; });
-		if (best.full < 1) out.advice = "It goes empty: nothing that it carries waits at its stops.";
+		const bool went = std::all_of(s.left.begin(), s.left.end(), [](int64_t t) { return t >= 0; });
+		/* A works brings nothing to a stop before somebody was there, so the first trip is empty, and that of a ship takes a year. */
+		auto sends = [&](const LineLook::Leg &leg) {
+			const auto at = world.Stops()->all.find(leg.from);
+			if (at != world.Stops()->all.end()) for (uint32_t id : at->second.industries) if (auto i = world.Money()->industries.find(id); i != world.Money()->industries.end()) for (Cargo c : SlotsOf(i->second.kind).out) if (goods >> int(c) & 1) return true;
+			return false;
+		};
+		if (const auto from = std::find_if(out.legs.begin(), out.legs.end(), sends); best.full < 1 && from != out.legs.end()) out.advice = "At " + name(from->from) + " its cargo only begins to wait when it comes there, so it would go on empty. Choose that order and let it wait until all is full.";
+		else if (!went) {}
+		else if (best.full < 1) out.advice = "It goes empty: nothing that it carries waits at its stops.";
 		else if (best.full < 35) out.advice = "It leaves " + name(best.from) + " only " + std::to_string(best.full) + "% full. Choose that order and let it wait until all is full, or use a smaller model.";
 	}
 	out.ok = true;
