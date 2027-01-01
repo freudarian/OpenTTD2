@@ -8624,6 +8624,24 @@ en LPT
 # to
 en Land {1}
 # to
+en First choose a picture.
+# to
+en This text is too long for a list of towns.
+# to
+en A map can have 2,000 towns at most.
+# to
+en Line {1} cannot be read. Write for each town: name, percent from the left, percent from the top, people.
+# to
+en The size of the picture is too small.
+# to
+en There are no towns in this text.
+# to
+en The names must be saved as UTF-8.
+# to
+en {1} lies outside the picture.
+# to
+en {1} needs at least 20 people.
+# to
 
 # Ui here
 en Owners
@@ -13598,6 +13616,8 @@ en Drawing the land.
 # to
 en {1} with {2}, {3}. {4} is water. The highest point lies at {5} m.
 # to
+en {1} of your list cannot be there, because of water, the edge or another town: {2}.
+# to
 en This computer has {1} GB of memory. That is little for so large a map: the game may become slow after many years. Up to 16 by 16 km is safer.
 # to
 en Begin this game. A large world takes a while to make
@@ -13629,6 +13649,20 @@ en Make the land from a picture of heights, such as one of a real place
 en Without the picture
 # to
 en The game makes the land again
+# to
+en Choose a text with a town on each line: name, percent from the left, percent from the top, people
+# to
+en Real towns
+# to
+en Other towns
+# to
+en Put towns at their real places in the picture, from a list that you wrote
+# to
+en First choose a picture of heights.
+# to
+en Without the list
+# to
+en The game chooses the towns again
 # to
 en A good railway earns its price back in about 3 to 5 years
 # to
