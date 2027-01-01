@@ -109,7 +109,7 @@ static void TestPress(int nature, int least)
 	/* These can be found out only by trying: the rules look for a way first. */
 	auto may = [](const std::string &m) { return m.find("has no engine") != std::string::npos || m.find("finds no way") != std::string::npos || m.find("No way leads from them") != std::string::npos || m.find("finds no hangar") != std::string::npos || m.find("cannot go back") != std::string::npos || m.find("name is used") != std::string::npos || m.find("has this name") != std::string::npos || m.find("no room to turn") != std::string::npos; };
 	/* Many at once: those that can't are left out, and the player reads why. */
-	auto some = [](const std::string &m) { for (const char *x : {"old ones go on.", "km at most.", "for this ship."}) if (m.ends_with(x)) return true; return false; };
+	auto some = [](const std::string &m) { for (const char *x : {"old ones go on.", "km at most.", "for this ship."}) if (m.ends_with(x)) return true; return m.find("too large for the stands of") != std::string::npos; };
 	Ask ask = homes[0];
 	const double start = Now();
 	for (int n = 0; n < 6000 && Now() - start < 40000; n++) {
@@ -455,6 +455,18 @@ static void TestMore(Kind kind)
 			if (may) { const Result r = Do(*w, copy.Do(g)); Check(r.ok, word + ": a copy " + r.message); }
 			mine.clear(); all.LookAll([&](const Unit &u, Vec3) { if (u.company == fleet.company) mine.push_back(&u); });
 			Check(mine.size() == had + may, word + ": there is one more");
+			/* Five at once, from the window of the vehicle. They open their depot, where one click starts them all. */
+			if (may) {
+				Ask one = fleet;
+				one.window = Window::Vehicle; one.about = unit;
+				Given in;
+				in.number = shed;
+				const uint32_t list = Find(*w, kind, unit)->list;
+				const Ask next = Press(*w, one, 28, in, (word + ": five more").c_str());
+				int sharing = 0;
+				all.LookAll([&](const Unit &u, Vec3) { if (u.company == fleet.company) sharing += u.list == list && u.depot == shed && u.stopped && u.id > unit; });
+				Check(next.window == Window::Shed && next.about == shed && sharing >= 6, word + ": five more with the same orders wait in the depot", sharing);
+			}
 			const Button sell = *Of(Make(*w, depot), 18);
 			Check(sell.enabled && Do(*w, sell.Do()).ok, word + ": everything sold " + sell.why);
 			Keep(Make(*w, depot), "depot-" + word);

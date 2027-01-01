@@ -79,7 +79,7 @@ A test looks at each vehicle on its real place, all the time, and fails when two
 - A truck that waits in the road for a full load holds up everybody behind it. When the goods for its load stand in that queue, it waits for ever: in a played world for 30 years. The rules leave it there, because the player asked for it, but after three months the news names it once for the first vehicle that wants to go on to another place (`Keeper`), as with ships and docks.
 - Private cars: one for 30 people, from 1905 to 1965 more and more, at most 2,500 on the map. They come out of driveways and go into them, do not turn on purpose into jams, and stay off highways when they begin.
 - Trams never turn on the road. With two cabs they go back where the rails end, with one they need a loop. Where the rails behind the last stop are shorter than the tram, it goes back before them. They wait there until all lanes beside them are free, and have them for themselves while they go over to the other side.
-- Service, breakdowns and age as for trains, but a depot must be within three minutes.
+- Service, breakdowns and age as for trains, but a depot must be within three minutes, except after a long time without one.
 
 ## Roundabouts
 

@@ -314,9 +314,12 @@ Open since 2027-01-01, not built in Unreal. **Saves are version 16**; those of 4
 | Lakes keep their real shore from afar, towns end in groves and gardens, quays have goods | [look.md](look.md), "The ten weakest places" | `look 42-whole-line` and `look 42-village`; off with -RvNoLakeShores and -RvNoOutskirts. A river that flows into a lake, from 300 m and 5 km |
 | Electric trains, monorails and maglevs of the toy world are toys | [look.md](look.md) | off with -RvNoToyTrains |
 | Undo of a road or track that joins a busy one works while vehicles are on the old one (rules only) | [borders.md](borders.md) | a side road onto a busy street, then undo: nobody jumps |
+| The first truck, the Donkey, costs 20,000 and 4,000 a year and carries 8 tonnes, at 28 km/h as before (rules only) | [balance.md](balance.md), "The first truck" | a new game from 1925: the window where trucks are bought |
+| "Five more" in the window of a vehicle buys five at once with the same orders; the depot opens, and "Start all" sends them off (windows only) | [windows.md](windows.md) | the window of a truck: the button and its words fit, also at 1920 x 1080 |
+| A vehicle long without service goes to any depot; all tracks before a station with eight platforms can be built; a model that is not for sale any more is news once a year; rivals thin out a long queue of trucks (rules only) | [trains.md](trains.md), [rivals.md](rivals.md) | by hand: eight platforms side by side, and a track to each |
 | A server too looks which guests could go on as the host; "Let the others find you" asks first and says that the computer listens from then on and that Windows may ask about its firewall (rules and windows only) | [multiplayer.md](multiplayer.md) | the window Play in a game with a guest: the longer question fits |
 
-Not in it yet: the cheaper first truck; stations that become modern, and their squares.
+Not in it yet: stations that become modern, and their squares.
 
 ## Version 43
 
