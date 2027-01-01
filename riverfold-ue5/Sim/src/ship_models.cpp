@@ -34,10 +34,10 @@ const std::vector<ShipModel> &OwnShips()
 
 		{"Walrus", "Steam coaster that loads everything dry.", "cargo ship", 1872, 1952, 34, 260 * P, 38 * K, 32, 70, 560, COAST, 870, Cargo::Coal, 480, 22, DRY},
 		{"Narwhal", "Motor ship with its own cranes.", "cargo ship", 1944, 2004, 34, 1100 * P, 64 * K, 42, 50, 980, SEA, 900, Cargo::Coal, 1350, 48, DRY},
-		{"Blue whale", "Very large. Needs a deep harbour with cranes.", "cargo ship", 1974, 9999, 34, 2300 * P, 105 * K, 46, 40, 1850, OCEAN, 930, Cargo::Coal, 3800, 90, DRY},
+		{"Blue whale", "Very large. Needs a deep harbour with cranes.", "cargo ship", 1974, 2038, 34, 2300 * P, 105 * K, 46, 40, 1850, OCEAN, 930, Cargo::Coal, 3800, 90, DRY},
 
 		{"Herring", "Small tanker for oil and fuel.", "tanker", 1888, 1958, 32, 400 * P, 40 * K, 32, 70, 540, COAST, 860, Cargo::Oil, 460, 24, TANK},
-		{"Sturgeon", "Tanker with pumps that make short work of it.", "tanker", 1952, 9999, 34, 1350 * P, 72 * K, 44, 50, 1240, SEA, 910, Cargo::Oil, 1700, 70, TANK},
+		{"Sturgeon", "Tanker with pumps that make short work of it.", "tanker", 1952, 2040, 34, 1350 * P, 72 * K, 44, 50, 1240, SEA, 910, Cargo::Oil, 1700, 70, TANK},
 
 		/* The toy world has its own, in the same balance. */
 		{"Paper boat", "Folded from one sheet, with room for a village.", "ferry", 1850, 9999, 32, 150 * F, 13 * K, 34, 100, 240, RIVER, 870, Cargo::People, 80, 8, DECK, TOY},
@@ -45,6 +45,19 @@ const std::vector<ShipModel> &OwnShips()
 		{"Bathtub", "Carries everything dry along a river. The plug stays in.", "river boat", 1850, 9999, 35, 330 * P, 23 * K, 33, 100, 540, RIVER, 880, Cargo::Buttons, 460, 34, DRY, TOY},
 		{"Toy crate", "Large box with an engine and its own cranes.", "cargo ship", 1944, 9999, 34, 1150 * P, 66 * K, 43, 50, 980, SEA, 910, Cargo::Buttons, 2700, 100, DRY, TOY},
 		{"Bottle", "Tanker with a cork. Paint in, message out.", "tanker", 1888, 9999, 33, 620 * P, 43 * K, 35, 70, 540, COAST, 880, Cargo::Paint, 560, 30, TANK, TOY},
+
+		/* Since version 48, at the end, so that saves and pictures keep their numbers. */
+		{"Porpoise", "Motor coaster with one long hold.", "cargo ship", 1950, 2010, 34, 430 * P, 38 * K, 40, 70, 720, COAST, 900, Cargo::Coal, 640, 30, DRY},
+		{"Pilchard", "Small motor tanker, for harbours where others run aground.", "tanker", 1956, 2014, 34, 500 * P, 40 * K, 40, 70, 680, COAST, 900, Cargo::Oil, 600, 34, TANK},
+		{"Swordfish", "Very large tanker. Takes a mile to stop.", "tanker", 1976, 9999, 34, 2600 * P, 112 * K, 44, 40, 1850, OCEAN, 930, Cargo::Oil, 4300, 130, TANK},
+		{"Manatee", "Long motor barge that lives on rivers.", "river boat", 1982, 9999, 38, 620 * P, 30 * K, 38, 100, 600, RIVER, 920, Cargo::Coal, 480, 40, DRY},
+		{"Fin whale", "Container ship, as quick as its cranes.", "cargo ship", 1990, 9999, 34, 1500 * P, 78 * K, 54, 50, 1180, SEA, 930, Cargo::Coal, 1450, 110, DRY},
+		{"Petrel", "Two slim hulls and very much wind.", "fast ferry", 1992, 9999, 28, 900 * F, 76 * K, 74, 70, 480, COAST, 880, Cargo::People, 420, 40, DECK},
+		{"Kittiwake", "Electric ferry. It drinks from the quay at every stop.", "electric ferry", 2015, 9999, 34, 760 * F, 24 * K, 46, 80, 600, COAST, 930, Cargo::People, 480, 44, DECK},
+		{"Beluga", "Small electric cargo ship that steers itself.", "pilotless cargo ship", 2022, 9999, 35, 620 * P, 18 * K, 36, 80, 800, COAST, 930, Cargo::Coal, 760, 48, DRY},
+		{"Flying fish", "Electric boat that stands up on wings under water.", "fast ferry", 2028, 9999, 28, 225 * F, 7 * K, 56, 100, 200, RIVER, 910, Cargo::People, 80, 14, DECK},
+		{"Bowhead", "Tall stiff sails and a quiet engine. The wind is free.", "cargo ship", 2032, 9999, 36, 2350 * P, 62 * K, 42, 40, 1850, OCEAN, 940, Cargo::Coal, 4000, 120, DRY},
+		{"Marlin", "Tanker that burns ammonia, with two turning towers on deck.", "tanker", 2034, 9999, 35, 1500 * P, 46 * K, 44, 50, 1260, SEA, 940, Cargo::Oil, 1800, 90, TANK},
 	};
 	return all;
 }

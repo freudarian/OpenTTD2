@@ -5,6 +5,7 @@
 #include "rv/map.h"
 #include "rv/tuning.h"
 #include "rv/world.h"
+#include <queue>
 #include <set>
 
 namespace rv {
@@ -31,6 +32,96 @@ static OnRiver NearestRiver(const MapPlan &map, Vec2 p)
 	return best;
 }
 
+struct Along { double s, natural; bool lake; }; ///< Metres from its start, half the width that is there already, and whether it is open water.
+
+/** The way that water would find from a down to b: low, along valleys, and never quite straight. */
+static std::vector<Vec2> WayDown(const Terrain &land, const Surroundings &around, Vec2 a, Vec2 b, double half)
+{
+	const double far = (b - a).Length(), cell = std::max(16.0, far / 60);
+	const Vec2 x = (b - a).Unit(), y = x.Left();
+	const int before = 8, wide = 22, nx = int(std::ceil(far / cell)) + 1 + 2 * before, ny = 2 * wide + 1;
+	const Vec2 reach = land.Reach() - Vec2{80, 80};
+	/* The last column but those beyond it lies exactly at b. */
+	auto at = [&](int k) { return a + x * ((k % nx - before) * far / (nx - 1 - 2 * before)) + y * ((k / nx - wide) * cell); };
+	const int start = wide * nx + before, goal = wide * nx + nx - 1 - before;
+	std::vector<double> high(size_t(nx) * ny, NAN), cost(high.size(), 1e18);
+	std::vector<int> from(high.size(), -1);
+	auto height = [&](int k) {
+		double &h = high[size_t(k)];
+		if (!std::isnan(h)) return h;
+		const Vec2 p = at(k);
+		if (std::abs(p.x) > reach.x || std::abs(p.y) > reach.y) return h = 1e6;
+		h = land.Height(p.x, p.y);
+		if (k != start && k != goal && (around.InTheWay({p.x, p.y, h}, half + 6) || around.OnStation({p.x, p.y, h}, half + 6) || around.ForeignLand(p))) h += 1e4;
+		return h;
+	};
+	using Open = std::pair<double, int>;
+	std::priority_queue<Open, std::vector<Open>, std::greater<>> open;
+	cost[size_t(start)] = 0; open.push({0, start});
+	while (!open.empty()) {
+		const auto [c, k] = open.top();
+		open.pop();
+		if (k == goal) break;
+		if (c > cost[size_t(k)]) continue;
+		const int i = k % nx, j = k / nx;
+		for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+			if ((!dx && !dy) || i + dx < 0 || i + dx >= nx || j + dy < 0 || j + dy >= ny) continue;
+			const int n = k + dy * nx + dx;
+			const Vec2 p = at(n);
+			const double metres = (p - at(k)).Length(), up = std::max(0.0, height(n) - height(k));
+			const double next = c + metres * (1.4 + Noise(p.x / 170, p.y / 170, 611)) + up * 60;
+			if (next < cost[size_t(n)]) { cost[size_t(n)] = next; from[size_t(n)] = k; open.push({next, n}); }
+		}
+	}
+	std::vector<Vec2> rough, fine;
+	for (int k = goal; k >= 0; k = from[size_t(k)]) rough.push_back(at(k));
+	std::reverse(rough.begin(), rough.end());
+	if (rough.size() < 2) return {a, b};
+	/* Every 2 m, and without corners. */
+	for (size_t i = 0; i + 1 < rough.size(); i++) { const int steps = std::max(1, int(std::ceil((rough[i + 1] - rough[i]).Length() / 2))); for (int k = i ? 1 : 0; k <= steps; k++) fine.push_back(rough[i] + (rough[i + 1] - rough[i]) * (double(k) / steps)); }
+	const int most = int(cell * 0.7);
+	for (int round = 0; round < 3; round++) {
+		std::vector<Vec2> sum(fine.size() + 1), out(fine.size());
+		for (size_t i = 0; i < fine.size(); i++) sum[i + 1] = sum[i] + fine[i];
+		for (int i = 0; i < int(fine.size()); i++) { const int r = std::min({most, i, int(fine.size()) - 1 - i}); out[size_t(i)] = (sum[size_t(i + r + 1)] - sum[size_t(i - r)]) * (1.0 / (2 * r + 1)); }
+		fine = std::move(out);
+	}
+	return fine;
+}
+
+/** A new river, from the higher end to the first water that it meets. Gives what is wrong, or nothing. */
+static std::string FreshRiver(const Terrain &land, const Surroundings &around, Vec2 a, Vec2 b, double half, RiverPlan &plan, std::vector<Along> &along)
+{
+	plan.where = {b.x, b.y, land.Height(b.x, b.y)};
+	const double wa = land.Water(a.x, a.y), wb = land.Water(b.x, b.y);
+	if (wa == Terrain::NO_WATER && wb == Terrain::NO_WATER) return "A river has to end in the sea, a lake or another river. Let go there.";
+	if (wb == Terrain::NO_WATER || (wa != Terrain::NO_WATER && wa < wb)) std::swap(a, b);
+	if ((b - a).Length() > 6000) return "Too long. Draw the lower part first, and then the part that runs into it.";
+	const std::vector<Vec2> way = WayDown(land, around, a, b, half);
+	auto wet = [&](Vec2 p) { return land.Water(p.x, p.y); };
+	/* It begins at the shore of the upper water, and ends well inside the lower one. */
+	size_t first = 0, last = 0;
+	while (first < way.size() && wet(way[first]) != Terrain::NO_WATER) first++;
+	for (last = first; last < way.size() && wet(way[last]) == Terrain::NO_WATER; last++) {}
+	if (first + 15 > last || last >= way.size()) return "Too short. Make it at least 30 m long.";
+	const double end = wet(way[last]), top = first ? wet(way[first - 1]) : 1e9;
+	const size_t shore = last, spring = first;
+	const size_t inside = size_t(half / 2) + 4;
+	for (size_t n = 0; n < inside && last + 1 < way.size() && wet(way[last + 1]) != Terrain::NO_WATER; n++) last++;
+	first -= std::min(first, inside);
+	double level = top;
+	for (size_t i = first; i <= last; i++) {
+		if (i > first) plan.length += (way[i] - way[i - 1]).Length();
+		const double ground = land.Height(way[i].x, way[i].y);
+		if (i >= spring && i < shore) level = std::max(end, std::min(level, ground - 0.8));
+		if (i >= shore) level = end;
+		if (ground - level > 30) { plan.where = {way[i].x, way[i].y, ground}; return "A hill is in the way: the water would lie more than 30 m below the land. Begin on this side of it."; }
+		plan.line.push_back({way[i].x, way[i].y, level});
+		along.push_back({plan.length, first || i >= shore ? half : std::min(half, 2 + plan.length * 0.02), i < spring || i >= shore});
+	}
+	return "";
+}
+
 RiverPlan PlanRiver(const Terrain &land, const Network &net, const RiverDraft &draft, const Surroundings &around)
 {
 	RiverPlan plan;
@@ -41,30 +132,35 @@ RiverPlan PlanRiver(const Terrain &land, const Network &net, const RiverDraft &d
 	if (!map->Inside(a.x, a.y) || !map->Inside(b.x, b.y)) return fail(a, "This is beyond the edge of the map.");
 	if (draft.width < RIVER_LEAST || draft.width > RIVER_WIDEST) return fail(a, "A river can be made " + std::to_string(RIVER_LEAST) + " to " + std::to_string(RIVER_WIDEST) + " m wide.");
 	if (draft.depth < 10 || draft.depth > RIVER_DEEPEST) return fail(a, "A river can be made 1 to " + std::to_string(RIVER_DEEPEST / 10) + " m deep.");
-	OnRiver from = NearestRiver(*map, a), to = NearestRiver(*map, b);
-	if (from.river < 0 || from.distance > 60) return fail(a, "There is no river here.");
-	if (to.river < 0 || to.distance > 60) return fail(b, "There is no river here.");
-	if (from.river != to.river) return fail(b, "This is another river. Do one river at a time.");
-	if (from.at > to.at) std::swap(from, to);
-	const std::vector<RiverPoint> &points = map->Rivers()[size_t(from.river)].points;
 	const Vec2 reach = land.Reach() - Vec2{60, 60};
-
-	/* Its middle, in steps of at most 2 m. */
-	struct Along { double s, natural; bool lake; };
 	std::vector<Along> along;
-	for (size_t i = size_t(from.at); i + 1 < points.size() && double(i) < to.at; i++) {
-		const RiverPoint &p = points[i], &q = points[i + 1];
-		const double t0 = std::max(0.0, from.at - double(i)), t1 = std::min(1.0, to.at - double(i)), whole = (q.p.XY() - p.p.XY()).Length();
-		if (!(p.lake && q.lake) && p.p.z - q.p.z > whole * RAPIDS) return fail(p.p.XY(), "The river falls too fast here for ships. Dig a canal with locks beside it.");
-		const int steps = std::max(1, int(std::ceil(whole * (t1 - t0) / 2)));
-		for (int k = along.empty() ? 0 : 1; k <= steps; k++) {
-			const double t = Lerp(t0, t1, double(k) / steps);
-			const Vec2 at = p.p.XY() + (q.p.XY() - p.p.XY()) * t;
-			if (std::abs(at.x) > reach.x || std::abs(at.y) > reach.y) return fail(at, "This is too close to the edge of the map.");
-			if (!plan.line.empty()) plan.length += (at - plan.line.back().XY()).Length();
-			plan.line.push_back({at.x, at.y, Lerp(p.p.z, q.p.z, t)});
-			along.push_back({plan.length, Lerp(p.width, q.width, t) / 2, p.lake && q.lake});
-			if (plan.length > 3000) return fail(at, "Too long for one part. Do at most 3 km at once.");
+	if (draft.fresh) {
+		if (!around.free) return fail(a, "New rivers can only be drawn in Creative.");
+		if (std::abs(a.x) > reach.x || std::abs(a.y) > reach.y || std::abs(b.x) > reach.x || std::abs(b.y) > reach.y) return fail(a, "This is too close to the edge of the map.");
+		if (plan.problem = FreshRiver(land, around, a, b, draft.width / 2.0, plan, along); !plan.problem.empty()) return plan;
+	} else {
+		OnRiver from = NearestRiver(*map, a), to = NearestRiver(*map, b);
+		if (from.river < 0 || from.distance > 60) return fail(a, "There is no river here.");
+		if (to.river < 0 || to.distance > 60) return fail(b, "There is no river here.");
+		if (from.river != to.river) return fail(b, "This is another river. Do one river at a time.");
+		if (from.at > to.at) std::swap(from, to);
+		const std::vector<RiverPoint> &points = map->Rivers()[size_t(from.river)].points;
+
+		/* Its middle, in steps of at most 2 m. */
+		for (size_t i = size_t(from.at); i + 1 < points.size() && double(i) < to.at; i++) {
+			const RiverPoint &p = points[i], &q = points[i + 1];
+			const double t0 = std::max(0.0, from.at - double(i)), t1 = std::min(1.0, to.at - double(i)), whole = (q.p.XY() - p.p.XY()).Length();
+			if (!(p.lake && q.lake) && p.p.z - q.p.z > whole * RAPIDS) return fail(p.p.XY(), "The river falls too fast here for ships. Dig a canal with locks beside it.");
+			const int steps = std::max(1, int(std::ceil(whole * (t1 - t0) / 2)));
+			for (int k = along.empty() ? 0 : 1; k <= steps; k++) {
+				const double t = Lerp(t0, t1, double(k) / steps);
+				const Vec2 at = p.p.XY() + (q.p.XY() - p.p.XY()) * t;
+				if (std::abs(at.x) > reach.x || std::abs(at.y) > reach.y) return fail(at, "This is too close to the edge of the map.");
+				if (!plan.line.empty()) plan.length += (at - plan.line.back().XY()).Length();
+				plan.line.push_back({at.x, at.y, Lerp(p.p.z, q.p.z, t)});
+				along.push_back({plan.length, Lerp(p.width, q.width, t) / 2, p.lake && q.lake});
+				if (plan.length > 3000) return fail(at, "Too long for one part. Do at most 3 km at once.");
+			}
 		}
 	}
 	if (plan.length < 30) return fail(b, "Too short. Make it at least 30 m long.");

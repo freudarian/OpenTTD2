@@ -3,7 +3,9 @@
 #ifdef __GLIBC__
 #include <malloc.h>
 #endif
+#include "rvui/lessons.h"
 #include "rvui/likes.h"
+#include "rv/tales.h"
 #include "rvui/loop.h"
 
 namespace rvui {
@@ -457,6 +459,19 @@ static void TestSaves()
 	look = *Table(sheet).rows[0].act->go;
 	sheet = t.g.Make(look);
 	Check(Wrong(sheet, look).empty() && !Find(sheet, "Load")->enabled && Click(t, look, "Delete").empty() && !fs::exists(folder / "Broken.riverfold"), "it can only be deleted " + Wrong(sheet, look));
+
+	/* A scenario that came from the web, newer than all others: it is in the list, and the menu goes on with the game of the player until somebody saves in it. */
+	const std::string mine = t.g.Offers().newest;
+	fs::copy_file(folder / (t.g.Saves()[0].file + GameLoop::END), folder / "Scenario hills.riverfold");
+	fs::last_write_time(folder / "Scenario hills.riverfold", fs::file_time_type::clock::now() + std::chrono::hours(1));
+	t.g.Read();
+	Check(t.g.Saves()[0].file == "Scenario hills" && t.g.Offers().newest == mine && !mine.empty(), "the menu goes on with the player's own game");
+	t.g.Load("Scenario hills");
+	Idle(t);
+	Check(t.g.From() == "Scenario hills", "the scenario opens");
+	t.g.Over("Scenario hills");
+	Idle(t);
+	Check(!t.g.Saves()[0].world.empty() && t.g.Saves()[0].file == "Scenario hills", "saved in it, it is the player's");
 }
 
 /** Somebody who clicks on everything, in any order. */
@@ -725,6 +740,57 @@ static void TestWays()
 	}
 }
 
+/** Lessons and scenarios, from the main menu and from a game. */
+static void TestBegin()
+{
+	Seat s(Empty("begin"));
+	auto look = [&](Window window, uint32_t about, std::vector<uint64_t> picked = {}) { Ask a; a.window = window; a.about = about; a.picked = std::move(picked); auto likes = std::make_shared<Taste>(); likes->lessons = 1 << int(Lesson::Bus); a.taste = likes; const Sheet out = s.g.Make(a); if (const std::string bad = Wrong(out, a); !bad.empty()) Check(false, out.title + ": " + bad); return out; };
+	auto press = [&](const Sheet &sheet, const std::string &text) { for (const Part &p : sheet.parts) for (const Button &b : p.buttons) if (b.text == text && b.enabled) { const Act a = b.Do({}); if (a.run && a.close) { a.run(); return b.input.need; } } Check(false, "no button " + text); return Need::COUNT; };
+	s.g.Start();
+	Idle(s);
+	std::ifstream in(CHOICES);
+	const std::string choices((std::istreambuf_iterator<char>(in)), {});
+	size_t tiles = 0;
+	for (const Window window : {Window::Lessons, Window::Tales}) for (const Part &p : look(window, 0).parts) for (const Button &b : p.buttons) { tiles++; if (choices.find(std::string("X(") + b.picture + ")") == std::string::npos) Check(false, std::string("no such picture: ") + b.picture); }
+	Check(tiles == size_t(Lesson::COUNT) - 1 + Scenarios().size(), "a card with a picture for each lesson and each scenario", double(tiles));
+	Keep(look(Window::Lessons, 0), "lessons"); Keep(look(Window::Lessons, uint32_t(Lesson::Signals)), "lessons-signals");
+
+	/* A lesson. */
+	Check(press(look(Window::Lessons, uint32_t(Lesson::Signals)), "Begin this lesson") == Need::Nothing, "a lesson begins from the menu with one click");
+	Check(Idle(s) && !s.g.InMenu() && s.g.Teaching() == Lesson::Signals && s.g.Now()->Rail()->trains.size() == 2, "its world is there, with two trains" + s.All());
+	Play(s, 20);
+	Check(press(look(Window::Lessons, uint32_t(Lesson::Bus)), "Begin this lesson") == Need::Sure, "from a game it asks first");
+	Check(Idle(s) && s.g.Teaching() == Lesson::Bus && s.g.Now()->Rail()->trains.empty() && s.g.Saves().size() == 1, "another lesson, and what was left behind is saved");
+
+	/* The scenarios of the game. */
+	for (uint32_t i = 1; i <= Scenarios().size(); i++) {
+		const Scenario &x = Scenarios()[i - 1];
+		const Sheet sheet = look(Window::Tales, i);
+		Keep(sheet, std::string("tales-") + x.key);
+		s.told.clear(); s.opened.clear();
+		press(sheet, "Begin this scenario");
+		Check(Idle(s) && s.g.Teaching() == Lesson::None && s.g.Now()->Tale().begun && s.g.Now()->Tale().title == x.title, std::string("the scenario begins: ") + x.title + s.All());
+		Check(s.told == std::vector<std::string>{"A new world. Have a good time."} && s.opened == std::vector<Window>{Window::Story}, "nothing of it was refused, and its goals open" + s.All());
+		Check(s.g.Now()->Money()->Today().year == x.year && int(s.g.Now()->Map()->Choices().climate) == int(x.climate) && s.g.Now()->Money()->companies.contains(1), "in its year and its land, with a company for the player");
+		Play(s, 40);
+	}
+
+	/* One of the player. */
+	s.g.Save("Scenario The old bridge");
+	Idle(s);
+	const uint64_t key = GameLoop::KeyOf("Scenario The old bridge");
+	s.g.New(Small(5));
+	Idle(s);
+	size_t mine = 0;
+	for (const Part &p : look(Window::Tales, 0).parts) if (p.kind == Part::Kind::Table) mine = p.rows.size();
+	std::filesystem::copy_file(Folder("begin") / "Scenario The old bridge.riverfold", Folder("begin") / "Scenario From a friend.riverfold");
+	for (const Part &p : look(Window::Tales, 0).parts) if (p.kind == Part::Kind::Table) Check(mine == 1 && p.rows.size() == 2, "a scenario from outside is in the list at once", double(p.rows.size()));
+	const Sheet own = look(Window::Tales, 0, {key});
+	Keep(own, "tales-own");
+	press(own, "Begin this scenario");
+	Check(Idle(s) && s.g.From() == "Scenario The old bridge" && s.g.Now()->Tale().begun, "a scenario of the player opens" + s.All());
+}
+
 } // namespace rvui
 
 /** Megabytes that this program has asked for and not given back. 0: this system doesn't tell. The size of the program itself says less: free pieces between others stay with it. */
@@ -888,7 +954,7 @@ int main(int argc, char **argv)
 {
 	std::setvbuf(stdout, nullptr, _IONBF, 0); // Not _IOLBF: with size 0 Windows ends the program.
 	using namespace rvui;
-	const std::pair<const char *, std::function<void()>> parts[] = {{"show", TestShow}, {"alone", TestAlone}, {"together", TestTogether}, {"addons", TestAddOns}, {"saves", TestSaves}, {"beside", TestBeside}, {"lost", TestLost}, {"ways", TestWays}, {"older", TestOlder}, {"many", TestMany}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}};
+	const std::pair<const char *, std::function<void()>> parts[] = {{"show", TestShow}, {"alone", TestAlone}, {"begin", TestBegin}, {"together", TestTogether}, {"addons", TestAddOns}, {"saves", TestSaves}, {"beside", TestBeside}, {"lost", TestLost}, {"ways", TestWays}, {"older", TestOlder}, {"many", TestMany}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}};
 	for (const auto &[name, run] : parts) if (argc < 2 || !std::strcmp(argv[1], name)) run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

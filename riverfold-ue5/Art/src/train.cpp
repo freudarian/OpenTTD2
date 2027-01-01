@@ -408,6 +408,81 @@ Layout LayoutOf(Car car)
 			Toy(p, piece::PAINT_BARRELS);
 			Lamps(p, 1.05, 1.10);
 			break;
+		case Car::Primrose:
+			p.size = {19.8, 6.6};
+			Simple(p, piece::PRIMROSE, piece::MODERN_BOGIE, SMALL_TWO, .46, piece::DISC_AXLE);
+			p.bows = {-3.2}; p.roof = 3.76;
+			Lamps(p, 1.04, 1.52, .5); Inside(p, {-7.0, -3.5, 0, 3.5, 7.0}, 3.0);
+			break;
+		case Car::Foxglove:
+			p.size = {19.2, 6.3};
+			Simple(p, piece::FOXGLOVE, piece::MOTOR_BOGIE, TWO, .50, piece::DISC_AXLE);
+			p.bows = {5.4, -5.4}; p.roof = 3.74;
+			Lamps(p, 1.02, 1.50, .5); Inside(p, {-7.4, 7.4}, 3.0, 1.3);
+			p.marks.push_back({Kind::Spark, {-5.4, 0, WIRE_HIGH}, {0, 0, 1}, .08});
+			break;
+		case Car::Gentian:
+			p.size = {19.8, 6.6};
+			Simple(p, piece::GENTIAN, piece::MODERN_BOGIE, SMALL_TWO, .46, piece::DISC_AXLE);
+			p.bows = {-5.6}; p.roof = 3.84;
+			Lamps(p, .62, 1.50, 1.6); Inside(p, {-7.0, -4.0, -1.0, 2.0, 5.0}, 2.9);
+			p.marks.push_back({Kind::Spark, {-5.6, 0, WIRE_HIGH}, {0, 0, 1}, .08});
+			break;
+		case Car::Edelweiss:
+			p.size = {20.0, 6.6};
+			Simple(p, piece::EDELWEISS, piece::MOTOR_BOGIE_SIX, SIX, .50, piece::DISC_AXLE);
+			p.bows = {6.2, -6.2}; p.roof = 3.96;
+			Lamps(p, 1.00, 1.56, .5); Inside(p, {-8.4, 8.4}, 3.1, 1.3);
+			p.marks.push_back({Kind::Spark, {-6.2, 0, WIRE_HIGH}, {0, 0, 1}, .08});
+			break;
+		case Car::Clover:
+			p.size = {19.8, 6.6};
+			Simple(p, piece::CLOVER, piece::MODERN_BOGIE, SMALL_TWO, .46, piece::DISC_AXLE);
+			Lamps(p, 1.02, 1.50, .5); Inside(p, {-7.0, -3.5, 0, 3.5, 7.0}, 3.0);
+			break;
+		case Car::Aspen:
+			p.size = {20.0, 6.6};
+			Simple(p, piece::ASPEN, piece::MOTOR_BOGIE_SIX, SIX, .50, piece::DISC_AXLE);
+			Lamps(p, 1.00, 1.54, .5); Inside(p, {-8.0, 8.0}, 3.0, 1.3);
+			break;
+		case Car::ArrowCoach:
+			p.size = {19.8, 6.6};
+			Simple(p, piece::ARROW_COACH, piece::MODERN_BOGIE, SMALL_TWO, .46, piece::DISC_AXLE);
+			Lamps(p, .98, 1.40, .1); Inside(p, {-7.5, -4.5, -1.5, 1.5, 4.5, 7.5}, 2.9);
+			break;
+		case Car::QuickHopper:
+			p.size = {15, 5};
+			Simple(p, piece::QUICK_HOPPER, piece::MODERN_BOGIE, SMALL_TWO, .46, piece::DISC_AXLE);
+			p.load = {piece::LOAD_LUMPS, 2.30, 3.36, 6.86 / 4.54, 1.0};
+			Lamps(p, 1.1, 1.36);
+			break;
+		case Car::QuickSilo:
+			p.size = {16, 5.3};
+			Simple(p, piece::QUICK_SILO, piece::MODERN_BOGIE, SMALL_TWO, .46, piece::DISC_AXLE);
+			Lamps(p, 1.1, 1.36);
+			break;
+		case Car::QuickVan:
+			p.size = {18, 6};
+			Simple(p, piece::QUICK_VAN, piece::MODERN_BOGIE, SMALL_TWO, .46, piece::DISC_AXLE);
+			Lamps(p, 1.1, 1.36);
+			break;
+		case Car::QuickFlat:
+			p.size = {19.6, 6.5};
+			Simple(p, piece::QUICK_FLAT, piece::MODERN_BOGIE, SMALL_TWO, .46, piece::DISC_AXLE);
+			p.deck = {18.4, 1.20, 1.30};
+			Lamps(p, 1.1, 1.36);
+			break;
+		case Car::QuickTank:
+			p.size = {16.5, 5.5};
+			Simple(p, piece::QUICK_TANK, piece::MODERN_BOGIE, SMALL_TWO, .46, piece::DISC_AXLE);
+			Lamps(p, 1.1, 1.36);
+			break;
+		case Car::QuickStable:
+			p.size = {17, 5.6};
+			Simple(p, piece::QUICK_STABLE, piece::MODERN_BOGIE, SMALL_TWO, .46, piece::DISC_AXLE);
+			p.deck = {15.6, 1.21, 1.27, true, 2, 1.26};
+			Lamps(p, 1.1, 1.36);
+			break;
 		default:
 			p.size = {18.7, 6.1};
 			Simple(p, piece::COACH, piece::BOGIE, {1.1, -1.1}, .46, piece::BOGIE_AXLE);
@@ -462,6 +537,9 @@ std::vector<CarDoor> DoorsOf(Car car)
 		case Car::Whisper: return {{1.6, 1.24, 1.12, 2.0, false}};
 		case Car::BiscuitCoach: return {{6.65, .80, 1.40, 1.58, true}, {-6.65, .80, 1.40, 1.58, true}};
 		case Car::CreamCoach: return {{8.3, .80, 1.40, 1.50, true}, {-8.3, .80, 1.40, 1.50, true}};
+		case Car::Primrose: return {{4.45, 1.20, 1.18, 1.86, false}, {-4.45, 1.20, 1.18, 1.86, false}};
+		case Car::Clover: return {{3.0, 1.30, 1.17, 1.88, false}, {-3.0, 1.30, 1.17, 1.88, false}};
+		case Car::ArrowCoach: return {{8.4, 1.0, 1.20, 1.90, false}, {-8.4, 1.0, 1.20, 1.90, false}};
 		default: return {};
 	}
 }
@@ -524,7 +602,7 @@ void PoseCar(const CarArt &car, const Frame &front, const Frame &back, double tr
 		for (double x : t.axles) add(t.axle, f.Moved({x, 0, t.lift + t.radius}).Tipped(std::fmod((t.back ? -gone : gone) / t.radius, 2 * Pi)), car.company, {size, 1, size});
 	}
 	if (p.key.z > 0) add(piece::TOY_KEY, body.Moved(p.key).Turned(std::fmod(gone * .35, 2 * Pi)), car.company);
-	if (car.toy && car.car >= Car::Bluebell && car.car < Car::Teapot) {
+	if (car.toy && ((car.car >= Car::Bluebell && car.car < Car::Teapot) || car.car >= Car::Primrose)) {
 		const auto from = [&](Car engine, int dress, int count) { const int i = static_cast<int>(car.car) - static_cast<int>(engine); return i >= 0 && i < count ? dress + i : -1; };
 		const int dress = std::max({from(Car::Bluebell, piece::TOY_BLUEBELL, 3), from(Car::Heron, piece::TOY_HERON, 4), from(Car::Moonbeam, piece::TOY_MOONBEAM, 4)});
 		if (dress >= 0) add(dress, body, car.company);
@@ -555,7 +633,7 @@ void PoseCar(const CarArt &car, const Frame &front, const Frame &back, double tr
 	}
 	/* Only the last one of two reaches for the wire. */
 	for (size_t i = 0; i < p.bows.size(); i++) {
-		const bool up = car.wire && i + 1 == p.bows.size();
+		const bool up = car.wire && i + 1 == p.bows.size() && !(car.car == Car::Primrose && !car.turned); // Of a pair of coaches the one behind.
 		const Frame f = body.Moved({p.bows[i], 0, p.roof});
 		add(piece::PANTOGRAPH, i == 0 ? f : Around(f), car.company, {1, 1, up ? (WIRE_HIGH - p.roof) / 1.905 : .30});
 	}

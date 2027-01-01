@@ -3,6 +3,7 @@
 #include "RvPaper.h"
 #include "RvNear.h"
 #include "RvWorld.h"
+#include "rvui/lessons.h"
 #include "rvui/measure.h"
 #include "rvui/style.h"
 #include "rvui/tools.h"
@@ -30,7 +31,7 @@ void ARvPlayer::UpdateTips(float Delta)
 	/* Who would drive over it: another one after each purchase. */
 	RideWait += Delta;
 	if (!bLine) RideOf = -1;
-	else if ((RideOf != int32(Tool) || RideWait > 5) && World->Glance([this](const rv::World& W) { Ride = rvui::RidingOn(W, RvMe(), Tool == RvDrawTrack ? rv::Kind::Track : rv::Kind::Road); }, RideWait > 1)) { RideOf = int32(Tool); RideWait = 0; }
+	else if ((RideOf != int32(Tool) + 256 * int32(RailSort) || RideWait > 5) && World->Glance([this](const rv::World& W) { Ride = rvui::RidingOn(W, RvMe(), Tool == RvDrawTrack ? rv::Kind::Track : rv::Kind::Road, RailSort); }, RideWait > 1)) { RideOf = int32(Tool) + 256 * int32(RailSort); RideWait = 0; }
 	if (HasHand() || !bHasPoint || !(bLine || bBrush || bTake)) { Tip = {}; TipWait = 1; }
 	else if (TipWait >= 0.1)
 	{
@@ -49,7 +50,7 @@ void ARvPlayer::UpdateTips(float Delta)
 			Tip.what = Names[Tool - RvRaise];
 			if (StrokeCost) Tip.cost = StrokeCost;
 			Tip.facts = rvui::AtBrush(World->Land(), {Point.X, Point.Y}, Radius).Rows();
-			rvui::Dress(GRvTaste.style, Tip);
+			rvui::Dress(GRvTaste, Tip);
 			TipWait = 0;
 		}
 		else if (World->Glance([this](const rv::World& W) {
@@ -76,7 +77,7 @@ void ARvPlayer::UpdateTips(float Delta)
 		if (World->Glance([this](const rv::World& W) {
 			if (W.tick < TillTick) { Till = {}; Floats.Reset(); } // Another game was loaded.
 			TillTick = W.tick;
-			for (rvui::Amount& Each : Till.Ring(W, RvMe())) if (Floats.Num() < 60) { Each.text = rvui::Written(GRvTaste.style, Each.text); Floats.Add({Each, 0}); }
+			for (rvui::Amount& Each : Till.Ring(W, RvMe())) if (Floats.Num() < 60) { Each.text = rvui::Written(GRvTaste, Each.text); Floats.Add({Each, 0}); }
 		}, TillWait > 1)) TillWait = 0;
 	}
 
@@ -91,8 +92,17 @@ void ARvPlayer::UpdateTips(float Delta)
 /** What a new player does next. It asks the rules four times in a second, and only until the first line of the player earns money. */
 void ARvPlayer::UpdateFirst(float Delta)
 {
+	HelpAtFor -= Delta;
 	static const bool bOn = RvHas(TEXT("FirstLine"));
-	if (!bOn || !GRvTaste.first_line || (bTest && !TestsLines() && !bHelpInTest) || !World->Now().Map || World->IsGone() || World->Evening->Now.bMenu) { Step = {}; StepWait = 1; StepShown = 0; return; }
+	if (First.lesson == rvui::Lesson::None && !World->IsGone() && World->Now().Map && (First.lesson = World->Loop().Teaching()) != rvui::Lesson::None) // Each world has a player of its own, so this is once.
+	{
+		const rvui::Course& Course = rvui::CourseOf(First.lesson);
+		Focus = WantedFocus = FVector(Course.at.x, Course.at.y, 0);
+		Distance = WantedDistance = Course.far;
+	}
+	const bool bLesson = First.lesson != rvui::Lesson::None;
+	if (!bOn || !(GRvTaste.first_line || bLesson) || (bTest && !TestsLines() && !bHelpInTest) || !World->Now().Map || World->IsGone() || World->Evening->Now.bMenu) { Step = {}; StepWait = 1; StepShown = 0; return; }
+	if (Step.done && bLesson && !(GRvTaste.lessons >> int32(First.lesson) & 1)) { GRvTaste.lessons |= 1 << int32(First.lesson); RvKeepLoud(true); } // Its card gets a tick.
 	if (Step.done && (StepShown += Delta) > rvui::FirstLine::STAYS) { StopHelp(); return; }
 	if ((StepWait += Delta) < 0.25) return;
 	if (World->Glance([this](const rv::World& W) {
@@ -102,11 +112,19 @@ void ARvPlayer::UpdateFirst(float Delta)
 	}, StepWait > 1)) StepWait = 0;
 }
 
+/** The other button of the strip: to the light on the land, or to the next lesson. */
+void ARvPlayer::MoreHelp()
+{
+	if (Step.at) GoTo(FVector2D(Step.at->x, Step.at->y), 500);
+	else ShowUi(rvui::Window::Lessons);
+}
+
 /** The player closed the strip, or needs it no more. "Your choices" has a switch that brings it back. */
 void ARvPlayer::StopHelp()
 {
-	GRvTaste.first_line = false;
 	Step = {}; StepShown = 0;
+	if (First.lesson != rvui::Lesson::None) { First.over = true; return; }
+	GRvTaste.first_line = false;
 	RvKeepLoud(true);
 }
 
@@ -168,25 +186,26 @@ void ARvHud::DrawFirst(ARvPlayer& P, float S)
 	DrawSmall(Page, At.X, At.Y);
 	for (const rvui::Hit& Hit : Page.hits)
 	{
-		const bool bCross = Hit.what == rvui::Hit::What::Close;
-		P.Buttons.Add({FBox2D(At + FVector2D(Hit.x, Hit.y) * U, At + FVector2D(Hit.x + Hit.w, Hit.y + Hit.h) * U), bCross ? ERvAct::NoHelp : ERvAct::Ui, bCross ? 0 : -1000000 - RV_PANES});
+		const bool bCross = Hit.what == rvui::Hit::What::Close, bMore = Hit.what == rvui::Hit::What::Act;
+		P.Buttons.Add({FBox2D(At + FVector2D(Hit.x, Hit.y) * U, At + FVector2D(Hit.x + Hit.w, Hit.y + Hit.h) * U), bCross || bMore ? ERvAct::NoHelp : ERvAct::Ui, bCross ? 0 : bMore ? 1 : -1000000 - RV_PANES});
 	}
 	if (Like.hover >= 0 && !Page.hits[Like.hover].tip.empty()) TipFor(RvAsIs(TipWords(Page.hits[Like.hover].tip)));
 }
 
 void ARvHud::DrawFirstLight(const ARvPlayer& P, float S)
 {
-	if (P.Step.text.empty()) return;
+	const rvui::NextStep Step = P.HelpAtFor > 0 ? rvui::Pointer(P.HelpAt, P.Bench.bar.window) : P.Step; // What the player asked for goes first.
+	if (Step.text.empty()) return;
 	const float Breath = 0.55f + 0.35f * FMath::Sin(float(FMath::Fmod(FPlatformTime::Seconds(), 1000.0)) * 3.2f);
 	const FLinearColor Light = GRvInks.Gold.CopyWithNewOpacity(Breath);
-	if (P.Step.at) Ring(P, FVector(P.Step.at->x, P.Step.at->y, 0), 16, Light, 4 * S, true);
+	if (Step.at) Ring(P, FVector(Step.at->x, Step.at->y, 0), 16, Light, 4 * S, true);
 	int32 Which = -1, Option = -1;
-	if (P.Step.bar != rvui::Window::None)
+	if (Step.bar != rvui::Window::None)
 	{
 		const std::vector<rvui::BarLook>& All = rvui::Bars();
-		for (int32 i = 0; i < P.Buttons.Num() && Which < 0; i++) if (const FRvButton& B = P.Buttons[i]; B.Act == ERvAct::Bar && B.Value >= 0 && B.Value < int32(All.size()) && All[B.Value].bar == P.Step.bar) Which = i;
+		for (int32 i = 0; i < P.Buttons.Num() && Which < 0; i++) if (const FRvButton& B = P.Buttons[i]; B.Act == ERvAct::Bar && B.Value >= 0 && B.Value < int32(All.size()) && All[B.Value].bar == Step.bar) Which = i;
 	}
-	else if (P.Step.press) Which = P.ButtonFor(P.Step.press, Option);
+	else if (Step.press) Which = P.ButtonFor(Step.press, Option);
 	if (Which < 0 || P.ButtonAt(P.Buttons[Which].Box.GetCenter()) != Which) return; // Another window lies over it.
 	const FBox2D Box = P.Buttons[Which].Box.ExpandBy(3 * S);
 	const float X = Box.Min.X, Y = Box.Min.Y, W = Box.GetSize().X, H = Box.GetSize().Y, T = FMath::Max(2.f, 3 * S);

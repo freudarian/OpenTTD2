@@ -4,6 +4,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include "rv/safe.h"
 
 namespace rv {
 
@@ -12,6 +13,8 @@ class Language {
 public:
 	struct Problem { int line = 0; std::string text; };
 	std::string key, name, maker;          ///< "nl" or "pt-BR", "Nederlands".
+	std::string likes;                     ///< How money and numbers are usually written there, as lines of the settings: "thousands = 1", "sign = €".
+	SafeFunction<std::string(const std::string &)> last; ///< What still happens to a finished translation. Empty: nothing. Set it before others may use the language.
 	std::string base;                      ///< The language whose sentences stand in for those that are missing. FillBases() does it.
 
 	/** Reads a text in UTF-8 and adds it to what is there, so an add-on can bring only its own words. A sentence that is there already gets the newer translation. */
@@ -20,7 +23,7 @@ public:
 	void Fill(const Language &other);
 	/** The translation of anything that the rules or the windows say. What is not known stays English. Safe on any thread.
 	 * @param place Where it stands, for a word that needs another translation there: "button", "title", "column". */
-	std::string Say(const std::string &english, const char *place = "") const { int work = 400; return this->Say(english, place, 0, work); }
+	std::string Say(const std::string &english, const char *place = "") const;
 	bool Knows(const std::string &english) const; ///< For makers: collect what is not known while playing.
 	size_t Size() const { return this->all.size(); }
 
@@ -38,14 +41,20 @@ private:
 	};
 	std::vector<Entry> all;
 	std::unordered_map<std::string, size_t> whole; ///< Every English text.
-	std::vector<std::vector<uint32_t>> open; ///< Those with gaps, by their first letter, and at the end those that begin with a gap. The longest first.
+	std::vector<std::vector<uint32_t>> open; ///< Those with gaps, in lists by a letter at one of their ends. The longest first.
 	bool ones[2] = {false, true};          ///< Whether 0 and 1 are one thing.
 
-	std::string Say(const std::string &english, const char *place, int depth, int &work) const;
-	const Entry *Word(const std::string &english, bool &capital) const;
-	const Entry *Pattern(const std::string &english, std::vector<std::string> &found) const;
+	/** A translation, and how many words in it stayed English. */
+	struct Said { std::string text; int left = 0; };
+	/** What was said already for one sentence, and how much longer to look for something better. */
+	struct Search { std::unordered_map<std::string, Said> known; int work = 100; };
+	Said Find(const std::string &english, const char *place, int depth, Search &search) const;
+	std::string Put(const Entry &entry, const std::vector<std::string> &found, int depth, Search &search, int &left) const;
+	const Entry *Word(const std::string &english, int &changes) const;
+	/** Calls `take` for each sentence with gaps that fits, the one with the most letters of its own first, until it says true. */
+	template <typename F> void Patterns(const std::string &english, std::vector<std::string> &found, F take) const;
 	void Sort();
-	static bool Fits(const Entry &entry, const std::string &text, std::vector<std::string> &found);
+	static bool Fits(const Entry &entry, const std::string &text, std::vector<std::string> &found, bool back = false);
 };
 
 /** Lets each language take from its base what it misses. Without a base, "pt-BR" takes it from "pt", or else from another "pt-". Call it once, when all files have been read. */

@@ -7,7 +7,8 @@
 namespace rv::art {
 
 /** In the order of rv::RoadModels(). */
-enum class Road : uint8_t { Cricket, Ladybird, Dragonfly, Swallowtail, Firefly, Magpie, Wagtail, Swift, Donkey, Ox, Bison, Mammoth, Hazel, Linden, Maple, SilverBirch, Oak, Boot, Quack, RollerSkate, Envelope, Parcel, Blocks, Crayon, Centipede, CottonReel, Drum, Domino, End };
+enum class Road : uint8_t { Cricket, Ladybird, Dragonfly, Swallowtail, Firefly, Magpie, Wagtail, Swift, Donkey, Ox, Bison, Mammoth, Hazel, Linden, Maple, SilverBirch, Oak, Boot, Quack, RollerSkate, Envelope, Parcel, Blocks, Crayon, Centipede, CottonReel, Drum, Domino,
+	StagBeetle, Grasshopper, Glowworm, Silkworm, Ant, Butterfly, Chiffchaff, Redstart, Robin, Pony, Yak, MuskOx, Ibex, Reindeer, Larch, Rowan, Willow, Ginkgo, End };
 constexpr double TRAM_WIRE = 5.2; ///< Height of the wire above the road for trams.
 
 struct RoadArt {
@@ -39,12 +40,16 @@ void PoseCar(uint8_t look, int year, std::span<const V3> holds, double travelled
 /** Carts on the streets of towns until 1940, 6.5 m long with their horse, donkey or ox: its nose, the joint and the last axle. */
 constexpr double CART_HOLDS[] = {0, 2.9, 5.6};
 struct LifeView;
+struct Deer;
+/** Animals of a pack before a cart, in the order of Beast: how much larger we show them than they are made, metres of one round of their legs at their own size, and how their back goes up and down, so that the harness stays on it: twice in a round of a walk, once in a round of a run. */
+constexpr struct PackBeast { double size, walk, run, walk_lift, walk_late, run_lift, run_late; } PACK_BEASTS[] = {{1, 1, 1, 0, 0, 0, 0}, {1.06, 1.25, 2.40, 0, 0, 0, 0}, {1.05, 1.35, 2.10, .034, -.64, .073, -2.44}, {.82, 2.20, 2.95, .023, -2.54, 0, 0}};
 /**
  * @param look As in rv::Car. With the world it gives the kind, its load and its colours.
  * @param speed Metres a second. An animal stands, walks up to 1.7 and trots above that.
  * @param alone Only the cart, after an accident.
+ * @param pack The animal is listed there, and only gives its harness. Not in the toy world, whose horse is of wood.
  */
-void PoseCart(uint8_t look, std::span<const V3> holds, double speed, double travelled, Clime clime, bool dry, const LifeView &view, std::vector<Placement> &out, bool alone = false);
+void PoseCart(uint8_t look, std::span<const V3> holds, double speed, double travelled, Clime clime, bool dry, const LifeView &view, std::vector<Placement> &out, bool alone = false, std::vector<Deer> *pack = nullptr);
 
 struct RoadMark {
 	enum class Kind : uint8_t {

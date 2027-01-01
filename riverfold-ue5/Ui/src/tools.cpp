@@ -46,11 +46,11 @@ static std::shared_ptr<const Ground> Moment(const World &w, const Hand &h, const
 	g->year = e.Today().year;
 	g->costs = e.settings[Setting::BuildingCosts]; g->index = e.costs_index;
 	g->creative = e.settings[Setting::Creative]; g->purse = PurseOf(w, h.ask.company);
-	g->day = e.clock.day; g->walking = e.settings[Setting::Walking];
+	g->day = e.clock.day; g->walking = e.settings[Setting::Walking]; g->flooding = e.settings[Setting::Flooding] != 0;
 	for (auto &[id, c] : e.companies) if (c.head.built) g->heads[id] = {Metres(c.head.x), Metres(c.head.y)};
 	for (auto &[id, s] : w.Stops()->all) if (s.only) g->only[id] = s.only;
 	g->longest = w.Rail()->LongestOf(h.ask.company);
-	if (h.ask.window == Window::Draw && h.ask.tab != 3) g->ride = RidingOn(w, h.ask.company, h.ask.tab == 0 ? rv::Kind::Track : rv::Kind::Road);
+	if (h.ask.window == Window::Draw && h.ask.tab != 3) g->ride = RidingOn(w, h.ask.company, h.ask.tab == 0 ? rv::Kind::Track : rv::Kind::Road, Rail(std::clamp(Or(h.ask, 0, 0), 0, int(Rail::COUNT) - 1))); // The first choice of that window: L_SORT.
 	if (h.ask.window == Window::ChangeTrack) for (auto &[id, t] : w.Rail()->trains) for (const Stretch &s : w.Rail()->ClaimOf(t)) g->busy.insert(s.edge);
 	if (h.ask.window == Window::Houses) g->house = w.Try(PutOf(h), g->no_house);
 	if (h.ask.window == Window::Draw) if (const rv::Kept *k = DrawingOf(w, h.ask)) g->drawing = *k;
@@ -242,7 +242,7 @@ Thought Think(const World &w, const Hand &h)
 		Preview p = k->grip == Kit::Grip::Brush && g->map && !g->map->Inside(h.at.x, h.at.y) ? Fail(k->name, "This is beyond the edge of the map.") : h.ask.kind == 1 && k->window >= Window::Draw && k->window <= Window::PlaceAirport ? TakeAway(*g, land, h) : k->work(*g, land, h);
 		AddSizes(land, h, *k, p);
 		if (p.lacks) for (Mark &m : p.marks) if (m.tone == Tone::Good) m.tone = Tone::Warning;
-		if (h.ask.taste) Dress(h.ask.taste->style, p);
+		if (h.ask.taste) Dress(*h.ask.taste, p);
 		return p;
 	};
 	/* A new answer when the hand has moved by a quarter of a metre, when something was built, and every two seconds.

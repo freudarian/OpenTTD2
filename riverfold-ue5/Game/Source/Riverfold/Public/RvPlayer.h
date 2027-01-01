@@ -16,6 +16,7 @@
 #include "rvui/keys.h"
 #include "rvui/bars.h"
 #include "rvui/first.h"
+#include "rvui/help.h"
 #include "rvui/sheet.h"
 #include "rvui/vehicles.h"
 #include "rvui/page.h"
@@ -72,10 +73,10 @@ namespace rvui { struct Shelf; }
 rvui::Shelf& RvShelf(); void RvReadShelf(); FString RvAddOnFolder(); std::filesystem::path RvFilesFolder();
 /* What happened before the game stopped: RvReports.cpp. */
 bool RvBeginBox(const std::string& Version, bool bTest); void RvEndBox(); void RvFillReports(); void RvNote(const FString& What); void RvNoteDeed(const rv::Command& What); void RvNoteRefused(const std::string& Why); FString RvDoReports(const rvui::Act& Act); void RvKeepShelf(bool bWrite, bool bTesting);
-TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> RvShelfSheet(const rvui::Ask& Ask);
+TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> RvShelfSheet(const rvui::Ask& Ask); rvui::Sheet RvFindsSheet(const rvui::Ask& Ask);
 FString RvKeepList(const rvui::Keep& Keep);     ///< A list of add-ons for other games. Gives why not.
 FString RvKeepThing(const rvui::Keep& Keep); void RvReadKept(); ///< Designs and faces for other games, in Taste::kept.
-std::shared_ptr<const rv::Language> RvLanguage(); /* Null: English. */ uint32 RvTongue(); void RvSpeak(uint32 About);  ///< The language, as a place in the window: 0 is English.
+std::shared_ptr<const rv::Language> RvLanguage(); /* Null: English. */ uint32 RvTongue(); void RvSpeak(uint32 About); void RvFirstTongue(); void RvRestyle();  ///< The language, as a place in the window: 0 is English.
 int32 RvAddOnCount();                           ///< That the next new game gets.
 struct FRvButton { FBox2D Box; ERvAct Act; int32 Value; };
 
@@ -148,8 +149,11 @@ public:
 	double TickerUnit = 1;                   ///< and the pixels for one unit of it.
 	void PressTicker();                      ///< To the place of the news under the mouse, or to the list of all news.
 	double StepWait = 0, StepShown = 0;
+	rvui::Act::Show HelpAt;            ///< A page of the help points at this button, while HelpAtFor lasts.
+	double HelpAtFor = 0;
 	void UpdateFirst(float Delta);
 	void StopHelp();
+	void MoreHelp();
 	int32 ButtonAt(const FVector2D& At) const; ///< The button that a click there would press.
 	bool FreeSpot(FVector2D& Out) const;       ///< For the tests: a place on the screen without a window or a button.
 	bool BringFree(const FVector2D& P);        ///< For the tests: moves the camera until this place of the land lies there.
@@ -306,6 +310,7 @@ public:
 	void ShowShelf(rvui::Window Which, bool bToggle = true); ///< Languages, or a new game with its add-ons and rules.
 	void SendShelf();                  ///< All windows of the shelf again: they show the same choices.
 	void WatchSketch();                ///< Draws the small map of the window for a new game, beside the game.
+	void WatchFinds(); void LookForFinds(); ///< Downloads: RvFinds.cpp.
 	void StartNew();                   ///< The next game, with what was chosen in the windows of the shelf.
 	void ShelfChoice(rvui::Ask& Ask, bool bSameWindow);
 	rv::Result ShelfDo(const rv::Command& Command);
@@ -506,13 +511,18 @@ private:
 	/* Faces and pictures in those windows. See RvFaces.cpp. */
 	UPROPERTY() TMap<FString, TObjectPtr<class UTexture2D>> FacePictures;
 	class UTexture2D* FacePicture(const rvui::Face& Face, bool bSmall, int32 Print = 2); ///< Print: a rv::PaperEra. Before colours came it is grey.
+	UPROPERTY() TMap<FString, TObjectPtr<class UTexture2D>> RidePictures;
+	class UTexture2D* RidePicture(const ARvWorld& World, const rvui::Ride& Ride, int32 Wide); ///< A vehicle in the colours of its company, for so many points on the screen.
 	void DrawFace(const rvui::Face& Face, float X, float Y, float Wide);
 	UPROPERTY() TObjectPtr<class UTexture2D> StoryTexture;
 	UPROPERTY() TObjectPtr<class UTexture2D> SaveTexture;
-	UPROPERTY() TObjectPtr<class UTexture2D> ImageTexture; ///< Of a window with a picture of its own. One is enough: only the window for a new game has it.
-	uint64 ImageShown = 0;
+	UPROPERTY() TObjectPtr<class UTexture2D> FindTexture;
+	UPROPERTY() TArray<TObjectPtr<class UTexture2D>> ImageTextures; ///< Of a window with pictures of its own. Only the window for a new game has them: the map, and the ready-made lands.
+	uint64 ImageShown[3] = {}, ImageSeen[3] = {}; ///< Image::key, and the frame that needed it last.
 	void DrawImage(const rvui::Image& Image, const FBox2D& Box, const FBox2D& Uv);
-	FRvPng StoryPng, SavePng;
+	FRvPng StoryPng, SavePng, FindPng;
+	static class UTexture2D* PngOf(FRvPng& Is, TObjectPtr<class UTexture2D>& Texture, uint64 Key, TFunctionRef<std::vector<uint8_t>()> Get);
+	class UTexture2D* FindPicture(uint64 Key);   ///< In "Find more": RvFinds.cpp.
 	class UTexture2D* StoryPicture(ARvWorld& World, uint32 Page);
 	class UTexture2D* SavePicture(ARvWorld& World, uint64 Key);
 	/* The look of windows, bars and texts. See RvPaper.cpp. */
@@ -522,6 +532,7 @@ private:
 	void BeginPaper(float S);
 	void EndPaper();
 	void DrawAll(ARvPlayer& P, float S);
+	void DrawOpening(const ARvPlayer& P, float S);       ///< The train of the loading picture, over everything else.
 	rvui::PageLook PaperLook() const;                    ///< For small pages: colours of companies, and translations.
 	void DrawMesh(ARvPlayer& P, struct FRvDrawn& Drawn, const FVector2D& At); ///< Draws a page with its corner there.
 	void DrawPlain(const rvui::Page& Page, const FVector2D& At, const FLinearColor& Tint, int32 From, int32 To); ///< Without the texture of the paper look.

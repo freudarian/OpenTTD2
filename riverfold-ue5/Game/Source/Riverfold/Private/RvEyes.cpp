@@ -217,6 +217,7 @@ void ARvPlayer::RideAlong(const rvui::Way* Way)
 	if (!IsDriving()) return;
 	ChooseTool(RvLook); DropHand();
 	WantedDistance = FMath::Max(WantedDistance, 20.0);
+	WantedPitch = FMath::Max(WantedPitch, -60.0); // From straight above, the limit of the pitch would hold the head of the driver.
 	E.Driver = rvui::Driver(); E.Shot.Reset(); E.DashAge = 1e9; E.SitsIn = Chosen;
 	E.OldYaw = WantedYaw; E.OldPitch = WantedPitch; E.OldFar = WantedDistance;
 }

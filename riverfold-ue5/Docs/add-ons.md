@@ -183,6 +183,8 @@ A house has `often`, with a number from 0 to 200 for each part of a town: core, 
 - `rv/addon_files.h` finds the folders (`AddOnsIn`), and says which files are missing for a game (`Lacking`, with a sentence). A guest can get them from the host: see multiplayer.md.
 - `Preset` is a list with a name. `Gather` finds its texts among those on this computer and says exactly what is missing or older. `PutInOrder` puts what is needed first.
 
+Players find add-ons of others in the window "Find more", with what they need, and get new versions there: [finds.md](finds.md). Give each change a higher `version`.
+
 ## Rules to keep
 
 - `Beyond<Works>()`, `Beyond<BuildingKind>()`, `Beyond<BridgeKind>()` and `Beyond<Rail>()` are the ends of the lists. Never compare a `Rail` with `<`: ask `Carries()`, or `SpecOf(rail).like`. The number `COUNT` itself means none and is never a real thing. `Known(kind)` checks a number.

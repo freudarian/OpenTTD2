@@ -71,17 +71,17 @@ Rider RiderOf(const World &, const RoadVehicle &v)
 	return RoadRider(v.Model(), load);
 }
 
-Rider UsualRider(const World &world, uint8_t company, Kind kind, std::string &name)
+Rider UsualRider(const World &world, uint8_t company, Kind kind, Rail rail, std::string &name)
 {
 	const int32_t year = world.Money() ? world.Money()->Today().year : 1960;
 	const int climate = world.Money() ? world.Money()->settings[Setting::Climate] : 0;
 	if (kind == Kind::Track) {
-		if (world.Rail()) for (auto t = world.Rail()->trains.rbegin(); t != world.Rail()->trains.rend(); ++t) if (t->second.company == company && t->second.made.power > 0) { name = t->second.name; return RiderOf(world, t->second); }
-		/* The strongest engine on sale for plain track, with five of the wagons that carry most. */
+		if (world.Rail()) for (auto t = world.Rail()->trains.rbegin(); t != world.Rail()->trains.rend(); ++t) if (t->second.company == company && t->second.made.power > 0 && Carries(rail, t->second.made.needs)) { name = t->second.name; return RiderOf(world, t->second); }
+		/* The strongest engine on sale for this track, with five of the wagons that carry most. */
 		const std::vector<TrainModel> &all = TrainModels();
 		int engine = -1, wagon = -1;
 		for (int i = 0; i < int(all.size()); i++) {
-			if (!OnSale(all[size_t(i)], year, climate) || all[size_t(i)].needs != Rail::Plain || all[size_t(i)].partner >= 0) continue;
+			if (!OnSale(all[size_t(i)], year, climate) || !Carries(rail, all[size_t(i)].needs) || all[size_t(i)].partner >= 0) continue;
 			int &best = all[size_t(i)].engine ? engine : wagon;
 			if (all[size_t(i)].engine ? best < 0 || all[size_t(i)].power > all[size_t(best)].power : all[size_t(i)].load != NOTHING && (best < 0 || all[size_t(i)].room > all[size_t(best)].room)) best = i;
 		}

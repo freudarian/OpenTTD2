@@ -816,6 +816,13 @@ struct Planner {
 		if (this->Road() && d.beside == Draft::Beside::Loop) { this->Fail({a.x, a.y, 0}, "Only tracks can have a loop."); return false; }
 		if (d.other && d.beside == Draft::Beside::Loop) { this->Fail({a.x, a.y, 0}, "A loop leaves a track and joins it again."); return false; }
 		Hit from = this->net.Nearest(a, 14, lead, true), to = this->net.Nearest(b, 14, lead, true);
+		/* Where the first half of a highway ends on another road, that road is as near. */
+		if (this->Road() && !d.other && d.road == RoadKind::Highway) for (Hit *h : {&from, &to}) {
+			const Vec2 p = h == &from ? a : b;
+			Hit best;
+			for (uint32_t id : this->net.Near(p.x - 14, p.y - 14, p.x + 14, p.y + 14)) if (const Edge &e = *this->net.GetEdge(id); e.kind == kind && e.road == RoadKind::Highway) if (const Hit x = NearestOf(e, p); x.distance < 14 && x.distance < best.distance) best = {id, x.s, x.distance};
+			if (best.edge) *h = best;
+		}
 		if (from.edge == 0 || to.edge == 0) { const Vec2 at = from.edge ? b : a; this->Fail({at.x, at.y, 0}, "There is no %s here to follow.", what); return false; }
 		const double least_apart = this->Road() || d.other ? this->rules.side + std::max(RulesOf(*this->net.GetEdge(from.edge)).side, RulesOf(*this->net.GetEdge(to.edge)).side) + 0.9 : 4.5;
 		if (std::abs(apart) < least_apart || std::abs(apart) > 60) { this->Fail({a.x, a.y, 0}, "%s beside each other must be %.1f to 60 m apart.", d.other ? "A road and a track" : this->Road() ? "Roads" : "Tracks", least_apart); return false; }
@@ -864,7 +871,7 @@ struct Planner {
 					const Node &n = *this->net.GetNode(node);
 					if (const double off = (n.p.XY() - p).Length(); this->net.GetEdge(id)->kind == kind && n.edges.size() == 1 && off < reach) { best = {Snap::AtNode, node, 0, n.p}; reach = off; }
 				}
-				if (best.type == Snap::None) continue;
+				if (best.type == Snap::None) { if (d.road == RoadKind::Highway && this->Road()) this->EndOnRoad(path, end); continue; }
 				const Vec2 on = this->net.GetEdge(this->net.GetNode(best.id)->edges[0])->Away(best.id) * -1;
 				const double bend = std::min(std::max(60.0, std::sqrt(4 * reach * 160)), path.length / 2);
 				if (!end && on.Dot(path.Direction(0)) > 0.95) {
@@ -880,6 +887,31 @@ struct Planner {
 		}
 		if (path.arcs.empty()) { this->Fail({a.x, a.y, 0}, "The bend is too tight for a %s on its inner side.", own); return false; }
 		return true;
+	}
+
+	/** The second half of a highway ends on the same road or roundabout as the first one, a little further along it: two crossings need more room than the two halves have between them. */
+	void EndOnRoad(Path &path, bool end)
+	{
+		const Edge &first = *this->net.GetEdge(end ? this->along.back() : this->along.front());
+		const Vec2 p = path.At(end ? path.length : 0);
+		const Node &a = *this->net.GetNode(first.a), &b = *this->net.GetNode(first.b), &n = (a.p.XY() - p).Length() < (b.p.XY() - p).Length() ? a : b;
+		double best = 1e9;
+		Snap snap;
+		for (uint32_t id : n.edges) {
+			const Edge &e = *this->net.GetEdge(id);
+			if (e.road == RoadKind::Highway || !SpecOf(e.road).cars || e.Length() < 60) continue;
+			/* At an angle both crossings are longer. */
+			const double sine = e.Away(n.id).Cross(path.Direction(end ? path.length : 0)), from = 28 / std::max(0.5, sine * sine);
+			const Vec2 q = e.path.At(e.a == n.id ? from : e.Length() - from);
+			if (const double off = (q - p).Length(); off < best) { best = off; snap = FindSnap(this->net, Kind::Road, q); }
+		}
+		if (best > 30 || snap.type != Snap::OnEdge) return; // Or the road lies almost along the highway.
+		const double bend = std::max(60.0, std::sqrt(4 * (snap.p.XY() - p).Length() * this->rules.radius * 1.1));
+		if (path.length < bend + this->rules.shortest) return;
+		const double s = end ? path.length - bend : bend;
+		const Vec2 way = path.Direction(end ? path.length : 0);
+		if (end) { Path now = path.Part(0, s); now.Append(Path::Join(path.At(s), path.Direction(s), snap.p.XY(), way)); path = now; this->plan.b = snap; }
+		else { Path now = Path::Join(snap.p.XY(), way, path.At(s), path.Direction(s)); now.Append(path.Part(s, path.length)); path = now; this->plan.a = snap; }
 	}
 
 	/** The nearest place of the tracks that this one follows. */
@@ -1202,7 +1234,8 @@ struct Planner {
 				/* The climb begins early enough to be above the ships there, or above what it may not cross at the same height, where there is room for one. */
 				const bool ships = e.kind == Kind::Canal && !e.OnBridge(c.other);
 				const double least = !ships ? e.Z(c.other) + this->Room(e, true) + 0.1 : (e.LockNear(c.other) ? e.LockNear(c.other)->High() : e.Z(c.other)) + air + 0.1;
-				const bool leaps = this->Leaps(e, c.other);
+				/* A highway goes over other roads too where it has room for that, and crosses them on the ground only where it has not. */
+				const bool leaps = this->Leaps(e, c.other) || (this->Road() && p.draft.road == RoadKind::Highway && !e.OnBridge(c.other));
 				const bool over = !ships && !this->Canal() && (leaps ? this->Climb(c, least - za) <= c.s && this->Climb(c, least - zb) <= p.length - c.s : ((e.kind == Kind::Track && this->Foreign(e)) || this->Sharp(c) > 0) && least - za < c.s * wish.limit && least - zb < (p.length - c.s) * wish.limit);
 				if ((ships || over) && (up > -3 || leaps) && raised.insert(c.edge).second) {
 					const double wide = ships ? CANAL_HALF : leaps || this->Sharp(c) > 0 ? this->Over(c) : this->spacing;
@@ -1910,7 +1943,7 @@ Draft OtherHalf(const Plan &first, bool left_hand)
 {
 	Draft d;
 	d.kind = Kind::Road;
-	d.road = first.draft.road; d.bridge = first.draft.bridge; d.wish = first.draft.wish;
+	d.road = first.draft.road; d.bridge = first.draft.bridge; d.wish = first.draft.wish; d.steady = first.draft.steady; // It climbs over the same things.
 	d.beside = Draft::Beside::Parallel;
 	if (first.line.empty()) return d;
 	auto mm = [](double metres) { return int32_t(std::llround(metres * 1000)); };

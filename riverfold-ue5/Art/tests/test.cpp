@@ -379,7 +379,7 @@ static void Trains()
 			const Rods *rods = nullptr;
 			double half = 0, below = 0, reach = 0, low = 1e9;
 			for (const Placement &p : all) {
-				if (p.piece < 0) { CHECK(car.fill == 0 || (car.car != Car::Coal && car.car != Car::Grain && car.car != Car::Hopper && car.car != Car::ButtonTub && car.car != Car::BigButtonTub), "a load is missing"); continue; }
+				if (p.piece < 0) { CHECK(car.fill == 0 || (car.car != Car::Coal && car.car != Car::Grain && car.car != Car::Hopper && car.car != Car::ButtonTub && car.car != Car::BigButtonTub && car.car != Car::QuickHopper), "a load is missing"); continue; }
 				CHECK(car.fill > 0 || (p.piece != piece::LOAD_LUMPS && p.piece != piece::LOAD_GRAIN), "an empty wagon has a load");
 				static const std::map<int, double> AXLES{{piece::KESTREL_AXLE, .80}, {piece::KESTREL_AXLE_SMALL, .48}, {piece::BOGIE_AXLE, .46}, {piece::MOLEHILL_AXLE, .56}, {piece::BADGER_AXLE, .62}, {piece::MARIGOLD_AXLE, .98}, {piece::DISC_AXLE, .50}, {piece::TOY_AXLE, .50}};
 				if (AXLES.count(p.piece)) {
@@ -795,7 +795,7 @@ static void Towns()
 /** Buses, trucks, trams and cars on a straight road and in a bend. */
 static void Roads()
 {
-	const double lengths[] = {6.8, 8.8, 11, 17.8, 12, 5.8, 6.4, 7.8, 6.2, 7.8, 9.6, 16.2, 9.2, 14, 19.6, 27, 13, 8.8, 11, 12, 6.4, 7.8, 7.8, 16, 19.6, 13, 8.4, 11.6};
+	const double lengths[] = {6.8, 8.8, 11, 17.8, 12, 5.8, 6.4, 7.8, 6.2, 7.8, 9.6, 16.2, 9.2, 14, 19.6, 27, 13, 8.8, 11, 12, 6.4, 7.8, 7.8, 16, 19.6, 13, 8.4, 11.6, 9.2, 12.2, 12, 17.8, 5.6, 12.5, 7, 6, 6.6, 6.2, 9.2, 16.5, 16.5, 16, 26, 27, 27, 27};
 	static_assert(std::size(lengths) == static_cast<size_t>(Road::End));
 	size_t most = 0;
 	for (int kind = 0; kind < static_cast<int>(Road::End); kind++) for (int goods = 0; goods <= static_cast<int>(Goods::Safe); goods++) {
@@ -806,7 +806,7 @@ static void Roads()
 			art.goods = static_cast<Goods>(goods);
 			art.fill = k * .2;
 			art.doors = k * .2;
-			art.turned = kind >= static_cast<int>(Road::Hazel) && art.road != Road::Maple && (kind <= static_cast<int>(Road::Oak) || art.road == Road::Centipede || art.road == Road::CottonReel) && k % 2 == 1;
+			art.turned = kind >= static_cast<int>(Road::Hazel) && art.road != Road::Maple && (kind <= static_cast<int>(Road::Oak) || art.road == Road::Centipede || art.road == Road::CottonReel || art.road >= Road::Larch) && k % 2 == 1;
 			const std::span<const double> at = HoldsOf(art.road);
 			CHECK(at[0] == 0 && std::is_sorted(at.begin(), at.end()) && at.back() <= lengths[kind], "road vehicle %d has wrong holds", kind);
 			const bool bend = k >= 3;
@@ -1044,6 +1044,7 @@ static void Docks()
 		d.ground = [&](double x, double) { return x < -d.deep + d.shore ? -.3 : -.3 - (x + d.deep - d.shore) * .5; };
 		int wild = 0;
 		for (const Placement &p : BuildDock(d, {}).still) if (p.frame.o.x < -d.deep || std::abs(p.frame.o.y) > d.length / 2 + .01) { wild++; CHECK(std::abs(p.frame.o.z - d.ground(p.frame.o.x, p.frame.o.y)) < .05 && p.frame.o.z < 0, "%s beside a dock floats", PieceAt(p.piece).name.c_str()); }
+		if (k == 0) for (const Placement &p : look.still) CHECK(p.piece != piece::BOAT && ((p.piece != piece::ROW_BOAT && p.piece != piece::FISHING_BOAT) || p.frame.o.z <= -DOCK_ABOVE), "A boat lies on the planks of a landing");
 		CHECK(wild > 10 && wild < 200, "%d plants and stones around a dock", wild);
 		size_t count = 0;
 		for (double work : {0.0, 3.0, 35.0}) {
@@ -1092,14 +1093,15 @@ static void Rigs()
 
 static void Airports()
 {
+	constexpr int LEVEL[] = {0, 0, 1, 2, 0, 2}, STAND[] = {0, 1, 2, 2, 0, 2};
 	/* The same airport in all sizes, with a runway that is crossed by nothing. */
-	for (int size = 0; size < 4; size++) {
+	for (int size = 0; size < 6; size++) {
 		AirportArt a;
 		a.field = static_cast<Field>(size);
 		a.runways = {{{{-200, -400, 5}, {-200, 400, 9}}, 45}};
 		a.taxiways = {{{{-200, -300, 5.5}, {-100, -300, 5.5}, {-60, -200, 6}, {-60, 200, 8}}, 18}, {{{-60, 0, 7}, {-200, 0, 7}}, 18}};
-		a.stands = {{{0, -40, 7}, 0, std::max(0, size - 1)}, {{0, 40, 7}, 0, std::max(0, size - 1)}};
-		a.terminals = {{{12, 0, 7}, Pi, 132}}; a.towers = {{{30, 100, 7}, Pi, 0}}; a.hangars = {{{0, 160, 7}, Pi, std::max(0, size - 1)}}; a.pads = {{{0, -120, 7}, 1, 0}};
+		a.stands = {{{0, -40, 7}, 0, LEVEL[size]}, {{0, 40, 7}, 0, LEVEL[size]}};
+		a.terminals = {{{12, 0, 7}, Pi, 132}}; a.towers = {{{30, 100, 7}, Pi, 0}}; a.hangars = {{{0, 160, 7}, Pi, LEVEL[size]}}; a.pads = {{{0, -120, 7}, 1, 0}};
 		const Shape ground = PaveAirport(a);
 		CHECK(ground.triangles.size() > 20 && ground.triangles.size() < 20000, "The ground of an airport has %zu triangles", ground.triangles.size());
 		for (const Triangle &t : ground.triangles) { const V3 n = Cross(t.p[1] - t.p[0], t.p[2] - t.p[0]); if (n.z <= 0) { CHECK(false, "Ground of airport %d looks down at %.1f %.1f", size, t.p[0].x, t.p[0].y); break; } }
@@ -1108,11 +1110,11 @@ static void Airports()
 		for (const Placement &p : look.still) if (p.piece >= piece::STRIP_LAMP && p.piece <= piece::GLIDE_LAMP && p.piece != piece::STRIP_LAMP_END) { const V3 q = p.frame.o; CHECK(std::abs(q.x + 200) > 22.5 || std::abs(q.y) > 400, "%s stands on the runway", PieceAt(p.piece).name.c_str()); }
 	}
 	/* With life: nobody stands or walks in a building, in the bridge or on the runway, and wear stays below the lines. */
-	for (int size = 0; size < 4; size++) {
+	for (int size = 0; size < 6; size++) {
 		AirportArt a; a.field = static_cast<Field>(size); a.life = true;
-		const StandSize z = SizeOfStand(std::min(size, 2)); const double h = SizeOfHangar(std::max(0, size - 1)).wide / 2;
-		for (int i = 0; i < 9; i++) a.stands.push_back({{0, (i - 4) * z.wide, 0}, 0, std::min(size, 2)});
-		a.terminals = {{{STAND_STOP, 0, 0}, Pi, 9 * z.wide}}; a.hangars = {{{0, 5 * z.wide + h, 0}, Pi, std::max(0, size - 1)}};
+		const StandSize z = SizeOfStand(STAND[size]); const double h = SizeOfHangar(LEVEL[size]).wide / 2;
+		for (int i = 0; i < 9; i++) a.stands.push_back({{0, (i - 4) * z.wide, 0}, 0, STAND[size]});
+		a.terminals = {{{STAND_STOP, 0, 0}, Pi, 9 * z.wide}}; a.hangars = {{{0, 5 * z.wide + h, 0}, Pi, LEVEL[size]}};
 		const WorksLook look = BuildAirport(a);
 		CHECK(look.crew.size() == 11 && look.ways.size() == (size ? 9u : 0u), "An airport has %zu people and %zu ways", look.crew.size(), look.ways.size());
 		for (const WorksWay &w : look.ways) for (const V3 &q : w.line) CHECK(q.x < STAND_STOP - 1.6 && q.x > STAND_STOP - 4 && Len(w.line.back() - w.line.front()) > 6, "Somebody walks into the wall of a terminal");
@@ -1128,7 +1130,8 @@ static void Airports()
 		if (size) CHECK(top < line, "Wear at %.4f lies over the lines at %.4f", top, line);
 	}
 	/* Around each aircraft: the same number of pieces, nobody below the ground, and all within the stand. */
-	for (int i = 0; i < static_cast<int>(Plane::Bumblebee); i++) for (bool bridge : {false, true}) {
+	for (int i = 0; i < static_cast<int>(Plane::End); i++) for (bool bridge : {false, true}) {
+		if ((i >= static_cast<int>(Plane::Bumblebee) && i <= static_cast<int>(Plane::Whirligig)) || i == static_cast<int>(Plane::Mayfly) || i == static_cast<int>(Plane::Hawkmoth) || i == static_cast<int>(Plane::Hummingbird)) continue;
 		PlaneArt plane; plane.plane = static_cast<Plane>(i);
 		const PlaneSize z = SizeOf(plane.plane);
 		StandArt t; t.stand.size = z.span <= 30 && z.length <= 30 ? 0 : z.span <= 44 && z.length <= 46 ? 1 : 2; t.bridge = bridge && t.stand.size > 0;
@@ -1152,7 +1155,8 @@ static void Planes()
 		const PlaneSize z = SizeOf(a.plane);
 		const std::string text = PieceAt(BodyPiece(static_cast<Plane>(i))).name;
 		const char *name = text.c_str();
-		const bool heli = a.plane == Plane::Bumblebee || a.plane == Plane::Hoverfly || a.plane == Plane::Whirligig; // Its blades may point anywhere.
+		const bool heli = a.plane == Plane::Bumblebee || a.plane == Plane::Hoverfly || a.plane == Plane::Whirligig || a.plane == Plane::Mayfly || a.plane == Plane::Hawkmoth || a.plane == Plane::Hummingbird; // Its blades may point anywhere.
+		const double more = a.plane == Plane::Hummingbird ? 1.6 : a.plane == Plane::Starling || a.plane == Plane::Pelican ? .7 : .35; // Rotors that tilt, and tails that are higher in flight.
 		size_t count = 0;
 		for (int pose = 0; pose < 3; pose++) {
 			a.gear = pose == 2 ? 0 : 1; a.open = pose == 1; a.turns = pose * .4; a.ground = pose == 2 ? 0 : 1;
@@ -1163,9 +1167,9 @@ static void Planes()
 			if (pose == 1) continue;
 			V3 low{1e9, 1e9, 1e9}, high{-1e9, -1e9, -1e9};
 			for (const Placement &p : out) if (p.piece >= 0) { const Shape made = MakePiece(p.piece); for (const Triangle &t : made.triangles) for (const V3 &v : t.p) { const V3 w = p.frame.At(v * p.scale); low = {std::min(low.x, w.x), std::min(low.y, w.y), std::min(low.z, w.z)}; high = {std::max(high.x, w.x), std::max(high.y, w.y), std::max(high.z, w.z)}; } }
-			CHECK(std::max(high.x, -low.x) <= z.length / 2 + .45 && (heli || high.x - low.x > z.length * .9), "%s goes from %.2f to %.2f", name, low.x, high.x);
+			CHECK(std::max(high.x, -low.x) <= z.length / 2 + (heli ? 1.7 : .45) && (heli || high.x - low.x > z.length * .9), "%s goes from %.2f to %.2f", name, low.x, high.x);
 			CHECK(std::max(high.y, -low.y) <= z.span / 2 + .05 && (heli || high.y - low.y > z.span * .85), "%s is %.2f wide", name, high.y - low.y);
-			CHECK(high.z <= z.high + .35 && high.z > z.high * .85, "%s is %.2f high", name, high.z);
+			CHECK(high.z <= z.high + more && high.z > z.high * .85, "%s is %.2f high", name, high.z);
 			if (pose == 0) CHECK(std::abs(low.z) < .08, "The wheels of %s are at %.2f", name, low.z);
 		}
 		int doors = 0;
@@ -2692,7 +2696,7 @@ static void Boarding()
 		}
 		CHECK(best < .3, "The gangway of %s ends %.2f m from its deck", PieceAt(BodyPiece(art.boat)).name.c_str(), best);
 	}
-	CHECK(with == 7, "%d ships with a gangway", with);
+	CHECK(with == 10, "%d ships with a gangway", with);
 	/* Cranes stop where they are at rest, without a jump. */
 	DockArt d; d.size = 3; d.length = 150;
 	std::vector<Placement> rest, end, slow;
@@ -2823,8 +2827,21 @@ static void Carts()
 		most = std::max(most, triangles);
 		for (const Placement &p : alone) CHECK(p.piece < piece::HORSE || p.piece > piece::TOY_HORSE, "An animal after an accident");
 	}
-	for (int i = piece::HORSE; i <= piece::CART_TOY; i++) CHECK(used[i] > 0, "%s is never used", PieceAt(i).name.c_str());
 	std::printf("a cart has at most %zu triangles\n", most);
+	/* With the animals of a pack: one in front of each cart, which is the same, in a harness of its own. */
+	for (int world = 0; world < 5; world++) for (const double speed : {0.0, 1.3, 3.2}) {
+		const V3 holds[] = {{0, 0, 0}, {-CART_HOLDS[1], .1, 0}, {-CART_HOLDS[2], .3, 0}};
+		std::vector<Placement> ours, packs;
+		std::vector<Deer> pack;
+		PoseCart(11, holds, speed, 5, climes[world], world == 2, view, ours);
+		PoseCart(11, holds, speed, 5, climes[world], world == 2, view, packs, false, &pack);
+		CHECK(pack.size() == (world < 4), "%zu animals", pack.size());
+		if (pack.empty()) { CHECK(packs.size() == ours.size(), "The toy world has another horse"); continue; }
+		CHECK(pack[0].beast == (world < 2 ? Beast::Horse : world == 2 ? Beast::Donkey : Beast::Ox) && pack[0].walks + pack[0].runs < 1.001 && (speed > 0) == (pack[0].walks + pack[0].runs > .99), "Its legs do not fit its speed");
+		CHECK(packs.size() < ours.size() && packs[0].piece == ours[0].piece && packs.back().piece >= piece::HARNESS && packs.back().piece <= piece::YOKE, "The cart is another one");
+		used[packs.back().piece]++;
+	}
+	for (int i = piece::HORSE; i <= piece::CART_TOY; i++) CHECK(used[i] > 0, "%s is never used", PieceAt(i).name.c_str());
 	/* A hoof on the ground stands still, and never goes below it. */
 	for (const double speed : {1.3, 3.2}) for (int world = 1; world < 4; world++) {
 		std::vector<V3> before;
@@ -3328,9 +3345,31 @@ static void Seats()
 	std::printf("%d views from a driver's place\n", cabs);
 }
 
+/** The second colour of a company. */
+static void TwoColours()
+{
+	for (int i = 0; i <= 20; i++) {
+		const V3 a{i / 20.0, 1 - i / 20.0, 0}, b{1, i / 20.0, .5}, t = BothPaints(a, b), one = FirstOf(t), two = SecondOf(t);
+		const V3 f{static_cast<float>(t.x), static_cast<float>(t.y), static_cast<float>(t.z)}; // As the graphics card gets it.
+		CHECK(Len(one - a) < 1e-9 && Len(two - b) < .008 && Len(FirstOf(f) - a) < 1e-4 && Len(SecondOf(f) - two) < 1e-9, "two colours in one");
+		CHECK(Len(FirstOf(a) - a) < 1e-12 && Len(SecondOf(a) - V3{1, 1, 1}) < 1e-12, "one colour stays one");
+	}
+	int seen = 0;
+	for (int i = 0; i < static_cast<int>(Road::End); i++) {
+		RoadArt r; r.road = static_cast<Road>(i);
+		std::vector<V3> holds; for (const double b : HoldsOf(r.road)) holds.push_back({-b, 0, 0});
+		std::vector<Placement> all; PoseRoad(r, holds, 0, all);
+		bool has = false;
+		for (const Placement &p : all) if (p.piece >= 0) for (const Triangle &t : MakePiece(p.piece).triangles) { CHECK(!(t.paint.second && t.paint.tinted), "one place has one of both colours"); has |= t.paint.second; }
+		seen += has;
+	}
+	CHECK(seen == static_cast<int>(Road::End), "every road vehicle has a place for the second colour");
+}
+
 int main()
 {
 	Seats();
+	TwoColours();
 	Lanes();
 	LocalHalls();
 	LocalBuildings();

@@ -22,6 +22,16 @@ std::string ReadHeights(const std::string &png, rv::HeightPicture &out);
 void UseHeights(rv::MapChoices &map, rv::HeightPicture picture);
 
 /**
+ * A list of real towns for that picture, a line for each: name, percent from the left, percent from the top, people (500 when it is left out). `#` begins a remark.
+ * For finer places a line "size, 4096, 2048" says how large the picture is, and the places are points of it. No towns are added by chance then: the player can choose that again.
+ * @param map Only changed when all is well, and it has a picture.
+ * @return What is wrong with it, for the player. Empty: nothing.
+ */
+std::string UseTowns(rv::MapChoices &map, std::string text);
+/** Keeps those towns at their places in the picture, when the map got another size or the picture was turned. @param was The choices before. */
+void KeepTowns(rv::MapChoices &map, const rv::MapChoices &was);
+
+/**
  * The land as it lies now, with everything that players did to it, as a PNG of 16 bits that ReadHeights understands: the sea is black, and light is high.
  * How high the highest place is stands in it too, so that a new game with it has the same hills. It only reads the world. Put it in the folder of RvFilesFolder, where New game finds it.
  */

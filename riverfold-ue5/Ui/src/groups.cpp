@@ -13,7 +13,7 @@ using namespace rv;
 /** The pages for the four kinds, for a window that is always about one of them. */
 static Part Kinds(const Ask &ask, Window window)
 {
-	static const char *const ICONS[] = {"Train", "Bus", "Ship", "Aircraft"}, *const NAMES[] = {"Trains", "Road", "Ships", "Aircraft"};
+	static const char *const ICONS[] = {"Train", "Bus", "Ship", "Aircraft"}, *const NAMES[] = {"Trains", "Road vehicles", "Ships", "Aircraft"};
 	Part p;
 	p.kind = Part::Kind::Buttons;
 	for (int k = 0; k < 4; k++) { Button b = Press(1 + k, ICONS[k], NAMES[k], std::string("For ") + Word(Kind(k + 1), true), Go(About(ask, window, Kind(k + 1), 0))); b.shape = Shape::Tab; b.pressed = ask.kind == k + 1; p.buttons.push_back(b); }

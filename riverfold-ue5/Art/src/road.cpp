@@ -3,6 +3,7 @@
 #include "cargo.h"
 #include <algorithm>
 #include <array>
+#include <tuple>
 
 namespace rv::art {
 
@@ -24,6 +25,7 @@ struct Build {
 	std::vector<double> axles;       ///< Of a short tram without bogies.
 	int current = -1;                ///< Piece that takes the current from the wire...
 	V3 contact;                      ///< ...and its place on the first half.
+	bool hung = false;               ///< The second body begins at the joint, not at the nose.
 	double twin = 0;                 ///< The second half is the first one turned around, in a tram of this length.
 	int middle = -1;                 ///< Piece at the joint.
 	struct Bed { double front = 0, back = 0, high = 0, half = 1.2; int part = 0; } bed; ///< Deck for goods, behind the nose. Empty for buses and vans.
@@ -364,6 +366,94 @@ const Build &PlanOf(Road road)
 			Inside(p, {-1.5}, 2.3);
 			p.marks.push_back({Mark::Smoke, {-3.0, .95, 1.3}, {0, 0, 1}, .1, 0});
 		}
+		const auto at = [&](Road road) -> Build & { return v[static_cast<size_t>(road)]; };
+		/* Later ones. `one`: a bus or van with a single body. */
+		const auto one = [&](Road road, int body, std::vector<double> holds) -> Build & { Build &p = at(road); p.body = {body, -1}; p.holds = std::move(holds); return p; };
+		const auto door = [](Build &p, double x, double wide, double y = 1.245, double low = .33, double high = 2.42, int part = 0, bool both = false) { p.doors.push_back({x, wide, low, high, y, part, both, -1}); };
+		{
+			Build &p = one(Road::StagBeetle, piece::STAG_BEETLE, {0, 1.35, 6.45}); // Open at the back, so it has no doors.
+			Axle(p, -1.35, 1.18, .50, piece::WHEEL_DISC, true); Axle(p, -6.45, 1.24, .50, piece::WHEEL_DISC, false, 1.6);
+			Lamps(p, -.24, .95, .98, -9.16, .90, .86); Inside(p, {-3.2, -5.4, -7.4}, 2.2); Inside(p, {-2.4, -5.0, -7.6}, 3.8);
+			p.marks.push_back({Mark::Smoke, {-7.8, .7, .4}, {-1, 0, 0}, .1, 0});
+		}
+		{
+			Build &p = one(Road::Grasshopper, piece::GRASSHOPPER, {0, 2.75, 8.85});
+			Axle(p, -2.75, 1.27, .50, piece::WHEEL_TRUCK, true); Axle(p, -8.85, 1.27, .50, piece::WHEEL_TRUCK, false, 1.7);
+			door(p, -1.35, .90, 1.285, .50, 2.55); Lamps(p, .02, .88, .82, -12.16, 1.04, .90); Inside(p, {-2.5, -5.5, -8.5, -11.0}, 2.9);
+			p.marks.push_back({Mark::Smoke, {-12.1, .8, .38}, {-1, 0, 0}, .1, 0});
+		}
+		{
+			Build &p = one(Road::Glowworm, piece::GLOWWORM, {0, 2.70, 8.95});
+			Axle(p, -2.70, 1.285, .48, piece::WHEEL_TRUCK, true); Axle(p, -8.95, 1.285, .48, piece::WHEEL_TRUCK, false, 1.7);
+			door(p, -1.32, 1.20, 1.29); door(p, -5.85, 1.30, 1.29); Lamps(p, .0, .92, .66, -11.99, 1.08, .74); Inside(p, {-2.5, -6.0, -9.5}, 2.6);
+		}
+		{
+			Build &p = one(Road::Silkworm, piece::SILKWORM, {0, 2.70, 8.60, 15.10});
+			p.body[1] = piece::SILKWORM_BACK; p.joint = 10.8; p.middle = piece::BUS_JOINT;
+			Axle(p, -2.70, 1.285, .48, piece::WHEEL_TRUCK, true); Axle(p, -8.60, 1.285, .48, piece::WHEEL_TRUCK, false, 1.7); Axle(p, -15.10, 1.285, .48, piece::WHEEL_TRUCK, false, 1.7, 1);
+			door(p, -1.32, 1.20, 1.29); door(p, -5.60, 1.30, 1.29); door(p, -13.0, 1.30, 1.29, .33, 2.42, 1); Lamps(p, .0, .92, .66, -17.79, 1.08, .74, 1); Inside(p, {-2.5, -5.5, -8.5}, 2.6); Inside(p, {-13.0, -16.0}, 2.6, 1);
+		}
+		{
+			Build &p = one(Road::Ant, piece::ANT_BUS, {0, 1.05, 4.55});
+			for (double x : {-1.05, -4.55}) Axle(p, x, 1.05, .36, piece::WHEEL_TRUCK, x > -2);
+			door(p, -2.80, 1.50, 1.075, .32, 2.28); Lamps(p, .0, .76, .74, -5.6, .76, .74); Inside(p, {-1.6, -4.0}, 2.3);
+		}
+		{
+			Build &p = one(Road::Butterfly, piece::BUTTERFLY_BUS, {0, 2.30, 10.20});
+			for (double x : {-2.30, -10.20}) Axle(p, x, 1.14, .38, piece::WHEEL_TRUCK, x > -5);
+			for (double x : {-3.55, -6.25, -8.95}) door(p, x, 1.70, 1.325, .30, 2.34); Lamps(p, -.1, .80, .62, -12.35, .80, .62); Inside(p, {-2.5, -5.0, -7.5, -10.0}, 2.5);
+		}
+		{
+			Build &p = one(Road::Chiffchaff, piece::CHIFFCHAFF, {0, 1.20, 5.35});
+			Axle(p, -1.20, 1.02, .40, piece::WHEEL_TRUCK, true); Axle(p, -5.35, 1.02, .40, piece::WHEEL_TRUCK);
+			Lamps(p, -.05, .79, .91, -7.0, .93, .98); Inside(p, {-2.2}, 2.1); p.marks.push_back({Mark::Smoke, {-6.95, .6, .32}, {-1, 0, 0}, .1, 0});
+		}
+		{
+			Build &p = one(Road::Redstart, piece::REDSTART, {0, 1.05, 4.72});
+			Axle(p, -1.05, .97, .36, piece::WHEEL_TRUCK, true); Axle(p, -4.72, 1.09, .36, piece::WHEEL_TRUCK);
+			Lamps(p, .0, .73, .84, -6.0, 1.02, .64); Inside(p, {-1.3}, 1.8);
+		}
+		{
+			Build &p = one(Road::Robin, piece::ROBIN_VAN, {0, 1.15, 5.45});
+			for (double x : {-1.15, -5.45}) Axle(p, x, 1.08, .40, piece::WHEEL_TRUCK, x > -2);
+			Lamps(p, .0, .70, .80, -6.6, .70, .80);
+		}
+		{
+			Build &p = one(Road::Pony, piece::PONY, {0, 1.10, 4.55});
+			p.bed = {1.90, 6.10, .92, 1.08, 0};
+			Axle(p, -1.10, 1.04, .42, piece::WHEEL_DISC, true); Axle(p, -4.55, 1.04, .42, piece::WHEEL_DISC, false, 1.5);
+			Lamps(p, .02, .70, .92, -6.16, .58, .66); Inside(p, {-1.1}, 1.9); p.marks.push_back({Mark::Smoke, {-6.0, .4, .45}, {-1, 0, 0}, .1, 0});
+		}
+		{
+			Build &p = one(Road::Yak, piece::YAK, {0, 2.20, 7.30});
+			p.bed = {2.50, 9.10, 1.12, 1.22, 0};
+			for (double x : {-1.35, -3.10}) Axle(p, x, 1.22, .50, piece::WHEEL_TRUCK, true); for (double x : {-6.65, -7.95}) Axle(p, x, 1.20, .50, piece::WHEEL_TRUCK, false, 1.8);
+			Lamps(p, .02, .88, .86, -9.16, .58, .84); Inside(p, {-1.3}, 2.5); p.marks.push_back({Mark::Smoke, {-2.34, .90, 3.0}, {-.3, 0, 1}, .13, 0});
+		}
+		/* Three tractors with the same trailer, that begins where it turns. */
+		const auto pull = [&](Road road, int body, double joint, double axle, double behind, double y, double z) -> Build & {
+			Build &p = one(road, body, {0, axle, behind, joint + 9.5});
+			p.body[1] = piece::SMOOTH_TRAILER; p.hung = true; p.joint = joint; p.bed = {joint - .88, joint + 11.98, 1.25, 1.23, 1};
+			Axle(p, -axle, 1.25, .50, piece::WHEEL_TRUCK, true); Axle(p, -behind, 1.20, .50, piece::WHEEL_TRUCK, false, 1.8);
+			for (double x : {8.20, 9.50, 10.80}) Axle(p, -joint - x, 1.20, .50, piece::WHEEL_TRUCK, false, 1.4, 1);
+			Lamps(p, .02, y, z, -joint - 12.02, .56, .96, 1);
+			return p;
+		};
+		{ Build &p = pull(Road::MuskOx, piece::MUSK_OX, 4.4, 1.40, 4.90, .90, .74); Inside(p, {-1.3}, 2.8); p.marks.push_back({Mark::Smoke, {-2.6, -.6, 3.3}, {-.3, 0, 1}, .14, 0}); }
+		Inside(pull(Road::Ibex, piece::IBEX, 4.4, 1.40, 4.90, .96, .84), {-1.3}, 2.8);
+		pull(Road::Reindeer, piece::REINDEER, 4.0, 1.20, 4.50, .92, .66);
+		const auto twin = [&](Road road, int half, double length, double first, double wire) -> Build & {
+			Build &p = at(road); const double mid = length / 2;
+			p.joint = mid; p.twin = length; p.holds = {0, first, mid, length - first, length}; p.body = {half, half}; p.middle = piece::TRAM_JOINT; p.bogies = {{-first, 1}, {-mid, 2}, {-length + first, 3}};
+			if (wire > 0) { p.current = piece::PANTOGRAPH; p.contact = {-7.0, 0, wire}; p.marks.push_back({Mark::Spark, {-7.0, 0, TRAM_WIRE}, {0, 0, 1}, .08, 0}); }
+			return p;
+		};
+		{ Build &p = twin(Road::Larch, piece::LARCH_TRAM, 26, 3.0, 3.04); p.contact.x = p.marks[0].at.x = -5.2; ends(p, 26, .84, .84); Inside(p, {-1.5}, 2.4); Inside(p, {-24.5}, 2.4, 1); }
+		for (const auto &[road, half, y, z, wire] : {std::tuple{Road::Rowan, piece::ROWAN_TRAM, .88, .76, 3.0}, {Road::Willow, piece::WILLOW_TRAM, .98, .84, .0}, {Road::Ginkgo, piece::GINKGO_TRAM, .80, .86, 3.04}}) {
+			Build &p = twin(road, half, 27, 3.2, wire);
+			for (double x : {-5.65, -10.3, -16.7, -21.35}) door(p, x, 1.35, 1.235, .34, 2.50, x > -13.5 ? 0 : 1, true);
+			ends(p, 27, y, z); Inside(p, {-3.0, -7.0, -11.0}, 2.7); Inside(p, {-16.0, -20.0, -24.0}, 2.7, 1);
+		}
 		return v;
 	}();
 	return all[static_cast<int>(road)];
@@ -455,7 +545,7 @@ void PoseRoad(const RoadArt &art, std::span<const V3> places, double travelled, 
 	if (art.turned) travelled = -travelled;
 	const RoadFrames f = Frames(p, holds);
 	const auto add = [&](int piece, const Frame &at, V3 tint = WHITE, V3 stretch = {1, 1, 1}, double scale = 1) { out.push_back({piece, at, scale, tint, stretch}); };
-	for (int i = 0; i < 2; i++) if (p.body[i] >= 0) add(p.body[i], i == 1 && p.twin > 0 ? f.part[1].Moved({-p.twin, 0, 0}).Turned(Pi) : f.part[i], art.company);
+	for (int i = 0; i < 2; i++) if (p.body[i] >= 0) add(p.body[i], i == 1 && p.twin > 0 ? f.part[1].Moved({-p.twin, 0, 0}).Turned(Pi) : i == 1 && p.hung ? f.part[1].Moved({-p.joint, 0, 0}) : f.part[i], art.company);
 	if (p.middle >= 0) {
 		Frame m = f.part[0];
 		m.o = f.part[0].At({-p.joint, 0, 0});

@@ -142,15 +142,20 @@ static std::vector<SavedGame> ReadAll(const fs::path &folder)
 
 void GameLoop::Read()
 {
+	std::error_code error;
+	this->looked = fs::last_write_time(this->setup.saves, error); // Before reading: what comes meanwhile is seen the next time.
 	this->saves = ReadAll(this->setup.saves);
 	if (this->writing) this->writing->stale = true;
 }
+
+/** A scenario from the web (finds.cpp names its file) in which nobody has saved yet: the menu offers to go on with what the player played, not with this. */
+static bool IsNew(const SavedGame &s) { return s.file.starts_with("Scenario ") && s.world.empty(); }
 
 std::string GameLoop::NewestFile() const
 {
 	if (!this->line.empty()) return this->line.back().file;
 	if (this->writing) return this->writing->what.file;
-	for (const SavedGame &s : this->saves) if (s.problem.empty()) return s.file;
+	for (const SavedGame &s : this->saves) if (s.problem.empty() && !IsNew(s)) return s.file;
 	return "";
 }
 bool GameLoop::Has(const std::string &file) const
@@ -215,7 +220,7 @@ void GameLoop::Begin(std::unique_ptr<Job> next, bool go)
 void GameLoop::Newest()
 {
 	auto j = std::make_unique<Job>();
-	for (const SavedGame &s : this->saves) if (s.problem.empty()) j->files.push_back(s.file);
+	for (const SavedGame &s : this->saves) if (s.problem.empty() && !IsNew(s)) j->files.push_back(s.file);
 	const std::string now = this->NewestFile();
 	if (!now.empty() && (j->files.empty() || j->files[0] != now)) { std::erase(j->files, now); j->files.insert(j->files.begin(), now); }
 	if (!this->from.empty() && this->Has(this->from)) { std::erase(j->files, this->from); j->files.insert(j->files.begin(), this->from); }
@@ -314,6 +319,11 @@ void GameLoop::Work()
 						game.settings[Setting::FirstYear] = j.fresh.map.first_year;
 					}
 					if (game.map && !j.stop) j.world = std::make_unique<World>(game, parallel);
+					if (j.world && j.fresh.then) {
+						j.problem = j.fresh.then(*j.world, parallel);
+						j.world->Do({1, Settle{}}, parallel); // Nobody undoes what was there from the beginning.
+						j.world->changed.clear();
+					}
 				}
 			}
 			if (j.first && j.world) j.frozen = j.world->Freeze(); // It will lie behind the menu.
@@ -359,6 +369,8 @@ void GameLoop::Arrived()
 	this->Clean(j->file);
 	this->world.clear();
 	this->played = false; this->branched = 0;
+	this->lesson = j->fresh.lesson;
+	if (j->fresh.opens != Window::None) this->Open(j->fresh.opens);
 	for (const SavedGame &s : this->saves) if (!j->file.empty() && s.file == j->file) {
 		this->played = !s.idle;
 		this->world = s.world; this->branched = s.began;

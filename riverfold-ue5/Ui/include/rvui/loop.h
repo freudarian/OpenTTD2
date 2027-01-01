@@ -15,6 +15,9 @@ struct NewWorld {
 	rv::TownRules towns;
 	std::vector<rv::UsedAddOn> addons;     ///< From ChosenOf() in game.h.
 	rv::SafeFunction<rv::NewGame(const rv::Parallel &)> make; ///< Instead of all that: rv::TheFirstGame.
+	rv::SafeFunction<std::string(rv::World &, const rv::Parallel &)> then; ///< Before anybody sees it: what a lesson or a scenario puts into it. A text is what went wrong.
+	Lesson lesson = Lesson::None;
+	Window opens = Window::None;           ///< This window opens with it: the goals of a scenario.
 };
 
 /** A saved game in the list. */
@@ -113,11 +116,15 @@ public:
 	Menu Offers() const;
 	Sheet Make(const Ask &ask);           ///< Every window: those of `together`, and the saved games. Also in the menu.
 	const std::vector<SavedGame> &Saves() const { return this->saves; } ///< The newest first.
+	void Read();                          ///< Looks at their folder again: another part of the program put something there.
 	const std::vector<uint8_t> *PictureOf(uint64_t key) const; ///< For a Cell with `picture` in the window Saves: a PNG. Null: none.
 	const std::string &From() const { return this->from; } ///< The saved game that the world of now came from. Empty: a new one, or somebody else's.
 	bool Touched() const;                  ///< Something has happened in it since it was loaded or saved.
 	bool MayClose() const { return this->closing && !this->writing && this->line.empty(); } ///< After Quit: the program can end now.
 
+	Lesson Teaching() const { return this->lesson; } ///< What the world of now is for. None: an ordinary game, or a lesson that was saved and loaded again.
+
+	static uint64_t KeyOf(const std::string &file); ///< Of its row, and of its picture.
 	static std::string FileFor(const std::string &name); ///< A name that every computer can write. Empty when nothing is left of it.
 
 	static constexpr int MOST_SLOTS = 10;
@@ -172,6 +179,7 @@ private:
 
 	Setup setup;
 	std::vector<SavedGame> saves;
+	std::filesystem::file_time_type looked{}; ///< When the folder of saved games had last changed as it was read.
 	std::unique_ptr<Job> job;
 	std::unique_ptr<Show> show;
 	bool shown = false;
@@ -185,6 +193,7 @@ private:
 	std::deque<Message> messages;
 	std::deque<Ask> windows;
 	std::string from;
+	Lesson lesson = Lesson::None;
 	std::string world;                     ///< Which world this is. See SavedGame::world.
 	bool played = false;                   ///< Somebody gave a command in it, now or before it was saved.
 	uint64_t branched = 0;                 ///< See SavedGame::began.
@@ -203,11 +212,13 @@ private:
 
 	void Tell(std::string text, bool good) { if (!text.empty()) this->messages.push_back({std::move(text), good}); }
 	void Open(Window window);
-	void Read();
 	std::filesystem::path PathOf(const std::string &file) const;
 	std::string Called() const;            ///< The usual name for a game of now.
 	std::string InUse(const std::string &file) const;
 	Sheet MakeSaves(const Ask &ask);
+	Sheet MakeLessons(const Ask &ask);     ///< In lessons.cpp.
+	Sheet MakeTales(const Ask &ask);       ///< The scenarios to begin: in tales.cpp.
+	Button Begins(int32_t id, std::string text, rv::SafeFunction<NewWorld()> world); ///< A button that starts a world of its own.
 	bool Known(const std::string &name, const std::string &except = "") const;
 	std::string FreeFile(const std::string &name) const;
 	void Keep(std::shared_ptr<const rv::Frozen> game, std::vector<uint8_t> book);
