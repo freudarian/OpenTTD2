@@ -53,6 +53,9 @@ constexpr bool StallOpen(double trade, int i, int n) { return trade < 0 || i < 1
 /** Every kind works, with any size close to that of the rules. Safe on any thread. */
 TownLook BuildTown(const TownArt &art);
 
+/** The best free spot on the paving of a square for a flock of pigeons, also when all stalls are open. `middle` is in the world, on the paving. @return How wide it is from there, at most 2.8 m. 0: there is none. */
+double FlockSpot(const TownArt &square, V3 &middle);
+
 /** Whether a piece of BuildTown is a wall or a frame with a door that people use. x points out of it. */
 bool IsFrontDoor(int piece);
 

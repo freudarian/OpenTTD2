@@ -80,6 +80,15 @@ void ARvWorld::ShowLoose()
 	}
 }
 
+TArray<FVector> ARvWorld::ShownOf(int32 Piece, const FVector2D& Near, double Far) const
+{
+	TArray<FVector> Out;
+	const UInstancedStaticMeshComponent* Part = Piece >= 0 && Piece < RV_PIECES ? Loose.Parts[Piece] : nullptr;
+	if (!Part || !Part->IsVisible() || !Part->GetStaticMesh() || Part->GetInstanceCount() < Loose.Last[Piece].Num()) return Out;
+	for (const FTransform& T : Loose.Last[Piece]) if (const FVector P = T.GetLocation() / 100; T.GetScale3D().X > 0.01 && FVector2D::Distance(FVector2D(P.X, P.Y), Near) < Far) Out.Add(P);
+	return Out;
+}
+
 /** Wheels, belts and animals of the industries near the camera, and their smoke. */
 void ARvWorld::UpdateMovers(float Delta)
 {
@@ -1345,8 +1354,16 @@ void ARvWorld::AddLife()
 			Sq.radius = FMath::Clamp(FMath::Min(H->width, H->depth) / 2 - 1.5, 3.0, 14.0);
 			Sq.people = H->kind == BuildingKind::Square ? 9 : 6;
 			Sq.seed = H->id;
-			/* The middle has a fountain, a statue or a bandstand. */
-			Sq.free = [M = Sq.middle](double x, double y) { return FMath::Square(x - M.x) + FMath::Square(y - M.y) > 9; };
+			/* The middle has a fountain, a statue or a bandstand, and nobody has his place among the pigeons. */
+			static const bool bPigeons = RvHas(TEXT("Pigeons"));
+			art::V3 Flock;
+			double Birds = 0;
+			if (const FRvReading May(*Shared); May && !bGreat)
+			{
+				if (bPigeons && H->kind == BuildingKind::Square) Birds = RvFlockOn(Shared->World->land, *Roads, *H, Flock);
+				Sq.ground = [Shared](double x, double y) { return Shared->World->land.Height(x, y) + 0.03; }; // As the paving.
+			}
+			Sq.free = [M = Sq.middle, Flock, Wide = Birds > 0 ? Birds + 1 : 0](double x, double y) { return FMath::Square(x - M.x) + FMath::Square(y - M.y) > 14 && FMath::Square(x - Flock.x) + FMath::Square(y - Flock.y) > FMath::Square(Wide); };
 			if (bGreat)
 			{
 				/* Around the fountain, between the gate, the lake and the coffee tables. */

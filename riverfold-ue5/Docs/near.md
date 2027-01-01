@@ -186,6 +186,10 @@ shortcut: the pack's fawn doesn't lower its head to the grass, and the pack's de
 
 Look at this in Unreal: a harbour from 200 m with a ship that arrives and leaves (gulls must not fly through its masts or the cranes); a square of a town with the camera low, until the pigeons fly and come down on chimneys; the same places at dusk; frame time with `-RvAnimals=0` and without.
 
+Since version 43 the pigeons of a square live on its largest free spot (`FlockSpot` in `town.h`): not in a stall, a bench or the bandstand, and not close to the street. The people of the square choose no place there, so they chase the birds up less often: measured without Unreal, the birds sit 71% of the day instead of 61%. Pigeons and people on a square stand on its paving, which follows the land; until 42 they floated up to 70 cm above it.
+
+The picture `42-pigeons` of version 42 showed no bird, and its check said that all was well, because it did not look for birds. Very likely they were flying, above the camera. Now `birds NAME HOUR NUMBER METRES` in `looks.cpp` keeps them on the ground (`ARvWorld::bTame`), waits until so many pieces of that name are given to the graphics card there, looks at their middle, and fails when too few are in the picture, or none. A bird behind a tree still counts.
+
 shortcut: no pigeons on a square where a house within 45 m stands higher than 39 m above it, because they would have to fly between towers. Gulls and deer don't look out for other ships or single trees.
 
 Picture: project file riverfold-art/unreal-animals/birds-and-deer.jpg.
