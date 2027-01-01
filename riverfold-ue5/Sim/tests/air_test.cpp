@@ -405,24 +405,27 @@ static void TestCrowd()
 /** One hangar for eight aircraft that all go inside on every journey: those inside must let the ones in that wait outside its only door. */
 static void TestDoor()
 {
-	Sky t(1, true, 1960, 16);
-	const uint32_t a = t.Airport({-1500, -900}, {0.8, 0.6}, 2, 4, 1, 1, 1), b = t.Airport({1500, 1200}, {-0.3, 1}, 2, 4, 1, 1, 1);
-	Check(a && b, "two airports");
-	if (!a || !b) return;
-	Order inside;
-	inside.kind = OrderKind::NearestDepot;
-	for (int i = 0; i < 10; i++) t.Buy(i % 2 ? a : b, "Goldfinch", {Sky::To(a), inside, Sky::To(b), inside});
-	std::map<uint32_t, std::pair<int64_t, TrainState>> last;
-	int64_t longest = 0;
-	int visits = 0;
-	for (int i = 0; i < 100000; i++) {
-		t.Step();
-		for (auto &[id, s] : t.pl.planes) { auto &[when, was] = last[id]; if (was != s.state) { when = i; visits += s.state == TrainState::InDepot; } was = s.state; longest = std::max(longest, i - when); }
+	for (const bool rises : {false, true}) {
+		Sky t(1, true, rises ? 1990 : 1960, 16);
+		const uint32_t a = t.Airport({-1500, -900}, {0.8, 0.6}, 2, 4, 1, 1, 1), b = t.Airport({1500, 1200}, {-0.3, 1}, 2, 4, 1, 1, 1);
+		Check(a && b, "two airports");
+		if (!a || !b) return;
+		Order inside;
+		inside.kind = OrderKind::NearestDepot;
+		for (int i = 0; i < 10; i++) t.Buy(i % 2 ? a : b, rises ? "Hoverfly" : "Goldfinch", {Sky::To(a), inside, Sky::To(b), inside});
+		std::map<uint32_t, std::pair<int64_t, TrainState>> last;
+		int64_t longest = 0, within = 0; // Steps, the second of all visits together.
+		int visits = 0;
+		for (int i = 0; i < 100000; i++) {
+			t.Step();
+			for (auto &[id, s] : t.pl.planes) { auto &[when, was] = last[id]; if (was != s.state) { when = i; visits += s.state == TrainState::InDepot; } was = s.state; longest = std::max(longest, i - when); within += s.state == TrainState::InDepot; }
+		}
+		std::printf("      %d times into a hangar, the longest time in one state %d steps\n", visits, int(longest));
+		Check(visits > (rises ? 50 : 90), "they go in and out of the hangar", visits);
+		if (!rises) Check(longest < 20000, "nobody waits for ever", double(longest)); // So many helicopters are more than one door can serve.
+		Check(within < visits * (rises ? 3000 : 1000), "those inside do not wait for everybody who comes, steps", double(within) / visits);
+		t.Good("one door", 300);
 	}
-	std::printf("      %d times into a hangar\n", visits);
-	Check(visits > 60, "they go in and out of the hangar", visits);
-	Check(longest < 20000, "nobody waits for ever", double(longest));
-	t.Good("one door", 300);
 	/* Whoever waits for a full load where there is none still comes when it is called. */
 	Sky u(1, true, 1960, 16);
 	const uint32_t c = u.Airport({-1500, -900}, {0.8, 0.6}, 2, 4), d = u.Airport({1500, 1200}, {-0.3, 1}, 2, 4);
