@@ -298,6 +298,14 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
+## Version 48, models
+
+Not built in Unreal. No change of saves or rules, no new pieces, materials or sounds.
+
+| New | To look at |
+|---|---|
+| Wheels of add-on vehicles turn ([own-looks.md](own-looks.md)) | a game with `AddOns/toy-box`: the yellow crosses on the wheels of the Ladybird turn, forwards, and stand still at a stop. The log must not say that `models/bus.glb` is not used |
+
 ## Version 47, models
 
 On top of e71fee584, not built in Unreal. No change of saves or rules. **19 new pieces, 1637 in all**, no materials: `Scripts/dev.sh assets -RvOnly=SM_Track_Pole+SM_Track_Span+SM_Horse+SM_Donkey_Head+SM_Ox_+SM_Toy_Horse+SM_Cart_`, which must end with "SAVED all 19 files" (calculated, never run). **Two new sounds**: `RvMakeAssets -RvSounds`, the log must say 119 sounds.

@@ -396,7 +396,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 				Back = OnTrack(Now - X * Pivot, X).Rolled(-Roll);
 			}
 			Out.clear();
-			if (const int32 Own = EyesTo(Middle) < OWN_FAR ? RvOwnPiece(Good::Train, C.Model) : 0) Out.push_back(RvOwnAt(Own, art::BodyOf(Car, Front, Back), Car.company));
+			if (const int32 Own = EyesTo(Middle) < OWN_FAR ? RvOwnPiece(Good::Train, C.Model) : 0) RvOwnDrives(Own, art::BodyOf(Car, Front, Back), Car.company, Car.turned ? -Travelled : Travelled, Out);
 			else
 			{
 				art::PoseCar(Car, Front, Back, Travelled, Out);
@@ -492,7 +492,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 				Doors = FMath::FInterpConstantTo(Doors, V.bDoors ? 1.f : 0.f, Delta, 1.2f);
 				Art.doors = Doors;
 				Art.turned = V.bTurned;
-				if (const int32 Own = Far < OWN_FAR ? RvOwnPiece(Good::Road, V.Model) : 0) Out.push_back(RvOwnAt(Own, OnRoad(Holds[0], Holds.Last(), V.Model, Art.turned), Art.company));
+				if (const int32 Own = Far < OWN_FAR ? RvOwnPiece(Good::Road, V.Model) : 0) RvOwnDrives(Own, OnRoad(Holds[0], Holds.Last(), V.Model, Art.turned), Art.company, Art.turned ? -Travelled : Travelled, Out);
 				else art::PoseRoad(Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), Travelled, Out);
 				if (bNight) art::LightRoad(Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), V.bTurned, Pose);
 				if (Far < 900 && Shared->World->land.Height(V.Holds[0].X, V.Holds[0].Y) < V.Holds[0].Z + 5) SmokeRoad(V.Id, Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), V.Speed, O && V.Speed > O->Speed + 1e-3, V.bBroken, Delta); // Not in a tunnel.
@@ -518,7 +518,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 				Art.road = art::Road(RvDrawn(Good::Road, W.model));
 				Art.company = CompanyColour;
 				for (double B : art::HoldsOf(Art.road)) Holds.Add(ToA(At - Way * B));
-				if (const int32 Own = RvOwnPiece(Good::Road, W.model)) Out.push_back(RvOwnAt(Own, OnRoad(Holds[0], Holds.Last(), W.model, false), Art.company));
+				if (const int32 Own = RvOwnPiece(Good::Road, W.model)) RvOwnDrives(Own, OnRoad(Holds[0], Holds.Last(), W.model, false), Art.company, 0, Out);
 				else art::PoseRoad(Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), 0, Out);
 			}
 			else if (W.model == 1) // A cart, without its horse.
