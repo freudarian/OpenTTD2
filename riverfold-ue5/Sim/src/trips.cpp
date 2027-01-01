@@ -583,6 +583,12 @@ void Traffic::Day(RoadVehicle &v, Scene &scene)
 	const int64_t cost = v.running.Run(e.Cost(m.running, Setting::RunningCosts), DAY_TICKS);
 	e.Post(v.company, Row::RunRoad, -cost, {Reason::Type::Vehicle, v.id});
 	v.cost += cost;
+	/* Once in each wait. What the one at the stop waits for may be made from what is held up behind it: then it never ends. */
+	if (const int64_t left = e.clock.tick - v.waiting - YARD_NEWS; v.waiting >= 0 && v.state == TrainState::Driving && !v.stopped && left >= 0 && left < DAY_TICKS) if (const RoadVehicle *o = this->Keeper(v)) {
+		const std::string text = o->name + " stands in the road at " + this->GoalText(*o, scene) + " until it is full, and " + v.name + " has waited behind it for three months. A stop with bays beside the road helps, or an order that does not wait for a full load.";
+		this->Tell(v, NewsKind::TrainJam, 1, text, scene);
+		if (o->company != v.company) this->Tell(*o, NewsKind::TrainJam, 1, text, scene);
+	}
 	const bool moving = v.state == TrainState::Driving && v.speed > 1 && !v.passes && v.way.back().type == Strip::Type::Lane && v.way.size() == 1;
 	if (this->Wear(v, moving, this->random, scene)) { v.state = TrainState::Broken; v.timer = BROKEN_TICKS; v.breakdowns++; v.entered = -1; }
 }

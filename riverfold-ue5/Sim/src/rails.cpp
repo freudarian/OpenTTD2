@@ -82,7 +82,7 @@ Tracks::Tracks(NetworkPtr now, RailsPtr on_it, const Tracks *before) : net(std::
 	const auto made = std::make_shared<Follows>();
 	this->found = made;
 	auto on = [&](uint32_t id) -> OnEdge & { return made->on[made->PlaceOf(id)]; };
-	auto same = [&](uint32_t id) { return before && id < before->net->edges.size() && before->net->edges[id] == this->net->edges[id]; };
+	auto same = [&](uint32_t id) { return before && id < count && id < before->net->edges.size() && before->net->edges[id] == this->net->edges[id]; };
 	/* Most of a large world is roads, and most tracks are as they were. */
 	made->place.resize(count);
 	for (uint32_t id = 1; id < count; id++) if (same(id) ? before->found->PlaceOf(id) != 0 : this->Get(id) != nullptr) { made->ids.push_back(id); made->place[id] = uint32_t(made->ids.size()); }
@@ -96,7 +96,8 @@ Tracks::Tracks(NetworkPtr now, RailsPtr on_it, const Tracks *before) : net(std::
 		}
 		return *fresh[id];
 	};
-	for (uint32_t id = 1; id < count; id++) {
+	/* After an undo there are fewer than before: what touched the ones at the end must forget them too. */
+	for (uint32_t id = 1; id < std::max(count, before ? before->net->edges.size() : 0); id++) {
 		if (same(id)) continue;
 		/* Whatever touched the old one must forget it. */
 		if (before && before->On(id).fouls) for (const Foul &f : *before->On(id).fouls) if (this->Get(f.other)) mine(f.other);
