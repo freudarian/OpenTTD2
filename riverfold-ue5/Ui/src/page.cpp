@@ -879,8 +879,9 @@ double WideOf(Window window)
 	switch (window) {
 		case Window::NewGame: return 1180;
 		case Window::Fleet: case Window::Groups: return 900;
+		case Window::Subsidies: return 940;
 		case Window::Shed: case Window::League: case Window::Graphs: return 860;
-		case Window::Stations: case Window::Towns: case Window::Industries: case Window::NewIndustry: case Window::Subsidies: return 820;
+		case Window::Stations: case Window::Towns: case Window::Industries: case Window::NewIndustry: return 820;
 		case Window::AddOrders: return 460;
 		case Window::Music: return 440;
 		case Window::Advice: return 480;
