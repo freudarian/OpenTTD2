@@ -22,6 +22,8 @@ The mouse: `Zoom(1, x, y)` for one step of the wheel, `Drag(dx, dy)`, `GoTo(plac
 
 `ShowWater(&size, &dock)` shows where a ship can go, for as long as somebody chooses a ship, a dock or a canal. The colours are explained by `KeysOfWater()`.
 
+`MapHit::means` is what the colour there says, in the words of the legend. With `Taste::clear` the view has the colours and patterns for who is colour-blind: see [windows.md](windows.md).
+
 ## Switches in the legend
 
 In `Owners`, `Industries` and `Flows` each company, kind of industry or cargo is a row with an `act`: a click hides it, or shows it again. `picked` rows are shown, the others are dim. The choice lives in the Ask, so `Take(ask)` is enough. A hidden company also hides its vehicles, in every view.

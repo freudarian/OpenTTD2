@@ -634,7 +634,7 @@ private:
 	FVector2D WashAt = FVector2D::ZeroVector;
 	double WashHalf = 0, WashAge = 0;
 	uint32 WashChanges = 0;
-	bool bWashing = false;
+	bool bWashing = false, bWashClear = false;
 	bool bPondering = false;
 	uint32 NextTurn = 0;
 	std::function<rvui::Preview(const rv::Terrain&)> NextPonder;

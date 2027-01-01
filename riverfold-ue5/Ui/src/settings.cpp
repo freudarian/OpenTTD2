@@ -220,6 +220,11 @@ static std::vector<Part> Likes(const Ask &ask, bool songs)
 		b.pressed = now.dark == dark;
 		look.buttons.push_back(b);
 	}
+	Taste clearer = now;
+	clearer.clear = !now.clear;
+	Button clear = Press(99, "Colours", "Colour-blind mode", "For colour-blind players: the map, the land and their legends get colours that are easy to tell apart, each with its own pattern", like(clearer));
+	clear.pressed = now.clear;
+	look.buttons.push_back(clear);
 	Input sizes;
 	sizes.need = Need::Pick; sizes.question = "How large must windows and their texts be?";
 	for (const int32_t size : Taste::SIZES) {

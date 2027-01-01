@@ -22,6 +22,8 @@ rv::art::PoseSignal({Kind::Path, Look::Arms, clear, hanging}, frame, out);
 | `Exit` | Red with a white ring | Red square |
 | `Combined` | An exit arm above an entrance arm | Orange square |
 
+The plate below a light signal tells its kind by its shape and its colour: block a square, entrance a diamond, exit a narrow bar, combined the diamond above the bar.
+
 `LightsOf` gives where the light is and its colour, for a glow at night. `BuildGantry(a, b)` makes a bridge over the tracks between the feet of its two legs. Signals on it are `hanging` and stand `GANTRY_HIGH` = 6.6 m above the higher foot. Its legs need 2.5 m from the middle of a track.
 
 ## Depots

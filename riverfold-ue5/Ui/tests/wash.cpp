@@ -56,6 +56,46 @@ static void TestWash(const World &w, uint8_t company, Vec2 middle)
 	Check(WashLand(w, Wash::None, middle, 500, company, Paint).Points() == 0, "nothing for nothing", 0);
 }
 
+/** How far apart two colours are (CIE 1976), for usual eyes or one of the three common kinds of colour blindness at full strength: Machado, Oliveira and Fernandes 2009. */
+static double Apart(uint32_t a, uint32_t b, int eyes)
+{
+	static constexpr double SEEN[4][3][3] = {{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}},
+		{{.152286, 1.052583, -.204868}, {.114503, .786281, .099216}, {-.003882, -.048116, 1.051998}},
+		{{.367322, .860646, -.227968}, {.280085, .672501, .047413}, {-.011820, .042940, .968881}},
+		{{1.255528, -.076749, -.178779}, {-.078411, .930809, .147602}, {.004733, .691367, .303900}}};
+	const auto lab = [&](uint32_t rgb) {
+		double is[3], sees[3];
+		for (int k = 0; k < 3; k++) { const double v = (rgb >> (16 - 8 * k) & 255) / 255.0; is[k] = v <= .04045 ? v / 12.92 : std::pow((v + .055) / 1.055, 2.4); }
+		for (int k = 0; k < 3; k++) sees[k] = std::clamp(SEEN[eyes][k][0] * is[0] + SEEN[eyes][k][1] * is[1] + SEEN[eyes][k][2] * is[2], 0.0, 1.0);
+		const auto f = [](double t) { return t > 216 / 24389.0 ? std::cbrt(t) : (24389 / 27.0 * t + 16) / 116; };
+		const double x = f((.4124564 * sees[0] + .3575761 * sees[1] + .1804375 * sees[2]) / .95047), y = f(.2126729 * sees[0] + .7151522 * sees[1] + .0721750 * sees[2]), z = f((.0193339 * sees[0] + .1191920 * sees[1] + .9503041 * sees[2]) / 1.08883);
+		return rv::Vec3{116 * y - 16, 500 * (x - y), 200 * (y - z)};
+	};
+	const rv::Vec3 p = lab(a), q = lab(b);
+	return std::sqrt((p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y) + (p.z - q.z) * (p.z - q.z));
+}
+
+/** For who is colour-blind: the colours of one legend stay apart, and so do the patterns of a ladder when all colour is gone. */
+static void TestClear()
+{
+	std::vector<std::vector<rv::MapKey>> all{rv::KeysOfWater()};
+	for (int i = 0; i < int(rv::MapView::COUNT); i++) all.push_back(rv::KeysOf(rv::MapView(i)));
+	for (int i = 0; i < int(Wash::COUNT); i++) all.push_back(KeysOf(Wash(i)));
+	double least = 1e9, was = 1e9;
+	std::string which;
+	for (const auto &keys : all) for (size_t i = 0; i < keys.size(); i++) for (size_t k = 0; k < i; k++) for (int eyes = 0; eyes < 4; eyes++) {
+		const double d = Apart(ClearAt(keys[i].rgb, 4, 1), ClearAt(keys[k].rgb, 4, 1), eyes);
+		was = std::min(was, Apart(keys[i].rgb, keys[k].rgb, eyes));
+		if (d < least) { least = d; which = std::string(keys[i].name) + " and " + keys[k].name + " for eyes " + std::to_string(eyes); }
+	}
+	Check(least > 15, "clear colours stay apart: " + which, least);
+	Check(was < 5, "the usual ones don't, so the switch is needed", was);
+	std::set<std::vector<bool>> patterns;
+	for (const rv::MapKey &k : KeysOf(Wash::Speed)) { std::vector<bool> p; for (int y = 0; y < 24; y++) for (int x = 0; x < 24; x++) p.push_back(ClearAt(k.rgb, x, y) != ClearAt(k.rgb, 4, 1)); patterns.insert(p); }
+	Check(patterns.size() == 5, "five steps, five patterns", double(patterns.size()));
+	Check(ClearAt(0xb03c9a4a, 4, 1) >> 24 == 0xb0 && ClearAt(0xff123456, 1, 1) == 0xff123456, "as much of the land as before, and other colours stay");
+}
+
 /** Lines of height lie where the land is that high, and where vehicles came from their depot is joined. */
 static void TestLines(const World &w, Vec2 middle)
 {
@@ -144,6 +184,7 @@ int main()
 	std::map<std::pair<int, int>, size_t> crowd;
 	for (auto &[cell, list] : w->Cities()->buildings.Cells()) for (const BuildingPtr &b : *list) if (const size_t n = ++crowd[{int(b->p.x / 500), int(b->p.y / 500)}]; n > most) { most = n; middle = b->p.XY(); }
 	const uint64_t before = w->Digest();
+	TestClear();
 	TestWash(*w, 1, middle);
 	TestLines(*w, middle);
 	TestRoom(*w);
