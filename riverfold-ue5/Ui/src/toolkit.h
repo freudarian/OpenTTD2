@@ -67,6 +67,7 @@ const std::vector<const std::vector<Kit> *> &Kits();
 const Kit *KitOf(Window window);
 const std::vector<Kit> &WayKits(), &LandKits(), &StopKits(), &BesideKits(), &OrderKits(), &PlaceKits(), &DrawKits();
 rv::PutBuilding PutOf(const Hand &hand);     ///< In land.cpp: what a click with the tool Houses asks.
+inline constexpr size_t SIGNAL_JUNCTION = 6; ///< In Ask::filter of the tool for signals: one click puts them around a whole junction.
 inline constexpr size_t DRAW_PLAN = 10;    ///< In Ask::filter of the tool Draw. 0: build at once. Otherwise lines go into the first own drawing with at least this number, or into a new one.
 const rv::Kept *DrawingOf(const rv::World &world, const Ask &ask); ///< Null: none.
 Reply UseLine(const rv::World &world, const Hand &hand, const Mouse &mouse); ///< Use(), for the tool Draw.

@@ -528,6 +528,7 @@ static Preview StopWork(const Ground &g, const Terrain &land, const Hand &h)
 /* ---------------------------------------------------------------- Signals */
 
 enum { I_SORT, I_LOOK, I_BOTH, I_EVERY, I_FILL, I_TURN, I_JUNCTION };
+static_assert(I_JUNCTION == SIGNAL_JUNCTION);
 static constexpr int32_t LAMPS_FROM = 1935;  ///< From this year signals that look "by year" have lamps in the pictures.
 static Sheet SignalPanel(const World &w, const Ask &ask)
 {

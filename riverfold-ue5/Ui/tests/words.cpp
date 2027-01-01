@@ -3,6 +3,7 @@
 #include "rvui/game.h"
 #include "rvui/help.h"
 #include "rvui/keys.h"
+#include "rvui/lessons.h"
 #include "rvui/tongue.h"
 #include "rvui/vehicles.h"
 
@@ -64,6 +65,7 @@ static void TestAll()
 			Ask a = ask; a.window = Window::Help; a.about = page; look(a);
 			static const Shelf EMPTY; Sheet menu = Make(EMPTY, a); Texts(menu, see(int(a.window)));
 		}
+		for (int l = 1; l < int(Lesson::COUNT); l++) { const Course &c = CourseOf(Lesson(l)); for (const char *text : {c.name, c.about, c.begin, c.learned}) { std::string t = text; see(int(Window::Lessons))(t, "text"); } }
 		for (Kind k : {Kind::Train, Kind::Road, Kind::Ship, Kind::Plane}) for (uint8_t c = 1; c < 9; c++) {
 			Ask a = ask;
 			a.kind = uint8_t(k); a.company = c;

@@ -153,6 +153,7 @@ public:
 	double HelpAtFor = 0;
 	void UpdateFirst(float Delta);
 	void StopHelp();
+	void MoreHelp();
 	int32 ButtonAt(const FVector2D& At) const; ///< The button that a click there would press.
 	bool FreeSpot(FVector2D& Out) const;       ///< For the tests: a place on the screen without a window or a button.
 	bool BringFree(const FVector2D& P);        ///< For the tests: moves the camera until this place of the land lies there.

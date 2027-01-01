@@ -9,6 +9,8 @@ Window 350, `Ui/include/rvui/help.h` and `Ui/src/help.cpp`, drawn as all windows
 - With a tool in the hand F1 opens the page about that tool (`HelpHere`), and the tool stays in the hand. When something was refused, a "?" stands beside the words.
 - **Show me:** a button on a page opens the build bar, and a gold light shows the right button on it for ten seconds (`Act::show`, `Pointer`, `ARvHud::DrawFirstLight`). It goes before the light of the strip.
 
+- **Lesson:** six pages have a button that opens the lesson about the same thing: [lessons.md](lessons.md).
+
 There is one help window at a time. Another page takes the place of the one that is open.
 
 ## Rules for the texts

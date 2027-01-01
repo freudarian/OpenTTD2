@@ -142,6 +142,8 @@ static std::vector<SavedGame> ReadAll(const fs::path &folder)
 
 void GameLoop::Read()
 {
+	std::error_code error;
+	this->looked = fs::last_write_time(this->setup.saves, error); // Before reading: what comes meanwhile is seen the next time.
 	this->saves = ReadAll(this->setup.saves);
 	if (this->writing) this->writing->stale = true;
 }
@@ -314,6 +316,11 @@ void GameLoop::Work()
 						game.settings[Setting::FirstYear] = j.fresh.map.first_year;
 					}
 					if (game.map && !j.stop) j.world = std::make_unique<World>(game, parallel);
+					if (j.world && j.fresh.then) {
+						j.problem = j.fresh.then(*j.world, parallel);
+						j.world->Do({1, Settle{}}, parallel); // Nobody undoes what was there from the beginning.
+						j.world->changed.clear();
+					}
 				}
 			}
 			j.over = true;
@@ -351,6 +358,8 @@ void GameLoop::Arrived()
 	this->Clean(j->file);
 	this->world.clear();
 	this->played = false; this->branched = 0;
+	this->lesson = j->fresh.lesson;
+	if (j->fresh.opens != Window::None) this->Open(j->fresh.opens);
 	for (const SavedGame &s : this->saves) if (!j->file.empty() && s.file == j->file) {
 		this->played = !s.idle;
 		this->world = s.world; this->branched = s.began;

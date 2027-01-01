@@ -3,6 +3,7 @@
 #include "RvPaper.h"
 #include "RvNear.h"
 #include "RvWorld.h"
+#include "rvui/lessons.h"
 #include "rvui/measure.h"
 #include "rvui/style.h"
 #include "rvui/tools.h"
@@ -93,7 +94,15 @@ void ARvPlayer::UpdateFirst(float Delta)
 {
 	HelpAtFor -= Delta;
 	static const bool bOn = RvHas(TEXT("FirstLine"));
-	if (!bOn || !GRvTaste.first_line || (bTest && !TestsLines() && !bHelpInTest) || !World->Now().Map || World->IsGone() || World->Evening->Now.bMenu) { Step = {}; StepWait = 1; StepShown = 0; return; }
+	if (First.lesson == rvui::Lesson::None && !World->IsGone() && World->Now().Map && (First.lesson = World->Loop().Teaching()) != rvui::Lesson::None) // Each world has a player of its own, so this is once.
+	{
+		const rvui::Course& Course = rvui::CourseOf(First.lesson);
+		Focus = WantedFocus = FVector(Course.at.x, Course.at.y, 0);
+		Distance = WantedDistance = Course.far;
+	}
+	const bool bLesson = First.lesson != rvui::Lesson::None;
+	if (!bOn || !(GRvTaste.first_line || bLesson) || (bTest && !TestsLines() && !bHelpInTest) || !World->Now().Map || World->IsGone() || World->Evening->Now.bMenu) { Step = {}; StepWait = 1; StepShown = 0; return; }
+	if (Step.done && bLesson && !(GRvTaste.lessons >> int32(First.lesson) & 1)) { GRvTaste.lessons |= 1 << int32(First.lesson); RvKeepLoud(true); } // Its card gets a tick.
 	if (Step.done && (StepShown += Delta) > rvui::FirstLine::STAYS) { StopHelp(); return; }
 	if ((StepWait += Delta) < 0.25) return;
 	if (World->Glance([this](const rv::World& W) {
@@ -103,11 +112,19 @@ void ARvPlayer::UpdateFirst(float Delta)
 	}, StepWait > 1)) StepWait = 0;
 }
 
+/** The other button of the strip: to the light on the land, or to the next lesson. */
+void ARvPlayer::MoreHelp()
+{
+	if (Step.at) GoTo(FVector2D(Step.at->x, Step.at->y), 500);
+	else ShowUi(rvui::Window::Lessons);
+}
+
 /** The player closed the strip, or needs it no more. "Your choices" has a switch that brings it back. */
 void ARvPlayer::StopHelp()
 {
-	GRvTaste.first_line = false;
 	Step = {}; StepShown = 0;
+	if (First.lesson != rvui::Lesson::None) { First.over = true; return; }
+	GRvTaste.first_line = false;
 	RvKeepLoud(true);
 }
 
@@ -169,8 +186,8 @@ void ARvHud::DrawFirst(ARvPlayer& P, float S)
 	DrawSmall(Page, At.X, At.Y);
 	for (const rvui::Hit& Hit : Page.hits)
 	{
-		const bool bCross = Hit.what == rvui::Hit::What::Close;
-		P.Buttons.Add({FBox2D(At + FVector2D(Hit.x, Hit.y) * U, At + FVector2D(Hit.x + Hit.w, Hit.y + Hit.h) * U), bCross ? ERvAct::NoHelp : ERvAct::Ui, bCross ? 0 : -1000000 - RV_PANES});
+		const bool bCross = Hit.what == rvui::Hit::What::Close, bMore = Hit.what == rvui::Hit::What::Act;
+		P.Buttons.Add({FBox2D(At + FVector2D(Hit.x, Hit.y) * U, At + FVector2D(Hit.x + Hit.w, Hit.y + Hit.h) * U), bCross || bMore ? ERvAct::NoHelp : ERvAct::Ui, bCross ? 0 : bMore ? 1 : -1000000 - RV_PANES});
 	}
 	if (Like.hover >= 0 && !Page.hits[Like.hover].tip.empty()) TipFor(RvAsIs(TipWords(Page.hits[Like.hover].tip)));
 }

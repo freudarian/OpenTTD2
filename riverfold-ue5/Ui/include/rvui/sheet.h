@@ -59,6 +59,7 @@ enum class Window : uint16_t {
 	Speeds = 340,                          ///< How long each part of the game takes, for makers: see pace.h.
 	Inspect = 338,                         ///< All that the game knows about one thing, for makers: see makers.h.
 	Help = 350,                            ///< Pages to look things up: see help.h.
+	Lessons = 351, Tales = 352,            ///< To begin a lesson or a scenario: see lessons.h. Only from GameLoop::Make, as Saves.
 	/* And the game itself. See game.h. */
 	Settings = 207, Here = 208, Story = 209, Page = 210, Scripts = 211, Rivals = 212, Scenario = 213, GoalMaker = 214, PageMaker = 215, AddOns = 216, Languages = 217, Creative = 218,
 	/* Looking. See camera.h. */
@@ -164,10 +165,14 @@ struct Taste {
 	static constexpr int32_t TIP_WAITS[] = {0, 350, 700, 1500};
 	bool first_line = true;                ///< One sentence above the build bars says what comes next, until the first line earns money: see first.h.
 	bool news_runs = true;                 ///< Small news runs by at the lower edge. Otherwise each line stands there for a moment: see ticker.h.
+	int32_t lessons = 0;                   ///< Those that the player has finished: a bit for each Lesson.
 	bool outline = true;                   ///< What lies under the mouse gets a soft outline: see select.h.
 	bool makers = false;                   ///< Tools for makers: the console and the inspector. See makers.h.
 	bool operator==(const Taste &) const = default;
 };
+
+/** What a player learns in a world that was made for it: see lessons.h. None: the help for the first line in a game of one's own. */
+enum class Lesson : uint8_t { None, Bus, Freight, Railway, Signals, Ship, Aircraft, COUNT };
 
 /** How a player looks at a window. Equal questions about an equal world give equal answers. */
 struct Ask {

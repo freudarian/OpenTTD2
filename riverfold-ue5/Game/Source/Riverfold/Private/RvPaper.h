@@ -33,7 +33,7 @@ struct FRvDrawn
 	FKey Key;
 	TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> Sheet; ///< The places for the mouse point into it.
 	int32 Slot = 0;
-	bool bSaves = false;                                      ///< The window of saved games.
+	bool bSaves = false;                                      ///< The window of saved games, or that of scenarios: its pictures are those of saved games.
 	rvui::Page Page;
 	rvui::Mesh Mesh;
 	std::vector<std::optional<ARvPlayer::FUiAct>> Acts;       ///< What each place of Page.hits does.

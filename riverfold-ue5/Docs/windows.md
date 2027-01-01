@@ -134,6 +134,7 @@ An `Act` can have `with_new`: when all commands went well, call it with the id o
 - Files: `Ui/include/rvui/game.h`, `Ui/src/{settings,here,story,scenario,rivals,addons}.cpp`, each with a wrapper. `knobs.h` is only for them.
 - Good widths: Settings and Creative 860, AddOns, PageMaker and Rivals 760, the others 700.
 - Orders, mouse, money, units, dates and places of windows: [likes.md](likes.md).
+- To begin a lesson (351, [lessons.md](lessons.md)) or a scenario (352, [scenarios.md](scenarios.md)): from `GameLoop::Make`, as the saved games.
 - The help, and the question mark in the titles: [help.md](help.md). A new window gets its page in `TopicOf`.
 - **Taste** is what the player likes: volume of music and of each `rv::SoundGroup`, songs, light or dark. The game keeps it in its own settings, never in a saved game. Set `ask.taste` before each `Make` of `Settings`, with `song` from `Jukebox::Now`. When an act has a `taste`, keep it and use it at once, also while a slider moves. `next_song` is `Jukebox::Skip()`. Light paper is the standard (Joris, 2026-12-29). A volume of 10 is `MusicWish::volume` 1, and `own` goes to `MusicWish::own`.
 - `ask.host` is false for guests in multiplayer (`Together::Make` does this). Then all that only the host may do is grey, with the reason.

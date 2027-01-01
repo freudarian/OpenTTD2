@@ -9,7 +9,7 @@ namespace rvui {
 
 using namespace rv;
 
-static uint64_t KeyOf(const std::string &file) { Hasher h; h(file); return h.hash ? h.hash : 1; }
+uint64_t GameLoop::KeyOf(const std::string &file) { Hasher h; h(file); return h.hash ? h.hash : 1; }
 
 /** How long ago, so that it needs no time zone. */
 static std::string Ago(int64_t seconds)
@@ -38,8 +38,8 @@ const std::vector<uint8_t> *GameLoop::PictureOf(uint64_t key) const
 
 Sheet GameLoop::Make(const Ask &ask)
 {
-	if (ask.window != Window::Saves) return this->together.Make(ask);
-	Sheet s = this->MakeSaves(ask);
+	if (ask.window != Window::Saves && ask.window != Window::Lessons && ask.window != Window::Tales) return this->together.Make(ask);
+	Sheet s = ask.window == Window::Lessons ? this->MakeLessons(ask) : ask.window == Window::Tales ? this->MakeTales(ask) : this->MakeSaves(ask);
 	if (ask.taste) Dress(ask.taste->style, s);
 	s.stamp = DigestOf(s);
 	return s;

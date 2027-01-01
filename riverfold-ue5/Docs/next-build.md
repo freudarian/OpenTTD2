@@ -311,6 +311,19 @@ Not built in Unreal. One new file, `UiHelp.cpp`; seven pictures for `Game/Conten
 | F1 was the list of keys, and is the help now. The list has Shift + F1, and a button on the page "Mouse and keys" | `-RvTest=keys` |
 | The row of small buttons at the top left is one longer | it does not touch the left edge at 1440 x 1080 |
 
+## Version 48, lessons and scenarios
+
+Not built in Unreal. New files `UiLessons.cpp` and `UiTales.cpp`; `SimTales.cpp` of the maps thread; five pictures `Tale*.png` for `Game/Content/Choices`, copied by `dev.sh`. [lessons.md](lessons.md), [scenarios.md](scenarios.md).
+
+| What | How to see it |
+| --- | --- |
+| "Scenarios" and "Lessons" in the main menu, which is two lines longer | nothing of the menu is cut off at 1280 x 720 |
+| Six lessons | "Lessons", "Two trains on one track", "Begin this lesson": the camera stands above the track, one train drives, and the strip says "Click on Railway". Do what it says: after about four minutes both trains have passed each other. The pin in the strip goes to the light, and the arrow at the end to the list, where the lesson has a tick |
+| The light of a lesson stands on the land | "Your first railway": two places far apart, each with a gold ring when it is their turn |
+| A lesson from a game | F1, "Your first bus line", "Lesson": it asks before it leaves the game |
+| The scenarios of the game | each of the five: its picture, its text, and after "Begin this scenario" the window with the goals |
+| The player's own | Goals, Editor, save one: it stands in the list, with its picture |
+
 ## Version 47, so far
 
 Open since 2027-01-01 on top of 46 (e71fee584 and its repair), not built in Unreal. Saves stay version 17.
