@@ -2217,6 +2217,30 @@ static void Greens()
 		}
 	}
 	CHECK(flat > 150 && flat < 270 && drives > 60, "%d of 360 homes have a flat roof, %d a garage", flat, drives);
+	/* Homes of the other worlds since 1950: one door, on their plot, under TopOf, and nothing but a wall at a neighbour. */
+	int fresh = 0, asked = 0;
+	for (int world = 0; world < 3; world++) for (Town kind : {Town::GableHouse, Town::Cottage, Town::WingHouse, Town::Villa, Town::GardenHouse}) for (int i = 0; i < 80; i++) {
+		TownArt a; a.kind = kind; a.seed = i * 7919; a.clime = world ? Clime::Hot : Clime::Cold; a.dry = world == 1; a.varied = a.periods = a.panels = true; a.year = i % 2 ? 1965 : 2010; a.floors = kind == Town::Cottage ? 1 : 2; a.front = i % 5;
+		a.width = kind == Town::GableHouse ? 6.2 : kind == Town::WingHouse ? 9 : kind == Town::Cottage ? 10 : 13; a.depth = kind == Town::Cottage ? 7 : 9 + i % 3; a.left = i % 3 == 0; a.right = i % 4 == 0;
+		const auto all = BuildTown(a).still;
+		a.year = 1940;
+		const bool own = BuildTown(a).still.size() != all.size();
+		a.year = i % 2 ? 1965 : 2010;
+		asked++; fresh += own;
+		if (!own) continue;
+		const Lot lot = LotOf(a);
+		int doors = 0;
+		for (const Placement &p : all) {
+			doors += IsFrontDoor(p.piece) && p.frame.x.x > .9;
+			const V3 d = p.frame.o - lot.frame.o;
+			if (p.piece != piece::HUT_POST && p.piece >= piece::MODERN_BASE && p.piece <= piece::MODERN_EDGE_CORNER) CHECK(std::abs(d.x) < lot.depth / 2 + .1 && std::abs(d.y) < lot.width / 2 + .1 && p.stretch.y > .3 && p.stretch.y < 3, "%s of home %d in world %d leaves its plot: %.1f, %.1f, stretched %.2f", PieceAt(p.piece).name.c_str(), i, world, d.x, d.y, p.stretch.y);
+			if (p.piece == piece::MODERN_EDGE || p.piece == piece::WORKS_ROOF || p.piece == piece::HUT_TIN) CHECK(p.frame.o.z < TopOf(a) + .6, "the roof of home %d in world %d is at %.1f, not below %.1f", i, world, p.frame.o.z, TopOf(a));
+			const bool glass = p.piece == piece::MODERN_BASE + 1 || p.piece == piece::MODERN_WALL + 1 || p.piece == piece::MODERN_WALL + 2 || p.piece == piece::WOOD_WINDOW;
+			CHECK(!glass || !((a.right && p.frame.x.y > .9 && d.y > lot.width / 2 - .5) || (a.left && p.frame.x.y < -.9 && d.y < .5 - lot.width / 2)), "home %d in world %d has a window behind its neighbour", i, world);
+		}
+		CHECK(doors == 1, "home %d of kind %d in world %d has %d doors in the front", i, static_cast<int>(kind), world, doors);
+	}
+	CHECK(fresh > asked * .6 && fresh < asked * .8, "%d of %d homes of the other worlds look like their time", fresh, asked);
 	/* Shops of villages: one door in the front, everything on the plot and the pavement, blank walls to a neighbour, pumps only since 1925. */
 	int rural = 0, pumps = 0, big_shops = 0;
 	for (int i = 0; i < 240; i++) {
