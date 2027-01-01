@@ -9,7 +9,18 @@
 #include "rv/tuning.h"
 
 static const Parallel PARALLEL = Threads;
-namespace rv { struct TestVehicles { static void End(World &w, uint8_t company) { w.Closed(company); } }; } // What a bankruptcy does.
+namespace rv { struct TestVehicles {
+	static void End(World &w, uint8_t company) { w.Closed(company); }
+	/** A year of a station with so many people, in a town with so many. */
+	static void Year(World &w, uint32_t id, int32_t come, int32_t live)
+	{
+		Station &s = w.stations->all.at(id);
+		s.town = 1; s.rated[Cargo::People].in_month = come; w.towns->list[1].people = live;
+		for (int i = 0; i < 12; i++) { w.tick += World::MONTH; w.MonthOfSquare(s); }
+		w.tick -= 12 * World::MONTH; s.town = 0; s.rated.erase(Cargo::People); w.towns->list.erase(1);
+	}
+	static void Set(World &w, const Slab &s) { w.SetSlab(s); }
+}; } // What a bankruptcy does.
 
 static World NewWorld(uint32_t seed, int size)
 {
@@ -1229,9 +1240,73 @@ static void TestWhole()
 	Check(over >= 2 && refused == 0, "a line across it goes over it, and what is shown is built", over * 100 + level * 10 + refused);
 }
 
+/** The square before the building of a station: it grows, makes room for roads, is renewed, and is saved. */
+static void TestSquare()
+{
+	MapChoices c;
+	c.width = c.depth = 4; c.empty = true;
+	NewGame g;
+	g.map = MapPlan::Make(c, Threads);
+	for (Setting s : {Setting::Disasters, Setting::Breakdowns, Setting::Rivals, Setting::Industries}) g.settings[s] = 0;
+	g.settings[Setting::Unlimited] = 1;
+	World w(g, Threads);
+	for (int tracks : {1, 2}) {
+		StationDraft d;
+		d.ax = Mm(0); d.bx = Mm(200); d.ay = d.by = Mm(tracks * 400); d.tracks = tracks; d.join = JOIN_NONE;
+		const Result r = w.Do({1, BuildStation{d}}, Threads);
+		Check(r.ok, "a station " + r.message, tracks);
+		if (!r.ok) return;
+		auto slab = [&]() -> const Slab & { for (auto &[id, s] : w.Stops()->Plan()->slabs) if (s.station == r.id && s.hall >= 0) return s; std::abort(); };
+		const Vec2 front = slab().HallFront(), at = slab().HallAt().XY();
+		w.Do({1, PlantTrees{Mm((at + front * 14).x), Mm((at + front * 14).y), 15000}}, Threads);
+		const int trees = w.Trees()->Count(at + front * 14, 15);
+		TestVehicles::Year(w, r.id, 0, 0);
+		const int32_t year = slab().square_year;
+		Check(slab().square == 1 && year == w.Money()->Today().year, "a small square", slab().square);
+		TestVehicles::Year(w, r.id, 1200, 1000);
+		Check(slab().square == 1, "stays small in a small town");
+		TestVehicles::Year(w, r.id, 1200, 2500);
+		Check(slab().square == 2, "grows with the people and the town", slab().square);
+		TestVehicles::Year(w, r.id, 5000, 12000);
+		Check(slab().square == 3, "and again", slab().square);
+		TestVehicles::Year(w, r.id, 0, 300);
+		Check(slab().square == 3, "never shrinks by itself");
+		Check(w.Trees()->Count(at + front * 14, 15) < trees, "its trees are gone", double(trees - w.Trees()->Count(at + front * 14, 15)));
+		bool kept = true;
+		const std::vector<Paved> paved = PavedIn(w.Stops()->Plan().get(), nullptr, nullptr, at - Vec2{50, 50}, at + Vec2{50, 50});
+		for (double out = SQUARE_IN + 0.1; out < SQUARES[3].out; out += 1) for (double side = 0.1 - SQUARES[3].half; side < SQUARES[3].half; side += 1) {
+			const Vec2 p = at + front * out + front.Left() * side;
+			kept &= slab().OnSquare(p, 0) && std::any_of(paved.begin(), paved.end(), [&](const Paved &x) { return (x.p - p).Length() < x.radius; });
+		}
+		Check(kept, "no house or works is built on it");
+		std::string why;
+		const auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why);
+		Check(copy && copy->Digest() == w.Digest() && copy->Stops()->Plan()->slabs.at(slab().id) == slab(), "it is saved " + why);
+		/* A road goes first. */
+		const Vec2 middle = at + front * 26;
+		Check(w.Do(Line(Kind::Road, middle - front.Left() * 90, middle + front.Left() * 90), Threads).ok && slab().square == 1, "a road makes it smaller", slab().square);
+		Check(w.Do({1, Undo{}}, Threads).ok && slab().square == 1, "undo of the road");
+		TestVehicles::Year(w, r.id, 5000, 12000);
+		Check(slab().square == 3, "it grows back");
+		Slab old = slab();
+		old.square_year -= SQUARE_YEARS; old.year -= STATION_YEARS + 8;
+		TestVehicles::Set(w, old);
+		TestVehicles::Year(w, r.id, 0, 0);
+		Check(slab().square == 3 && slab().square_year == year && !slab().renewed, "and is renewed after many years, but not a station that nobody uses");
+		TestVehicles::Year(w, r.id, STATION_BUSY, 0);
+		Check(slab().renewed == year && slab().year == old.year, "a busy one is modernised", slab().renewed);
+		old = slab(); old.year = year; old.renewed = 0;
+		TestVehicles::Set(w, old);
+	}
+	const size_t slabs = w.Stops()->Plan()->slabs.size();
+	Result undone;
+	while ((undone = w.Do({1, Undo{}}, Threads)).ok) {}
+	Check(w.Stops()->Plan()->slabs.empty(), "undo takes stations away that have a square: " + undone.message, double(slabs));
+}
+
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"shut", TestShut}, {"handy", TestHandy}, {"junction", TestJunction}, {"whole", TestWhole}, {"lost", TestLost}, {"beside", TestBeside}, {"goal", TestGoal}, {"area", TestArea}, {"bays", TestBays}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"sound", TestSound}, {"kinds", TestKinds}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"shut", TestShut}, {"handy", TestHandy}, {"square", TestSquare}, {"junction", TestJunction}, {"whole", TestWhole}, {"lost", TestLost}, {"beside", TestBeside}, {"goal", TestGoal}, {"area", TestArea}, {"bays", TestBays}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"sound", TestSound}, {"kinds", TestKinds}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

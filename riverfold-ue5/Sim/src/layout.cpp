@@ -69,6 +69,13 @@ Vec3 Slab::At(double s) const
 }
 Vec2 Slab::Direction(double s) const { size_t i; PlaceOn(*this, s, i); return (this->line[i + 1] - this->line[i]).Unit(); }
 Vec2 Slab::HallFront() const { Vec2 out = this->Direction(this->hall).Left(); return (this->hall_way ? this->hall_way < 0 : this->left != 0) ? out * -1 : out; }
+bool Slab::OnSquare(Vec2 p, double room) const
+{
+	if (!this->square) return false;
+	const Vec2 front = this->HallFront(), to = p - this->HallAt().XY();
+	const SquareSize &size = SQUARES[this->square];
+	return to.Dot(front) > SQUARE_IN - room && to.Dot(front) < size.out + room && std::abs(to.Cross(front)) < size.half + room;
+}
 double Slab::HallStairs() const
 {
 	/* Not at the end of the platform, and away from the footbridge to the next one. */
@@ -162,6 +169,12 @@ std::vector<Paved> PavedIn(const Layout *layout, const Rails *rails, const Stree
 		for (Vec2 p : s.line) add(p, s.width / 2 + 0.3);
 		if (s.door >= 0) add(s.DoorAt().XY(), 3);
 		if (s.hall_way) add(s.HallStairsAt(), 3);
+		if (s.square) {
+			const Vec2 front = s.HallFront(), middle = s.HallAt().XY();
+			const SquareSize &size = SQUARES[s.square];
+			const int deep = int(std::ceil((size.out - SQUARE_IN) / 5)), wide = int(std::ceil(size.half * 2 / 5));
+			for (int j = 0; j < deep; j++) for (int i = 0; i < wide; i++) add(middle + front * (SQUARE_IN + (size.out - SQUARE_IN) * (j + 0.5) / deep) + front.Left() * (size.half * 2 * ((i + 0.5) / wide - 0.5)), 3.5);
+		}
 		if (s.hall >= 0) for (int i = -1; i <= 1; i++) add(s.HallAt().XY() + s.HallFront().Left() * (i * 7.5), 6);
 	}
 	return out;

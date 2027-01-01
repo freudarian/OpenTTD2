@@ -144,6 +144,7 @@ Result World::Do(const Command &command, const Parallel &parallel)
 	/* An industry that a company founds changes the land as well. */
 	if (r.ok) { r.tiles.insert(r.tiles.end(), this->changed.begin() + long(old), this->changed.end()); this->changed.resize(old); }
 	this->FollowWater(r.tiles);
+	if (r.ok) this->SquaresNear(r.tiles);
 	return r;
 }
 
@@ -1119,6 +1120,7 @@ void World::Step(const Parallel *parallel)
 		this->economy->Step(*this);
 		done(Gauge::Part::Economy);
 		this->stations->Step(*this->economy, this->Here());
+		for (auto &[id, s] : this->stations->all) if (!s.part_of && (this->tick + id * 37) % MONTH == 0) this->MonthOfSquare(s);
 		done(Gauge::Part::Stations);
 		this->StepTrains();
 		done(Gauge::Part::Traffic);
