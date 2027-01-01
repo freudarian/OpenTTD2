@@ -55,17 +55,19 @@ struct FavourSpec { const char *name; int64_t price; int32_t opinion; int32_t da
 const FavourSpec &SpecOf(Favour favour);
 
 /** What a town wishes for once in some years, and what a company builds for it. */
-struct GreatSpec { BuildingKind kind; uint8_t width, depth; int32_t people; int64_t price; int32_t days, raw, made, visits, good_days; }; ///< People: from so many on. Price in cents, days: the shortest time. Good days: the town grows twice as fast.
-constexpr int GREATS = 4, GREAT_PARTS = 5; ///< Paid in five equal parts.
+struct GreatSpec { const char *name; BuildingKind kind; uint8_t width, depth; int32_t people; int64_t price; int32_t days, raw, made, visits, good_days; }; ///< People: from so many on. Price in cents, days: the shortest time. Good days: the town grows twice as fast.
+constexpr int GREATS = 7, GREATS_USUAL = 4, GREAT_PARTS = 5; ///< Paid in five equal parts. A town that has the usual ones asks for a larger one.
+constexpr int GREATS_ASKED = GREATS_USUAL; ///< GREATS: a town that has all the usual ones asks for a larger one. Switched on when their models are there.
 constexpr int32_t GREAT_UNPAID = 2 * 365;  ///< Days without a payment, and then another company may go on with it.
 constexpr int32_t GREAT_GIVEN_UP = 4 * 365; ///< And after so many the town clears the plot.
 extern const GreatSpec GREAT[GREATS]; ///< The smallest first.
+const GreatSpec &GreatOf(BuildingKind kind);
 struct GreatWork {
 	enum class State : uint8_t { None, Wished, Building, COUNT } state = State::None;
 	uint8_t which = 0;               ///< In GREAT.
 	uint8_t patron = 0;              ///< Who pays. 0: nobody now.
 	uint8_t paid = 0;                ///< Parts.
-	uint8_t below = GREATS;          ///< The next wish is smaller than this one, because nobody wanted it.
+	uint8_t below = GREATS_ASKED;          ///< The next wish is smaller than this one, because nobody wanted it.
 	uint32_t building = 0;
 	int32_t x = 0, y = 0;            ///< Its middle, in millimetres.
 	int32_t since = 0;               ///< Day of the wish, or of the first part.

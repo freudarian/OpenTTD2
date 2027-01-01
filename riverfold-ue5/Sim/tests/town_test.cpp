@@ -374,7 +374,7 @@ static void TestGreat()
 	const uint32_t building = g.building;
 	const Vec2 middle = g.Middle();
 	auto now = [&] { return w.Cities()->buildings.Find(building, middle); };
-	std::printf("  %s, %d people: a %s for %lld in five parts, %d of cargo %d and %d of cargo %d\n", t->name.c_str(), t->people, SpecOf(spec.kind).name, (long long)g.part / 100, g.need[0], int(g.kind[0]), g.need[1], int(g.kind[1]));
+	std::printf("  %s, %d people: a %s for %lld in five parts, %d of cargo %d and %d of cargo %d\n", t->name.c_str(), t->people, spec.name, (long long)g.part / 100, g.need[0], int(g.kind[0]), g.need[1], int(g.kind[1]));
 	Check(now() && now()->great == GreatStep::Wished && LifeOf(*now(), w.Money()->clock.day).visits == 0, "its plot is marked, and nobody comes yet");
 	Check(!w.Do({1, Remove{int32_t(g.x), int32_t(g.y)}}, Threads).ok, "nobody takes the plot away");
 	Sound(w, "with the plot");
