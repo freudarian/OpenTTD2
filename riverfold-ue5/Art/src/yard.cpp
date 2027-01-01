@@ -423,7 +423,7 @@ std::vector<Placement> BuildLane(const LaneArt &art)
 		LaneWall at[2];
 		for (const double e : {-half, half}) for (int k = 0; k < 2; k++) {
 			const LaneWall w = art.wall(s + e, k ? 1 : -1);
-			if (!w.away || w.away > LANE_WIDE / 2 + .9 || w.away < LANE_WIDE / 2 - .5 || w.door < clear) return false;
+			if (w.away == 0 || w.away > LANE_WIDE / 2 + .9 || w.away < LANE_WIDE / 2 - .5 || w.door < clear) return false;
 			at[k] = w;
 		}
 		const double wide = at[0].away + at[1].away;
@@ -443,7 +443,7 @@ std::vector<Placement> BuildLane(const LaneArt &art)
 	for (double s = 2; s < L - 2; s += .4) {
 		if (s - last < 9) continue;
 		const LaneWall w = art.wall(s, side);
-		if (!w.away || w.door < .8 || (w.edge > .9 && s - last < 15) || w.away > LANE_WIDE / 2 + 2 || std::abs(s - arch) < 1) continue;
+		if (w.away == 0 || w.door < .8 || (w.edge > .9 && s - last < 15) || w.away > LANE_WIDE / 2 + 2 || std::abs(s - arch) < 1) continue;
 		const Frame f = art.along(s).Moved({0, side * w.away, 0}).Turned(side > 0 ? -Pi / 2 : Pi / 2);
 		out.push_back({piece::WALL_LAMP, f.Moved({.04, 0, 3.0}), 1.25, {1, 1, 1}});
 		if (r.Chance(.4)) out.push_back({piece::CLAY_JARS, f.Moved({.34, .3, 0}), .62, {1, 1, 1}});
