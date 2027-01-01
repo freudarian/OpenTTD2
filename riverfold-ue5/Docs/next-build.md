@@ -306,8 +306,12 @@ Open since 2027-01-01 on top of 47, not built in Unreal. Saves are version 18 (t
 **First on the PC:**
 
 1. `Scripts/dev.sh animals`, which must now end with 47 of 47 files, or the package stops.
-2. When all assets were made for 47: `Scripts/dev.sh assets -RvOnly=SM_Hood_+SM_Harness+SM_Yoke`, which must end with "SAVED all 89 files" (calculated, never run). 3 new pieces, 1746 in all.
+2. The materials and all assets again: `Scripts/dev.sh assets`. 1835 pieces; the last line must say "SAVED all 1964 files" (calculated, never run). Without the materials everything of a company is white.
 3. `RvMakeAssets -RvSounds`, 125 sounds.
+
+4. New files of code since the first test compile (Ui/src/UiOpening.cpp and others), so the project files have to be made again.
+
+**Carts, and depots and airports of a region**: `look 48-cart` shows a cart from close by and fails when none is drawn. In 1925 there is one cart for about two hundred people, so a picture of any street seldom has one. `look 48-depot`, `look 48-airport`: a rail depot, a road depot and an international airport, each in the cold, the desert and the rainforest.
 
 **The colours of a company** (asked for after the pictures of 47): `look 48-colours`. Three pictures of the same place, with a bus, a mail van and the window: another first colour for all, another one for buses alone, another second colour for all.
 
