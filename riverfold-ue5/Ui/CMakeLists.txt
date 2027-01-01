@@ -64,7 +64,7 @@ endforeach()
 add_executable(tool_windows tests/tool_windows.cpp)
 target_link_libraries(tool_windows PRIVATE rvui Threads::Threads)
 target_compile_definitions(tool_windows PRIVATE ICONS="${RVUI_ICONS}")
-foreach(part look use ships aircraft measure help steps plans money reach designs)
+foreach(part look use ships aircraft measure help steps plans money reach rigs designs)
     add_test(NAME ui_tools_${part} COMMAND tool_windows ${part})
 endforeach()
 # Whole lines, built only with the clicks of a player.

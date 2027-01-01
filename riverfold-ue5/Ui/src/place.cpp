@@ -71,9 +71,9 @@ static Vec2 Mirrored(const Network &net, rv::Kind kind, Vec2 p, double reach)
 static StationPlan Planned(const Ground &g, const Terrain &land, const StationDraft &d) { const Vec2 half = land.Reach(); return PlanStation(g.At(land), g.around->layout, g.company, d, {-half.x, -half.y, half.x, half.y}, g.around.get()); }
 
 /** Who comes to a new station, and what it brings and takes: the two lines that go along with the mouse. */
-static uint64_t AddServed(const Ground &g, const Terrain &land, const StationPlan &plan, Preview &p, bool area)
+static Catchment AddServed(const Ground &g, const Terrain &land, const StationPlan &plan, Preview &p, bool area)
 {
-	if (!plan.layout) return 0;
+	if (!plan.layout) return {};
 	Neighbours near{g.around->sites, {}, g.walking, g.day};
 	for (auto &[id, at] : g.heads) near.heads.push_back({id, at});
 	const auto only = plan.fresh_station ? g.only.end() : g.only.find(plan.station);
@@ -86,11 +86,11 @@ static uint64_t AddServed(const Ground &g, const Terrain &land, const StationPla
 	p.facts.push_back(Fact("Brings", list(c.brings)));
 	p.facts.push_back(Fact("Takes", list(c.takes)));
 	if (c.brings >> int(Cargo::People) & 1) p.facts.push_back(Fact("People close by", Number(c.people, Measure::Count)));
-	if (!area) return c.brings;
+	if (!area) return c;
 	Vec2 last{1e18, 1e18};
 	for (const Vec3 &q : plan.area) if ((q.XY() - last).Length() > plan.reach / 3) { p.marks.push_back(Round(q.XY(), plan.reach, Tone::Normal)); last = q.XY(); }
 	for (uint32_t id : c.industries) for (const SitePtr &s : *g.around->sites) if (s->id == id) { const Vec2 m = s->Middle(); p.marks.push_back(Spot({m.x, m.y, 0}, "Industries", Tone::Good)); }
-	return c.brings;
+	return c;
 }
 /** The buttons that all these windows have at the end. @param sides It has two sides, and not all directions. */
 static Part Turning(const Ask &ask, bool sides, bool possible = true, const char *why = "")
@@ -151,7 +151,7 @@ static void AddShips(const Ground &g, const Layout &layout, uint32_t station, Ve
 	else if (!cut.empty()) p.facts.push_back(Fact(station ? "No way to your other docks for" : "No way to your docks for", Say(cut, Tone::Warning)));
 }
 /** Where ships from this dock could go. Many bays and lakes of a map are not joined, and without this only the second dock told it, when the first one was paid. */
-static void AddShores(const Ground &g, const Layout &layout, uint32_t station, Vec2 from, uint64_t brings, Preview &p)
+static void AddShores(const Ground &g, const Layout &layout, uint32_t station, Vec2 from, const Catchment &served, Preview &p)
 {
 	const Sea *sea = nullptr;
 	std::vector<int> here;
@@ -171,17 +171,22 @@ static void AddShores(const Ground &g, const Layout &layout, uint32_t station, V
 		for (size_t i = 0; i < std::min<size_t>(all.size(), 3); i++) out += (i ? ", " : "") + all[i].second;
 		p.facts.push_back(Fact(what, out.empty() ? Say("none", Tone::Warning) : all.size() > 3 ? Say(out + " and " + std::to_string(all.size() - 3) + " more") : Say(out)));
 	};
-	std::vector<std::pair<double, std::string>> towns, buyers;
+	std::vector<std::pair<double, std::string>> towns;
 	for (const TownSpot &t : g.towns) if (shore(t.centre, t.radius)) towns.push_back({(t.centre - from).Length(), t.name + " (" + Long((t.centre - from).Length()) + ")"});
 	add("Towns on this water", std::move(towns));
-	bool wanted = false; // Food and goods go to towns.
-	for (const SitePtr &s : *g.around->sites) for (Cargo c : NeedsOf(s->kind, Climate(g.climate))) if (brings >> int(c) & 1) {
-		const double far = (s->Middle() - from).Length();
-		wanted = true;
-		if (shore(s->Middle(), 0)) buyers.push_back({far, std::string(SpecOf(s->kind).name) + " (" + Long(far) + ")"});
-		break;
-	}
-	if (wanted) add("Works on this water that take it", std::move(buyers));
+	auto works = [&](const char *what, uint64_t cargo, auto &&list) {
+		std::vector<std::pair<double, std::string>> all;
+		bool some = false; // Food and goods go to towns.
+		for (const SitePtr &s : *g.around->sites) for (Cargo c : list(s->kind)) if (cargo >> int(c) & 1) {
+			const double far = (s->Middle() - from).Length();
+			some = true;
+			if (shore(s->Middle(), 0)) all.push_back({far, std::string(SpecOf(s->kind).name) + " (" + Long(far) + ")"});
+			break;
+		}
+		if (some) add(what, std::move(all));
+	};
+	works("Works on this water that take it", served.brings, [&](Works kind) { return NeedsOf(kind, Climate(g.climate)); });
+	works("Works on this water that send what it takes", served.takes, [](Works kind) { return SlotsOf(kind).out; });
 }
 enum { D_TURN, D_RAIL, D_ROAD };
 static int NowRail(int32_t year) { const int32_t from = SpecOf(Rail::Electric).from; return from && from <= year ? int(Rail::Electric) : int(Rail::Plain); }
