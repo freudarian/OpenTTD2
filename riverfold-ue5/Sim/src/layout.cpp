@@ -68,11 +68,27 @@ Vec3 Slab::At(double s) const
 	return {p.x, p.y, this->z};
 }
 Vec2 Slab::Direction(double s) const { size_t i; PlaceOn(*this, s, i); return (this->line[i + 1] - this->line[i]).Unit(); }
-Vec2 Slab::HallFront() const { Vec2 out = this->Direction(this->hall).Left(); return this->left ? out * -1 : out; }
+Vec2 Slab::HallFront() const { Vec2 out = this->Direction(this->hall).Left(); return (this->hall_way ? this->hall_way < 0 : this->left != 0) ? out * -1 : out; }
+bool Slab::OnSquare(Vec2 p, double room) const
+{
+	if (!this->square) return false;
+	const Vec2 front = this->HallFront(), to = p - this->HallAt().XY();
+	const SquareSize &size = SQUARES[this->square];
+	return to.Dot(front) > SQUARE_IN - room && to.Dot(front) < size.out + room && std::abs(to.Cross(front)) < size.half + room;
+}
+double Slab::HallStairs() const
+{
+	/* Not at the end of the platform, and away from the footbridge to the next one. */
+	const double on = this->hall + HALL_STAIRS, back = this->hall - HALL_STAIRS;
+	if (on > this->Length() - 4) return back;
+	return back >= 4 && this->stairs >= 0 && std::abs(back - this->stairs) > std::abs(on - this->stairs) ? back : on;
+}
+Vec2 Slab::HallStairsAt() const { const double at = this->HallStairs(); return this->At(at).XY() + this->Direction(at).Left() * this->hall_way; }
+double Slab::HallFar() const { return this->hall_way ? std::abs(this->hall_way) : this->width / 2 + HALL_BEHIND; }
 Vec3 Slab::DoorAt() const { const Vec2 p = this->At(this->door).XY() + this->Direction(this->door).Left() * this->door_way; return {p.x, p.y, this->z}; }
 Vec3 Slab::HallAt() const
 {
-	Vec2 p = this->At(this->hall).XY() + this->HallFront() * (this->width / 2 + HALL_BEHIND);
+	Vec2 p = this->At(this->hall).XY() + this->HallFront() * this->HallFar();
 	return {p.x, p.y, this->z - 0.12};
 }
 
@@ -121,6 +137,7 @@ static bool OnSlab(const Slab &s, Vec2 p, double room)
 	if (Far(s.line, p) < s.width / 2 + room) return true;
 	if (s.door >= 0 && (s.DoorAt().XY() - p).Length() < 3 + room) return true;
 	if (s.hall < 0) return false;
+	if (s.hall_way && (s.HallStairsAt() - p).Length() < 3 + room) return true;
 	Vec2 front = s.HallFront(), to = p - s.HallAt().XY();
 	return std::abs(to.Dot(front)) < HALL_DEPTH / 2 + room && std::abs(to.Cross(front)) < HALL_WIDTH / 2 + room;
 }
@@ -151,6 +168,13 @@ std::vector<Paved> PavedIn(const Layout *layout, const Rails *rails, const Stree
 		}
 		for (Vec2 p : s.line) add(p, s.width / 2 + 0.3);
 		if (s.door >= 0) add(s.DoorAt().XY(), 3);
+		if (s.hall_way) add(s.HallStairsAt(), 3);
+		if (s.square) {
+			const Vec2 front = s.HallFront(), middle = s.HallAt().XY();
+			const SquareSize &size = SQUARES[s.square];
+			const int deep = int(std::ceil((size.out - SQUARE_IN) / 5)), wide = int(std::ceil(size.half * 2 / 5));
+			for (int j = 0; j < deep; j++) for (int i = 0; i < wide; i++) add(middle + front * (SQUARE_IN + (size.out - SQUARE_IN) * (j + 0.5) / deep) + front.Left() * (size.half * 2 * ((i + 0.5) / wide - 0.5)), 3.5);
+		}
 		if (s.hall >= 0) for (int i = -1; i <= 1; i++) add(s.HallAt().XY() + s.HallFront().Left() * (i * 7.5), 6);
 	}
 	return out;
@@ -179,7 +203,7 @@ LayoutPtr LayoutWithout(const LayoutPtr &now, const Layout &before, const Layout
 		}
 	};
 	back(out->berths, before.berths, after.berths, [](const Berth &a, const Berth &b) { return a.edge == b.edge && a.from == b.from && a.to == b.to && a.station == b.station; });
-	back(out->slabs, before.slabs, after.slabs, [](const Slab &a, const Slab &b) { return a.left == b.left && a.right == b.right && a.hall == b.hall && a.stairs == b.stairs && a.station == b.station && a.field == b.field && a.door == b.door && a.door_way == b.door_way && a.cover == b.cover && a.rails == b.rails; });
+	back(out->slabs, before.slabs, after.slabs, [](const Slab &a, const Slab &b) { return a.left == b.left && a.right == b.right && a.hall == b.hall && a.hall_way == b.hall_way && a.stairs == b.stairs && a.station == b.station && a.field == b.field && a.door == b.door && a.door_way == b.door_way && a.cover == b.cover && a.rails == b.rails; });
 	/* A station stays as long as it has a part, also when that part came later. */
 	for (auto &[id, company] : before.owners) if (!after.owners.contains(id)) out->owners.insert_or_assign(id, company);
 	for (auto &[id, company] : after.owners) if (!before.owners.contains(id)) {
@@ -377,11 +401,12 @@ struct Builder {
 		this->plan.cost += std::llround(middle.length * width) * PLATFORM_PRICE;
 		return this->now->slabs[s.id] = s;
 	}
-	/** A building behind the first platform where there is room. */
-	void AddHall(Slab &slab, const std::vector<uint32_t> &mine)
+	/** A building behind the first platform where there is room. @param across: beyond the track on its left, 1, or on its right, -1. */
+	void AddHall(Slab &slab, const std::vector<uint32_t> &mine, int across = 0)
 	{
-		if (slab.Length() < 40 || (slab.left && slab.right)) return;
+		if (slab.Length() < 40 || (!across && slab.left && slab.right)) return;
 		for (auto &[id, s] : this->now->slabs) if (s.station == slab.station && s.hall >= 0) return;
+		slab.hall_way = across * (slab.width / 2 + PlatformEdge(PLATFORM_RADIUS) + HALL_ACROSS);
 		std::vector<Ground> before = std::move(this->ground);
 		for (double part : {0.5, 0.35, 0.65}) {
 			slab.hall = slab.Length() * part;
@@ -389,7 +414,9 @@ struct Builder {
 			this->ground.clear();
 			bool good = true;
 			const double base = slab.z - PLATFORM_TOP - RAIL_TOP - RulesOf(Kind::Track).drop;
-			for (int i = -4; i <= 4; i++) for (int k = -1; k <= 2; k++) {
+			/* The stairs of a building beyond a track need a little more, on one side. */
+			const int beside = !across ? 0 : (slab.HallStairsAt() - middle).Dot(along) > 0 ? 1 : -1;
+			for (int i = -4 + std::min(beside, 0); i <= 4 + std::max(beside, 0); i++) for (int k = -1; k <= 2; k++) {
 				Vec2 p = middle + along * (i * 3.2) + front * (k * 3.5);
 				double h = this->place.Height(p);
 				good &= h > 0.8 && !this->place.Wet(p) && std::abs(h - base) < STATION_CUT;
@@ -398,7 +425,7 @@ struct Builder {
 			Builder probe{this->place, this->old, this->company, this->draft, this->area, this->around, {}, nullptr, this->ground};
 			if (good && probe.CheckFree(base, mine, nullptr, {})) { this->ground = std::move(before); return; }
 		}
-		slab.hall = -1;
+		slab.hall = -1; slab.hall_way = 0;
 		this->ground = std::move(before);
 	}
 
@@ -480,7 +507,7 @@ struct Builder {
 		Slab s = *best;
 		const double length = s.Length();
 		double at = 0, close = 1e18;
-		for (double d = std::min(4.0, length / 2); d <= std::max(length - 4, length / 2); d += 2) if (const double q = (s.At(d).XY() - mouse).Length(); q < close) { close = q; at = d; }
+		for (double d = std::min(4.0, length / 2); d <= std::max(length - 4, length / 2); d += 2) if (s.hall_way && std::abs(d - s.HallStairs()) < 12) continue; else if (const double q = (s.At(d).XY() - mouse).Length(); q < close) { close = q; at = d; }
 		const Vec2 left = s.Direction(at).Left(), from = s.At(at).XY();
 		const double side = (mouse - from).Dot(left) >= 0 ? 1 : -1;
 		if (s.door >= 0) return this->Fail(mouse, "This platform has a second entrance already. Remove the platform, or choose another one.");
@@ -782,6 +809,14 @@ struct Builder {
 			Slab &slab = rv::ItemOf(this->now->slabs, id);
 			if (made.size() > 1 && slab.Length() >= 50) slab.stairs = slab.Length() * 0.62;
 			this->AddHall(slab, {});
+		}
+		/* All sides have a track: then beyond the outer one, on the side where a road is closer. */
+		if (tracks % 2 == 0) {
+			const Slab &first = rv::ItemOf(this->now->slabs, made.front()), &last = rv::ItemOf(this->now->slabs, made.back());
+			const int out = sign > 0 ? -1 : 1;
+			auto road = [&](const Slab &s, int side) { const double at = s.Length() / 2; return net.Nearest(s.At(at).XY() + s.Direction(at).Left() * (side * 20.0), 300, Kind::Road).distance; };
+			const bool turn = road(last, -out) < road(first, out);
+			for (bool far : {turn, !turn}) this->AddHall(rv::ItemOf(this->now->slabs, far ? made.back() : made.front()), {}, far ? -out : out);
 		}
 		for (uint32_t id : made) for (Corridor &c : PadsOf(rv::ItemOf(this->now->slabs, id))) this->plan.pads.push_back(std::move(c));
 		return true;

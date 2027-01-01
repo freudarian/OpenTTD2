@@ -294,7 +294,7 @@ Fourteen pictures of 39 (project files, `look-39-*`). Right now: rows on the fie
 
 What to look for: `edge-small-low` and `edge-large-low` show sea up to the sky, without a line at 40 km; far land in `beach-low` a little hazier but not white; a misty morning and rain are paler, not glaring, and a night is as before (`-RvMist=1`). The colours of the mist were calculated from the pictures, not seen in the game.
 
-Not repaired here: at Low the spire of the church and some slate roofs still have streaks of shadow, less than in 38 (speed thread, `r.Shadow.Virtual.NormalBias`). No strip of light between house and shadow any more. Ribs in steep slopes that run at an angle to the grid (`beach-low` beside the airport, the right bank of `toy-bridge`). That is the shape of the land, for the maps thread.
+Not repaired here: at Low the spire of the church and some slate roofs still have streaks of shadow, less than in 38 (speed thread, `r.Shadow.Virtual.NormalBias`). No strip of light between house and shadow any more. The ribs in steep slopes (`beach-low`, the right bank of `toy-bridge`) are gone since 40, see "Banks" in [maps.md](maps.md). What is left beside a line that climbs 6%: ripples of at most 9 cm.
 
 ## Version 40 beside the chosen pictures (repairs for version 42)
 

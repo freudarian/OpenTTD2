@@ -1312,11 +1312,8 @@ static FRvStationsChanged StationsChanged(const Layout* Old, const Layout* New)
 	const Layout &A = Old ? *Old : Nothing, &B = New ? *New : Nothing;
 	FRvStationsChanged Out;
 	auto SameLine = [](const std::vector<Vec2>& P, const std::vector<Vec2>& Q) { return std::equal(P.begin(), P.end(), Q.begin(), Q.end(), [](const Vec2& S, const Vec2& T) { return S.x == T.x && S.y == T.y; }); };
-	/* All that is kept of a slab and of a berth: see their Fields. */
-	auto SameSlab = [&](const Slab& P, const Slab& Q) {
-		return P.station == Q.station && P.left == Q.left && P.right == Q.right && P.width == Q.width && P.z == Q.z && P.hall == Q.hall && P.stairs == Q.stairs && P.bays == Q.bays && P.dock == Q.dock && P.shore == Q.shore
-			&& P.rig == Q.rig && P.field == Q.field && P.door == Q.door && P.door_way == Q.door_way && P.roof == Q.roof && P.cover == Q.cover && P.rails == Q.rails && SameLine(P.line, Q.line);
-	};
+	auto SameSlab = [](const Slab& P, const Slab& Q) { return P == Q; };
+	/* All that is kept of a berth: see its Fields. */
 	auto SameBerth = [&](const Berth& P, const Berth& Q) {
 		return P.station == Q.station && P.kind == Q.kind && P.edge == Q.edge && P.from == Q.from && P.to == Q.to && P.side == Q.side && P.yard == Q.yard && P.bay == Q.bay && P.rails == Q.rails && SameLine(P.line, Q.line);
 	};

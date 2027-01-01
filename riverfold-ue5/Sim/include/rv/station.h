@@ -60,7 +60,8 @@ struct Slab {
 	uint32_t id = 0, station = 0;
 	uint32_t left = 0, right = 0;          ///< Berths on both sides, or 0.
 	double width = SLAB_ONE, z = 0;        ///< z: its top.
-	double hall = -1;                      ///< Distance along it where the station building stands, on the side without a track. -1: none.
+	double hall = -1;                      ///< Distance along it where the station building stands, on the side without a track, or beyond the outer one. -1: none.
+	double hall_way = 0;                   ///< When tracks lie on both sides: so many metres to the left its middle stands, beyond the track. Below 0: to the right. 0: right behind the platform.
 	double stairs = -1;                    ///< Where the stairs of a footbridge begin. -1: none. The same place on each platform that was built together.
 	std::vector<Vec2> line;                ///< Its middle, at most 2 m apart.
 	uint8_t bays = 0;                      ///< Above 0 it is no platform but a yard with so many bays, and z is its ground.
@@ -73,6 +74,9 @@ struct Slab {
 	uint8_t cover = 0;                     ///< Of a yard with bays: a building stands over them. See HallOver in bays.h.
 	bool rails = false;                    ///< Of a yard with bays: it is for trams.
 	int32_t year = 0;                      ///< In which it was built, for the look of its building. 0: unknown.
+	uint8_t square = 0;                    ///< Size of the square before its building, 1 to 3. 0: none. It grows by itself: World::MonthOfSquare. See SQUARES.
+	int32_t square_year = 0;               ///< In which it was laid out or renewed, for its look. Also without room for one: then for the few things at the door.
+	int32_t renewed = 0;                   ///< The year in which the station was modernised. 0: never, it looks like its year.
 	Vec3 DoorAt() const;                   ///< The way out of the second entrance. Only when door is not -1.
 	Airport field;                           ///< Of an airport, with `bays` for its stands. The line of its middle goes in the direction of flying.
 	Vec3 At(double s) const;
@@ -81,8 +85,12 @@ struct Slab {
 	/** The building: middle of its floor, and the direction of its front. Only when hall is not -1. */
 	Vec3 HallAt() const;
 	Vec2 HallFront() const;
+	double HallFar() const;                ///< From the middle of the platform to the middle of the building.
+	double HallStairs() const;             ///< Where the bridge from a building beyond the tracks comes down on the platform. Only when hall_way is not 0. For the picture it is a second entrance at this place, with hall_way.
+	Vec2 HallStairsAt() const;             ///< And its other end, beside the building.
+	bool OnSquare(Vec2 p, double room) const; ///< Of the square before its building.
 	bool operator==(const Slab &) const = default;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.left, s.right, s.width, s.z, s.hall, s.stairs); a.Pairs(s.line); a.Since(2, s.bays); a.Since(2, s.dock); a.Since(2, s.shore); a.Since(2, s.rig); a.Since(2, s.field); a.Since(2, s.door); a.Since(2, s.door_way); a.Since(2, s.roof); a.Since(2, s.cover); a.Since(3, s.rails); a.Since(16, s.year); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.left, s.right, s.width, s.z, s.hall, s.stairs); a.Pairs(s.line); a.Since(2, s.bays); a.Since(2, s.dock); a.Since(2, s.shore); a.Since(2, s.rig); a.Since(2, s.field); a.Since(2, s.door); a.Since(2, s.door_way); a.Since(2, s.roof); a.Since(2, s.cover); a.Since(3, s.rails); a.Since(16, s.year); a.Since(16, s.hall_way); a.Since(16, s.square); a.Since(16, s.square_year); a.Since(16, s.renewed); }
 };
 
 struct Layout {
@@ -168,6 +176,15 @@ Catchment WhoIsServed(const Layout &layout, uint32_t station, const Place &place
 uint64_t WhatTownTakes(int64_t pull, int64_t neighbours, int64_t shops); ///< What people around a station buy, eat and visit.
 
 constexpr double HALL_WIDTH = 23, HALL_DEPTH = 8, HALL_BEHIND = 6.1; ///< From the back of a platform to the middle of the building.
+constexpr double HALL_ACROSS = 9;          ///< And from the middle of the track, when it stands beyond that. Its back reaches 5.7 m.
+/** The square before a station building, seen from the middle of the building. */
+struct SquareSize { double out, half; int32_t people, town; }; ///< How far it reaches, half its width, and from how many people in a month and in the town on.
+constexpr double SQUARE_IN = 4.4;          ///< It begins here.
+constexpr SquareSize SQUARES[] = {{0, 0, 0, 0}, {12.6, 10.5, 0, 0}, {20.4, 16, 1000, 2000}, {30.4, 23, 4000, 10000}};
+constexpr int32_t SQUARE_YEARS = 25;       ///< Then it is renewed in the style of its time.
+constexpr int32_t STATION_YEARS = 32;      ///< After so many years, and up to 7 more, a station is modernised,
+constexpr int32_t STATION_BUSY = 200;      ///< if so many people a month use it.
+constexpr double HALL_STAIRS = 14.5;       ///< Then a bridge over the tracks leads to stairs so far beside its middle.
 
 double ReachOf(StopKind kind);
 double ReachOf(const Berth &berth);       ///< Large docks serve a wider area.
