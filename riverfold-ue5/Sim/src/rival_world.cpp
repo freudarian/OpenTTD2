@@ -1914,14 +1914,16 @@ void World::Think(Rival &r)
 	}
 	switch (r.stage) {
 		case Stage::Rests: {
-			/* Its lines first, one each time, and all of them about once a month. */
-			if (r.turn < r.lines.size()) {
-				RivalLine &line = r.lines[r.turn];
-				this->LookAfter(r, line);
-				if (line.closing && line.vehicles.empty()) { if (Script *s = this->scripts.Of(r.company)) s->Happens(Event::Closed, {line.id}); r.plan = line; r.lines.erase(r.lines.begin() + r.turn); r.stage = Stage::Tears; r.part = r.tries = 0; return; }
-				r.turn++;
+			/* What a closed line leaves behind goes before anything new. Its last vehicle may have gone while the company planned. */
+			if (const auto gone = std::find_if(r.lines.begin(), r.lines.end(), [](const RivalLine &o) { return o.closing && o.vehicles.empty(); }); gone != r.lines.end()) {
+				if (Script *s = this->scripts.Of(r.company)) s->Happens(Event::Closed, {gone->id});
+				r.turn -= gone - r.lines.begin() < int64_t(r.turn);
+				r.plan = *gone; r.lines.erase(gone);
+				r.stage = Stage::Tears; r.part = r.tries = 0;
 				return;
 			}
+			/* Its lines first, one each time, and all of them about once a month. */
+			if (r.turn < r.lines.size()) { this->LookAfter(r, r.lines[r.turn++]); return; }
 			/* After its lines always a look for a new one, also when the month is over by then. Else a company with many lines would never build again. */
 			const bool first = r.turn == r.lines.size();
 			if (first) r.turn++;
