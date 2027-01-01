@@ -9,6 +9,8 @@ const CabPlan &PlanOf(Cab cab)
 	static const std::vector<CabPlan> all = [] {
 		std::vector<CabPlan> v(static_cast<size_t>(Cab::End));
 		const auto at = [&](Cab c) -> CabPlan & { return v[static_cast<size_t>(c)]; };
+		/* On glass that leans as `wall` in cab_models.cpp: u to the left, v up. */
+		const auto wiper = [](CabPlan &p, const Frame &wall, double u, double v, double reach, double from, double to) { p.wipers.push_back({{wall.At({.05, u, v}), -wall.y, wall.z, -wall.x}, reach, from, to}); };
 		const auto clock = [](CabPlan &p, const Frame &f, double r) { p.dials.push_back({f, r, Shows::Hour, 0}); };
 		{
 			CabPlan &p = at(Cab::Brass); p.deep = 1.7; p.origin = {-1.50, 0, 1.52}; p.half = .84; p.high = .93; p.eye = {-2.45, -.34, 2.13}; p.down = .22;
@@ -20,18 +22,21 @@ const CabPlan &PlanOf(Cab cab)
 			const Frame d = DeskAt({-.585, .42, 1.51}, .12);
 			p.dials = {{d, .092, Shows::Speed, 0}, {d.Moved({-.205, .03, 0}), .05, Shows::Rest, .7}, {d.Moved({.205, .03, 0}), .05, Shows::Load, 0}}; clock(p, DeskAt({-.43, 0, 2.43}, 0), .07);
 			p.parts = {{piece::CAB_WHEEL_ROUND, DeskAt({-.92, .42, 1.42}, .55), Shows::Turn, -2.1, 2.1}};
+			for (double u : {.95, -.15}) wiper(p, Lean({-.16, 0, 1.28}, .26), u, .13, .74, -1.5, .2);
 		}
 		{
 			CabPlan &p = at(Cab::Modern); p.deep = 2.9; p.origin = {-.163, 0, 1.175}; p.half = 1.14; p.high = 1.13; p.eye = {-1.78, .40, 2.02}; p.down = .17;
 			const Frame d = DeskAt({-.672, .41, 1.43}, .20);
 			p.dials = {{d.Moved({-.125, 0, 0}), .075, Shows::Speed, 0}, {d.Moved({.125, 0, 0}), .075, Shows::Load, 0}}; clock(p, DeskAt({-.43, 0, 2.47}, 0), .06);
 			p.parts = {{piece::CAB_WHEEL_MODERN, DeskAt({-.98, .41, 1.28}, .70), Shows::Turn, -2.1, 2.1}};
+			for (double u : {1.0, -.05}) wiper(p, Lean({-.12, 0, 1.00}, .24), u, .15, .95, -1.5, .2);
 		}
 		{
 			CabPlan &p = at(Cab::Tram); p.deep = 2.4; p.origin = {-.31, 0, 1.48}; p.half = 1.10; p.high = .885; p.eye = {-1.85, .12, 2.10}; p.down = .17;
 			p.dials = {{DeskAt({-.62, -.03, 1.56}, .1), .075, Shows::Speed, 0}}; clock(p, DeskAt({-.50, 0, 2.47}, 0), .07);
 			Frame crank; crank.o = {-.89, .40, 1.60}; crank.x = {0, -1, 0}; crank.y = {1, 0, 0};
 			p.parts = {{piece::CAB_CRANK, crank, Shows::Power, 2.2, .3}};
+			wiper(p, Lean({-.28, 0, 1.20}, .10), 0, 1.19, .60, Pi - 1.45, Pi + 1.45);
 		}
 		{
 			CabPlan &p = at(Cab::Steam); p.deep = 2.0; p.origin = {-1.95, 0, 2.68}; p.half = 1.26; p.high = .90; p.eye = {-3.06, .84, 3.20}; p.down = .1;
@@ -43,27 +48,32 @@ const CabPlan &PlanOf(Cab cab)
 			p.dials = {{DeskAt({8.715, .34, 2.56}, .22), .088, Shows::Speed, 0}, {DeskAt({8.715, .11, 2.56}, .22), .060, Shows::Load, 0}}; clock(p, DeskAt({8.715, -.48, 2.55}, .22), .060);
 			const auto lever = [](V3 o) { Frame f; f.o = o; f.x = {0, 0, 1}; f.y = {-1, 0, 0}; f.z = {0, -1, 0}; return f; };
 			p.parts = {{piece::CAB_LEVER, lever({8.56, .80, 2.35}), Shows::Power, -1.1, -2.0}, {piece::CAB_LEVER, lever({8.56, -.20, 2.35}), Shows::Rest, -1.8, -1.8}};
+			for (double u : {1.05, -.12}) wiper(p, Lean({9.26, 0, 2.06}, .48), u, .27, .80, -1.5, .2);
 		}
 		{
 			CabPlan &p = at(Cab::Wheelhouse); p.deep = 2.5; p.origin = {-.06, 0, 1.14}; p.half = 1.35; p.high = .80; p.eye = {-1.55, 0, 1.68}; p.down = .17;
 			p.dials = {{DeskAt({-.52, -.47, 1.14}, .2), .085, Shows::Speed, 0}, {DeskAt({-.52, -.68, 1.13}, .2), .06, Shows::Load, 0}}; clock(p, DeskAt({-.14, 0, 2.06}, 0), .065);
 			p.parts = {{piece::CAB_HELM, DeskAt({-.80, 0, 1.02}, 0), Shows::Turn, -1.6, 1.6, .85}};
+			wiper(p, {}, 0, 1.97, .62, Pi - 1.45, Pi + 1.45);
 		}
 		{
 			CabPlan &p = at(Cab::Bridge); p.deep = 4.6; p.origin = {-27.32, 0, 14.17}; p.half = 4.0; p.high = 1.13; p.eye = {-29.35, 1.72, 14.90}; p.down = .17;
 			p.dials = {{DeskAt({-27.80, -.4, 14.18}, .2), .13, Shows::Speed, 0}, {DeskAt({-27.80, 0, 14.16}, .2), .10, Shows::Load, 0}}; clock(p, DeskAt({-27.42, 1.0, 15.50}, 0), .11);
 			p.parts = {{piece::CAB_HELM, DeskAt({-28.42, 1.72, 14.02}, 0), Shows::Turn, -1.6, 1.6}};
+			for (double u : {1.77, 0.0, -1.77}) wiper(p, Lean({-27.45, 0, 12.9}, -.10), u, 2.45, .90, Pi - 1.45, Pi + 1.45);
 		}
 		{
 			CabPlan &p = at(Cab::Cockpit); p.deep = 2.5; p.origin = {10.065, 0, 3.603}; p.half = .84; p.high = .74; p.eye = {8.74, .44, 4.08}; p.down = .17;
 			for (double k : {1.0, -1.0}) for (int i = 0; i < 6; i++) if (i != 1) p.dials.push_back({DeskAt({9.60 - (i / 3) * .014, k * .46 - (i % 3 - 1) * .185, 3.675 - i / 3 * .17}, .06), .072, i == 0 ? Shows::Speed : i == 5 ? Shows::Load : Shows::Rest, .2 + .13 * i});
 			clock(p, DeskAt({9.60, .065, 3.66}, .06), .05);
 			for (double k : {1.0, -1.0}) p.parts.push_back({piece::CAB_YOKE, DeskAt({9.20, k * .46, 3.45}, .1), Shows::Turn, -.8, .8});
+			for (double k : {1.0, -1.0}) wiper(p, Lean({10.15, 0, 3.40}, .42), k * .08, .19, .68, k * 1.5, k * .15);
 		}
 		{
 			CabPlan &p = at(Cab::Toy); p.deep = 2.1; p.origin = {-.12, 0, 1.20}; p.half = .95; p.high = .72; p.eye = {-1.30, .30, 1.66};
 			p.dials = {{DeskAt({-.47, .30, 1.25}, .12), .105, Shows::Speed, 0}, {DeskAt({-.47, -.30, 1.24}, .12), .085, Shows::Load, 0}}; clock(p, DeskAt({-.20, 0, 2.02}, 0), .08);
 			p.parts = {{piece::CAB_WHEEL_TOY, DeskAt({-.78, .30, 1.10}, .5), Shows::Turn, -2.1, 2.1}};
+			for (double u : {.5, -.5}) wiper(p, Lean({-.10, 0, .5}, 0), u, .67, .62, -1.3, 1.3);
 		}
 		return v;
 	}();
@@ -270,6 +280,35 @@ void PoseCab(const Seat &seat, const CabArt &art, const Frame &body, std::vector
 		} else if (d.shows != Shows::Rest) place(piece::CAB_NEEDLE, d.at.Turned(Pi * (.75 - 1.5 * value(d.shows, 0))), d.r, red);
 	}
 	for (const CabPlan::Part &q : p.parts) place(q.piece, q.at.Turned(q.from + (q.to - q.from) * value(q.shows, 0)), q.scale, art.company);
+	/* A long thin needle is a wiper too: its tip is .8 from its middle. */
+	for (const CabPlan::Wiper &w : p.wipers) place(piece::CAB_NEEDLE, w.at.Turned(w.from + (w.to - w.from) * std::clamp(art.wipe, 0.0, 1.0)), w.reach / .8, Rgb(0x17181A), {.42, 1, .3});
+}
+
+double Wipers::Step(double seconds, double wet)
+{
+	wet = std::clamp(wet, 0.0, 1.0);
+	const double stroke = 1.6 - .7 * wet, rest = std::max(0.0, 1 - wet * 2) * 3;
+	this->at += seconds / stroke;
+	if (this->at >= 1 + rest / stroke && wet > .03) this->at = 0;
+	return this->at >= 1 ? 0 : .5 - .5 * std::cos(2 * Pi * this->at);
+}
+
+Through HeardIn(Cab cab, bool own)
+{
+	switch (cab) {
+		case Cab::None: case Cab::Brass: return {};
+		case Cab::Steam: return own ? Through{} : Through{.8, 6000}; // Open at its back.
+		case Cab::Tram: case Cab::Wheelhouse: return own ? Through{.85, 4500} : Through{.6, 2200};
+		default: return own ? Through{.75, 2800} : Through{.45, 1300};
+	}
+}
+
+Seat PlainSeat(Seat like, double half)
+{
+	if (like.cab == Cab::None) return Bare({half + .2, 0, 2.5});
+	const double on = half - .25 - like.at.x;
+	like.at.x += on; like.eye.x += on;
+	return like;
 }
 
 int HoodOf(int body)
@@ -291,6 +330,7 @@ void PoseRide(const Seat &seat, const CabArt &art, const Frame &body, std::vecto
 	if (seat.cab != Cab::None) {
 		const auto from = [&](V3 p) { const V3 d = p - body.o; return V3{Dot(d, body.x), Dot(d, body.y), Dot(d, body.z)}; };
 		for (Placement &p : parts) {
+			if (p.piece >= piece::COUNT) { p.piece = -1; continue; } // A model of an add-on has no hood. It would stand around the driver.
 			if (const int hood = p.piece < 0 ? -1 : HoodOf(p.piece); hood >= 0) { p.piece = hood; if (Dot(p.frame.x, body.x) < 0) p.frame = Turned(p.frame); }
 			else if (InCab(seat, from(p.frame.o), .05)) p.piece = -1;
 		}

@@ -261,7 +261,7 @@ public:
 	bool RailPrice();
 	bool OnlyPrice(const rvui::Preview& Seen); ///< The key "Only show the price" is down: a click tells it, and builds nothing.
 	rvui::Hand HandBefore;                   ///< As it was before the button went down, for that key.
-	bool Honk(uint32 Id);                    ///< Its whistle or horn. False: it has none.
+	bool Honk(uint32 Id, bool bOnlyAsks = false); ///< Its whistle or horn. False: it has none.
 	void Greet(uint32 Id);                   ///< The whistle or horn of the one that is chosen already.
 	bool DoUi(const rvui::Act& Act, int32 Slot = -1, bool bInPlace = false); ///< True: all its commands were done.
 	/** A click of a window that is being carried out. As a guest it waits for the host after each command, because the next one may need what the last one made. */

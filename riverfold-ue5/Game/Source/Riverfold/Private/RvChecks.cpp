@@ -994,13 +994,14 @@ void ARvPlayer::PressChecks(float Delta)
 				}
 				else if (Act == TEXT("follow") || Act == TEXT("drive"))
 				{
-					Do([this, Check, Name, Turn, bDrives = Act == TEXT("drive"), Id = uint32(Number(10))] {
+					Do([this, Check, Name, Turn, bDrives = Act == TEXT("drive"), Id = uint32(Number(10)), Weather = int32(Number(11))] {
 						FVector P, F;
 						const bool bThere = World->TrainAt(Id, P, F);
 						Check(bThere, Name + TEXT(": it is on its way"));
 						if (!bThere) return;
 						Chosen = Id; bFollow = true;
 						Yaw = WantedYaw = FMath::RadiansToDegrees(FMath::Atan2(F.Y, F.X)) + Turn;
+						if (Weather > 0) { rvui::Photo Photo; Photo.sky = rvui::Photo::Sky(Weather); PoseInTest = Photo; }
 						if (const rvui::Way Ride = rvui::Way::Ride; bDrives) RideAlong(&Ride);
 					});
 					Until(12, [this] { return World->IsComplete(); });

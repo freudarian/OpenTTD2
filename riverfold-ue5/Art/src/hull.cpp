@@ -308,8 +308,10 @@ void Board(Shape &s, const Hull &h, bool back, double half, double z0, double z1
 	while (u > -half * .8 && i < 10) { const double wide = w[i] * high / .16; if (wide > 0) h.End(s, back, u - wide, u, a, i % 3 == 1 ? b - high * .12 : b, .0, .036, letters); u -= wide + .028 * high / .16 + (wide > 0 ? 0 : .06); i++; }
 }
 
+thread_local bool no_wipers = false;
 void Wiper(Shape &s, const Hull &h, double u, double z, double lean, double high)
 {
+	if (no_wipers) return;
 	const double z1 = z + high, u1 = u + lean;
 	const V3 a = h.P(h.OnEnd(u, z, false), z, u >= 0 ? 1 : -1) + V3{.045, 0, 0}, b = h.P(h.OnEnd(u1, z1, false), z1, u1 >= 0 ? 1 : -1) + V3{.045, 0, 0};
 	s.Bar(a, b, .010, .008, 6, Black); s.Bar(Mix(a, b, .35) - V3{.015, 0, 0}, b + (b - a) * .25 - V3{.015, 0, 0}, .012, .010, 6, Rubber);

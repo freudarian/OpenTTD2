@@ -296,8 +296,8 @@ void ARvWorld::FindSignalBridges()
 	}
 }
 
-/** An own look from an add-on has no cab: one looks from just before its front. */
-static art::Seat RvBefore(double Half) { art::Seat Seat; Seat.eye = {Half + 0.2, 0, 2.5}; return Seat; }
+/** The body comes first. With a model of an add-on the driver gets a plain cab. */
+static bool RvIsOwn(const std::vector<art::Placement>& Parts) { return !Parts.empty() && Parts[0].piece >= art::piece::COUNT; }
 
 void ARvWorld::SitIn(const art::Seat& Seat, const art::Frame& Is, const art::V3& Company, double Speed, double Fill, float Delta, std::vector<art::Placement>& Parts)
 {
@@ -310,6 +310,7 @@ void ARvWorld::SitIn(const art::Seat& Seat, const art::Frame& Is, const art::V3&
 	if (Seat.cab == art::Cab::None) return;
 	art::CabArt Art;
 	Art.company = Company; Art.speed = FMath::Clamp(Speed / FMath::Max(D.Most * 1.15, 1.0), 0.0, 1.0); Art.load = Fill; Art.power = D.Pulls; Art.turn = D.Wheel; Art.hour = Light.hour;
+	Art.wipe = D.Wipers.Step(Delta, FMath::Max(Sky.rain, Sky.snow));
 	art::PoseRide(Seat, Art, Is, Parts);
 }
 
@@ -444,8 +445,8 @@ void ARvWorld::UpdateTraffic(float Delta)
 			}
 			if (T.Id == Driven.Id && c == First)
 			{
-				const double Half = art::SizeOf(Car.car).length / 2;
-				art::Seat Seat = Out.size() == 1 && Out[0].piece >= art::piece::COUNT ? RvBefore(Half) : art::SeatOf(Car.car);
+				const double Half = RvIsOwn(Out) ? TrainModels()[C.Model].length / 20.0 : art::SizeOf(Car.car).length / 2;
+				art::Seat Seat = RvIsOwn(Out) ? art::PlainSeat(art::SeatOf(Car.car), Half) : art::SeatOf(Car.car);
 				const art::Frame Is = art::SeatFrame(Seat, art::BodyOf(Car, Front, Back), ToA(Goes), Half * 2);
 				SitIn(Seat, Is, Car.company, T.Speed, C.Fill, Delta, Out);
 			}
@@ -543,9 +544,9 @@ void ARvWorld::UpdateTraffic(float Delta)
 				if (bNight) art::LightRoad(Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), V.bTurned, Pose);
 				if (V.Id == Driven.Id)
 				{
-					const bool bOwn = Out.size() == 1 && Out[0].piece >= art::piece::COUNT;
+					const bool bOwn = RvIsOwn(Out);
 					const art::Frame Is = bOwn ? OnRoad(Holds[0], Holds.Last(), V.Model, false) : art::SeatFrame(Art.road, std::span<const art::V3>(Holds.GetData(), Holds.Num()));
-					SitIn(bOwn ? RvBefore(RoadModels()[V.Model].length / 20.0) : art::SeatOf(Art.road), Is, Art.company, V.Speed, V.Fill, Delta, Out);
+					SitIn(bOwn ? art::PlainSeat(art::SeatOf(Art.road), RoadModels()[V.Model].length / 20.0) : art::SeatOf(Art.road), Is, Art.company, V.Speed, V.Fill, Delta, Out);
 				}
 				if (Far < 900 && Shared->World->land.Height(V.Holds[0].X, V.Holds[0].Y) < V.Holds[0].Z + 5) SmokeRoad(V.Id, Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), V.Speed, O && V.Speed > O->Speed + 1e-3, V.bBroken, Delta); // Not in a tunnel.
 			}
@@ -648,7 +649,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 				art::LightPlane(Art.plane, F, true, Pose);
 				ShowNight(Pose);
 			}
-			if (V.Id == Driven.Id) SitIn(Out.size() && Out[0].piece >= art::piece::COUNT ? RvBefore(PlaneModels()[V.Model].length / 20.0) : art::SeatOf(Art.plane), F, Art.company, V.Speed, 0, Delta, Out);
+			if (V.Id == Driven.Id) SitIn(RvIsOwn(Out) ? art::PlainSeat(art::SeatOf(Art.plane), PlaneModels()[V.Model].length / 20.0) : art::SeatOf(Art.plane), F, Art.company, V.Speed, 0, Delta, Out);
 			for (const art::Placement& Q : Out) if (Q.piece >= 0) Loose.Add(Q);
 		}
 		for (const FRvAirWreck& K : Moment->AirWrecks)
@@ -804,7 +805,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 				art::LightBoat(Art.boat, F, Pose);
 				ShowNight(Pose);
 			}
-			if (V.Id == Driven.Id) SitIn(Out.size() && Out[0].piece >= art::piece::COUNT ? RvBefore(ShipModels()[V.Model].length / 20.0) : art::SeatOf(Art.boat), F, Art.company, V.Speed, V.Fill, Delta, Out);
+			if (V.Id == Driven.Id) SitIn(RvIsOwn(Out) ? art::PlainSeat(art::SeatOf(Art.boat), ShipModels()[V.Model].length / 20.0) : art::SeatOf(Art.boat), F, Art.company, V.Speed, V.Fill, Delta, Out);
 			for (const art::Placement& Q : Out) Loose.Add(Q);
 		}
 		/* The gates of all locks. A lock without ships rests with closed gates. */

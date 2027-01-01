@@ -713,8 +713,7 @@ void ARvHud::DrawCameras(ARvPlayer& P, float S)
 		const FString Name = RvAsIs(Words(E.Dash.name)), Does = RvSay(Words(E.Dash.status)), Load = E.Dash.load.empty() ? FString() : RvSay(TEXT("Load")) + TEXT(" ") + RvAsIs(Words(E.Dash.load));
 		float Nw = 0, Dw = 0, Lw = 0, H = 0;
 		GetTextSize(Name, Nw, H, Font, 1.15f * S); GetTextSize(Does, Dw, H, Font, S); GetTextSize(Load, Lw, H, Font, S);
-		const int32 Fleet = RvFleetOf(P.Chosen);
-		const bool bHorn = Fleet == 0 || Fleet == 2, bAside = E.Driver.Aside();
+		const bool bHorn = P.Honk(P.Chosen, true), bAside = E.Driver.Aside();
 		const float Right = (bHorn ? 216 : 180) * S, W = FMath::Min(Canvas->ClipX - 20 * S, FMath::Max(Nw + (Lw > 0 ? Lw + 24 * S : 0) + Right, Dw) + 32 * S), X = (Canvas->ClipX - W) / 2, Y = 72 * S;
 		PaperBox(X, Y, W, 66 * S);
 		P.Buttons.Add({FBox2D(FVector2D(X, Y), FVector2D(X + W, Y + 66 * S)), ERvAct::Ui, -1000000 - RV_PANES});

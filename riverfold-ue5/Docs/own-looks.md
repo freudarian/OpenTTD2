@@ -55,7 +55,7 @@ The game reads the colour, how rough and how metallic a material is, colours of 
 | Pictures on a model | 4, each at most 2048 points on a side |
 | All add-ons of a game together | 256 models and 256 MB |
 
-What does not work yet: wheels that turn, doors that open, bones, clocks that show the time, and models for cargo and people. The pictures in the windows still show what it is `like`. Beyond 2 km a train or road vehicle also shows that, because it is made for far away.
+What does not work yet: wheels that turn, doors that open, bones, clocks that show the time, and models for cargo and people. The pictures in the windows still show what it is `like`, and so does the cab in the view from the driver's place: that stands a quarter of a metre behind the front of the model, which its driver does not see. Beyond 2 km a train or road vehicle also shows that, because it is made for far away.
 
 ## A sound
 

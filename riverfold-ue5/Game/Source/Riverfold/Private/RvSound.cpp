@@ -1,6 +1,7 @@
 // What the player hears: the rules say which sounds go on around the camera, and this plays them.
 #include "RvWorld.h"
 #include "RvOwn.h"
+#include "RvNear.h"
 #include "RvEvening.h"
 #include "Components/AudioComponent.h"
 #include "Engine/StreamableManager.h"
@@ -127,6 +128,19 @@ USoundWave* ARvWorld::WaveOf(Sound What, const Timbre& Tone)
 	return nullptr;
 }
 
+float ARvWorld::Hush(UAudioComponent* Player, float& Cut, bool bOwn, bool bTunnel)
+{
+	const art::Through Is = art::HeardIn(HushedBy, bOwn);
+	const float Now = FMath::Min(bTunnel ? 900.f : 20000.f, 20000 * FMath::Pow(float(Is.cut) / 20000, Shut));
+	if (FMath::Abs(Now - Cut) > Cut * 0.02f)
+	{
+		Cut = Now;
+		Player->SetLowPassFilterEnabled(Now < 19000);
+		Player->SetLowPassFilterFrequency(Now);
+	}
+	return FMath::Lerp(1.f, float(Is.loud), Shut);
+}
+
 FRvSpeaker* ARvWorld::Begin(Sound What, const Timbre& Tone, uint64 Key, bool bOnce, bool bEverywhere, const Vec3& Place)
 {
 	const TSharedPtr<const FRvOwnTone, ESPMode::ThreadSafe> Own = OwnTone(What, Tone);
@@ -177,8 +191,7 @@ void ARvWorld::Hear(const FRvHeard& Heard)
 		S->Wanted = Loud * GROUPS[int32(SpecOf(What).group)] * ALL * Chosen(int32(SpecOf(What).group));
 		S->WantedRate = Rate;
 		if (!bEverywhere) S->Player->SetWorldLocation(FVector(Place.x, Place.y, Place.z) * 100);
-		S->Player->SetLowPassFilterEnabled(bDull);
-		if (bDull) S->Player->SetLowPassFilterFrequency(900);
+		S->bTunnel = bDull;
 	};
 	/* From high above single voices fade, and the shares of the region take over. */
 	const float Near = float(1 - Background.high), High = float(Background.high) * 0.7f;
@@ -370,6 +383,13 @@ void ARvWorld::PlaySounds(float Delta)
 		UE_LOG(LogTemp, Display, TEXT("Riverfold sound: %d speakers, %d play, %d files, high %.2f:%s"), Speakers.Num(), Playing, Waves.Num(), Background.high, *Text);
 	}
 	SoundClock += Delta;
+	static const bool bHush = RvHas(TEXT("Hush"));
+	const bool bInside = bHush && Driven.Is && Driven.Seat.cab != art::Cab::None;
+	if (bInside) HushedBy = Driven.Seat.cab;
+	Shut += ((bInside ? 1 : 0) - Shut) * (1 - FMath::Exp(-Delta / 0.12f));
+	if (!bInside && Shut < 0.01f) Shut = 0;
+	/* Its number stands in the key of each of its sounds. */
+	auto IsOwn = [this](const FRvSpeaker& S) { return Driven.Id && SpecOf(S.Sound).group == SoundGroup::Vehicles && uint32(S.Key >> 16) == Driven.Id; };
 	{
 		FScopeLock Hold(&Shared->EarLock);
 		Shared->Ear.ear = {ViewPoint.X, ViewPoint.Y, ViewPoint.Z};
@@ -385,7 +405,10 @@ void ARvWorld::PlaySounds(float Delta)
 		if (N.sound == Sound::COUNT) continue;
 		if (FRvSpeaker* S = Begin(N.sound, N.timbre, 0, true, N.everywhere, N.p))
 		{
-			S->Player->SetVolumeMultiplier(FMath::Max(0.0001f, float(N.loud) * GROUPS[int32(SpecOf(N.sound).group)] * ALL * Chosen(int32(SpecOf(N.sound).group))));
+			/* What everybody hears, such as the news, comes from no place outside. */
+			const float Through = N.everywhere ? 1.f : Hush(S->Player, S->Cut, Driven.Is && FVector::Dist(FVector(N.p.x, N.p.y, N.p.z), FVector(Driven.Is->o.x, Driven.Is->o.y, Driven.Is->o.z)) < 40, false);
+			if (N.everywhere) S->Player->SetLowPassFilterEnabled(false);
+			S->Player->SetVolumeMultiplier(Through * FMath::Max(0.0001f, float(N.loud) * GROUPS[int32(SpecOf(N.sound).group)] * ALL * Chosen(int32(SpecOf(N.sound).group))));
 			S->Loud = 0;
 		}
 	}
@@ -404,7 +427,7 @@ void ARvWorld::PlaySounds(float Delta)
 		S.Loud += (S.Wanted - S.Loud) * Glide;
 		S.Rate += (S.WantedRate - S.Rate) * Glide;
 		if (S.Wanted <= 0 && S.Loud < 0.004f) { S.Player->Stop(); Speakers.RemoveAtSwap(i); continue; }
-		S.Player->SetVolumeMultiplier(FMath::Max(0.001f, S.Loud));
+		S.Player->SetVolumeMultiplier(FMath::Max(0.001f, S.Loud * Hush(S.Player, S.Cut, IsOwn(S), S.bTunnel)));
 		S.Player->SetPitchMultiplier(S.Rate);
 	}
 }
