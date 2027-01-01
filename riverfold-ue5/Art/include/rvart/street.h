@@ -192,8 +192,10 @@ namespace piece {
 		STATION_WAVE, STATION_WAVE_PART, ///< Hall of our time below a roof like a wave, for a whole station and for a third of it. See station.h.
 		LOCAL_HANGAR, LOCAL_BAYS = LOCAL_HANGAR + 9, LOCAL_ENDS = LOCAL_BAYS + 10, LOCAL_LAST = LOCAL_ENDS + 2, ///< Hangars and bays of terminals that belong to their region, each in one piece. See local.h.
 		LANE_CLOTH = LOCAL_LAST + 1, LANE_ARCH, ///< Across a narrow lane in the desert: see BuildLane in yard.h. x lies along the lane.
+		STAIRS_COLD, STAIRS_DESERT, STAIRS_RAIN, STAIRS_TOY, FOOTBRIDGE_COLD, FOOTBRIDGE_DESERT, FOOTBRIDGE_RAIN, FOOTBRIDGE_TOY, ///< In the order of PortLook(): see OfWorld().
+		STATUE_COLD, STATUE_DESERT, STATUE_RAIN, STATUE_TOY, OWNER_STATUE_COLD, OWNER_STATUE_DESERT, OWNER_STATUE_RAIN, OWNER_STATUE_TOY, ///< The last four have their own ring, so they need no STATUE_BED.
 		BODY_KINDS = 19,
-		BODY_CHEST = LANE_ARCH + 1, BODY_HEAD = BODY_CHEST + BODY_KINDS, ///< The same people in two, for near the camera. Plus BodyKind().
+		BODY_CHEST = OWNER_STATUE_TOY + 1, BODY_HEAD = BODY_CHEST + BODY_KINDS, ///< The same people in two, for near the camera. Plus BodyKind().
 		COUNT = BODY_HEAD + BODY_KINDS
 	};
 	/** Foundation for a wall that shows `down` metres above the land. From 1.3 m it is still over two pixels where small things end at Low, 1,750 m away. */
@@ -240,6 +242,8 @@ Shape CalmTree(int index);
  * 3 yellow as a birch, 4 pale as a willow, 5 with blossom in spring and red in autumn, 6 a bush.
  */
 int SeasonalOf(int index);
+int OfWorld(int piece, Clime clime, bool dry); ///< The stairs, footbridge or statue of this world. All else, and in the mild world, stays as it is.
+inline bool IsStairs(int i) { return i == piece::STAIRS || (i >= piece::STAIRS_COLD && i <= piece::STAIRS_TOY); }
 constexpr int SEASONAL = 8;
 /** Such a tree without its leaves: with fine twigs in their place, and here and there a dry leaf. */
 Shape WinterTree(int index);

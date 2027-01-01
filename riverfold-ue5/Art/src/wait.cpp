@@ -41,7 +41,7 @@ WaitArt WaitOn(const PlatformSite &site)
 		if (p.piece == piece::EDGE || p.piece == piece::HAND_HOUR || p.piece == piece::HAND_MINUTE || (p.piece >= piece::CANOPY_TILE && p.piece <= piece::CANOPY_SLIM_CLOTH) || p.piece == piece::CANOPY || p.piece == piece::CANOPY_SLIM || p.piece == piece::CANOPY_END || p.piece == piece::CANOPY_SLIM_END) continue;
 		int best = 0; double least = 1e18; for (int i = 0; i <= n; i++) { const V3 d = p.frame.o - line[i].o; if (const double q = Dot(d, d); q < least) { least = q; best = i; } }
 		const double s = site.length * best / n;
-		if (p.piece == piece::STAIRS) { const bool back = Dot(p.frame.y, line[best].y) < 0; things.push_back({s + (back ? -1 : 1) * STAIRS_LENGTH / 2, STAIRS_LENGTH / 2 + .4, 1.1}); continue; }
+		if (IsStairs(p.piece)) { const bool back = Dot(p.frame.y, line[best].y) < 0; things.push_back({s + (back ? -1 : 1) * STAIRS_LENGTH / 2, STAIRS_LENGTH / 2 + .4, 1.1}); continue; }
 		if (p.piece == piece::CANOPY_POSTS) { things.push_back({s, .2, 1.6}); continue; } if (p.piece == piece::CANOPY_SLIM_POSTS) { things.push_back({s, .2, .3}); continue; }
 		const bool large = p.piece == piece::KIOSK || p.piece == piece::STOP_SHELTER || p.piece == piece::ROUND_BENCH || p.piece == piece::PALM || p.piece == piece::LOLLY;
 		things.push_back({s, large ? 2.3 : 1.25, large ? 1.6 : p.piece == piece::PLATFORM_LAMP || p.piece == piece::CLOCK ? .3 : p.piece == piece::NAME_BOARD ? half : .62});

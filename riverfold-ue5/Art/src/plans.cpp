@@ -1,3 +1,4 @@
+#include "rvart/harbour.h"
 #include "rvart/street.h"
 #include <algorithm>
 #include <cmath>
@@ -529,6 +530,8 @@ Piece PieceAt(int i)
 		"North_Boards", "North_Pane", "Boards_Pane_Tall", "Boards_Pane_High", "Louvres_Six", "Louvres_Tall", "Claustra_Six", "Claustra_Tall", "Sun_Grid_Six", "Sun_Grid_Tall", "Sun_Fins_Six", "Sun_Fins_Tall", "Green_Pair", "Adobe_Window_Tall", "Hut_Blank_Tall", "Station_Wave", "Station_Wave_Part",
 		"Local_Hangar_Cold_Small", "Local_Hangar_Cold_Middle", "Local_Hangar_Cold_Large", "Local_Hangar_Desert_Small", "Local_Hangar_Desert_Middle", "Local_Hangar_Desert_Large", "Local_Hangar_Rain_Small", "Local_Hangar_Rain_Middle", "Local_Hangar_Rain_Large", "Local_Bay_City_Cold", "Local_Bay_City_Desert", "Local_Bay_City_Desert_Porch", "Local_Bay_City_Rain", "Local_Bay_City_Rain_High", "Local_Bay_Large_Cold", "Local_Bay_Large_Desert", "Local_Bay_Large_Desert_Porch", "Local_Bay_Large_Rain", "Local_Bay_Large_Rain_High", "Local_End_Cold", "Local_End_Desert", "Local_End_Rain",
 		"Lane_Cloth", "Lane_Arch",
+		"Stairs_Cold", "Stairs_Desert", "Stairs_Rain", "Stairs_Toy", "Footbridge_Cold", "Footbridge_Desert", "Footbridge_Rain", "Footbridge_Toy",
+		"Statue_Cold", "Statue_Desert", "Statue_Rain", "Statue_Toy", "Owner_Statue_Cold", "Owner_Statue_Desert", "Owner_Statue_Rain", "Owner_Statue_Toy",
 	};
 	static_assert(std::size(OTHER) == piece::BODY_CHEST - piece::WINDOW);
 	if (i >= piece::BODY_CHEST && i < piece::COUNT) return {PieceAt(piece::BodyOf((i - piece::BODY_CHEST) % piece::BODY_KINDS)).name + (i < piece::BODY_HEAD ? "_Chest" : "_Head")};
@@ -561,6 +564,19 @@ int TreePiece(Wild kind, bool snow, bool dying, uint32_t pick)
 		case Wild::Acacia: return piece::ACACIA;
 		case Wild::Jungle: return piece::JUNGLE;
 		default: return !snow && pick % 8 == 3 ? piece::APPLE : piece::OAK; // One of eight is a wild apple, for its blossom.
+	}
+}
+
+int OfWorld(int index, Clime clime, bool dry)
+{
+	const int look = PortLook(clime, dry);
+	if (look < 0) return index;
+	switch (index) {
+		case piece::STAIRS: return piece::STAIRS_COLD + look;
+		case piece::FOOTBRIDGE: return piece::FOOTBRIDGE_COLD + look;
+		case piece::STATUE: return piece::STATUE_COLD + look;
+		case piece::OWNER_STATUE: return piece::OWNER_STATUE_COLD + look;
+		default: return index;
 	}
 }
 
@@ -604,7 +620,7 @@ bool LiesFlat(int i)
 
 int DetailOf(int i)
 {
-	if (i >= piece::GLASS_PANEL && i < piece::BODY_CHEST) return i == piece::LANE_CLOTH ? 1 : 0;
+	if (i >= piece::GLASS_PANEL && i < piece::BODY_CHEST) return i == piece::LANE_CLOTH || (i >= piece::STAIRS_COLD && i <= piece::STATUE_TOY) ? 1 : 0;
 	if (i >= piece::BODY_SUIT_A) return i == piece::VINE || i == piece::STREET_CLOCK ? 2 : 3;
 	if (i >= piece::STATION_BLOCKS) return 0;
 	if (i >= piece::LOAD_BUNKER) return i <= piece::LOAD_VAULT ? 2 : 1;

@@ -112,12 +112,13 @@ std::vector<Placement> BuildPlatform(const PlatformSite &site)
 		if (std::any_of(out.begin(), out.end(), [&](const Placement &p) { return p.piece != piece::EDGE && Len(p.frame.o - at) < 2.6; })) continue;
 		for (double k : {-1.0, 1.0}) put(piece::TUB, s + k * .45, k * (half - .95), 0, white);
 	}
-	for (double s : site.stairs) put(piece::STAIRS, s, 0, 0, site.accent);
-	for (double s : site.stairs_back) put(piece::STAIRS, s, 0, Pi, site.accent);
+	const int stairs = site.varied ? OfWorld(piece::STAIRS, site.clime, site.dry) : piece::STAIRS;
+	for (double s : site.stairs) put(stairs, s, 0, 0, site.accent);
+	for (double s : site.stairs_back) put(stairs, s, 0, Pi, site.accent);
 	return out;
 }
 
-std::vector<Placement> BuildFootbridge(const Frame &a, const Frame &b, V3 accent)
+std::vector<Placement> BuildFootbridge(const Frame &a, const Frame &b, V3 accent, Clime clime, bool dry)
 {
 	/* The landings are 1.8 m square, at the end of the stairs. */
 	constexpr double PART = 2, LANDING = STAIRS_LENGTH - .9;
@@ -127,12 +128,13 @@ std::vector<Placement> BuildFootbridge(const Frame &a, const Frame &b, V3 accent
 	std::vector<Placement> out;
 	for (int i = 0; i < count; i++) {
 		Placement part;
-		part.piece = piece::FOOTBRIDGE;
+		part.piece = OfWorld(piece::FOOTBRIDGE, clime, dry);
 		part.frame.y = way;
 		part.frame.x = Norm(Cross(way, {0, 0, 1}));
 		part.frame.z = Cross(part.frame.x, part.frame.y);
-		/* Parts overlap a little, each second one a hair higher. */
+		/* Each second part is a hair higher. */
 		part.frame.o = p + way * (.9 + length * (i + .5) / count) + V3{0, 0, i % 2 * .004};
+		part.stretch.y = length / count / PART;
 		part.tint = accent;
 		out.push_back(part);
 	}
@@ -366,7 +368,7 @@ TownLook BuildCourt(const CourtArt &a)
 	} else if (period == 0) {
 		/* Something beautiful in the middle, trees with seats around it, and stalls at the sides. */
 		const double mx = a.x0 + deep * .55;
-		put(a.size == 3 ? piece::FOUNTAIN : piece::STATUE, mx, 0, 0, white, 1);
+		put(a.size == 3 ? piece::FOUNTAIN : OfWorld(piece::STATUE, a.clime, a.dry), mx, 0, 0, white, 1);
 		const int rows = a.size == 3 ? 3 : 2;
 		for (double k : {-1.0, 1.0}) {
 			for (int i = 0; i < rows; i++) for (int j = 0; j < 2; j++) {
@@ -442,7 +444,7 @@ std::vector<Placement> SampleStation(Shape &body, StationLook look, bool varied,
 	for (PlatformSite *p : {&side, &island}) if (varied) { p->varied = true; p->station = seed; p->clime = clime; p->dry = dry; p->accent = StationAccent(seed, clime); p->seed += seed * 16; }
 	std::vector<Placement> all = BuildPlatform(side), more = BuildPlatform(island);
 	all.insert(all.end(), more.begin(), more.end());
-	more = BuildFootbridge(side.along(80), island.along(80), side.accent);
+	more = BuildFootbridge(side.along(80), island.along(80), side.accent, varied ? clime : Clime::Mild, dry);
 	all.insert(all.end(), more.begin(), more.end());
 
 	StationArt site;
