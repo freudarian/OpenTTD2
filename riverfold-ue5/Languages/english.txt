@@ -13186,6 +13186,8 @@ en Its lists of points do not have the same length.
 # to
 en It has more than 40,000 triangles.
 # to
+en company second
+# to
 en It has bones, which the game cannot show.
 # to
 en It is larger than 16 MB.
@@ -14347,6 +14349,12 @@ en Draw the area again
 en The town decides here again.
 # to
 en The town decides here again. Nothing is pulled down
+# to
+
+# Ui ride
+en Plane
+# to
+en {1}Toy
 # to
 
 # Ui rivals
@@ -17433,6 +17441,10 @@ en Follow a vehicle, and here you can ride along with it.
 en Go along
 # to
 en My own way
+# to
+
+# Game RvFaces
+en own{1},{2}
 # to
 
 # Game RvFinds

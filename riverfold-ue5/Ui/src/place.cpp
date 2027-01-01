@@ -652,7 +652,7 @@ const PlaneModel *Farthest(const World &w, bool rises)
 static Sheet AirportPanel(const World &w, const Ask &ask)
 {
 	const int32_t year = w.Money()->Today().year;
-	static const char *const PICTURES[] = {"AirportGrass", "AirportTown", "AirportCity", "AirportLarge", "Heliport", "HeliportHangar", "AirportTown", "AirportLarge"}; // shortcut: 7 and 8 show those of 2 and 4, until the models thread has made theirs.
+	static const char *const PICTURES[] = {"AirportGrass", "AirportTown", "AirportCity", "AirportLarge", "Heliport", "HeliportHangar", "AirportCommuter", "AirportVast"};
 	static const int SIZES[] = {1, 7, 2, 3, 4, 8, 5, 6}; // From small to large.
 	const int now = FieldNow(ask, year);
 	std::vector<Button> kinds;
