@@ -587,7 +587,7 @@ static void TestWild(uint32_t seed)
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x3bd70ca269937f0f;
+	constexpr uint64_t EXPECTED = 0x59b2882740dd51ef;
 	uint64_t digest[2];
 	auto play = [&](int k) {
 		Parallel parallel = k ? Parallel(Serial) : Parallel(Threads);

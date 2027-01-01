@@ -103,6 +103,13 @@ std::string Stations::NameFor(const Station &station, StopKind kind, const Econo
 
 /* ---------------------------------------------------------------- The parts */
 
+void Stations::Date(int32_t year)
+{
+	auto now = std::make_shared<Layout>(*this->layout);
+	for (auto &[id, s] : now->slabs) if (!s.year && !s.rig) s.year = year;
+	this->layout = now;
+}
+
 void Stations::SetLayout(LayoutPtr now, Economy &economy, const Place &place, StationStyle style)
 {
 	/* Which parts each station had, to look only at those that change. */
