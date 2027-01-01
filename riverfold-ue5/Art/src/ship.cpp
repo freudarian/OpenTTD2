@@ -66,11 +66,13 @@ bool BoardAt(Boat boat, V3 &at)
 	}
 }
 
+Frame BodyOf(const BoatArt &b, const Frame &f) { return f.Moved({0, 0, b.boat == Boat::Skimmer && !b.running ? -.45 : b.boat == Boat::FlyingFish && b.running ? FOIL_LIFT : 0}); }
+
 void PoseBoat(const BoatArt &b, const Frame &f, std::vector<Placement> &out)
 {
 	const ShipPlan &p = PlanOf(b.boat);
 	auto add = [&](int piece, const Frame &g, V3 tint, V3 stretch = {1, 1, 1}, double scale = 1) { out.push_back({piece, g, scale, tint, stretch}); };
-	add(BodyPiece(b.boat), b.boat == Boat::Skimmer && !b.running ? f.Moved({0, 0, -.45}) : b.boat == Boat::FlyingFish && b.running ? f.Moved({0, 0, FOIL_LIFT}) : f, b.company);
+	add(BodyPiece(b.boat), BodyOf(b, f), b.company);
 	for (const V3 &w : p.paddles) add(piece::PADDLE_WHEEL, f.Moved(w).Tipped(b.travelled * 1.1 / PADDLE_R), b.company);
 	for (const V3 &w : p.screws) add(piece::AIR_SCREW, f.Moved({w.x, w.y, w.z - (b.running ? 0 : .45)}).Rolled(b.running ? (w.y > 0 ? 1 : -1) * std::fmod(b.time * 14, 2 * Pi) : .4), b.company);
 	for (size_t i = 0; i < p.radars.size(); i++) add(piece::RADAR, f.Moved(p.radars[i] + V3{0, 0, b.boat == Boat::FlyingFish && b.running ? FOIL_LIFT : 0}).Turned(std::fmod(b.time * (i == 0 ? 2.4 : 1.5), 2 * Pi)), {1, 1, 1});

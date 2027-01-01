@@ -306,7 +306,7 @@ Open since 2027-01-01 on top of 47, not built in Unreal. Saves are version 18 (t
 **First on the PC:**
 
 1. `Scripts/dev.sh animals`, which must now end with 47 of 47 files, or the package stops.
-2. The materials and all assets again: `Scripts/dev.sh assets`. 1941 pieces; the last line must say "SAVED all 2070 files" (calculated, never run). Without the materials everything of a company is white.
+2. The materials and all assets again: `Scripts/dev.sh assets`. 1994 pieces; the last line must say "SAVED all 2123 files" (calculated, never run). Without the materials everything of a company is white.
 3. `RvMakeAssets -RvSounds`, 125 sounds.
 
 4. New files of code since the first test compile (Ui/src/UiOpening.cpp and others), so the project files have to be made again.
@@ -335,6 +335,17 @@ No new pieces and no materials. The hoods (`DRIVER_HOOD` and the 85 behind it) h
 | Horns of buses and trucks, six recordings that Joris chose by listening: `RvMakeAssets -RvSounds` again, 125 sounds in the log | the button in the bar of the driver, or a second click on a bus or truck whose window is open |
 
 Off: `-RvNoHush` (all sounds as before), `-RvNoCabs` (no cab, no wipers).
+
+**From the driver's place, third part** (after the first pictures of 47 from the game; not built in Unreal).
+
+53 new hoods, 1994 pieces in all with the great works: **all assets again**, because the numbers behind them move. `far_data.cpp` needed only its first number, since nothing that has a shape for far away stands behind the hoods.
+
+| What | How to see it |
+| --- | --- |
+| The bars for building, and the button that takes back, are away while one rides along: they covered the steering wheel. Messages stand lower then | `look 47-driver`: nothing at the bottom. `look 48-ride-depot` fails when a bar is there |
+| The instrument with sky and land was a brown box. Now it is round, and two yellow wings in it lean as the aircraft does | `look 47-driver-plane`, in a bend |
+| Rides through a tunnel, into depots and out, and a train at the end of its line | `look 48-ride`, 13 pictures |
+| Seats, cabs and hoods for all new vehicles of 48. The ones without a driver are seen from their front, and the Beluga from its mast | get in, in a game of 1960 (Stag beetle: half a cab beside its bonnet), 1930 (Sparrow: open, behind two wings) and 2035 (Flying fish: the view rises with it) |
 
 **The world lives behind the main menu** (branch 35n5rn, not built in Unreal; how: [loop.md](loop.md), "The show behind the menu"). The camera travelled there since 30, but the world stood still, so no vehicle ever drove and every scene with one broke off after nine seconds. Now a copy of the saved game goes on, with longer scenes and slow flights. No assets.
 

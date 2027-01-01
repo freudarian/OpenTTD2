@@ -205,7 +205,7 @@ void ARvPlayer::Play(float Delta)
 	const bool bStart = World->Evening->Now.bMenu; // Its land is only a picture.
 	if (!bHidden && !bStart && UiOver < 0) for (int32 i = 1; i < RvTools; i++) // Not through a window that lies over them.
 	{
-		if (!bMouse || !BarButton(i, Screen).IsInside(Now)) continue;
+		if (!bMouse || IsDriving() || !BarButton(i, Screen).IsInside(Now)) continue;
 		bOverBar = true;
 		if (!Hit(EKeys::LeftMouseButton)) continue;
 		if (i == RvUndo) Undo(); else ChooseTool(Tool == i ? RvLook : i);
@@ -1878,7 +1878,9 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 	const float Unit = FMath::Min(Screen.Y / 1080, Screen.X / 1420);
 	const bool bStart = P.World->Evening->Now.bMenu; // No bars there, only what the game has to say.
 	const FBox2D First = ARvPlayer::BarButton(RvOldTools() ? int32(RvRaise) : int32(RvTrain), Screen), Last = ARvPlayer::BarButton(RvTools - 1, Screen);
-	if (!bStart)
+	/* In a cab these buttons would cover the steering wheel. They are back after "Get out", and the keys of the tools also get out. */
+	const bool bDrives = P.IsDriving();
+	if (!bStart && !bDrives)
 	{
 		Ledge(First.Min.X, First.Min.Y, Last.Max.X - First.Min.X, Unit, 1);
 		/* One bar for each kind of transport, as a small window that stays open while the player builds. */
@@ -1894,7 +1896,7 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 		for (int32 i = 0; i < Count; i++, Bx += Step)
 			SceneButton(const_cast<ARvPlayer*>(&P), int32(BarScenes[i]), FMath::Max(0, RvIconNumber(All[i].icon)), RvSay(UTF8_TO_TCHAR(All[i].name)) + TEXT(": ") + RvSay(UTF8_TO_TCHAR(All[i].tip)), Bx, By, Unit, false, P.Bench.bar.window == All[i].bar, true, ERvAct::Bar, i);
 	}
-	for (int32 i = 1; i < RvTools && !bStart; i++)
+	for (int32 i = 1; i < RvTools && !bStart && !bDrives; i++)
 	{
 		const FBox2D B = ARvPlayer::BarButton(i, Screen);
 		if (!B.bIsValid) continue;
@@ -1907,7 +1909,7 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 	if (Text.IsEmpty()) return;
 	float W = 0, H = 0;
 	GetTextSize(Text, W, H, Font, S * 1.1f);
-	const float X = (Canvas->ClipX - W) / 2, Y = Canvas->ClipY - (bStart ? 8 : 112) * S - (bStart ? H : 0);
+	const float X = (Canvas->ClipX - W) / 2, Y = Canvas->ClipY - (bStart ? 8 : bDrives ? 40 : 112) * S - (bStart ? H : 0);
 	if (P.MessageTime > 0 && P.MessageFace)
 	{
 		/* The manager who does not want it, with the name of the company below the words. */
