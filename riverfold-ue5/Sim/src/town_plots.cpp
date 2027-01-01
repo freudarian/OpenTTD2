@@ -14,7 +14,7 @@ Zone ZoneAt(const TownData &t, Vec2 p)
 	double v = (p - t.Centre()).Length() / t.Radius();
 	/* Where a town ends there are small farms and sheds. */
 	if (v > (people < 200 ? 0.75 : people < 4000 ? 0.92 : 0.96)) return Zone::Outside;
-	const double heart = v * std::max(1.0, RulesOf(t.lay).wide); // Of the same size in metres.
+	const double heart = v * std::max(1.0, RulesOf(t.lay, t.roomy).wide); // Of the same size in metres.
 	if (people < 200) return v < 0.3 ? Zone::Middle : Zone::Edge;
 	if (people < 1000) return heart < 0.24 ? Zone::Centre : v < 0.6 ? Zone::Middle : Zone::Edge;
 	if (people < 4000) return heart < 0.30 ? Zone::Centre : v < 0.70 ? Zone::Middle : Zone::Edge;
@@ -29,11 +29,11 @@ static const District *DistrictAt(const std::vector<District> &all, Vec2 p)
 }
 
 /** Metres between the pavement and the front, and room beside the house. */
-static double FrontGarden(Zone z, uint32_t seed, TownLay lay)
+static double FrontGarden(Zone z, uint32_t seed, TownLay lay, bool roomy)
 {
 	const double v = Hash01(int32_t(seed), 3, 41);
 	if (z != Zone::Outside) switch (lay) {
-		case TownLay::Cold: return z == Zone::Core ? 0.3 : z == Zone::Centre ? 1.5 + 1.5 * v : z == Zone::Middle ? 5 + 3 * v : 6 + 5 * v;
+		case TownLay::Cold: return z == Zone::Core ? 0.3 : z == Zone::Centre ? 1.5 + 1.5 * v : z == Zone::Middle ? 5 + (roomy ? 3 : 1) * v : roomy ? 6 + 5 * v : 5 + 3 * v;
 		case TownLay::Desert: return 0.3;
 		case TownLay::Rainforest: return z == Zone::Core ? 0.3 : z == Zone::Centre ? 1 : z == Zone::Middle ? 3.5 + 3 * v : 4 + 4 * v; // Porches are 3 m deep.
 		case TownLay::Toy: return z == Zone::Core ? 0.5 : z == Zone::Centre ? 2 : 4;
@@ -50,15 +50,15 @@ static bool InRow(BuildingKind kind, TownLay lay)
 	const BuildingKind like = LikeOf(kind);
 	return s.row || like == BuildingKind::Cottage || like == BuildingKind::WingHouse || like == BuildingKind::GardenHouse || like == BuildingKind::Workshop;
 }
-static double SideRoom(Zone z, BuildingKind kind, uint32_t seed, TownLay lay)
+static double SideRoom(Zone z, BuildingKind kind, uint32_t seed, TownLay lay, bool roomy)
 {
 	double v = Hash01(int32_t(seed), 4, 41);
 	const bool row = InRow(kind, lay);
 	if (z != Zone::Outside) switch (lay) {
-		case TownLay::Cold: return z <= Zone::Centre ? (row ? 0 : 3 + 2 * v) : z == Zone::Middle ? 5 + 3 * v : 6 + 5 * v;
+		case TownLay::Cold: return z <= Zone::Centre ? (row ? 0 : 3 + 2 * v) : roomy ? (z == Zone::Middle ? 5 + 3 * v : 6 + 5 * v) : 3 + 1.5 * v;
 		case TownLay::Desert: return row ? 0 : 1.5;
 		case TownLay::Rainforest: return z <= Zone::Centre ? (row ? 0 : 2 + v) : z == Zone::Middle ? 3 + 2 * v : 4 + 3 * v;
-		case TownLay::Toy: return z <= Zone::Centre && row ? 0 : 4;
+		case TownLay::Toy: return z <= Zone::Centre && row ? 0 : roomy ? 4 : 3;
 		default: break;
 	}
 	if (z <= Zone::Centre) return row ? 0 : 2 + 2 * v;
@@ -131,7 +131,7 @@ bool Fit(const TownLand &w, const TownData &t, BuildingKind kind, const Frontage
 	b = {};
 	b.town = t.id; b.kind = kind; b.seed = seed; b.width = size.x; b.depth = size.y; b.started = w.day; b.year = w.year;
 	b.zone = ZoneAt(t, road + out * 15);
-	double garden = hand ? hand->garden : FrontGarden(b.zone, seed, t.lay), side = hand ? 0 : SideRoom(b.zone, kind, seed, t.lay);
+	double garden = hand ? hand->garden : FrontGarden(b.zone, seed, t.lay, t.roomy), side = hand ? 0 : SideRoom(b.zone, kind, seed, t.lay, t.roomy);
 	Vec2 p = road + out * (RulesOf(e).side + garden + size.y / 2.0);
 	b.turn = Atan2(-out.y, -out.x) + (hand ? hand->turn : 0);
 	b.p = {p.x, p.y, 0};
@@ -289,7 +289,7 @@ bool PlanSpecial(const TownLand &w, TownData &t, BuildingKind own, Building &out
 		const double length = w.net.GetEdge(id)->Length();
 		for (double s = 6; s < length; s += 5) for (int side = -1; side <= 1; side += 2) {
 			uint32_t seed = t.random.Next();
-			if (!Fit(w, t, own, {id, side, s}, seed, out, 0, nullptr, kind == BuildingKind::Square ? Vec2{RulesOf(t.lay).green_x, RulesOf(t.lay).green_y} : Vec2{})) continue;
+			if (!Fit(w, t, own, {id, side, s}, seed, out, 0, nullptr, kind == BuildingKind::Square ? Vec2{RulesOf(t.lay, t.roomy).green_x, RulesOf(t.lay, t.roomy).green_y} : Vec2{})) continue;
 			out.reason = 4;
 			return true;
 		}
@@ -321,7 +321,7 @@ bool PlanGreat(const TownLand &w, TownData &t, const GreatSpec &spec, Building &
 /** Slides a house along the street until it stands against its neighbour, if that is close. */
 static void Slide(const TownLand &w, const TownData &t, Frontage at, uint32_t seed, Building &b, uint32_t instead)
 {
-	if (!InRow(b.kind, t.lay) || SideRoom(b.zone, b.kind, seed, t.lay) > 0) return;
+	if (!InRow(b.kind, t.lay) || SideRoom(b.zone, b.kind, seed, t.lay, t.roomy) > 0) return;
 	for (double way : {-1.0, 1.0}) {
 		double near = 0, far = 4;
 		Building o;
@@ -523,7 +523,7 @@ void MakeStreets(const Terrain &land, const TownRules &rules, NewTown &out, int3
 	out.net = *plan.after;
 	/* About one building for each 9 people, 13 m of street for each, houses on both sides. */
 	double buildings = people < 1000 ? people / 6.5 : 154 + (people - 1000) / 14.0;
-	MoreStreets(w, out, 100 + buildings * 9.5 * RulesOf(out.town.lay).streets);
+	MoreStreets(w, out, 100 + buildings * 9.5 * RulesOf(out.town.lay, out.town.roomy).streets);
 }
 
 /** Fills streets with houses from the centre until there are enough. */
@@ -574,7 +574,7 @@ static void Fill(const TownLand &w, NewTown &out, int32_t people)
 				double near = more, back = std::max(0.0, more - 1);
 				for (int k = 0; k < 7 && near > back; k++) { double m = (near + back) / 2; Building o; if (Fit(w, t, kind, {row.edge, row.side, s + half + m}, seed, o)) { near = m; b = o; } else back = m; }
 				put(b);
-				s += half * 2 + near + SideRoom(b.zone, kind, seed, t.lay) * 0.5;
+				s += half * 2 + near + SideRoom(b.zone, kind, seed, t.lay, t.roomy) * 0.5;
 				done = true;
 			}
 			if (!done) s += 7;
