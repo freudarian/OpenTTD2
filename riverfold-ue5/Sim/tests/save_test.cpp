@@ -337,6 +337,7 @@ static void TestRich()
 	Opens("/version7_rich.save");
 	Opens("/version8_rich.save"); // Made with the rules of 28.
 	Opens("/version9_rich.save"); // The last one with every height as it lay in memory.
+	Opens("/version17_rich.save"); // Of 46 and 47.
 }
 
 /** A game that version 1 saved: with a train between two towns and a bus stop, before there were road vehicles. */
