@@ -1,5 +1,5 @@
 #!/bin/bash
-# For development: dev.sh build | animals [FOLDER] | assets [-RvArt] | shots NAME [game options] | package Development|Shipping | test NAME [game options] | costs NAME [game options] | cheap NAME [game options] | levels [game options] | draws [game options] | checks [NAME] [game options] | look [WORDS] [game options] | together [game options] | server [game options] | newcomer [game options] | first [game options] | firststart [Development|Shipping] [game options] | programs | film NAME | version [build] [long]
+# For development: dev.sh build | animals [FOLDER] | assets [-RvArt] | shots NAME [game options] | package Development|Shipping | linux [check|Development|Shipping] | test NAME [game options] | costs NAME [game options] | cheap NAME [game options] | levels [game options] | draws [game options] | checks [NAME] [game options] | look [WORDS] [game options] | together [game options] | server [game options] | newcomer [game options] | first [game options] | firststart [Development|Shipping] [game options] | programs | film NAME | version [build] [long]
 cd "$(dirname "$0")/.."
 # The pictures of what a player can choose, and the logo: the game reads them from its Content folder.
 mkdir -p Game/Content/Choices && cp -u Art/pictures/choices/*.png Art/logo/riverfold-logo.png Game/Content/Choices/ 2>/dev/null
@@ -53,6 +53,18 @@ package) m="Packaged/$2/Windows/MP3"; k="Packaged/MP3-kept-$2"; a="Packaged/$2/W
 	if [ -d "$b" ] && [ -d "Packaged/$2/Windows" ]; then mkdir -p "$a"; mv -n "$b"/* "$a"/; rmdir "$b" 2>/dev/null || echo "Some files stay in $b: put them into $a by hand."; fi
 	if [ -d "Packaged/$2/Windows" ]; then mkdir -p "$a"; for x in alpine-valley toy-box; do rm -rf "$a/$x"; cp -r "AddOns/$x" "$a/"; done; fi # The two examples are ours and always those of this version; all other add-ons stay.
 	if [ -d "Packaged/$2/Windows" ]; then mkdir -p "$m"; [ -e "$m/Read me.txt" ] || cp Scripts/mp3-readme.txt "$m/Read me.txt"; fi ;;
+# The game for Linux, made on Windows: Docs/linux.md says what has to be installed for it. One file comes out, because a zip made on Windows forgets which files are programs.
+linux) c=${2:-Shipping}; t=v26_clang-20.1.8-rockylinux8; l=$(cygpath -u "${LINUX_MULTIARCH_ROOT:-C:/UnrealToolchains/$t}"); n=
+	[ -d "$l/x86_64-unknown-linux-gnu" ] || { echo "TO DO: the compiler for Linux, $t. It is not in $l"; n=1; }
+	case $l in *"$t"*) ;; *) echo "TO DO: Unreal 5.9 takes only $t, and this is $l"; n=1;; esac
+	[ -d "$UE/Binaries/Linux" ] || { echo "TO DO: in the Epic launcher, Unreal 5.9, Options: tick Linux. There is no $UE/Binaries/Linux"; n=1; }
+	[ "$(df -Pk . | awk 'END { print int($4 / 1048576) }')" -ge 30 ] || { echo "TO DO: 30 GB free on this disk: $(df -Ph . | awk 'END { print $4 }') now"; n=1; }
+	[ -n "$n" ] && exit 1; [ "$c" = check ] && { echo "All is there for Linux."; exit; }
+	export LINUX_MULTIARCH_ROOT; LINUX_MULTIARCH_ROOT=$(cygpath -w "$l"); e=; Built && e=-nocompileeditor
+	"$UE/Build/BatchFiles/RunUAT.bat" BuildCookRun -project="$P" -platform=Linux -clientconfig=$c -build -cook -stage -pak -package -archive -archivedirectory="$(cygpath -m "$PWD")/Packaged/Linux-$c" -nop4 -utf8output -unattended -installed -NoCompileUAT $e -WaitForUATMutex -UbtArgs=-WaitMutex 2>&1 | grep -E "error|Error:|BUILD|AutomationTool exiting|COMMAND time|warning:" | cut -c1-260
+	d=Packaged/Linux-$c/Linux; [ -f "$d/Riverfold.sh" ] || { echo "error: nothing was packaged for Linux."; exit 1; }
+	mkdir -p "$d/AddOns" "$d/MP3"; cp -r AddOns/alpine-valley AddOns/toy-box "$d/AddOns/"; cp Scripts/mp3-readme.txt "$d/MP3/Read me.txt"
+	tar --mode=a+rx -czf "Packaged/riverfold-linux-$c.tar.gz" -C "Packaged/Linux-$c" --transform 's,^Linux,Riverfold,' Linux && ls -lh "Packaged/riverfold-linux-$c.tar.gz" ;;
 test) n=$2; shift 2; run ${SECONDS_MOST:-240} Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvTest=$n "$@"; cat Packaged/Development/Windows/Riverfold/Saved/Tests/$n.txt ;;
 # What each part of the picture costs, in one run of about 11 minutes: Docs/near.md, "What costs what".
 costs) n=$2; shift 2; SECONDS_MOST=${SECONDS_MOST:-2400} bash Scripts/dev.sh test "$n" -RvCosts "$@" ;;

@@ -3,9 +3,12 @@
 #include "rvart/nook.h"
 #include "rvart/far.h"
 #include "rvart/place.h"
+#include "rvart/panel.h"
 #include "rvart/yard.h"
+#include "rv/economy.h"
 #include "RvLines.h"
 #include "RvNear.h"
+#include <atomic>
 
 using namespace rv;
 
@@ -25,14 +28,28 @@ art::Frame FrameAt(const Vec3& P, Vec2 Way)
 	return F;
 }
 
-art::V3 RvPaint(uint8 Company)
+/* For each company and kind of vehicle its colour and 1. 0: not known yet. The last one is that of the whole company. */
+static std::atomic<uint8> GPaints[256][int32(Livery::COUNT) + 1];
+static std::atomic<uint32> GPaintTurn{0};
+static int32 PaintNumber(uint8 Company, Livery Kind)
 {
-	/* Our own choice of sixteen colours that stay apart, dark enough for paint in the sun. */
-	static const art::V3 All[16] = {{0.028, 0.136, 0.112}, {0.45, 0.04, 0.03}, {0.03, 0.10, 0.40}, {0.55, 0.36, 0.02}, {0.25, 0.05, 0.33}, {0.50, 0.17, 0.02}, {0.02, 0.27, 0.36}, {0.36, 0.36, 0.38},
-		{0.13, 0.30, 0.03}, {0.42, 0.06, 0.22}, {0.10, 0.07, 0.05}, {0.60, 0.55, 0.42}, {0.05, 0.05, 0.16}, {0.30, 0.20, 0.08}, {0.62, 0.10, 0.10}, {0.08, 0.36, 0.26}};
-	return All[Company <= 1 ? 0 : (Company - 1) % 16];
+	const int32 Known = GPaints[Company][int32(Kind)].load(std::memory_order_relaxed);
+	return Known ? Known - 1 : FMath::Max(0, int32(Company) - 1);
 }
+art::V3 RvPaint(uint8 Company, Livery Kind) { return art::PaintOf(PaintNumber(Company, Kind)); }
 FLinearColor RvPaintColour(uint8 Company) { const art::V3 C = RvPaint(Company); return FLinearColor(FMath::Pow(C.x, 1 / 2.2) , FMath::Pow(C.y, 1 / 2.2), FMath::Pow(C.z, 1 / 2.2)); }
+void RvTakePaints(const Economy& Money)
+{
+	bool bOther = false;
+	for (const auto& [Id, C] : Money.companies) for (int32 i = 0; i <= int32(Livery::COUNT); i++)
+	{
+		const auto Own = C.liveries.find(Livery(i));
+		const uint8 Now = uint8((Own != C.liveries.end() ? Own->second : C.colours)[0] % COLOURS + 1);
+		if (GPaints[uint8(Id)][i].exchange(Now, std::memory_order_relaxed) != Now && i == int32(Livery::COUNT)) bOther = true;
+	}
+	if (bOther) GPaintTurn++;
+}
+uint32 RvPaintTurn() { return GPaintTurn.load(); }
 
 art::LandmarkArt RvLandmarkOf(const MapPlan& Map, const Landmark& Mark, const Terrain& Land)
 {
@@ -163,7 +180,8 @@ bool AirportArtOf(const Slab& S, const Layout& Stops, art::AirportArt& Art)
 	const FieldPlan& P = *Plan;
 	const int32 Size = S.field.size;
 	Art.field = Size == 1 ? art::Field::Grass : Size == 3 ? art::Field::City : Size == 4 ? art::Field::Large : art::Field::Town;
-	Art.company = CompanyColour;
+	if (const auto Who = Stops.owners.find(S.station); Who != Stops.owners.end()) Art.company = RvPaint(Who->second);
+	else Art.company = CompanyColour;
 	Art.seed = S.id;
 	auto V = [&](Vec2 Q) { return art::V3{Q.x, Q.y, P.z}; };
 	auto TurnOf = [](Vec2 D) { return FMath::Atan2(D.y, D.x); };
@@ -1144,7 +1162,7 @@ void FBuilder::AddYard(const Yard& Y)
 {
 	art::RoadDepotArt Art;
 	Art.tram = Y.tram;
-	Art.company = CompanyColour;
+	Art.company = RvPaint(Y.company);
 	Art.seed = Y.id;
 	Art.varied = RvDepotLooks(); Art.local = RvRegions(); Art.year = Year; Art.clime = Clime; Art.dry = Clime != art::Clime::Hot || RvDryAt(Land, Y.p.XY());
 	AddStill(art::BuildRoadDepot(Art, GateOf(Y)));
@@ -1185,7 +1203,7 @@ void FBuilder::AddShipyard(const Shipyard& Y)
 	art::ShipyardArt Art;
 	Art.slip = Y.slip;
 	if (Water != Terrain::NO_WATER) Art.above = FMath::Max(0.3, Y.z - Water);
-	Art.company = CompanyColour;
+	Art.company = RvPaint(Y.company);
 	Art.seed = Y.id;
 	Art.life = RvPortLife();
 	if (RvPortWorlds()) { Art.clime = Clime; Art.dry = RvDryAt(Land, Y.p); }
@@ -1522,7 +1540,7 @@ void FBuilder::AddDepot(const Depot& D, FRvMesh& Mesh)
 {
 	art::DepotArt Art;
 	if (const Node* N = Net.GetNode(D.node); N && !N->edges.empty()) if (const Edge* E = Net.GetEdge(N->edges[0])) Art.way = RvWayOf(*E);
-	Art.company = CompanyColour;
+	Art.company = RvPaint(D.company);
 	Art.seed = D.id;
 	Art.varied = RvDepotLooks(); Art.local = RvRegions(); Art.year = Year; Art.clime = Clime; Art.dry = Clime != art::Clime::Hot || RvDryAt(Land, D.p.XY());
 	AddStill(art::BuildDepot(Art, FrameAt(D.p, D.in * -1.0)));

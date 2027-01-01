@@ -7,6 +7,8 @@ Everything in this folder is written new. No code or data from OpenTTD or from t
 - `Docs/borders.md`: the borders between rules, picture and controls.
 - `Docs/atmosphere.md`: light, weather, seasons, sound and music.
 - `Docs/mac.md`: a Mac: what it needs, the steps, and what is not tried yet.
+- `Docs/two-computers.md`: an evening with a PC and a Mac together, step by step.
+- `Docs/linux.md`: a version for Linux, made on Windows.
 - `Docs/scripts.md`: stories and rivals written by players, with examples in `Scripted`.
 - `Game/`: the Unreal project. It compiles the same rules. The commandlet `RvMakeAssets` makes all models and materials from code, `-RvArt` only the pieces of `Art/`.
 - `Art/`: houses, gardens and trees from pieces, see its own README.
