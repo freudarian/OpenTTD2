@@ -602,7 +602,7 @@ static void TestMail()
 	for (int month = 0; month < 72; month++) {
 		Run(w, World::MONTH);
 		earned = 0;
-		for (const RivalLine &l : w.Others().all.begin()->second.lines) if (l.cargo == Cargo::Mail) {
+		for (auto &[company, r] : w.Others().all) for (const RivalLine &l : r.lines) if (l.cargo == Cargo::Mail) { // In the first months nobody has come yet.
 			lines.insert(l.id);
 			for (uint32_t id : l.vehicles) if (auto v = w.Roads()->vehicles.find(id); v != w.Roads()->vehicles.end()) { earned += v->second.earned + v->second.earned_before; wrong += v->second.kind != Cargo::Mail; }
 		}
