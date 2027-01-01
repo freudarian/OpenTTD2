@@ -8,6 +8,7 @@ namespace rv::art {
 constexpr double LOCAL_SPAN = 8, LOCAL_RISE = 6, LOCAL_BAY = 3, LOCAL_SHADE = 2.6; ///< Width and height of NORTH_GABLE, width of a bay, and the depth of ARCADE.
 bool HasLocal(const TownArt &art);
 TownLook BuildLocal(const TownArt &art);
+double LocalTop(const TownArt &art); ///< Of the highest wall that a neighbour can touch.
 TownLook BuildLocalStation(const StationArt &art);
 TownLook BuildLocalPlant(const PlantArt &art);
 

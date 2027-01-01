@@ -2242,7 +2242,7 @@ Lot LotOf(const TownArt &art)
 {
 	Lot lot{art.frame, art.width, art.depth, YardUseOf(art.kind)};
 	const bool house = art.kind == Town::GableHouse || art.kind == Town::Cottage || art.kind == Town::Merchant || art.kind == Town::Farmhouse || art.kind == Town::WorkersRow || art.kind == Town::Villa || art.kind == Town::GardenHouse || art.kind == Town::WingHouse || art.kind == Town::Workshop || (art.kind == Town::Shop && PeriodOf(art) == 0 && RuralOf(art) == Rural::Plain) || art.kind == Town::Inn;
-	if (!house || (art.clime == Clime::Hot && (HasAdobe(art.kind) || (art.halls && HasSouthHall(art.kind))))) return lot;
+	if (!house || HasLocal(art) || (art.clime == Clime::Hot && (HasAdobe(art.kind) || (art.halls && HasSouthHall(art.kind))))) return lot;
 	const Plan &plan = PlanOf(BodyOf(art.kind, art.clime));
 	const V3 low = plan.Low(), high = plan.High();
 	const double wide = high.y - low.y, x = std::max(0.0, art.depth / 2 - high.x); // As Houses.
@@ -2268,11 +2268,12 @@ BuildSiteArt SiteOf(const TownArt &art)
 
 bool IsFrontDoor(int i)
 {
-	return (i >= piece::DOOR && i < piece::DOOR + DOORS) || i == piece::GREAT_DOOR || i == piece::BASE_DOOR || i == piece::MODERN_BASE + 2 || i == piece::GLASS_DOOR || i == piece::ADOBE_DOOR || i == piece::HUT_DOOR || i == piece::WOOD_DOOR || i == piece::BRICK_DOOR || i == piece::LOG_DOOR;
+	return (i >= piece::DOOR && i < piece::DOOR + DOORS) || i == piece::GREAT_DOOR || i == piece::BASE_DOOR || i == piece::MODERN_BASE + 2 || i == piece::GLASS_DOOR || i == piece::ADOBE_DOOR || i == piece::ADOBE_GATE || i == piece::HUT_DOOR || i == piece::WOOD_DOOR || i == piece::BRICK_DOOR || i == piece::LOG_DOOR;
 }
 
 double TopOf(const TownArt &art)
 {
+	if (HasLocal(art)) return LocalTop(art);
 	if (PeriodOf(art) > 0 && RuralOf(art) == Rural::Plain) return CITY_BASE + (std::max(1, art.floors) - 1) * CITY_FLOOR + 1;
 	if (FlatHome(art)) return 7.6;
 	if (const int world = WorldPeriodOf(art)) {
@@ -2360,7 +2361,7 @@ static TownLook MakeTown(const TownArt &art) { if (HasLocal(art)) return BuildLo
 
 std::span<const PanelKind> PanelKinds()
 {
-	constexpr V3 BAY{0, CITY_BAY, 0}, FLOOR{0, 0, CITY_FLOOR};
+	constexpr V3 BAY{0, CITY_BAY, 0}, FLOOR{0, 0, CITY_FLOOR}, LOCAL{0, LOCAL_BAY, 0}, HIGH{0, 0, 3.1}, HUT{0, HUT_BAY, 0}, DECK{0, 0, HUT_FLOOR};
 	static constexpr PanelKind ALL[] = {
 		{piece::GLASS_PANEL, piece::GLASS_WALL, BAY, 3, FLOOR, 4}, {piece::GLASS_PAIR, piece::GLASS_WALL, BAY, 1, FLOOR, 2},
 		{piece::MODERN_PANEL, piece::MODERN_WALL + 2, BAY, 3, FLOOR, 4}, {piece::GLASS_CORNER_PANEL, piece::GLASS_CORNER, BAY, 1, FLOOR, 4},
@@ -2385,6 +2386,19 @@ std::span<const PanelKind> PanelKinds()
 		{piece::BRICK_TRIO, piece::BRICK_WINDOW, {0, BAY_WIDE, 0}, 3, {0, 0, STOREY}, 1},
 		{piece::BRICK_TALL_PAIR, piece::BRICK_WINDOW, {0, BAY_WIDE, 0}, 1, {0, 0, STOREY}, 2},
 		{piece::MODERN_PAIR, piece::MODERN_WALL + 2, BAY, 1, FLOOR, 2},
+		{piece::BOARDS_PANE_HIGH, piece::NORTH_PANE, LOCAL, 1, HIGH, 4},
+		{piece::BOARDS_PANE_TALL, piece::NORTH_PANE, LOCAL, 1, HIGH, 2},
+		{piece::LOUVRES_SIX, piece::LOUVRES, HUT, 3, DECK, 2},
+		{piece::LOUVRES_TALL, piece::LOUVRES, HUT, 1, DECK, 2},
+		{piece::CLAUSTRA_SIX, piece::CLAUSTRA, LOCAL, 3, HIGH, 2},
+		{piece::CLAUSTRA_TALL, piece::CLAUSTRA, LOCAL, 1, HIGH, 2},
+		{piece::SUN_GRID_SIX, piece::SUN_GRID, LOCAL, 3, HIGH, 2},
+		{piece::SUN_GRID_TALL, piece::SUN_GRID, LOCAL, 1, HIGH, 2},
+		{piece::SUN_FINS_SIX, piece::SUN_FINS, HUT, 3, DECK, 2},
+		{piece::SUN_FINS_TALL, piece::SUN_FINS, HUT, 1, DECK, 2},
+		{piece::GREEN_PAIR, piece::GREEN_EDGE, HUT, 2, {}, 1},
+		{piece::ADOBE_WINDOW_TALL, piece::ADOBE_WINDOW, {0, ADOBE_BAY, 0}, 1, {0, 0, ADOBE_FLOOR}, 2},
+		{piece::HUT_BLANK_TALL, piece::HUT_BLANK, HUT, 1, DECK, 2},
 	};
 	return ALL;
 }

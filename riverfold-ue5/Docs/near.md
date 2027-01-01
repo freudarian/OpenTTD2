@@ -24,6 +24,7 @@ Building sites, headquarters, signs and so on change more often than houses, so 
 | `-RvNoStairs` | a railing where a street runs more than 0.9 m above the land beside it, with a flight of steps in a long row | a street along a river, or at the edge of a town on a slope, below 300 m |
 | `-RvNoCorners` | benches, bicycles, planters, a tree and a lamp beside a stop and a depot at a road | a new depot or stop with free ground beside it, below 260 m |
 | `-RvNoShores` | wet ground, shallow water, small waves and foam along the line of the water (`M_Shore`) | any river or beach, below 380 m; best from 5 to 60 m |
+| `-RvNoLushBanks` | groups of bushes, ferns and tall grass up to 14 m behind the reeds of rivers and lakes (`Bank::Lush`). Counted at a river from 100 m: 250 pieces and 0.2 M triangles more | a river from 10 to 60 m, below 380 m |
 | `-RvNoNature` | sounds of animals, small waves, reeds and road works close to the camera | a beach or reeds below 80 m; a farm that works |
 | `-RvNoGoods` | crates, sacks and milk cans that wait on platforms | a goods station, below 600 m |
 | `-RvNoFeasts` | band, flags and confetti for a minute after a first arrival | |
@@ -285,6 +286,19 @@ So 100 towers in one view go from about 48,000 pieces to 23,000. Bays that are a
 One thing does change: at night a glass tower lights three bays of a floor together where they are one large piece, because their glass touches (`ShapeOf` counts that as one window). Windows with frames keep a light of their own.
 
 **The rest of the town in large pieces** (`PanelKinds`, the same switch `-RvNoPanels`). Flat houses since 1960 are built of bays as flats are, so they had about 60 pieces from far away where the old ones have 11, and the whole city needed a quarter more than in 42. Now bays that are alike are one piece for flats, shops, flat houses and brick works too: three beside each other, or two or four above each other, with their foundations and flat roofs. Foundations and the edges of flat roofs end at 3,500 m (1,750 m at Low), where they are smaller than three pixels (`-RvFarSmall` brings them back). A foundation that shows more than 1.3 m above the land, on a slope or under the end of a bridge, is a `TALL_FOOT` and never ends. To look at: a town on a slope and the end of a bridge from 2 km at Low, with and without `-RvFarSmall`. **Twenty-one new pieces, 1548 in all, all assets again.** The same picture to the eye: a flat, a villa and brick works rendered with and without differ by 0.03 of 255. Each kind of piece is a component in each square of 256 m, so eight more shapes that seldom fit were left out: they saved 5 pieces for each component. A building takes 0.025 instead of 0.009 ms to put together, on a worker.
+
+**Cities of the other worlds** (`RvRegions`, `-RvNoRegions`; 1576 pieces in all). The largest city of nfull-2020 as it would be in the cold, the desert and the rainforest (`WORLD=1` or `2` for Game/Check/scene), at Ultra, without | with the buildings of the region. Counted, not measured:
+
+| World, height | M triangles drawn | pieces in view | components in view | pieces around the camera |
+|---|---|---|---|---|
+| cold, 500 m | 14.2, 19.8 | 45,900, 39,600 | 1,370, 570 | 1.11, 1.19 M |
+| cold, 3 km | 5.6, 8.2 | 273,600, 307,200 | 8,160, 4,160 | 1.03, 1.23 M |
+| desert, 500 m | 6.4, 5.4 | 38,900, 34,400 | 780, 420 | 1.43, 1.36 M |
+| desert, 3 km | 4.6, 4.8 | 355,700, 337,400 | 5,290, 2,840 | 1.48, 1.49 M |
+| rainforest, 500 m | 10.2, 8.8 | 50,500, 38,300 | 870, 560 | 1.15, 1.07 M |
+| rainforest, 3 km | 4.4, 3.7 | 277,500, 244,700 | 4,950, 3,350 | 1.04, 1.05 M |
+
+The cold world is the heaviest, because its steep roofs are large and made of slates: still below a wood of beeches (7.5 M at 100 m) and not far above the mild city (14.8 M at 500 m).
 
 Counted in nfull-2020 at Ultra (Game/Check/count.cpp), 42 | 44 before | 44 now. An estimate of what is drawn, not measured on a graphics card:
 

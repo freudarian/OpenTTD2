@@ -300,7 +300,7 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 ## Version 44, so far
 
-Open since 2027-01-01, not built in Unreal. **Saves are version 16**; those of 43 and older open (tried with a game of 43 and with full-2020). Games of 43 and 44 can't play together. **All assets again**, materials too: 1561 pieces, 68 of them once more as calm plants, so the last line must be "SAVED all 1690 files". A repair of 43 is made on top of f44050640, never from here.
+Open since 2027-01-01, not built in Unreal. **Saves are version 16**; those of 43 and older open (tried with a game of 43 and with full-2020). Games of 43 and 44 can't play together. **All assets again**, materials too: 1576 pieces, 68 of them once more as calm plants, so the last line must be "SAVED all 1705 files". A repair of 43 is made on top of f44050640, never from here.
 
 | What | Where | How to see it |
 | --- | --- | --- |
@@ -308,13 +308,15 @@ Open since 2027-01-01, not built in Unreal. **Saves are version 16**; those of 4
 | `-RvFillCard=N`: takes N MB of the card, to test smaller cards (new file RvFill.cpp, off by default) | the same | `CARD="free 2000 5000" LEVELS=0 Scripts/dev.sh levels -RvOpen=full-2020`: 2000 must be much worse. If not, stop and keep the card curves |
 | `-RvCardList`: what fills the card before and after the two long flights, in the log (build for tests) | the same | one run at Low: `-RvTest=card -RvQuality=0 -RvOpen=full-2020 -RvCardList` |
 | Shops, flats, offices, homes, towers, stations and factories look like the year in which they were built, in each world in its own way; villages have small shops of their own. Of the new homes about a third has a flat roof | [near.md](near.md), "Houses that show their decade" | `look 43-village`, `look 43-city`; `-RvOpen=rich` and full-2020; off with -RvNoPeriods and -RvNoVillageShops. Look at a station from before 1950, one from 1965 and one from 2005; in an older save all stations look like the year of that save |
+| Homes, shops, stations and factories of the cold, desert and rainforest worlds belong to their region | [look.md](look.md), "Buildings that belong to their region" | a street of each of the three worlds from 30 m, a city from 500 m and 3 km, people who go into a shop, a building site, and the wall between two neighbours of different heights: no holes, no walls without a house behind them. Off with -RvNoRegions. To measure: the cold world first, it has the most triangles |
+| Groups of bushes, ferns and tall grass behind the reeds of rivers and lakes | [near.md](near.md) | a river from 10 to 60 m; off with -RvNoLushBanks |
 | Cities in far fewer pieces: bays that are alike are one large piece | the same, "The rest of the town in large pieces" | the same picture with and without -RvNoPanels, and a flight at 1 to 3 km over the largest city: the order of measuring is in near.md |
 | Lakes keep their real shore from afar, towns end in groves and gardens, quays have goods | [look.md](look.md), "The ten weakest places" | `look 42-whole-line` and `look 42-village`; off with -RvNoLakeShores and -RvNoOutskirts. A river that flows into a lake, from 300 m and 5 km |
 | Electric trains, monorails and maglevs of the toy world are toys | [look.md](look.md) | off with -RvNoToyTrains |
 | Undo of a road or track that joins a busy one works while vehicles are on the old one (rules only) | [borders.md](borders.md) | a side road onto a busy street, then undo: nobody jumps |
 | A server too looks which guests could go on as the host; "Let the others find you" asks first and says that the computer listens from then on and that Windows may ask about its firewall (rules and windows only) | [multiplayer.md](multiplayer.md) | the window Play in a game with a guest: the longer question fits |
 
-Not in it yet: buildings by region stay off until they are complete; the cheaper first truck; station squares and river banks.
+Not in it yet: the cheaper first truck; stations that become modern, and their squares.
 
 ## Version 43
 

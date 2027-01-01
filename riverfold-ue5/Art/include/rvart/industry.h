@@ -89,6 +89,7 @@ struct WorksArt {
 	int year = 1950;          ///< Only for parts that are being built: poles of wood or steel, and machines.
 	bool ways = false;        ///< Worn ways from door to door, with people who work there. Only with `varied`.
 	bool varied = false;      ///< Every industry gets its own shapes, colours and small things. The game should set it.
+	bool local = false;       ///< As TownArt::local, for halls, sheds and offices.
 	SafeFunction<double(double x, double y)> ground; ///< Height of the land in the world, for the small things. Empty: as high as the nearest part.
 };
 

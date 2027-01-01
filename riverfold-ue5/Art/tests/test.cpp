@@ -2350,6 +2350,13 @@ static void Shores()
 		std::vector<Placement> none; PoseBoats(all, far, 1, none); CHECK(none.empty(), "Boats far away");
 	}
 	CHECK(boats > 40, "Only %d boats", boats);
+	/* Bushes and tall grass stand on the land behind the line, and change nothing else. */
+	for (uint64_t seed = 1; seed <= 20; seed++) {
+		BankArt b; b.length = 90; b.water = seed % 2 ? Water::River : Water::Lake; b.land = static_cast<LifeLand>(seed % 4); b.seed = seed; b.along = [](double s) { Frame f; f.o = {0, s, 0}; return f; }; b.taken = [](double x, double) { return x < -11; };
+		const std::vector<Placement> bare = BuildBank(b); b.lush = 1; const std::vector<Placement> lush = BuildBank(b);
+		CHECK(lush.size() > bare.size() + 15 && lush.size() < bare.size() + 400, "bank %d: %zu things instead of %zu", static_cast<int>(seed), lush.size(), bare.size());
+		for (size_t i = 0; i < lush.size(); i++) if (i < bare.size()) CHECK(lush[i].piece == bare[i].piece && Len(lush[i].frame.o - bare[i].frame.o) < 1e-9, "the reeds moved"); else CHECK(lush[i].frame.o.x < -.7 && lush[i].frame.o.x > -11.01 && lush[i].frame.o.z > .05, "a bush at %.1f, %.1f high", lush[i].frame.o.x, lush[i].frame.o.z);
+	}
 	/* No boat where there is no room. */
 	Pond dry; dry.free = [](double, double) { return false; }; CHECK(PlanBoats(dry).empty(), "A boat on land");
 	for (uint64_t seed = 1; seed <= 40; seed++) {
@@ -2989,11 +2996,27 @@ static void LocalBuildings()
 			const V3 o = p.frame.o, t = p.stretch;
 			CHECK(std::isfinite(o.x + o.y + o.z + t.x + t.y + t.z) && t.x > 0 && t.y > 0 && t.z > 0, "%s of building %d of kind %d in world %d is broken", PieceAt(p.piece).name.c_str(), i, kind, world);
 			CHECK(std::abs(o.y) < a.width / 2 + .7 && o.x > -a.depth / 2 - 1 && o.x < a.depth / 2 + 3.6, "%s of building %d of kind %d in world %d stands at %.1f, %.1f of %.1f x %.1f", PieceAt(p.piece).name.c_str(), i, kind, world, o.x, o.y, a.depth, a.width);
-			const bool window = p.piece == piece::WOOD_WINDOW || p.piece == piece::LOG_WINDOW || p.piece == piece::ADOBE_WINDOW || p.piece == piece::LOUVRES || p.piece == piece::SUN_GRID || p.piece == piece::CLAUSTRA;
+			const bool window = p.piece == piece::NORTH_PANE || p.piece == piece::WOOD_WINDOW || p.piece == piece::LOG_WINDOW || p.piece == piece::ADOBE_WINDOW || p.piece == piece::LOUVRES || p.piece == piece::SUN_GRID || p.piece == piece::CLAUSTRA;
 			CHECK(!window || !((a.right && p.frame.x.y > .9 && o.y > a.width / 2 - .2) || (a.left && p.frame.x.y < -.9 && o.y < .2 - a.width / 2)), "%s of building %d of kind %d in world %d looks into its neighbour", PieceAt(p.piece).name.c_str(), i, kind, world);
 		}
 	}
 	CHECK(built > 1000, "only %d buildings", built);
+	/* A neighbour that is lower gets windows above it, and none below its roof. Everybody finds a door. */
+	for (int world = 0; world < 3; world++) { int seen = 0; for (int i = 0; i < 24; i++) {
+		TownArt a; a.kind = i % 2 ? Town::TownFlats : Town::Offices; a.local = a.varied = a.periods = a.panels = true; a.clime = world ? Clime::Hot : Clime::Cold; a.dry = world == 1; a.seed = i; a.year = std::array{1900, 1965, 2005}[i % 3];
+		a.width = 14; a.depth = 11; a.floors = 6; a.left = a.right = true;
+		const double top = TopOf(a);
+		CHECK(top > 10 && top < 30, "flats of 6 floors in world %d are %.1f m high", world, top);
+		a.right_high = 6.5;
+		int open = 0, low = 0, doors = 0;
+		for (const Placement &p : BuildLocal(a).still) {
+			const bool side = p.frame.x.y > .9 && p.frame.o.y > a.width / 2 - .2, pane = p.piece == piece::NORTH_PANE || p.piece == piece::WOOD_WINDOW || p.piece == piece::LOG_WINDOW || p.piece == piece::ADOBE_WINDOW || p.piece == piece::LOUVRES || p.piece == piece::SUN_GRID || p.piece == piece::CLAUSTRA || p.piece == piece::MODERN_WALL + 1;
+			if (side && pane) (p.frame.o.z < 6 ? low : open)++;
+			doors += IsFrontDoor(p.piece) && p.frame.x.x > .9;
+		}
+		CHECK(low == 0 && doors > 0, "building %d in world %d has %d windows behind its neighbour and %d doors", i, world, low, doors);
+		seen += open > 0;
+	} CHECK(seen > 16, "only %d of 24 buildings in world %d have windows above a neighbour", seen, world); }
 	for (int world = 0; world < 3; world++) for (int i = 0; i < 24; i++) {
 		const Clime clime = world ? Clime::Hot : Clime::Cold; const int year = std::array{1900, 1965, 2005}[i % 3];
 		StationArt s; s.look = StationLook::Town; s.local = s.varied = true; s.seed = i; s.clime = clime; s.dry = world == 1; s.year = year; s.floor = .5;
