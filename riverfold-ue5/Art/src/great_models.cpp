@@ -1,5 +1,5 @@
 // Riverfold: parts of the great works that towns ask for: market hall, theatre, stadium and park. Each part exists once for each world. See great.h.
-#include "kit.h"
+#include "great_kit.h"
 #include "rvart/great.h"
 
 namespace rv::art {
@@ -8,14 +8,10 @@ namespace {
 
 using namespace colour;
 
-enum World : int { Mild, North, Dry, Wet, Toy }; ///< As WorldOf.
+} // namespace
 
-/** What a world builds with. */
-struct Manner {
-	int world;
-	/* The walls take the colour of the instance, so that each work has its own. */
-	Paint wall, second, trim, base, roof, ridge, accent, frame;
-};
+namespace greatwork {
+
 Manner MannerOf(int world)
 {
 	const Paint granite = Made(Surface::Stone, 0x9B968E, .9);
@@ -27,8 +23,13 @@ Manner MannerOf(int world)
 		default: return {Mild, Made(Surface::Brick, 0xFFFFFF, .9, true), PaleBrick, Limestone, Made(Surface::Stone, 0xD3C4AA, .9), Slate, Made(Surface::Metal, 0x5FA593, .5), Made(Surface::Metal, 0x2F6B5E, .5), Made(Surface::Metal, 0x2F5A52, .5)};
 	}
 }
-const Paint Dark = Made(Surface::Plain, 0x2A2420, .95), Pane = Made(Surface::Glass, 0x35525F, .08), Glow = Light;
 Paint Sweet(int i) { constexpr uint32_t ALL[] = {0xF7B9CB, 0xFBE3C0, 0x9ED8C6, 0xF9D77E, 0xB7C8F2, 0xF4A48C}; return Made(Surface::Plain, ALL[(i % 6 + 6) % 6], .42); }
+
+} // namespace greatwork
+
+namespace {
+
+using namespace greatwork;
 
 using Height = SafeFunction<double(double)>;
 
@@ -76,6 +77,10 @@ void Skin(Shape &s, const Manner &m, double y0, double y1, double z0, const Heig
 	}
 }
 
+} // namespace
+
+namespace greatwork {
+
 /** Height of the arch above its spring, for a hole that is 2 wide, at u from -1 to 1. */
 double Bow(int world, double u)
 {
@@ -89,7 +94,7 @@ double Bow(int world, double u)
 }
 
 /** Window or hole with an arch, before the wall. `spring` is where its arch begins. `x` is the face of the wall. */
-void Opening(Shape &s, const Manner &m, double y, double z0, double half, double spring, int bars, const Paint &inside, double x = .04, bool sill = true)
+void Opening(Shape &s, const Manner &m, double y, double z0, double half, double spring, int bars, const Paint &inside, double x, bool sill)
 {
 	const auto top = [&](double u) { return spring + half * Bow(m.world, u); };
 	constexpr int N = 16;
@@ -112,6 +117,10 @@ void Opening(Shape &s, const Manner &m, double y, double z0, double half, double
 	const int rows = std::max(1, static_cast<int>(std::lround((spring - z0) / (2 * half / bars) / 1.3)));
 	for (int i = 1; i <= rows; i++) { const double z = z0 + (spring - z0) * i / rows; s.Box({x + deep - .01, y - half, z - thin}, {x + deep + .035, y + half, z + thin}, bar, .006); }
 }
+
+} // namespace greatwork
+
+namespace {
 
 /** A band along the wall, with what the world likes on it. */
 void Band(Shape &s, const Manner &m, double y0, double y1, double z, double high, double out)
@@ -363,7 +372,6 @@ void Tower(Shape &s, const Manner &m)
 }
 
 /** A round roof in rows and sectors. */
-struct Cut { double r, z; };
 void Round(Shape &s, const Manner &m, std::span<const Cut> cut, int sectors, const SafeFunction<Paint(int row, int sector)> &paint, V3 mid = {})
 {
 	auto at = [&](const Cut &c, int k) { const double t = 2 * Pi * k / sectors; return mid + V3{c.r * std::cos(t), c.r * std::sin(t), c.z}; };

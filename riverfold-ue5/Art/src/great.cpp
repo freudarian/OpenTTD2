@@ -23,6 +23,9 @@ public:
 			case Great::MarketHall: this->Market(); break;
 			case Great::Theatre: this->Theatre(); break;
 			case Great::Stadium: this->Stadium(); break;
+			case Great::Garden: this->Garden(); break;
+			case Great::Museum: this->Museum(); break;
+			case Great::Tower: this->Lookout(); break;
 			default: this->Park(); break;
 		}
 		if (this->step < Done) this->Yard(); else this->Add(piece::WORD_SIGN, GreatBoard(this->a), this->a.company);
@@ -65,7 +68,7 @@ private:
 	V3 Paint() const
 	{
 		constexpr uint32_t ALL[GREAT_WORLDS][4] = {{0xC4694A, 0xC4694A, 0xF1DDB8, 0xB5583F}, {0xA5432F, 0xA5432F, 0xD9A441, 0x4F7185}, {0xEBCF9E, 0xE3B27A, 0xF4E6CC, 0xD99A6C}, {0x6FA99A, 0x6FA99A, 0xF0E3C8, 0xE0B04E}, {0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF}};
-		return Rgb(ALL[this->world][static_cast<int>(this->a.kind) & 3]);
+		return Rgb(ALL[this->world][this->a.kind == Great::Garden ? 1 : static_cast<int>(this->a.kind) & 3]);
 	}
 	V3 Cloth(int i) const { constexpr uint32_t ALL[] = {0xD9483B, 0x3E8E6A, 0x2F6FA8, 0xE0A030}, TOY[] = {0xF27BA0, 0x4CB08A, 0x5B8BD9, 0xF7C948}; return Rgb((this->world == 4 ? TOY : ALL)[i & 3]); }
 	int Tree(int i) const
@@ -194,15 +197,17 @@ private:
 	/* ---- The plot. ---- */
 
 	/** A level floor on stones, with steps to the street before the entrance. */
+	double Drop() const { return std::clamp(-this->Land(this->D / 2, 0), 0.0, 3.0); } ///< From the floor to the street.
+	double Steps() const { return this->Drop() < .25 ? 0 : this->Drop() * 1.95; } ///< How far they go into the plot.
 	void Plot()
 	{
-		const double x1 = this->D / 2, y1 = this->W / 2, drop = std::clamp(-this->Land(x1, 0), 0.0, 3.0), run = drop < .25 ? 0 : drop * 1.95, gate = 6.5;
+		const double x1 = this->D / 2, y1 = this->W / 2, drop = this->Drop(), run = this->Steps(), gate = 6.5;
 		const int nx = std::max(1, static_cast<int>(std::lround(this->D / 10))), ny = std::max(1, static_cast<int>(std::lround(this->W / 10)));
 		for (int i = 0; i < nx; i++) for (int k = 0; k < ny; k++) {
 			double lo = -x1 + i * this->D / nx, hi = lo + this->D / nx; const double a = -y1 + k * this->W / ny, b = a + this->W / ny;
 			if (this->step == Done && this->a.kind == Great::Stadium && std::abs((lo + hi) / 2) - (hi - lo) / 2 < this->D / 2 - 24 && std::abs((a + b) / 2) - (b - a) / 2 < this->W / 2 - 24) continue; // The field.
 			if (this->step < Done) { this->Add(piece::SITE_GROUND, this->At((lo + hi) / 2, (a + b) / 2, this->There(Found) ? -.04 : this->Land((lo + hi) / 2, (a + b) / 2), Pi * this->r.Below(2)), PLAIN, {(hi - lo + 1.8) / 10, (b - a + 1.8) / 10, 1}); continue; }
-			auto tile = [&](double l, double h, double c, double d) { if (h - l > .1 && d - c > .1) this->Add(piece::GREAT_GROUND + this->world, this->At((l + h) / 2, (c + d) / 2), PLAIN, {(h - l) / 10, (d - c) / 10, 1}); };
+			auto tile = [&](double l, double h, double c, double d) { if (h - l <= .1 || d - c <= .1) return; if (this->a.kind == Great::Garden) this->Add(piece::GARDEN_LAWN, this->At((l + h) / 2, (c + d) / 2), this->Grass(), {(h - l) / 10, (d - c) / 10, 1}); else this->Add(piece::GREAT_GROUND + this->world, this->At((l + h) / 2, (c + d) / 2), PLAIN, {(h - l) / 10, (d - c) / 10, 1}); };
 			if (hi > x1 - run && run > 0) { const double cut = std::max(lo, x1 - run); tile(lo, cut, a, b); tile(cut, hi, a, std::clamp(-gate, a, b)); tile(cut, hi, std::clamp(gate, a, b), b); } else tile(lo, hi, a, b);
 		}
 		/* Its edge, where the land is lower. */
@@ -288,14 +293,14 @@ private:
 		this->Add(piece::MIXER, on(x1 - 6.4, 9.5, Pi / 2), YELLOW);
 		/* A crane at the side, above everything. */
 		if (!park && this->step >= Bones && this->a.year >= 1905) {
-			const Frame f = on(-x1 + 3, this->a.kind == Great::Stadium ? y1 - 3 : -y1 + 3, 0); constexpr int PARTS = 9;
+			const Frame f = on(-x1 + 3, this->a.kind == Great::Stadium ? y1 - 3 : -y1 + 3, 0); const int PARTS = this->a.kind != Great::Tower ? 9 : this->step == Bones ? 14 : this->step == Walls ? 18 + static_cast<int>(this->done * 14) : 34; // It grows with the tower.
 			this->Add(piece::CRANE_FOOT, f, YELLOW); for (int k = 0; k < PARTS; k++) this->Add(piece::CRANE_MAST, f.Moved({0, 0, 1.2 + k * 3.0}), YELLOW);
 			this->out.moving.push_back({Mover::Way::Swing, {piece::TOWER_JIB, f.Moved({0, 0, 1.2 + PARTS * 3.0}).Turned(.6), 1, YELLOW, PLAIN}, .012, 1.4, this->r.Unit(), 0});
 			this->out.marks.push_back({Mark::Kind::Lamp, f.At({0, 0, 1.2 + PARTS * 3.0 + 5}), 8});
 		}
 	}
 
-	/* ---- The four works. ---- */
+	/* ---- The works. ---- */
 
 	double Ridge() const { constexpr double ALL[] = {6.4, 9, 5.4, 7.6, 6.4}; return ALL[this->world]; } ///< As Rise(world, 0) in great_models.cpp.
 
@@ -356,6 +361,107 @@ private:
 			this->Set(piece::FOUNTAIN, x - .4, k * 13.2, 0, .8); if (this->step == Done) this->out.moving.push_back({Mover::Way::Lift, {piece::SPOUT, this->At(x - .4, k * 13.2, 2.05), .8, PLAIN, PLAIN}, .35, .12, 0, 0});
 			this->Set(piece::BENCH, x + 3, k * 16); for (int i = 0; i < 3; i++) this->Set(this->Tree(i * 2), -this->D / 2 + 4 + i * 11, k * (this->W / 2 - 2.2), this->r.In(0, 6), .55);
 			for (int i = 0; i < 2; i++) this->Set(piece::FLOWER_RING, x1 + 1.4, k * (12.6 + i * 3.4), 0, 1.3); this->Flag(this->At(x + 3.4, k * 11.4), 1.3, this->Cloth(k > 0 ? 1 : 3));
+		}
+	}
+
+	/* ---- The three larger ones: in large pieces, each cut into walls and roof. ---- */
+
+	V3 Grass() const { constexpr uint32_t ALL[] = {0x8FB55A, 0x7F9E62, 0xDDBB82, 0x5F9A48, 0xA8DE8C}; return Rgb(ALL[this->world]); }
+	struct Block { double x0, x1, y0, y1, cut; }; ///< On the ground, and where its walls end and its roof begins.
+	/** One house: poured floor, frame, walls with scaffolds, rafters and roof. `low` and `top` are its two pieces. */
+	void House(const Block &b, double order, int low, int top, V3 at, double size, V3 tint = PLAIN)
+	{
+		this->Slabs(b.x0, b.x1, b.y0, b.y1);
+		const double high = b.cut, wx = b.x1 - b.x0, wy = b.y1 - b.y0, mx = (b.x0 + b.x1) / 2, my = (b.y0 + b.y1) / 2; const bool walls = this->There(Walls, order), roof = this->There(Roofs, order);
+		if (walls) this->Add(low, this->At(at.x, at.y, at.z), tint, PLAIN, size);
+		if (roof) this->Add(top, this->At(at.x, at.y, at.z), tint, PLAIN, size);
+		const bool wood = this->world == 1 || this->world == 3; const int post = wood ? piece::POST_WOOD : piece::POST_STEEL, joist = wood ? piece::JOIST_WOOD : piece::JOIST_STEEL; const double t = wood ? 2 : 1.5;
+		const int nx = std::max(2, static_cast<int>(wx / 5.5)), ny = std::max(2, static_cast<int>(wy / 5.5));
+		if (!walls && this->There(Bones, order)) {
+			for (int i = 0; i <= nx; i++) for (int k = 0; k <= ny; k++) if (i % nx == 0 || k % ny == 0 || (i + k) % 2) this->Add(post, this->At(b.x0 + wx * i / nx, b.y0 + wy * k / ny, .06), PLAIN, {t, t, high});
+			if (this->There(Bones, order + .14)) for (double z : {.5, 1.0}) { for (int k = 0; k <= ny; k++) this->Add(joist, this->At(mx, b.y0 + wy * k / ny, high * z, Pi / 2), PLAIN, {t, wx, t}); for (int i = 0; i <= nx; i++) this->Add(joist, this->At(b.x0 + wx * i / nx, my, high * z), PLAIN, {t, wy, t}); }
+		}
+		/* Planks over the walls, and then the rafters, until the roof comes. */
+		if (this->There(Walls, order + .14) && !roof) for (int i = 0; i < nx; i++) for (int k = 0; k < ny; k++) this->Add(piece::SITE_SLAB, this->At(b.x0 + wx * (i + .5) / nx, b.y0 + wy * (k + .5) / ny, high - .15), PLAIN, {wx / nx * .97, wy / ny * .97, 1});
+		if (this->step == Roofs && !roof) for (int k = 0; k < ny; k++) this->Add(piece::RAFTERS, this->At(mx, b.y0 + wy * (k + .5) / ny, high), PLAIN, {wx / 2, 1, std::min(6.0, wx * .3)});
+		if ((this->step == Walls && this->done > order - .25) || (this->step == Roofs && this->done < .35 + order * .6)) { this->Scaffold(this->At(b.x1 + .6, my), wy, high); this->Scaffold(this->At(b.x0 - .6, my, 0, Pi), wy, high); this->Scaffold(this->At(mx, b.y1 + .6, 0, Pi / 2), wx, high); this->Scaffold(this->At(mx, b.y0 - .6, 0, -Pi / 2), wx, high); }
+	}
+	/** Things on a square, but none before the board. */
+	void Stands(int piece, double x, double y, double yaw = 0, double scale = 1, V3 tint = PLAIN) { const V3 d = GreatBoard(this->a).o - this->a.frame.At({x, y, 0}); if (std::abs(Dot(d, this->a.frame.x)) > 1.6 || std::abs(Dot(d, this->a.frame.y)) > 2.4) this->Set(piece, x, y, yaw, scale, tint); }
+
+	/** Glass houses in a row, the shape of each world, before them a lake with lilies between eight beds. */
+	void Garden()
+	{
+		const double k = std::min(this->D / 80, this->W / 110), hx = -16 * k, top = this->D / 2 - this->Steps(), front = std::min(34 * k, top - 3);
+		/* Where the houses at the sides stand: beside the middle, and at the ends. */
+		constexpr double Y[2][GREAT_WORLDS] = {{20.5, 20, 24, 27, 20}, {36, 37.5, 41.5, 45.6, 38}}, X[2][GREAT_WORLDS] = {{0, -2, 0, -3, 3}, {0, 0, 0, 3.5, 0}}, HALF[3][GREAT_WORLDS][2] = {{{11, 11}, {12, 9}, {11, 11}, {11, 11}, {7, 7}}, {{6.5, 8}, {7, 10}, {6, 6}, {8, 8}, {5, 5}}, {{6, 6}, {9.5, 6}, {5, 5}, {2.4, 2.4}, {4.4, 4.4}}};
+		constexpr uint32_t POTS[] = {0xF7C948, 0x5B8BD9, 0xE9536F, 0x4CB08A, 0xE9536F};
+		for (int i = 0; i < 5; i++) {
+			const int kind = (i + 1) / 2; const double e = i % 2 ? 1 : -1, x = hx + (kind ? X[kind - 1][this->world] * k : 0), y = kind ? e * Y[kind - 1][this->world] * k : 0, rx = HALF[kind][this->world][0] * k, ry = HALF[kind][this->world][1] * k;
+			this->House({x - rx, x + rx, y - ry, y + ry, LARGE_CUTS[kind][this->world] * k}, .08 + i * .17, piece::GLASS_MAIN + kind * 10 + this->world, piece::GLASS_MAIN_TOP + kind * 10 + this->world, {x, y, 0}, k, this->world == 4 ? Rgb(POTS[i]) : PLAIN);
+			/* Palms below the nets of the desert and the rainforest. */
+			if (this->world == 2 || (this->world == 3 && kind < 2)) { const double in = (this->world == 2 ? kind == 0 ? 7.7 : kind == 1 ? 4.6 : 3.8 : kind ? 6.6 : 9) * k; for (int n = 0; n < (kind ? 6 : 11); n++) { const double q = n ? in * (n % 4 ? 1 : .35) : 0; this->Put(Roofs, .8, n % 3 == 1 ? (this->world == 2 ? piece::CITRUS : piece::JUNGLE) : piece::PALM, this->At(x + q * std::cos(n * 2.4), y + q * std::sin(n * 2.4), .06, n), PLAIN, PLAIN, (kind ? .8 : 1.15) * k); } }
+			this->Lamp({x + rx, y, 5}, 16);
+		}
+		this->Put(Roofs, .7, piece::GARDEN_THING + this->world, this->world == 1 ? this->At(hx - 18 * k, 0) : this->world == 3 ? this->At(hx, 0) : this->world == 4 ? this->At(20 * k, 46 * k) : this->At(4.5 * k, 0, .06), PLAIN, PLAIN, k);
+		auto path = [&](double x0, double x1, double y0, double y1) { const int nx = std::max(1, static_cast<int>(std::lround((x1 - x0) / 10))), ny = std::max(1, static_cast<int>(std::lround((y1 - y0) / 10))); for (int i = 0; i < nx; i++) for (int n = 0; n < ny; n++) this->Put(Roofs, .2 + .6 * (n + .5) / ny, piece::GREAT_GROUND + this->world, this->At(x0 + (i + .5) * (x1 - x0) / nx, y0 + (n + .5) * (y1 - y0) / ny, .05), {(x1 - x0) / nx / 10, (y1 - y0) / ny / 10, 1}); };
+		path(0, 9 * k, -42 * k, 42 * k); path(30 * k, std::max(front, 30 * k + 3), -42 * k, 42 * k); if (top - front > .5) path(std::max(front, 30 * k + 3), std::max(top, 30 * k + 3.5), -3.2, 3.2);
+		for (double e : {-1.0, 1.0}) { path(9 * k, 30 * k, (e > 0 ? 7 : -11) * k, (e > 0 ? 11 : -7) * k); path(9 * k, 30 * k, (e > 0 ? 38 : -42) * k, (e > 0 ? 42 : -38) * k); }
+		this->Put(Walls, .6, piece::GARDEN_BASIN + this->world, this->At(19.5 * k, 0, .02), PLAIN, PLAIN, k);
+		for (double e : {-1.0, 1.0}) for (int i = 0; i < 4; i++) this->Set((i + (e > 0 ? 0 : 1)) % 2 ? piece::GARDEN_BED + this->world : piece::GARDEN_ROWS + this->world, (14.4 + (i / 2) * 10.2) * k, e * (17.6 + (i % 2) * 13.6) * k, e > 0 ? 0 : Pi, k);
+		const double gate = top - 1.5; this->Put(Walls, .8, piece::GREAT_GATE + this->world, this->At(gate, 0, .04), PLAIN, this->Paint());
+		for (double e : {-1.0, 1.0}) { for (int i = 0; i < 5; i++) { const double x = 32.4 * k, y = e * (9 + i * 7.6) * k; if (i % 2) this->Stands(piece::BENCH, x - 1.2, y, Pi); else { this->Post(x, y); } } for (int i = 0; i < 3; i++) this->Set(piece::ROSE_ARCH, (11.2 + i * 8) * k, e * 9 * k, 0, 1.1); for (int i = 0; i < 3; i++) { this->Post(1 * k, e * (9 + i * 14) * k); this->Set(piece::FLOWER_RING, 1 * k, e * (15.6 + i * 13) * k, 0, 1.3); } }
+		/* Trees at the sides and behind, and a border around it all. */
+		for (double e : {-1.0, 1.0}) for (int i = 0; i < 9; i++) { const double x = (32 - i * 8.2) * k, y = e * (this->W / 2 - 4.2 - (i % 2) * 1.5); if (this->world == 4 && e > 0 && i < 3) continue; this->Put(Roofs, i / 9.0, this->Tree(i), this->At(x, y, .02, i * 1.7), PLAIN, PLAIN, (.74 + .05 * (i % 4)) * k); if (i % 3 == 1) this->Set(this->Low(), x + 3.6 * k, y - e * 1.4); }
+		for (int i = 0; i < 12; i++) if (const double y = (-44 + i * 8) * k; this->world != 1 || std::abs(y) > 9 * k) this->Put(Roofs, i / 12.0, this->Tree(i * 3 + 1), this->At(-this->D / 2 + 3.6, y, .02, i), PLAIN, PLAIN, .76 * k);
+		const int fence = this->world == 2 ? piece::MUD_WALL : this->world == 4 ? piece::PICKETS_LONG : piece::HEDGE_LONG; const double unit = this->world == 2 ? 3 : 6;
+		auto run = [&](V3 p, V3 q) { const V3 way = q - p; const double length = std::hypot(way.x, way.y); const int n = std::max(1, static_cast<int>(std::lround(length / unit))); for (int i = 0; i < n; i++) { const V3 m = Mix(p, q, (i + .5) / n); this->Put(Roofs, (i % 5) / 5.0, fence, this->At(m.x, m.y, .02, std::atan2(way.y, way.x) - Pi / 2), {1, length / n / unit * 1.01, 1}, this->world == 2 ? Rgb(0xF1E2C6) : PLAIN); } };
+		const double x1 = this->D / 2 - .5, y1 = this->W / 2 - .5; run({x1, -y1, 0}, {x1, -6.7, 0}); run({x1, 6.7, 0}, {x1, y1, 0}); run({x1, y1, 0}, {-x1, y1, 0}); run({-x1, y1, 0}, {-x1, -y1, 0}); run({-x1, -y1, 0}, {x1, -y1, 0});
+	}
+
+	/** A middle and two sides, and before them a square with something to look at. */
+	void Museum()
+	{
+		const double k = std::min(this->D / 60, this->W / 90);
+		constexpr double X[GREAT_WORLDS][2] = {{-24, 6}, {-23, 11}, {-21, 3}, {-24, 12}, {-22, 8}}; ///< Of the walls.
+		for (int i = 0; i < 3; i++) {
+			const double e = i == 1 ? 1 : i == 2 ? -1 : 0, y0 = i == 0 ? -9.5 : e > 0 ? 13 : -36, y1 = i == 0 ? 9.5 : e > 0 ? 36 : -13;
+			this->House({X[this->world][0] * k, std::min(X[this->world][1], i && this->world == 1 ? 5.0 : 99) * k, y0 * k, y1 * k, LARGE_CUTS[3 + i][this->world] * k}, .1 + i * .26, piece::MUSEUM_MAIN + i * 10 + this->world, piece::MUSEUM_MAIN_TOP + i * 10 + this->world, {0, e * MUSEUM_SIDE * k, 0}, k);
+			this->Lamp({X[this->world][1] * k + 2, e * 24 * k, 6}, 18);
+		}
+		this->Set(piece::MUSEUM_THING + this->world, 21.5 * k, -26 * k, this->world == 4 ? -.9 : 0, k);
+		for (double e : {-1.0, 1.0}) {
+			for (int i = 0; i < 4; i++) { if (i != 1 || e > 0) this->Post(27.6 * k, e * (14 + i * 9.4) * k); if (i || e > 0) this->Stands(piece::BENCH, 25 * k, e * (17 + i * 8) * k); }
+			for (int i = 0; i < 5; i++) this->Put(Roofs, .15 + i * .15, this->Tree(i * 2), this->At((23 - i * 11.5) * k, e * 42 * k, .03, i), PLAIN, PLAIN, .72 * k);
+			for (int i = 0; i < 3; i++) if (e > 0) this->Set(piece::FLOWER_RING, 20 * k, (24 + i * 6) * k, 0, 1.4);
+			if (this->world == 2) for (int i = 0; i < 2; i++) this->Set(piece::PALM, (18.5 + i * 7) * k, e * 4.6 * k, i, .9 * k);
+			for (int i = 0; i < 2; i++) this->Flag(this->At(26.4 * k, e * (11.4 + i * 3) * k, .03), 1.5, this->Cloth(i + (e > 0 ? 2 : 0)));
+		}
+	}
+
+	/** One tower in four pieces, that rises with its crane. */
+	void Lookout()
+	{
+		const double k = std::clamp(std::min(this->D, this->W) / 50, .8, 1.1); constexpr double ORDER[] = {.08, .36, .66};
+		this->Slabs(-13 * k, 13 * k, -13 * k, 13 * k);
+		double high = 0;
+		for (int i = 0; i < 3; i++) if (this->There(Walls, ORDER[i])) { this->Add(piece::VIEW_TOWER + i * 5 + this->world, this->At(0, 0, .02), PLAIN, PLAIN, k); high = TOWER_CUTS[i][this->world] * k; }
+		const bool whole = this->There(Roofs, .5);
+		if (whole) this->Add(piece::VIEW_TOWER_TOP + this->world, this->At(0, 0, .02), PLAIN, PLAIN, k);
+		else if (this->There(Bones)) { /* Steel that is always one floor ahead of the walls. */
+			const double half = 2.6 * k; const int first = static_cast<int>(high / 4), last = first + (this->step == Bones ? 1 + static_cast<int>(this->done * 5) : 2 + static_cast<int>(this->done * (GREAT_PARTS + 1)) % 2);
+			for (int i = first; i < last; i++) for (int side = 0; side < 4; side++) { const Frame f = this->At(0, 0, i * 4.0, side * Pi / 2); this->Add(piece::POST_STEEL, f.Moved({half, half, 0}), PLAIN, {1.8, 1.8, 4}); this->Add(piece::JOIST_STEEL, f.Moved({half, 0, 4}), PLAIN, {1.6, 2 * half, 1.6}); }
+			if (high > 0) this->Add(piece::SITE_SLAB, this->At(0, 0, high - .1), PLAIN, {2.6 * half, 2.6 * half, 1});
+			for (int side = 0; side < 4; side++) this->Scaffold(this->At(0, 0, std::max(0.0, high - 6), side * Pi / 2).Moved({(high > 0 ? 7.4 : 4.6) * k, 0, 0}), (high > 0 ? 12 : 8) * k, 8);
+			if (this->step == Roofs) for (int i = 0; i < 8 * this->done; i++) this->Add(piece::RAFTERS, this->At(0, 0, high, i * Pi / 4), PLAIN, {5 + 4 * this->done, 1, 5});
+		}
+		if (this->step == Done) this->out.marks.push_back({Mark::Kind::Lamp, this->a.frame.At({0, 0, (this->world == 0 ? 131 : 104) * k}), 12});
+		this->Lamp({0, 0, TOWER_CUTS[2][this->world] * k + 10}, 30);
+		for (double e : {-1.0, 1.0}) {
+			const double x1 = this->D / 2, y1 = this->W / 2;
+			for (int i = 0; i < 4; i++) { this->Put(Roofs, .6 + i * .1, this->Tree(i), this->At((i / 3.0 - .5) * (this->D - 8), e * (y1 - 3), .03, i), PLAIN, PLAIN, .7); if (i) this->Post(x1 - 3, e * (4 + i * 5) * k); }
+			for (int i = 0; i < 2; i++) { const double y = e * (11 + i * 6) * k; this->Stands(piece::BENCH, x1 - 5.6, y); this->Set(piece::CAFE_SET, (11 - i * 7) * k, e * 17.6 * k, i); this->Set(piece::PARASOL, (11 - i * 7) * k, e * 17.6 * k, 0, 1, this->Cloth(i)); }
+			this->Set(piece::FLOWER_RING, 14.6 * k, e * 16.4 * k, 0, 1.4);
 		}
 	}
 
@@ -482,6 +588,7 @@ int GreatStage(int step, double part) { return step < 0 ? -1 : std::clamp(step, 
 SiteLook BuildGreat(const GreatArt &art) { return Work(art).Run(); }
 Frame GreatBoard(const GreatArt &a)
 {
+	if (a.kind == Great::Garden) return a.frame.Moved({a.depth / 2 - 7, -6.2, .08}); // Behind the steps, beside the way in.
 	const bool park = a.kind == Great::Park; const double x = a.depth / 2 - (park ? 4.6 : 1.2), y = park ? -5.2 : -7.9; // Beside the steps to the street.
 	return a.frame.Moved({x, y, park && a.ground ? a.ground(x, y) : .03});
 }
@@ -500,11 +607,11 @@ std::vector<Placement> SampleGreat(int which, Shape &body)
 	auto fill = [&](GreatArt &a, int w) { a.clime = w == 1 ? Clime::Cold : w == 2 || w == 3 ? Clime::Hot : w == 4 ? Clime::Toy : Clime::Mild; a.dry = w == 2; a.seed = 5; const GreatSize size = SizeOf(a.kind); a.width = size.width; a.depth = size.depth; };
 	body.Quad({-300, -300, -.06}, {300, -300, -.06}, {300, 300, -.06}, {-300, 300, -.06}, Made(Surface::Plain, one && which < 100 ? 0x8FB55A : world == 2 ? 0xDDBB82 : world == 1 ? 0x7F9E62 : world == 3 ? 0x5F9A48 : world == 4 ? 0xA8DE8C : 0x8FB55A, .95));
 	if (which >= 200) { // On a slope that goes down to the street.
-		GreatArt a; a.kind = static_cast<Great>(std::clamp(which - 200, 0, 3)); fill(a, 0); const double x = a.depth / 2, y = a.width / 2, up = which == 200 ? 2.0 : -1;
+		GreatArt a; a.kind = static_cast<Great>(std::clamp(which - 200, 0, 6)); fill(a, 0); const double x = a.depth / 2, y = a.width / 2, up = which == 200 ? 2.0 : -1;
 		a.ground = [=](double u, double v) { return up - (which == 200 ? 2.0 : .7) * u / x - .3 * v / y; };
 		body = Shape(); auto at = [&](double u, double v) { return V3{u, v, a.ground(u, v) - .06}; }; body.Quad(at(-150, -150), at(150, -150), at(150, 150), at(-150, 150), Made(Surface::Plain, 0x8FB55A, .95)); show(a);
-	} else if (which >= 100) { GreatArt a; a.kind = static_cast<Great>(std::clamp((which - 100) / 10, 0, 3)); fill(a, std::min(world, 4)); show(a); }
-	else if (one) { GreatArt a; a.kind = static_cast<Great>(std::clamp(which / 10 - 1, 0, 3)); fill(a, 0); a.step = world == 9 ? GREAT_WISH : std::min(world, 5); a.part = .6; if (world == 8) { a.step = 0; a.goods = {GreatGoods{Goods::Stack, Rgb(0xC98A5A), 1, true}, GreatGoods{Goods::Logs, {1, 1, 1}, .5, true}}; } a.company = Rgb(0x2F6FA8); show(a); }
+	} else if (which >= 100) { GreatArt a; a.kind = static_cast<Great>(std::clamp((which - 100) / 10, 0, 6)); fill(a, std::min(world, 4)); show(a); }
+	else if (one) { GreatArt a; a.kind = static_cast<Great>(std::clamp(which / 10 - 1, 0, 6)); fill(a, 0); a.step = world == 9 ? GREAT_WISH : std::min(world, 5); a.part = .6; if (world == 8) { a.step = 0; a.goods = {GreatGoods{Goods::Stack, Rgb(0xC98A5A), 1, true}, GreatGoods{Goods::Logs, {1, 1, 1}, .5, true}}; } a.company = Rgb(0x2F6FA8); show(a); }
 	else {
 		constexpr double X[] = {0, 0, 0, -115}, Y[] = {0, 85, 145, 40};
 		for (int k = 0; k < 4; k++) { GreatArt a; a.kind = static_cast<Great>(k); fill(a, std::min(world, 4)); a.frame.o = {X[k] - a.depth / 2, Y[k], 0}; show(a); }
