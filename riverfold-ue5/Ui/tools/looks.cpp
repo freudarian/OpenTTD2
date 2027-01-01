@@ -1086,7 +1086,7 @@ static void Regions(Climate climate)
 /** Depots and a large airport of a region: in the desert and the rainforest of the south, and in the cold world. */
 static void Ports(Climate climate)
 {
-	World w = Begin(6, climate, 2010);
+	World w = Begin(7, climate, 2010);
 	const std::string save = climate == Climate::South ? "look-ports-south" : "look-ports-north";
 	const Vec2 reach = w.Map()->Half() - Vec2{400, 400};
 	for (const char *word : climate == Climate::South ? std::vector<const char *>{"desert", "rainforest"} : std::vector<const char *>{"north"}) {
@@ -1150,7 +1150,7 @@ static void Carts()
 	World w = Begin(6, Climate::Mild, 1925);
 	const TownData &home = Largest(w);
 	const Parallel threads = Threads;
-	constexpr double NEAR = 25;
+	constexpr double NEAR = 35;
 	const auto step = [&] { w.Step(&threads); w.changed.clear(); };
 	const auto near = [&](Vec2 p) { for (auto &[id, c] : w.Roads()->cars) if (c.Cart()) if (Vec3 q; w.Roads()->Point(c, 0, q) && (q.XY() - p).Length() < NEAR) return true; return false; };
 	/* One that trots in the middle of a straight street. */
@@ -1172,7 +1172,8 @@ static void Carts()
 	}
 	Check(found, "carts: one in a street of a town", tick * World::STEP);
 	if (!found) return;
-	Shot("look-carts", "48-cart-near", at, TurnOf(way) + 30, 15, -14, "birds " + art::PieceAt(art::piece::CART_SHAFTS).name + " 11 1 25", "a horse and cart in a street of 1925, from close by: one animal before the cart, feet and wheels on the street, the shafts at its sides");
+	/* Along the street: it goes on for three seconds before the picture is taken. */
+	Shot("look-carts", "48-cart-near", at, TurnOf(way) + 20, 20, -14, "birds " + art::PieceAt(art::piece::CART_SHAFTS).name + " 11 1 35", "a horse and cart in a street of 1925, from close by: one animal before the cart, feet and wheels on the street, the shafts at its sides");
 	Keep("look-carts", w);
 	/* The game waits 90 seconds for it, and after that the picture needs about three. */
 	int longest = 0, now = 0;

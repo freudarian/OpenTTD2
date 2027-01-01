@@ -333,3 +333,4 @@ en Start all of them
 en Stop all of them
 en Service for all of them
 en Goods, grain, steel, chemicals
+en Loading at {1}, {2} of {3} crates of goods.

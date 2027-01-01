@@ -6,6 +6,7 @@
 #include "rvart/bar.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
+#include "Engine/Texture2D.h"
 #include "GameFramework/PlayerController.h"
 #include "Misc/Paths.h"
 #include "HAL/PlatformProcess.h"
@@ -17,6 +18,7 @@
 #include "rvui/own_music.h"
 #include "rvui/game.h"
 #include "rvui/makers.h"
+#include "rvui/opening.h"
 #include "rvui/places.h"
 
 using namespace rv;
@@ -225,6 +227,46 @@ TArray<FString> ARvHud::Wrap(const FString& Text, float Wide, UFont* Font, float
 	return Lines;
 }
 
+/** The main menu: the logo, and signs as at a station, over the world that goes on behind it. See Docs/opening.md. */
+void ARvHud::DrawStart(ARvPlayer& P, float S)
+{
+	const float Here = 1 - Covered;
+	LogoAt = FBox2D(ForceInit);
+	DrawRect(FLinearColor(0, 0, 0, (P.bMenu ? 0.2f : 0.35f) * Here), 0, 0, Canvas->ClipX, Canvas->ClipY);
+	if (!P.bMenu || !Look) return; // A window is open that has the screen for itself.
+	const rvui::GameLoop::Menu& Can = P.World->Evening->Now.Offers;
+	rvui::StartMenu Menu{.can_continue = Can.can_continue, .can_go_back = Can.can_go_back, .guest = Can.guest, .company = Can.company, .date = Can.day ? std::string(TCHAR_TO_UTF8(*RvBare(RvOwn(UTF8_TO_TCHAR(TextOf(DateOf(Can.day)).c_str()))))) : std::string()};
+	using Of = rvui::Window;
+	using rvui::Start;
+	for (const auto& [Which, Lit] : {std::pair(Of::Languages, Start::Languages), std::pair(Of::Scores, Start::Scores), std::pair(Of::Finds, Start::Finds), std::pair(Of::Help, Start::Help)}) if (P.Shows(Which)) Menu.open.push_back(Lit);
+	if (P.bCredits) Menu.open.push_back(Start::Credits);
+
+	/* The signs take what they need, and the logo what is left. With very large letters there is no room for it. */
+	const double U = Look->Unit, Edge = 34 * S, Foot = Canvas->ClipY - 44 * S;
+	rvui::PageLook Like = PaperLook();
+	Like.tall = 0;
+	const double Room = FMath::Min(353.0 * S, Foot - Edge - 20 * S - rvui::StartPage(Menu, Like, Look->Atlas).high * U), Wide = Room * 2400 / 1460;
+	double Top = Edge;
+	if (Room > 140 * S)
+	{
+		LogoAt = FBox2D(FVector2D((Canvas->ClipX - Wide) / 2, Edge), FVector2D((Canvas->ClipX + Wide) / 2, Edge + Room));
+		Top += Room + 20 * S;
+		bool bComes = false;
+		if (Covered <= 0) if (UTexture2D* Logo = Choice("riverfold-logo", bComes, int32(860 * S))) DrawTexture(Logo, LogoAt.Min.X, LogoAt.Min.Y, Wide, Room, 0, 0, 1, 1, FLinearColor::White, BLEND_Translucent);
+	}
+	Like.tall = (Foot - Top) / U;
+	rvui::Page Page = rvui::StartPage(Menu, Like, Look->Atlas);
+	const double X = FMath::RoundToDouble((Canvas->ClipX - Page.wide * U) / 2), Y = FMath::RoundToDouble(Top + 24 * S * Covered); // They rise a little while the loading picture goes.
+	float Mx = 0, My = 0;
+	if (P.UiOver < 0 && !P.bCredits && MouseAt(Mx, My) && (Like.hover = Page.At((Mx - X) / U, (My - Y) / U)) >= 0)
+	{
+		Like.down = GetOwningPlayerController()->IsInputKeyDown(EKeys::LeftMouseButton);
+		Page = rvui::StartPage(Menu, Like, Look->Atlas);
+	}
+	DrawSmall(Page, X, Y, FLinearColor(1, 1, 1, Here));
+	if (Covered < 0.5f) for (const rvui::Hit& Hit : Page.hits) if (Hit.what == rvui::Hit::What::Give) P.Buttons.Add({FBox2D(FVector2D(X + Hit.x * U, Y + Hit.y * U), FVector2D(X + (Hit.x + Hit.w) * U, Y + (Hit.y + Hit.h) * U)), ERvAct::Menu, Hit.give});
+}
+
 /** Below the money: one button for each window. */
 void ARvHud::DrawMenu(ARvPlayer& P, float S)
 {
@@ -245,42 +287,6 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 			TopButton(P, int32(art::Scene::Desk), int32(art::Icon::Chat), RvWithKey(TEXT("Talk with the other players"), rvui::Deed::Chat), Px, 14 * S, S, ERvAct::Show, int32(rvui::Window::Chat), P.Shows(rvui::Window::Chat), true);
 			TopButton(P, int32(art::Scene::Desk), int32(art::Icon::Players), TEXT("Who is here, and who may join which company"), Px, 14 * S, S, ERvAct::Show, int32(rvui::Window::Players), P.Shows(rvui::Window::Players), true);
 		}
-	}
-	if (P.bMenu)
-	{
-		/* The main menu, over the world that goes on behind it. */
-		const float Mw = 360 * S, Mh = 618 * S, Mx = (Canvas->ClipX - Mw) / 2, My = (Canvas->ClipY - Mh) / 2;
-		DrawRect(FLinearColor(0, 0, 0, 0.35f), 0, 0, Canvas->ClipX, Canvas->ClipY);
-		PaperBox(Mx, My, Mw, Mh);
-		WriteText(TEXT("Riverfold"), Gold, Mx + 28 * S, My + 22 * S, GEngine->GetMediumFont(), 2.6f * S);
-		const rvui::GameLoop::Menu& Can = P.World->Evening->Now.Offers;
-		struct FLine { FString Text; int32 Value; bool bCan; };
-		FString Last = Str(Can.newest).Left(26);
-		const FLine Lines[] = {
-			{Last.IsEmpty() ? FString(TEXT("Play")) : RvSay(TEXT("Continue")) + TEXT(": ") + RvAsIs(Last), 0, Can.can_continue},
-			{TEXT("Back to the game"), 4, Can.can_go_back},
-			{TEXT("New game"), 1, true},
-			{TEXT("Scenarios"), 18, true},
-			{TEXT("Lessons"), 19, true},
-			{TEXT("Saved games"), 6, true},
-			{TEXT("Play together"), 7, true},
-			{TEXT("High scores"), 16, true},
-			{TEXT("Find more"), 20, true},
-			{TEXT("Sound, music and choices"), 2, true},
-			{Can.guest ? TEXT("Leave this game") : TEXT("Save and quit"), Can.guest ? 8 : 3, true},
-			{Can.guest ? TEXT("Quit") : TEXT("Quit without saving"), Can.guest ? 3 : 5, true},
-			{TEXT("Language"), 10, true}};
-		for (int32 i = 0; i < int32(UE_ARRAY_COUNT(Lines)); i++)
-		{
-			float Bx = Mx + 28 * S;
-			const float By = My + (88 + i * 38 + (i >= 10 ? 12 : 0) + (i >= 12 ? 8 : 0)) * S;
-			if (Lines[i].Value == 10) { Icon(int32(art::Icon::Language), Bx, By + 2 * S, 26 * S); Bx += 32 * S; } // Also for who cannot read the word.
-			Button(P, Lines[i].Text, Bx, By, S * 1.25f, ERvAct::Menu, Lines[i].Value, (Lines[i].Value == 10 && P.Shows(rvui::Window::Languages)) || (Lines[i].Value == 16 && P.Shows(rvui::Window::Scores)) || (Lines[i].Value == 20 && P.Shows(rvui::Window::Finds)) || (Lines[i].Value == 18 && P.Shows(rvui::Window::Tales)) || (Lines[i].Value == 19 && P.Shows(rvui::Window::Lessons)), Lines[i].bCan);
-			if (Lines[i].Value != 10) continue;
-			Button(P, TEXT("Help"), Bx, By, S * 1.25f, ERvAct::Menu, 17, P.Shows(rvui::Window::Help), true);
-			Button(P, TEXT("Credits"), Bx, By, S * 1.25f, ERvAct::Menu, 13, P.bCredits, true);
-		}
-		return;
 	}
 	/* One button for each window that a player needs often. All others open from these. */
 	struct FTop { art::Scene Land; art::Icon Sign; const TCHAR* Name; rvui::Deed Deed; rvui::Window Which; };

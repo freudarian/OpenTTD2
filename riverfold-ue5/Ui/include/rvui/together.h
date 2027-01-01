@@ -2,6 +2,8 @@
 // The game keeps one of these as long as the program runs, and does everything with the world through it. All on the thread of the game.
 #pragma once
 #include "rv/multiplayer.h"
+#include "rv/router.h"
+#include "rv/bridge.h"
 #include "rv/wire.h"
 #include "rvui/sheet.h"
 #include "rv/safe.h"
@@ -61,9 +63,13 @@ public:
 	enum class Role : uint8_t { Nothing, Alone, Open, Joining, Guest };
 	Role Is() const;
 	std::string Differed() const { return this->guest ? this->guest->Report() : std::string(); } ///< Where the world of this guest became different from the host's, for the makers. Empty: never.
-	std::string Open();                    ///< Lets others in, with the choices of the window. Gives what went wrong, or nothing.
+	/** Lets others in, with the choices of the window. Gives what went wrong, or nothing.
+	 *  @param far Also friends outside this home: the router is asked to let them in. @param guarded Then without a password of the player the game makes one, which stands in the invitation. */
+	std::string Open(bool far = false, bool guarded = true);
+	std::unique_ptr<rv::online::Bridge> bridge; ///< Given by the game: Epic's relay, for homes whose router lets nobody in. Empty: this build has none. Nothing goes to Epic before the player has said yes (Wishes::relay).
+	rv::online::Router::Where pretended;   ///< For a test: another router than the one of this home.
 	void Shut();                           ///< The guests go, and the game goes on.
-	std::string Invitation() const;        ///< One word for a friend. Empty: this game is not open, or has no address.
+	std::string Invitation() const;        ///< One word for a friend. Empty: this game is not open, or has no address that the friend could reach.
 	std::string Join(const std::string &address); ///< An address, or an invitation. Asks to come in. One's own world stays until the other one is there.
 	void Leave();                          ///< Of somebody else's game, or stops asking.
 	std::string Status() const;            ///< For a line on the screen while joining, or why the game stands still. May be empty.
@@ -85,15 +91,16 @@ public:
 	void SeeLacking(bool tell);            ///< Looks again which add-ons of this world are not on the disk. Call it with false when some came or went.
 
 private:
-	struct Known { std::string address, name; rv::secret::Key seen{}; template <class S, class A> static void Fields(S &s, A &a)
+	struct Known { std::string address, name; rv::secret::Key seen{}; std::string word; template <class S, class A> static void Fields(S &s, A &a)
 		{
 			a(s.address, s.name);
 			if (a.version < 4) { uint8_t player = 0; rv::secret::Key ticket{}; a(player, ticket); } // Read and left out.
 			a.Since(2, s.seen);
 			if (a.version == 3) { uint64_t game = 0; a(game); }
+			a.Since(6, s.word);
 		}
-	
-		std::string Mark() const { return rv::secret::Same(this->seen, rv::secret::Key{}) ? std::string() : std::string(this->seen.begin(), this->seen.end()); } }; ///< Seen: Wire::MarkOf(), as numbers.
+
+		std::string Mark() const { return rv::secret::Same(this->seen, rv::secret::Key{}) ? std::string() : std::string(this->seen.begin(), this->seen.end()); } }; ///< Seen: Wire::MarkOf(), as numbers. Word: the password that came with the invitation.
 	struct Wishes {
 		std::string name = "Player", game = "Riverfold", address;
 		int32_t port = rv::online::PORT, most = 8;
@@ -102,8 +109,10 @@ private:
 		rv::secret::Key own = rv::secret::RandomKey(); ///< The lasting key of this computer: guests know it again by this.
 		std::vector<uint64_t> agreed;      ///< Games whose next host this player follows without being asked again. The last one first.
 		std::vector<uint64_t> found;       ///< Games in which the others may have the address of this player.
-		std::string outside;               ///< The address that friends outside this home use. Empty: the one at home.
-		template <class S, class A> static void Fields(S &s, A &a) { a(s.name, s.game, s.address, s.port, s.most, s.open_companies, s.known); a.Since(2, s.own); a.Since(2, s.outside); a.Since(4, s.agreed); a.Since(5, s.found); }
+		std::string outside;               ///< The address that friends outside this home use. Empty: the one that the router tells, or the one at home.
+		std::string word;                  ///< The password that the game makes for friends outside. It stays the same, so that an invitation of yesterday still works.
+		bool relay = false;                ///< The player has agreed to use Epic's relay.
+		template <class S, class A> static void Fields(S &s, A &a) { a(s.name, s.game, s.address, s.port, s.most, s.open_companies, s.known); a.Since(2, s.own); a.Since(2, s.outside); a.Since(4, s.agreed); a.Since(5, s.found); a.Since(6, s.word); a.Since(7, s.relay); }
 	};
 	struct Work { std::thread thread; std::shared_ptr<std::atomic<bool>> over; };
 
@@ -113,6 +122,19 @@ private:
 	std::string password;                  ///< Of the own game. Never kept in a file.
 	std::list<Work> works;
 	rv::online::Wire wire;
+	rv::online::Router router;
+	bool far = false;                      ///< The own game is open for friends outside this home.
+	bool guarded = false;                  ///< With `wishes.word` as its password.
+	struct Locking { rv::secret::Lock lock; std::atomic<bool> over{false}; };
+	std::shared_ptr<Locking> locking;      ///< The lock for that password. Making one takes half a second, so it begins when the window is seen.
+	std::string called;                    ///< What the player gave to Join(): with a mark and a password, when it was an invitation.
+	std::string must;                      ///< The mark for this call.
+	double relaying = 0;                   ///< Seconds since the relay was asked to call the host. 0: not.
+	bool relayed = false;                  ///< The line to the host goes through it.
+	bool came = false;                     ///< Somebody from outside has reached this computer.
+	uint32_t echo = 0;                     ///< A call to the own address on the internet, to see whether it comes back in. 0: not tried.
+	bool echoed = false;                   ///< It did. When it does not, that says nothing: many routers cannot do this.
+	std::string given;                     ///< The password that came with the invitation.
 	std::unique_ptr<rv::online::Beacon> beacon;
 	rv::online::Finder finder;
 	std::unique_ptr<rv::online::Host> host;
@@ -171,6 +193,13 @@ private:
 	std::string Alone();                   ///< Goes on alone with the world where one was a guest.
 	rv::online::Guest *Asking() const { return this->guest.get(); }
 
+	Part PartOfRouter() const;
+	void MakeLock();
+	bool Relays() const { return this->bridge && this->wishes.relay; }
+	std::string UseRelay(bool on);         ///< The choice of the player.
+	Button AskRelay(int32_t id, const std::string &text, const std::string &tip, bool again);
+	void Call(const std::string &must);    ///< The host at `address`.
+	bool CallByRelay(const std::string &why); ///< When nobody answered. False: that is not possible, or was tried.
 	Sheet MakePlay(const Ask &ask);
 	Sheet MakePlayers(const Ask &ask);
 	Sheet MakeChat(const Ask &ask);

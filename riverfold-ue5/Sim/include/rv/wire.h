@@ -17,16 +17,19 @@ constexpr uint16_t PORT = 28470;           ///< The standard one. TCP for the ga
 /** "192.168.1.20", "house.example:28471", "[fe80::1]:28470". False: this is no address. */
 bool ReadAddress(const std::string &text, std::string &host, uint16_t &port);
 
-/** The address of this computer at home, to tell somebody. Empty when there is no network. Nothing is sent for it. */
-std::string OwnAddress();
+/** One address or more, with commas in between: several ways to the same computer. Empty: one of them is none. */
+std::vector<std::string> Addresses(const std::string &text);
 
-/** An address of this home network, or of this computer itself: there it changes easily which computer has it. */
+/** The address of this computer at home, to tell somebody. Empty when there is no network. Nothing is sent for it. @param six The new address (IPv6), which is often one of the internet too. */
+std::string OwnAddress(bool six = false);
+
+/** An address of this home network (of more than one: all), or of this computer itself: there it changes easily which computer has it. */
 bool AtHome(const std::string &address);
 
-/** One word for a friend: where the game is, and the mark of its computer, so that no other one can pretend to be it. It is no password. Empty: this is no address. */
-std::string Invitation(const std::string &address, const std::string &mark);
-/** Small letters, spaces and lines in between do not matter. False: this is no invitation, or a letter is wrong. @param must For Wire::Dial. */
-bool ReadInvitation(const std::string &text, std::string &address, std::string &must);
+/** One word for a friend: where the game is, and the mark of its computer, so that no other one can pretend to be it. Empty: this is no address. @param password One that the game has made by itself, so that the friend does not have to type it. Not one that a player has chosen. */
+std::string Invitation(const std::string &address, const std::string &mark, const std::string &password = {});
+/** Small letters, spaces and lines in between do not matter, and it may stand in a longer message. False: there is no invitation, or a letter is wrong. @param must For Wire::Dial. */
+bool ReadInvitation(const std::string &text, std::string &address, std::string &must, std::string *password = nullptr);
 
 /** All lines of this computer. One thread of its own reads and writes. Everything here is called on the thread of the game, and never waits. */
 class Wire {
@@ -50,7 +53,7 @@ public:
 	uint16_t Port() const;                 ///< Where it listens, or 0.
 	void Deaf();                           ///< Lets nobody in any more. Lines go on.
 	/** Calls somebody. `connected` or `gone` tells later how that went. */
-	uint32_t Dial(const std::string &address, const std::string &must = {}); ///< `must`: the Mark() of the host has to begin like this, or the line ends with OTHER.
+	uint32_t Dial(const std::string &address, const std::string &must = {}); ///< Of several addresses it takes the first that answers. `must`: the Mark() of the host has to begin like this, or the line ends with OTHER.
 	static constexpr char OTHER[] = "Another computer answers there than the one that you were looking for.";
 	/** The lasting key of this computer, for who calls it. Out of secret::RandomKey(), and kept, so that others know it again. Before Listen(). */
 	void Own(const secret::Key &key);
