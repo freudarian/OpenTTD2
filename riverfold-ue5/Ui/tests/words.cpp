@@ -41,6 +41,7 @@ static std::set<std::string> Names(const World &w)
 	for (const auto &m : RoadModels()) out.insert(m.name);
 	for (const auto &m : ShipModels()) out.insert(m.name);
 	for (const auto &m : PlaneModels()) out.insert(m.name);
+	for (const Song &s : Songs()) { out.insert(std::string(s.Name())); out.insert(std::string(s.Artist())); }
 	return out;
 }
 
@@ -57,6 +58,7 @@ static std::vector<TextAt> AllTexts(const World &w, int part, int parts, std::ve
 	std::set<std::string> seen;
 	Ask ask;
 	ask.count = 60;
+	ask.taste = std::make_shared<Taste>(); // As in the game: without it the player's own choices are left out.
 	int turn = 0;
 	auto look = [&](Ask a) {
 		if (turn++ % parts != part) return;
@@ -67,6 +69,7 @@ static std::vector<TextAt> AllTexts(const World &w, int part, int parts, std::ve
 		if (out.size() > before) windows.emplace_back(a.window, std::move(s));
 	};
 	for (int n = 1; n < 330; n++) for (int tab = 0; tab < 6; tab++) for (uint32_t about : {0u, 1u, 2u}) { Ask a = ask; a.window = Window(n); a.tab = tab; a.about = about; look(a); }
+	{ auto quiet = std::make_shared<Taste>(); quiet->music = false; quiet->dark = true; for (int tab = 0; tab < 8; tab++) { Ask a = ask; a.window = Window::Settings; a.tab = tab; a.taste = quiet; look(a); } }
 	for (uint32_t page = 0; page < uint32_t(Topic::COUNT); page++) {
 		Ask a = ask; a.window = Window::Help; a.about = page;
 		look(a);

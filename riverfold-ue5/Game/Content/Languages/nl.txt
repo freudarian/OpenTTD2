@@ -824,6 +824,9 @@ to Maker
 en No
 to Nee
 
+en On
+to Aan
+
 # to
 
 en Bank
@@ -17445,7 +17448,7 @@ to Sla het landschap op als hoogtekaart. Daarmee kun je een nieuw spel beginnen
 # to
 
 en What to see
-to Wat je ziet
+to Weergave
 
 # to
 
@@ -17460,7 +17463,7 @@ to Bruggen
 # to
 
 en On the land
-to Op het land
+to Onderdeel
 
 # to
 
@@ -17470,7 +17473,7 @@ to Verborgen
 # to
 
 en As they are
-to Zoals ze zijn
+to Zichtbaar
 
 # to
 
@@ -17480,17 +17483,17 @@ to Doorzichtig
 # to
 
 en Not there
-to Niet te zien
+to Verborgen
 
 # to
 
 en Colours on the land
-to Kleuren op het land
+to Informatielagen
 
 # to
 
 en Near the mouse
-to Bij de muis
+to Vrij zicht bij de muis
 
 # to
 
@@ -17500,7 +17503,7 @@ to Bomen en huizen bij de muis vervagen tijdens het bouwen
 # to
 
 en Everything as it is
-to Alles zoals het is
+to Alles weer normaal tonen
 
 # to
 
@@ -17545,7 +17548,7 @@ to Bordjes die spelers neerzetten
 # to
 
 en Costs and income that rise from the land
-to Bedragen die boven het landschap opstijgen
+to Bedragen die opstijgen bij kosten en inkomsten
 
 # to
 
@@ -25110,6 +25113,9 @@ to Toevalsgetal
 en Last change
 to Laatste verandering
 
+en Changed on
+to Veranderd op
+
 # to
 
 en In stock {1} of {2}, came {3} and used {4} this month
@@ -28064,6 +28070,9 @@ to Scrollsnelheid
 
 en How fast keys and the edge move over the land
 to Hoe snel het beeld verschuift met de toetsen en aan de rand
+
+en Turning speed
+to Draaisnelheid
 
 # to
 
@@ -35023,6 +35032,9 @@ to Een klein venster met de muziekknoppen
 en Now: {1}, by {2}
 to Nu: {1}, van {2}
 
+en Surroundings
+to Omgeving
+
 # to
 
 en Places
@@ -35036,7 +35048,7 @@ to Weer
 # to
 
 en Events
-to Gebeurtenissen
+to Meldingen
 
 # to
 
@@ -39896,7 +39908,7 @@ to Waar een station past, en wat te steil is
 # to
 
 en Whose land, roads and tracks these are
-to Van wie dit land en deze wegen en sporen zijn
+to Wie de eigenaar is van het land, de wegen en de sporen
 
 # to
 
@@ -39911,12 +39923,12 @@ to Wegen waar auto's moeten wachten
 # to
 
 en Served houses
-to Bereikbare huizen
+to Bereik van haltes
 
 # to
 
 en What your stops reach, and which houses nobody serves
-to Wat je haltes bereiken, en welke huizen niemand bedient
+to Welke huizen je haltes bereiken, en welke nog geen vervoer hebben
 
 # to
 
@@ -39926,17 +39938,17 @@ to Ruimte voor vliegvelden
 # to
 
 en How large an airport the towns accept, by its noise
-to Hoe groot een vliegveld mag zijn van de steden, door het lawaai
+to Hoe groot een vliegveld hier mag zijn vanwege het geluid
 
 # to
 
 en Room for ships
-to Ruimte voor schepen
+to Bevaarbaarheid
 
 # to
 
 en How deep the water is, and how much room bridges leave
-to Hoe diep het water is, en hoeveel ruimte bruggen laten
+to Hoe diep het water is, en hoeveel ruimte er onder bruggen is
 
 # to
 
@@ -39951,17 +39963,17 @@ to Lijnen langs plekken die even hoog zijn
 # to
 
 en Where you may drive
-to Waar je mag rijden
+to Bereikbaar netwerk
 
 # to
 
 en What your depots are joined to, and which tracks are closed to you
-to Wat met je depots verbonden is, en welke sporen voor jou gesloten zijn
+to Wat je vanuit je depots kunt bereiken, en welke sporen voor jou gesloten zijn
 
 # to
 
 en Beautiful land
-to Mooi land
+to Mooie uitzichten
 
 # to
 
