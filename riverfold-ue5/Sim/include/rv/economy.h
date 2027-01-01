@@ -21,6 +21,7 @@ enum class Setting : uint8_t {
 	TrainLength, TrainWeight, TrainHills,
 	OldModels, FirstShare,
 	RivalRoads, RivalTrains, RivalShips, RivalAircraft,
+	RealStocks,
 	COUNT
 };
 constexpr int SETTINGS = int(Setting::COUNT);
@@ -36,9 +37,9 @@ struct Settings {
 	explicit Settings(int level = 1) { for (int i = 0; i < SETTINGS; i++) this->value[i] = SpecOf(Setting(i)).level[std::clamp(level, 0, 2)]; }
 	int32_t operator[](Setting s) const { return this->value[int(s)]; }
 	int32_t &operator[](Setting s) { return this->value[int(s)]; }
-	template <class S, class A> static void Fields(S &s, A &a) { for (int i = 0; i < SETTINGS; i++) if (i < int(Setting::Flooding)) a(s.value[size_t(i)]); else a.Since(i < int(Setting::TrainLength) ? 2 : i < int(Setting::OldModels) ? 3 : i < int(Setting::RivalRoads) ? 7 : 10, s.value[size_t(i)]); } ///< New settings come at the end, each with its version.
+	template <class S, class A> static void Fields(S &s, A &a) { for (int i = 0; i < SETTINGS; i++) if (i < int(Setting::Flooding)) a(s.value[size_t(i)]); else a.Since(i < int(Setting::TrainLength) ? 2 : i < int(Setting::OldModels) ? 3 : i < int(Setting::RivalRoads) ? 7 : i < int(Setting::RealStocks) ? 10 : 15, s.value[size_t(i)]); } ///< New settings come at the end, each with its version.
 };
-static_assert(int(Setting::COUNT) == int(Setting::RivalAircraft) + 1, "Give the new setting its version in Settings::Fields, or older saved games do not open.");
+static_assert(int(Setting::COUNT) == int(Setting::RealStocks) + 1, "Give the new setting its version in Settings::Fields, or older saved games do not open.");
 /* Values of some settings. */
 constexpr int PRODUCTION_FROZEN = 0, PRODUCTION_SMOOTH = 1, PRODUCTION_LIVELY = 2;
 constexpr int FOUNDING_OFF = 0, FOUNDING_CHOOSE = 1, FOUNDING_SEARCH = 2, FOUNDING_BOTH = 3; ///< Search: mines and wells only by searching.
@@ -267,6 +268,8 @@ public:
 	SitePlan Plan(Works kind, int32_t x, int32_t y, const Place &place) const;
 	HeadPlan PlanHead(uint8_t company, int32_t x, int32_t y, const Outside &outside) const;
 	std::string StatusOf(const Industry &industry) const; ///< "Has iron ore, waits for coal."
+	int32_t RoomFor(const Industry &industry, int slot) const; ///< So much of this supply it takes now.
+	bool Crowded(const Industry &industry, int slot) const; ///< Vehicles hardly get rid of this kind here.
 	int LifeOf(const Industry &industry) const; ///< 0 asleep, to 100 very busy: smoke, wheels, people.
 	std::string WhyOf(const Subsidy &, const Place &) const; ///< One sentence about who asks and why. Empty for a subsidy of an older game.
 	std::string NameOf(const Party &party, const Place &place) const;

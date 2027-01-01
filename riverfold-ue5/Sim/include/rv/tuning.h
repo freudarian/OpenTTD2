@@ -23,6 +23,8 @@ constexpr int SHORT_RIDE = 800;           ///< Metres. People in buses and trams
 /* Industries. */
 constexpr int LAND_FOR_ONE = 4;           ///< Square kilometres for each industry at the normal number. 256 on the largest map, about 2 km apart.
 constexpr int STOCK_DAYS = 45;            ///< A store holds the work of this many days: enough to wait for the next train.
+constexpr int TAKES_ALL = 1000000;         ///< Without real stocks a works takes whatever comes. This only keeps the numbers small.
+constexpr int WASTE = 4;                  ///< A works that can make nothing uses up its supplies at a quarter of its speed, down to three quarters of the store.
 constexpr int DRAIN_DAYS = 30;            ///< A factory gives its stock away in about this time.
 constexpr int EXTRA_TAKE = 125;           ///< A station takes a little more than its share, in thousandths, so that a full store becomes empty again.
 constexpr int SMOOTH_MONTHS = 6;          ///< A producer changes about twice in a year...

@@ -30,7 +30,7 @@ endforeach()
 # Industries, cargo and money.
 add_executable(rv_economy tests/economy.cpp)
 target_link_libraries(rv_economy PRIVATE rv Threads::Threads)
-foreach(part cargo places work growth company wishes firstline wild same)
+foreach(part cargo places work open growth company wishes firstline wild same)
     add_test(NAME economy_${part} COMMAND rv_economy ${part})
 endforeach()
 # Stations, ratings, loading and travellers.

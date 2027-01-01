@@ -107,7 +107,7 @@ static void TestPress(int nature, int least)
 	std::array<Ask, 4> homes;
 	for (int k = 0; k < 4; k++) homes[size_t(k)] = For(*w, Window::Fleet, nature == 5 && k < 3 ? Kind::Ship : nature == 6 && k < 3 ? Kind::Plane : Kind(k + 1));
 	/* These can be found out only by trying: the rules look for a way first. */
-	auto may = [](const std::string &m) { return m.find("has no engine") != std::string::npos || m.find("finds no way") != std::string::npos || m.find("finds no hangar") != std::string::npos || m.find("cannot go back") != std::string::npos || m.find("name is used") != std::string::npos || m.find("has this name") != std::string::npos || m.find("no room to turn") != std::string::npos; };
+	auto may = [](const std::string &m) { return m.find("has no engine") != std::string::npos || m.find("finds no way") != std::string::npos || m.find("No way leads from them") != std::string::npos || m.find("finds no hangar") != std::string::npos || m.find("cannot go back") != std::string::npos || m.find("name is used") != std::string::npos || m.find("has this name") != std::string::npos || m.find("no room to turn") != std::string::npos; };
 	/* Many at once: those that can't are left out, and the player reads why. */
 	auto some = [](const std::string &m) { for (const char *x : {"old ones go on.", "km at most.", "for this ship."}) if (m.ends_with(x)) return true; return false; };
 	Ask ask = homes[0];
@@ -379,13 +379,16 @@ static void TestMore(Kind kind)
 	fleet.count = 500;
 	if (kind == Kind::Road) {
 		/* The stores of all industries are full: who has cargo for one says so in the list. */
-		auto full = [&] { int n = 0; for (const Part &p : Make(*w, fleet).parts) for (const Row &r : p.rows) for (const Cell &c : r.cells) n += c.text.find(" has no room for more ") != std::string::npos && c.tone == Tone::Warning; return n; };
+		auto full = [&] { int n = 0; for (const Part &p : Make(*w, fleet).parts) for (const Row &r : p.rows) for (const Cell &c : r.cells) n += c.text.find(" has hardly any room for more ") != std::string::npos && c.tone == Tone::Warning; return n; };
 		std::map<uint32_t, Industry> &works = const_cast<Economy &>(*w->Money()).industries;
 		const std::map<uint32_t, Industry> before = works;
 		for (auto &[id, x] : works) for (size_t slot = 0; slot < x.in.size(); slot++) x.in[slot] = MostIn(x.kind, int(slot));
+		Check(full() == 0, "without real stocks no works is ever full");
+		int32_t &real = const_cast<Economy &>(*w->Money()).settings[Setting::RealStocks];
+		real = 1;
 		const int many = full();
 		Check(many > 0, "a truck that is full for a store without room says so in the list", many);
-		works = before;
+		works = before; real = 0;
 	}
 	std::vector<const Unit *> mine;
 	std::map<uint32_t, int> lists;
@@ -476,6 +479,7 @@ static void TestMore(Kind kind)
 static void TestFull()
 {
 	auto w = Busy(3);
+	const_cast<Economy &>(*w->Money()).settings[Setting::RealStocks] = 1;
 	const Parallel threads = Threads;
 	auto text = [](const Sheet &s) { std::string all; for (const Part &p : s.parts) for (const Row &r : p.rows) for (const Cell &c : r.cells) all += c.text + "\n"; return all; };
 	int tried = 0;
@@ -494,13 +498,13 @@ static void TestFull()
 			if (NoRoom(*w, kind, u).empty()) { works = kept; return; } // It brings no goods to a works.
 			tried++;
 			const Sheet window = Make(*w, one);
-			Check(text(window).find("has no room for more") != std::string::npos, "the window says why: " + NoRoom(*w, kind, u));
+			Check(text(window).find("has hardly any room for more") != std::string::npos, "the window says why: " + NoRoom(*w, kind, u));
 			const Button *b = Of(window, 15);
 			Check(b && b->enabled, "and has a button");
 			if (b) {
 				const Act act = b->Do();
 				Check(act.go && act.go->window == Window::Orders && act.go->about == u.id, "to its orders");
-				if (act.go) { const std::string orders = text(Make(*w, *act.go)); Check(orders.find("has no room for more") != std::string::npos && orders.find("unload everything") != std::string::npos, "which say what can be done"); }
+				if (act.go) { const std::string orders = text(Make(*w, *act.go)); Check(orders.find("has hardly any room for more") != std::string::npos && orders.find("unload everything") != std::string::npos, "which say what can be done"); }
 			}
 			bool warned = false;
 			for (const Part &p : Make(*w, many).parts) for (const Row &r : p.rows) if (r.key == KeyOf(kind, u.id)) for (const Button &x : r.buttons) warned |= x.act.go && x.act.go->window == Window::Orders;
