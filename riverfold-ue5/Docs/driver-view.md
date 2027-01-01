@@ -6,7 +6,7 @@ First person while you follow a vehicle: from the driver's seat, over the vehicl
 
 - **Get in:** the button with the steering wheel in the window of a vehicle, "See the world as its driver does" in the window Camera, or Shift + T for the vehicle that is chosen. **Get out:** the same key, Esc, "Get out" in the bar at the top, or any tool.
 - Pull with any mouse button, or hold the keys that move and turn, to look around: 120 degrees to each side. One button looks ahead again. The wheel makes the view wider or narrower.
-- The bar at the top: name, load, speed, what the vehicle does now, the horn of trains and ships, and the vehicle's own window.
+- The bar at the top: name, load, speed, what the vehicle does now, the horn of all but aircraft and trams, and the vehicle's own window.
 - A click on the land builds nothing. A click on another vehicle opens its window, two clicks get out and follow it.
 - In a depot one looks from outside until the vehicle comes out. When a train turns round it is dark for a moment, and one sits at the other end.
 
@@ -54,7 +54,7 @@ For 47:
 ## Known, and left as it is
 
 - While somebody drives, a small view and the shadow show only cab and hood of that vehicle.
-- Buses and trucks have no horn: there is no sound for it.
+- Trams have no bell or horn: there is no recording for it.
 - A vehicle from an add-on has no hood of its own. The sound of a one-time horn or whistle counts as the own one when it is less than 40 m away.
 - A crash leaves the driver in the seat.
 - The angle is not a setting yet, only the wheel. The wipers and the rain on the roof make no sound: there is no recording for them yet.

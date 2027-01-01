@@ -22,6 +22,12 @@ Changed for the game: cut, made even in loudness, turned into loops, and mixed. 
 | crossing | Railway Crossing Warning Bell / Signal | mycompasstv | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/457125/ |
 | whistle2 | small steam locomotive hiss and honk sound effect | Garuda1982 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/575649/ |
 | whistle3 | Steamtrain start and roll past from station | geoffvt | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/803177/ |
+| roadhorn | Small Squeeze Bulb Horn.aif | ideaph | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | https://freesound.org/s/269018/ |
+| roadhorn2 | R18-31-Old Car Ahooga Horn.wav | craigsmith | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/480002/ |
+| roadhorn3 | R12-42-Old Car Horn.wav | craigsmith | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/479994/ |
+| roadhorn4 | Car Horn Honk | etcd_09 | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | https://freesound.org/s/435497/ |
+| roadhorn5 | City Bus MAN SG 220, horn | Work With Sounds / Technical Museum of Slovenia | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | https://commons.wikimedia.org/wiki/File:WWS_CityBusMANSG220horn.ogg |
+| roadhorn6 | Diesel Horn 01.wav | thepodcastdoctor | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/486659/ |
 | horn | Train Horn 62 (Clean).mp3 | FunWithSound | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/591867/ |
 | horn2 | Train Horn 41.mp3 | FunWithSound | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/591847/ |
 | horn3 | Train Horn 28 (Whistle-Like).mp3 | FunWithSound | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/591841/ |

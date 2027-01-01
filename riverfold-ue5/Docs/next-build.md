@@ -309,6 +309,7 @@ No new pieces and no materials. The hoods (`DRIVER_HOOD` and the 85 behind it) h
 | Wipers that move in rain and snow | `look 48-driver-rain` |
 | A cab for vehicles with a model from an add-on | `look 48-box-driver` |
 | Sounds from outside are muffled in a cab, and more in a tunnel. It uses the low-pass filter of each `UAudioComponent` (`SetLowPassFilterEnabled`, `SetLowPassFilterFrequency`) | listen: the list in driver-view.md |
+| Horns of buses and trucks, six recordings that Joris chose by listening: `RvMakeAssets -RvSounds` again, 123 sounds in the log (125 together with the hooves of xop689; `Sound::RoadHorn` and `Sound::Hooves` both stand at the end of the list, and the order of the two does not matter) | the button in the bar of the driver, or a second click on a bus or truck whose window is open |
 
 Off: `-RvNoHush` (all sounds as before), `-RvNoCabs` (no cab, no wipers).
 

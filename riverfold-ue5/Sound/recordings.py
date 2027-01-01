@@ -5,7 +5,7 @@
     python3 recordings.py SOURCES OUT --only=steam3,near_     only names that begin so, which need fewer sources
     python3 recordings.py SOURCES OUT --listen   also OUT/listen/<scene>.wav: how the game plays them
 
-SOURCES holds <number>.mp3, the preview of that sound on Freesound. Only CC0 and CC BY: files that may be passed on. Needs numpy and ffmpeg."""
+SOURCES holds <number>.mp3, the preview of that sound on Freesound, and for roadhorn5 the file CITY_BUS of Wikimedia Commons. Only CC0 and CC BY: files that may be passed on. Needs numpy and ffmpeg."""
 import subprocess, sys
 from pathlib import Path
 import numpy as np
@@ -14,6 +14,7 @@ from tools import *
 
 CC0, BY3, BY4 = 'CC0 1.0', 'CC BY 3.0', 'CC BY 4.0'
 LICENSES = {CC0: 'https://creativecommons.org/publicdomain/zero/1.0/', BY3: 'https://creativecommons.org/licenses/by/3.0/', BY4: 'https://creativecommons.org/licenses/by/4.0/'}
+CITY_BUS = 'WWS_CityBusMANSG220horn.ogg'  # The only one from Wikimedia Commons.
 # Number: title, author, license as its own page showed it on 2026-12-29.
 SOURCES = {
     54909: ('Bus Motor/Engine Sound Loop', 'qubodup', CC0),
@@ -35,6 +36,14 @@ SOURCES = {
     457125: ('Railway Crossing Warning Bell / Signal', 'mycompasstv', CC0),
     575649: ('small steam locomotive hiss and honk sound effect', 'Garuda1982', CC0),
     803177: ('Steamtrain start and roll past from station', 'geoffvt', CC0),
+    # Buses and trucks
+    269018: ('Small Squeeze Bulb Horn.aif', 'ideaph', BY3),
+    480002: ('R18-31-Old Car Ahooga Horn.wav', 'craigsmith', CC0),
+    479994: ('R12-42-Old Car Horn.wav', 'craigsmith', CC0),
+    435497: ('Car Horn Honk', 'etcd_09', BY3),
+    CITY_BUS: ('City Bus MAN SG 220, horn', 'Work With Sounds / Technical Museum of Slovenia', BY4),
+    486659: ('Diesel Horn 01.wav', 'thepodcastdoctor', CC0),
+    # Trains, their horns
     591867: ('Train Horn 62 (Clean).mp3', 'FunWithSound', CC0),
     591847: ('Train Horn 41.mp3', 'FunWithSound', CC0),
     591841: ('Train Horn 28 (Whistle-Like).mp3', 'FunWithSound', CC0),
@@ -149,6 +158,13 @@ LOOPS = {
     'near_lap': ([(568819, 13.5, 32.0, 1)], 140, False), 'near_reeds': ([(843069, 0.5, 18.0, 1)], 260, True),
     'near_digger': ([(68471, 15.0, 34.0, 1)], 70, False),
 }
+# Of buses and trucks, as Joris heard and chose them: number, first second, seconds, what cleans it, and seconds to fade.
+HORNS = {
+    'roadhorn': (269018, 1.68, 1.04, '', 0.1), 'roadhorn2': (480002, 0.40, 2.22, 'afftdn=nr=12:nf=-50,', 0.25),
+    'roadhorn3': (479994, 4.06, 1.14, 'afftdn=nr=10:nf=-50,', 0.25), 'roadhorn4': (435497, 0, 1.0, 'afftdn=nr=8:nf=-50,', 0.15),
+    'roadhorn5': (CITY_BUS, 4.70, 0.88, 'lowpass=f=5500,equalizer=f=3350:t=h:w=1800:g=-16,equalizer=f=6500:t=h:w=5000:g=-14,equalizer=f=416:t=h:w=200:g=4,', 0.06),  # Less shrill.
+    'roadhorn6': (486659, 12.78, 1.27, 'afftdn=nr=14:nf=-38,lowpass=f=4500,', 0.12),
+}
 SHORT = {'electric': 700034, 'monorail': 647663}  # Even hums of two seconds. They become longer out of many pieces.
 # Name: number, first second, seconds, how loud, and when it begins.
 ONCE = {
@@ -178,6 +194,15 @@ PASSES = [(343424, 9.0, 13.0), (176215, 1.0, 11.5), (244407, 0.1, 7.0)]  # The s
 def load(folder, number):
     raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(Path(folder) / f'{number}.mp3'), '-ac', '1', '-ar', str(RATE), '-f', 'f32le', '-'], capture_output=True, check=True).stdout
     return np.frombuffer(raw, '<f4').astype(float)
+
+
+def honk(folder, number, start, long, clean, fade):
+    """One press of a horn. All are equally loud, which their peaks are not."""
+    how = f'aformat=channel_layouts=mono:sample_rates={RATE},volume=0.5,atrim={start}:{start + long},asetpts=PTS-STARTPTS,{clean}highpass=f=110,lowpass=f=9000,afade=t=in:d=0.01,areverse,afade=t=in:d={fade},areverse'
+    x = np.frombuffer(subprocess.run(['ffmpeg', '-v', 'error', '-i', str(Path(folder) / (number if number == CITY_BUS else f'{number}.mp3')), '-af', how, '-f', 'f32le', '-'], capture_output=True, check=True).stdout, '<f4').astype(float)
+    power = np.array([np.mean(x[i:i + 960] ** 2) for i in range(0, len(x) - 960, 960)])
+    x = x * 0.2 / np.sqrt(np.mean(power[power > power.max() / 30]))
+    return np.where(np.abs(x) > 0.7, np.sign(x) * (0.7 + 0.19 * np.tanh((np.abs(x) - 0.7) / 0.19)), x)
 
 
 def calm(x, seconds=0.8):
@@ -264,7 +289,7 @@ def credits(path, used):
     lines = ['# Recordings by others', '', 'Changed for the game: cut, made even in loudness, turned into loops, and mixed. Those under CC BY must be named in the credits of the game.', '', '| Used for | Title | Author | License | Link |', '|---|---|---|---|---|']
     for number, names in used.items():
         title, author, license_ = SOURCES[number]
-        lines.append(f'| {", ".join(names)} | {title} | {author} | [{license_}]({LICENSES[license_]}) | https://freesound.org/s/{number}/ |')
+        lines.append(f'| {", ".join(names)} | {title} | {author} | [{license_}]({LICENSES[license_]}) | {"https://commons.wikimedia.org/wiki/File:" + number if number == CITY_BUS else f"https://freesound.org/s/{number}/"} |')
     path.write_text('\n'.join(lines) + '\n')
 
 
@@ -284,12 +309,14 @@ if __name__ == '__main__':
     make |= {name: lambda number=number: texture(shaped(load(folder, number), (30, -30), (60, 0))) for name, number in SHORT.items()}
     make |= {name: lambda name=name, what=what: once(folder, name, what) for name, what in ONCE.items()}
     pack = {name: finished(base(name), cut()) for name, cut in make.items() if name.startswith(only)}
+    pack |= {name: honk(folder, *what) for name, what in HORNS.items() if name.startswith(only)}
     for name, x in pack.items(): save(out / 'pack' / f'{name}.wav', x)
     used = {number: [] for number in SOURCES}
     for name, what in ENGINES.items(): used[what[0]].append(name)
     for number, _, _ in PASSES: used[number].append('traffic')
     used[343424].append('tyres')
     for name, number in SHORT.items(): used[number].append(name)
+    for name, what in HORNS.items(): used[what[0]].append(name)
     for name, parts in [(name, what[0]) for name, what in LOOPS.items()] + list(ONCE.items()):
         for part in parts:
             if name not in used[part[0]]: used[part[0]].append(name)
