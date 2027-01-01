@@ -66,7 +66,7 @@ struct FRvNode
 	int32 Child[4] = {-1, -1, -1, -1};
 	uint32 Wanted = 1, Asked = 0, Made = 0; ///< Numbers of the state of the land.
 	int32 Seen = 0;
-	double AskedAt = 0;
+	double SeenAt = 0;               ///< The time of Seen, in seconds.
 	bool bDeep = false;              ///< Its four parts were drawn in the last frame, and not the piece itself.
 	TSharedPtr<FRvGpuMesh> Mesh;
 	TObjectPtr<URvPatchComponent> Component;

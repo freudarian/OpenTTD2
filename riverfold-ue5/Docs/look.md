@@ -196,6 +196,7 @@ For after version 37, looked at in pictures and tested without Unreal. Not built
 - Trains: Teapot, Tick-Tock (`TOY_KEY` on its roof turns while it drives), Nutcracker, Zipper; Biscuit coach, Button tub, Toy chest, Tray, Paint pots; Cream coach, Big button tub, Treasure chest, Long tray, Paint barrels.
 - Road: Boot, Quack, Roller skate, Envelope, Parcel, Blocks, Crayon, Centipede, Cotton reel. The two trams have no back, so they may be `turned`.
 - For version 40, not built in Unreal: the trucks Drum (1942, a drum on its side with a rope around it) and Domino (1985, tiles that fall over on its roof), at the end of `Road`. Two new pieces, `DRUM_TRUCK` and `DOMINO_TRUCK`: all assets again. The rules come from the vehicles thread and must be joined with or after these models. Picture: riverfold-art/unreal-toy-vehicles/drum-and-domino.png.
+- For version 44, not built in Unreal: electric trains, monorails and maglevs are the same 25 in all worlds, so the toy world dresses them as what they are called (`CarArt::toy`, `MakeToyDress`): Heron, Peregrine and Whisper are birds with a beak and folded wings, Buffalo has wool and a ring in its nose, Damselfly has wings, Moonbeam sleeps below a nightcap, Glacier carries penguins, Meteor pulls a rainbow, and flowers grow on Bluebell, Thistle and Larkspur. Their coaches and wagons get large buttons. The rules don't change. Switch: `-RvNoToyTrains`. Twelve new pieces (`TOY_BUTTONS` to `TOY_METEOR`), 1527 in all: **all assets again**. To look at: whether eyes and beaks stay in place in a bend and at night. Picture: riverfold-art/unreal-toy-vehicles/electric-monorail-maglev.png.
 - Ships: Paper boat, Teacup, Bathtub, Toy crate, Bottle. People step on board of the first two (`BoardAt`).
 - Aircraft: Paper dart, Rubber band, Pencil jet, Piggy bank, Whirligig.
 - `BodyPiece(boat)` and `BodyPiece(plane)` give the piece of a body, because the new ones do not follow the old ones in the list of pieces.
@@ -352,3 +353,50 @@ In the first real pictures of 42 the pavement in the sun reads 204 to 220 of 255
 Scenes of `dev.sh look` now also wait 8 seconds for the eye when an hour is asked for.
 
 People far off looked pale in `look-42-village`, but they are solid: three of them are old men with white hair seen from behind, and one has a light coat on light stone. Thin legs also get soft there, because the picture is smoothed over several frames.
+
+## The ten weakest places that a player sees often (after version 42)
+
+The real pictures of 39 to 42 held beside the chosen ones ("Warm miniature", riverfold-art/miniature-street.png). In the chosen picture nothing is empty: every house stands between trees and gardens, and no large surface has one pale colour.
+
+| | What | Where seen | State |
+|---|---|---|---|
+| 1 | Lakes have straight, square shores from a few hundred metres on, and farms beside them seem to stand in the water | look-42-whole-line | repaired for 44, -RvNoLakeShores |
+| 2 | Villages and towns end at once in an empty meadow, also at the end of a street | look-42-village, look-41-shops | repaired for 44, -RvNoOutskirts |
+| 3 | A quay is one large pale empty floor | real-40-04 | repaired for 44 |
+| 4 | Dust and dirt too weak, pavements too clean | look-42-worn | in 43 |
+| 5 | Dark blue band at the horizon | look-40-sea-low | in 42 |
+| 6 | Fields without hedges, rows too wide and straight | real-40-03, real-40-07 | in 42 and 43 |
+| 7 | Tracks lie in the land like a ruler: no fence, no shrubs, no poles beside them | real-40-03, real-40-03b | idea, asked |
+| 8 | River banks are bare behind the strip of reeds and stones | real-40-05, real-40-04 | idea, asked |
+| 9 | From 300 m and higher the land is large even green with few trees | real-40-06, look-42-whole-line | idea, asked |
+| 10 | Ribs in steep slopes at an angle to the grid | look-39 | maps thread |
+
+**The lakes** (`BuildWater`, `PullForward(true)` of M_River). Narrow water moves a little towards the camera in the material, 0.6% of the distance, so that coarse land never covers it. The water of a lake is made of whole squares of 32 m that go on below its banks, so the same step lifted their edges above a shore that is only one or two metres high. Lakes now have black points and stay where they are; rivers, canals and floods have white ones and move as before. The materials must be made again, together with the code. To look at: a lake from 300 m, 1 km and 5 km, with and without the switch, and a river that flows into it.
+
+**The edge of towns** (`AddGreens`, `Green::Grove`). Squares of 32 m up to 160 m from a building get a grove, an orchard, a vegetable garden, a paddock, a pond or wild flowers, fewer with each step away from the last house, and never on painted fields, in woods, on sand, rock or marsh. They follow the rules of the lawns in towns: nothing where something is built, and made again when a road or a building comes. Counted in the full world of 2020: 36,000 parts and 738,000 pieces around a village become 37,000 and 778,000; from 3 km the largest city takes 3% more triangles. Not measured.
+
+**A large station** (project files riverfold-measure/large-station, made with `LARGE=FILE scene full-2020.riverfold 0`, see `LargeStation` in Game/Check/cases.cpp). Full world of 2020, twelve tracks of 320 m with twelve trains beside Kinghaven, at 5760 -9642. Counted without the trains: from 100 m 1,400 pieces and 1.6 M triangles, from 500 m 4,500 pieces and 0.3 M; so a small part of what a street of houses costs. Most pieces are edges of platforms (3,700 from 500 m). Not measured on a graphics card.
+
+Seen there: **a station that is built with an even number of tracks gets no building.** All its platforms then lie between two tracks, and `AddHall` in the rules (Sim/src/layout.cpp) wants a platform with a free side. Two tracks is what the station tool begins with. This belongs to the maps thread.
+
+## Buildings that belong to their region (for 44, off with -RvNoRegions)
+
+Joris, 1 January 2027: buildings may be "a little bit more characteristic for the climate area", "all of it, what really distinguishes the architecture for the area". Pictures: project files riverfold-art/unreal-worlds/streets-by-region-1930.png, -1965, -2005 and -grey. The test: in grey, without trees, one must still know the world. Joris, 02:39 UTC the same day: "Yes to all".
+
+Code: `Art/src/local.cpp` (rules), `Art/src/local_models.cpp` (15 pieces, and 13 large ones in `PanelKinds`), on with `local` in `TownArt`, `StationArt`, `PlantArt` and `WorksArt`, which `RvRegions()` sets. The mild and the toy world do not change.
+
+| | Cold | Desert | Rainforest |
+|---|---|---|---|
+| 1 | steep gables to the street, the roof is a third to half of the height | thick closed walls, few small openings | wide hipped roofs above each other, air between them |
+| 2 | wood above a ground floor or plinth of stone | arches with shade along the street | raised on posts, or the upper floors on posts above a covered way |
+| 3 | carved galleries below the eaves | flat roofs with parapets, vaults, domes | galleries on every floor |
+| 4 | small windows in groups | towers that catch the wind | shutters and slats over the full width |
+| 5 | porches with steps, chimneys, pointed towers | wall to wall, terraces on stepped blocks, courts | open and planted |
+| 1965 | one large roof down to the ground, glass gables | white rows of vaults, boxes of concrete against the sun | blades and blocks with holes, a thin roof that floats |
+| 2005 | rows of slim gables, wood and glass | blocks of clay with patterned screens | slats of wood, planted edges, floating roofs |
+
+Sources: Wikipedia, "Loft (building)" (logs, outer galleries); RIBA Journal on the hotel in Borgafjall, 1950 (long roofs that become part of the land); arXiv 2507.09365 on passive cooling in dry cities (thick walls, courts, wind towers, screens, arcades); parametric-architecture.com on Hassan Fathy (vaults, domes, lattices); festival.si.edu on houses of the Emirates; V&A, "What is Tropical Modernism?" (sun breakers, wide eaves, slats); tatlerasia.com on shophouses (covered way, shutters); geographyworlds.com and MDPI Sustainability 6/9/6278 on houses of the tropics. For windows, porches and plinths of the cold world no good source was found: that is general knowledge. No real building was copied.
+
+**What was needed to switch it on.** `TopOf` measures the real walls (`LocalTop`, 5 microseconds), so a house has windows above a lower neighbour and none behind it. Every building has a door that `IsFrontDoor` knows: many of the cold world had a porch before a closed wall. Upper floors of wood have boards without the low wall of stones. Windows of buildings of more than three floors stand above each other, so closed walls and equal bays become one piece. **1576 pieces in all, all assets again.** The counts are in Docs/near.md, "Cities of the other worlds".
+
+To look at in Unreal: a street of each of the three worlds from 30 m, a city from 500 m and 3 km, people who go into a shop, a building site, a station and a factory, and the walls between two neighbours of different heights.

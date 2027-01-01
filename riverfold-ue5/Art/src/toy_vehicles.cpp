@@ -3,6 +3,7 @@
 #include "rail_kit.h"
 #include "ship_kit.h"
 #include "ship_plan.h"
+#include "sleek.h"
 
 namespace rv::art {
 
@@ -1193,7 +1194,165 @@ void Whirligig(Shape &s)
 	Lamp(s, {2.35, 0, 1.40}, .09, 0xFFF2D0); Lamp(s, p.tip, .05, 0xE04030); Lamp(s, {p.tip.x, -p.tip.y, p.tip.z}, .05, 0x40C060);
 }
 
+/* ---- Clothes for trains that are the same in all worlds. The numbers of the bodies are those of train_beam.cpp and train_glide.cpp. ---- */
+
+using sleek::Smooth, sleek::Strip;
+
+/** Large round eye that looks along `out`. */
+void Eye(Shape &s, V3 at, V3 out, double r)
+{
+	const Paint white = Made(Surface::Plain, 0xFBF6EA, .4);
+	out = Norm(out);
+	s.Blob(at, {r, r, r}, 20, white); s.Blob(at + out * (.52 * r), {.58 * r, .58 * r, .58 * r}, 16, Ink); s.Blob(at + out * (.98 * r) + V3{0, 0, .22 * r}, {.15 * r, .15 * r, .15 * r}, 8, white);
+}
+/** Eyes on both sides of a nose. `a`: how far above its middle. */
+void Eyes(Shape &s, const Fuselage &f, double x, double a, double r) { for (double k : {1.0, -1.0}) { V3 p = f.P(x, a); p.y *= k; Eye(s, p, {1, k * .55, .12}, r); } }
+/** One long feather, leaf or petal, that lies along `way`. */
+void Feather(Shape &s, V3 at, V3 way, double length, double wide, const Paint &p)
+{
+	Frame f; f.o = s.at.At(at); f.x = s.at.Way(Norm(way)); f.y = Norm(Cross({0, 0, 1}, f.x)); f.z = Cross(f.x, f.y);
+	const Placed placed(s, f); s.Blob({length / 2, 0, 0}, {length / 2, wide / 2, .035}, 14, p);
+}
+/** Wings folded over the back of a roof. */
+void Folded(Shape &s, double x, double z, const Paint &a, const Paint &b, const Paint &c)
+{
+	for (double k : {1.0, -1.0}) for (int row = 0; row < 3; row++) for (int i = 0; i < 4 - row; i++) Feather(s, {x - i * .62, k * (.34 + .17 * row + .06 * i), z + .05 + .05 * (2 - row)}, {-1, k * .10, -.004}, 3.1 - .75 * row, .52, row == 0 ? a : row == 1 ? b : c);
+}
+/** A star on a spring. */
+void Spring(Shape &s, V3 foot, double high, double r, const Paint &p)
+{
+	std::vector<V3> coil; for (int i = 0; i <= 40; i++) { const double a = i * .9; coil.push_back(foot + V3{.07 * std::cos(a), .07 * std::sin(a), high * i / 40}); }
+	s.Tube(coil, .016, .016, 5, Gold);
+	const V3 top = foot + V3{0, 0, high + r * .8};
+	for (double k : {1.0, -1.0}) Star(s, top + V3{0, k * .03, 0}, r, k, p);
+	s.Blob(top, {r * .42, .06, r * .42}, 10, p);
+}
+/** Flower on a stem: 0 a bell that hangs, 1 a thistle. */
+void Bloom(Shape &s, V3 foot, V3 top, int kind, double size)
+{
+	const Paint green = Made(Surface::Plain, 0x5E9A55, .5), petals = kind ? Made(Surface::Plain, 0xB06CC4, .5) : Made(Surface::Metal, 0x7F8FE8, .3);
+	const V3 path[] = {foot, Mix(foot, top, .6) + V3{0, 0, .3 * (top.z - foot.z)}, top}; s.Tube(path, .04, .03, 7, green);
+	if (kind) {
+		s.Blob(top + V3{0, 0, .16 * size}, {.24 * size, .24 * size, .22 * size}, 14, green);
+		for (int i = 0; i < 26; i++) { const double a = i * 2.4, q = std::sqrt(i / 26.0); const V3 way{q * .8 * std::cos(a), q * .8 * std::sin(a), 1}; s.Bar(top + V3{0, 0, .26 * size}, top + V3{0, 0, .26 * size} + Norm(way) * (.42 * size), .05 * size, .025 * size, 6, petals); }
+	} else {
+		s.Lathe(top - V3{0, 0, .55 * size}, {{.30 * size, 0}, {.24 * size, .07 * size}, {.20 * size, .30 * size}, {.13 * size, .46 * size}, {0, .55 * size}}, 18, petals);
+		s.Blob(top - V3{0, 0, .56 * size}, {.07 * size, .07 * size, .07 * size}, 10, Gold);
+	}
+}
+void Buttons(Shape &s)
+{
+	for (double k : {1.0, -1.0}) for (int i = 0; i < 3; i++) { Frame f; f.o = {(i - 1) * 2.1, k * 1.435, 1.08}; f.x = {k, 0, 0}; f.y = {0, 0, 1}; f.z = Cross(f.x, f.y) * 1.0; if (f.z.y * k < 0) { f.x = -f.x; f.z = -f.z; } ToyButton(s, f, .27, ToyPaint(k > 0 ? i : i + 3), 26); }
+}
+void BluebellDress(Shape &s)
+{
+	/* Bells along the edge of its roof, and a garland. */
+	for (double k : {1.0, -1.0}) {
+		std::vector<V3> vine; for (int i = 0; i <= 30; i++) vine.push_back({-2.7 + i * .18, k * 1.36, 3.50 + .06 * std::sin(i * 1.3)}); s.Tube(vine, .05, .05, 6, Made(Surface::Plain, 0x5E9A55, .5));
+		for (int i = 0; i < 6; i++) Feather(s, {-2.5 + i * .95, k * 1.30, 3.56}, {.8, -k * .5, .35}, .45, .18, Made(Surface::Plain, 0x76B268, .5));
+		for (double x : {-2.6, 2.6}) for (double y : {.45, 1.05}) Bloom(s, {x, k * y, 3.62}, {x * 1.18, k * y, 4.28 - y * .15}, 0, 1.0);
+	}
+}
+void ThistleDress(Shape &s)
+{
+	for (double e : {1.0, -1.0}) { Bloom(s, {e * 7.7, 0, 3.6}, {e * 7.9, 0, 3.92}, 1, 1.05); for (double k : {1.0, -1.0}) { Bloom(s, {e * 7.4, k * .5, 3.6}, {e * 7.45, k * .72, 3.78}, 1, .8); for (int i = 0; i < 2; i++) Feather(s, {e * (7.0 - i * .5), k * .4, 3.70}, {-e, k * .5, .25}, .9, .26, Made(Surface::Plain, 0x5E9A55, .5)); } }
+	for (double x : {-2.4, 0.0, 2.4}) Bloom(s, {x, 0, 3.6}, {x, 0, 3.76}, 1, .7);
+}
+void LarkspurDress(Shape &s)
+{
+	/* A lark between two long flowers. */
+	const Paint green = Made(Surface::Plain, 0x5E9A55, .5), sand = Made(Surface::Plain, 0xD9A86A, .6), cream = Made(Surface::Plain, 0xFBEFD6, .6);
+	for (double e : {1.0, -1.0}) for (double k : {1.0, -1.0}) { s.Bar({e * 1.3, k * .62, 3.84}, {e * 4.0, k * .62, 3.88}, .05, .03, 6, green); for (int i = 0; i < 12; i++) { const double q = .20 - i * .010; s.Blob({e * (1.6 + i * .21), k * (.62 + .10 * (i % 2 ? 1 : -1)), 3.98 - i * .005}, {q, q, q * .8}, 9, i % 3 ? Made(Surface::Plain, 0x6A74DB, .5) : Made(Surface::Plain, 0xA98BE8, .5)); } }
+	s.Blob({0, 0, 4.12}, {.55, .30, .32}, 18, sand); s.Blob({.12, 0, 4.05}, {.46, .27, .28}, 16, cream); s.Blob({.52, 0, 4.42}, {.25, .22, .23}, 16, sand);
+	s.Bar({.70, 0, 4.42}, {.98, 0, 4.40}, .07, .01, 8, ToyPaint(1)); Feather(s, {.42, 0, 4.62}, {-1, 0, .9}, .35, .14, sand); Feather(s, {-.42, 0, 4.18}, {-1, 0, .35}, .75, .26, sand);
+	for (double k : {1.0, -1.0}) { Eye(s, {.66, k * .15, 4.48}, {.6, k, .1}, .065); Feather(s, {.25, k * .28, 4.24}, {-1, k * .1, .12}, .85, .36, sand.Times(.8)); s.Bar({.05, k * .12, 3.84}, {.05, k * .12, 3.86}, .03, .03, 6, Gold); }
+}
+void HeronDress(Shape &s)
+{
+	const Fuselage f = Smooth(18.6, .13, 3.84, 1.45, 4.6, .56, .50, 3.4);
+	Strip(s, f, 8.05, 9.28, -Pi / 2 + .02, Pi / 2, .030, ToyPaint(1)); Strip(s, f, 8.05, 9.28, -.16, -.06, .036, Ink);
+	Eyes(s, f, 7.75, .72, .36);
+	for (double k : {0.0, 1.0, -1.0}) Feather(s, {5.4, k * .22, 3.72}, {-1, k * .16, .42 - .08 * std::abs(k)}, 2.1, .26, k == 0 ? Ink : Enamel);
+	Folded(s, .6, 3.84, Milk, Enamel, Milk);
+}
+void BuffaloDress(Shape &s)
+{
+	const Paint wool = Made(Surface::Plain, 0x8A5A3C, .95);
+	Random r(9301);
+	for (int i = 0; i < 110; i++) { const double x = r.In(.9, 7.6), y = r.In(-1.12, 1.12), q = r.In(.20, .32); s.Blob({x, y, (x > 6.8 ? 3.45 : 3.72) - .24 * y * y + r.In(0, .12)}, {q, q, q * .85}, 8, wool.Times(r.In(.85, 1.2))); }
+	for (double k : {1.0, -1.0}) Eye(s, {9.02, k * .92, 2.42}, {1, k * .25, .05}, .30);
+	std::vector<V3> ring; for (int i = 0; i <= 24; i++) { const double a = i * 2 * Pi / 24; ring.push_back({9.56 + .04 * std::cos(a), .30 * std::sin(a), 1.02 + .30 * std::cos(a)}); } s.Tube(ring, .055, .055, 9, Gold);
+}
+void DamselflyDress(Shape &s)
+{
+	const Fuselage f = Smooth(19.8, .13, 3.78, 1.44, 2.6, .46, .35, 3.4);
+	for (double k : {1.0, -1.0}) { V3 p = f.P(9.05, .85); p.y *= k; s.Blob(p, {.42, .40, .46}, 22, Made(Surface::Metal, 0x49B8A0, .15)); Eye(s, p + V3{.24, k * .10, .10}, {1, k * .5, .2}, .20); std::vector<V3> feel{{8.5, k * .25, 3.6}, {8.7, k * .42, 4.05}, {9.1, k * .55, 4.30}}; s.Tube(feel, .03, .02, 6, Ink); s.Blob(feel.back(), {.09, .09, .09}, 10, ToyPaint(0)); }
+	const Paint wing = Made(Surface::Metal, 0xBFE9EE, .12), vein = Made(Surface::Metal, 0x5FA9BC, .3);
+	s.Blob({2.2, 0, 3.98}, {.75, .30, .26}, 18, Enamel);
+	for (double k : {1.0, -1.0}) for (int i = 0; i < 2; i++) { const V3 at{2.4 - i * .7, k * .18, 4.12 - i * .10}, way{-1, k * (.10 + .07 * i), .02 - .03 * i}; Feather(s, at, way, 5.2 - i * .6, .78, wing); s.Bar(at + V3{0, 0, .03}, at + Norm(way) * (4.9 - i * .6) + V3{0, 0, .04}, .035, .012, 6, vein); }
+	for (int i = 0; i < 8; i++) s.Blob({1.2 - i * .72, 0, 3.86}, {.40, .17, .14}, 12, i % 2 ? Gold : Enamel);
+}
+void PeregrineDress(Shape &s)
+{
+	const Fuselage f = Smooth(19.8, .13, 3.80, 1.46, 7.4, .62, .82, 3.2);
+	Strip(s, f, 8.75, 9.86, -Pi / 2 + .02, Pi / 2, .030, ToyPaint(2)); Strip(s, f, 9.35, 9.86, -Pi / 2 + .02, Pi / 2, .040, Ink);
+	Eyes(s, f, 8.15, .80, .32);
+	Folded(s, .9, 3.86, Enamel, Gold, Milk);
+}
+void MoonbeamDress(Shape &s)
+{
+	const Fuselage f = Smooth(19.6, .30, 3.78, 1.46, 6.6, .60, .72, 3.0);
+	/* It sleeps while it floats. */
+	for (double k : {1.0, -1.0}) { std::vector<V3> lid; for (int i = 0; i <= 10; i++) { V3 p = f.P(8.0 + i * .07, .62 - .16 * std::sin(i * Pi / 10)); p.y *= k; lid.push_back(p * 1.0 + V3{.01, k * .015, .015}); } s.Tube(lid, .035, .035, 7, Ink); }
+	std::vector<V3> moon; for (int i = 0; i <= 20; i++) { const double a = Pi / 2 + .35 + i * (2 * Pi - .7 - Pi / 1.6) / 20; moon.push_back({-4.6 + .42 * std::cos(a), 0, 4.42 + .42 * std::sin(a)}); }
+	for (size_t i = 0; i + 1 < moon.size(); i++) { const double r0 = .16 * std::sin(Pi * i / 20.0) + .015, r1 = .16 * std::sin(Pi * (i + 1) / 20.0) + .015; s.Bar(moon[i], moon[i + 1], r0, r1, 12, Gold); }
+	for (double x : {-8.6, -6.7, -1.0, 1.0}) Spring(s, {x, x < -7 || x > 0 ? .5 : -.5, 3.74}, .32, .24, Gold);
+	/* Its nightcap. */
+	s.Lathe({3.3, 0, 3.66}, {{.50, 0}, {.56, .08}, {.50, .18}}, 24, Milk); { const V3 cap[] = {{3.3, 0, 3.80}, {3.1, 0, 4.15}, {2.6, 0, 4.32}, {2.05, 0, 4.12}}; s.Tube(cap, .46, .07, 18, Enamel); s.Blob({2.0, 0, 4.04}, {.15, .15, .15}, 12, Milk); }
+}
+void WhisperDress(Shape &s)
+{
+	const Fuselage f = Smooth(19.8, .30, 3.80, 1.46, 3.6, .50, .30, 2.7);
+	const double a = f.AngleAt(0, 1.75);
+	for (double k : {1.0, -1.0}) {
+		V3 p = f.P(9.45, a); p.y *= k; const V3 out = Norm({1, k * .30, 0}); s.Blob(p + out * .07, {.17, .17, .17}, 16, Ink); s.Blob(p + out * .21 + V3{0, 0, .06}, {.05, .05, .05}, 8, Milk);
+		for (int i = 0; i < 3; i++) Feather(s, {7.4 - i * .16, k * (.62 + i * .10), 3.42}, {-.75, k * .25, 1}, 1.0 - i * .2, .30, i % 2 ? Milk : Enamel);
+	}
+	Strip(s, f, 9.52, 9.86, -.35, .35, .035, ToyPaint(1));
+	Folded(s, 5.0, 3.90, Enamel, Milk, Enamel); Folded(s, -.6, 3.90, Enamel, Milk, Enamel);
+}
+void GlacierDress(Shape &s)
+{
+	/* A snowman lends it his nose, and penguins ride on its roof. */
+	s.Bar({8.75, 0, 1.90}, {9.80, 0, 1.80}, .17, .025, 14, ToyPaint(1));
+	for (double k : {1.0, -1.0}) Eye(s, {8.62, k * .50, 2.12}, {1, k * .15, .1}, .24);
+	for (int i = -3; i <= 3; i++) s.Blob({9.60 - std::abs(i) * .012, i * .19, 1.12 + .022 * i * i}, {.06, .07, .07}, 9, Ink);
+	const double at[] = {4.4, 3.2, .1, -3.1, -6.1};
+	for (int i = 0; i < 5; i++) {
+		const double size = i == 1 ? .62 : 1.0; const Placed one(s, s.at.Moved({at[i], i % 2 ? .3 : -.2, 3.72}).Turned(i * .5 - .8));
+		const auto blob = [&](V3 m, V3 r, const Paint &p) { s.Blob(m * size, r * size, 14, p); };
+		blob({0, 0, .42}, {.25, .27, .42}, Ink); blob({.07, 0, .38}, {.22, .21, .35}, Milk); blob({.02, 0, .86}, {.19, .19, .18}, Ink); blob({.20, 0, .84}, {.11, .05, .04}, ToyPaint(1));
+		for (double k : {1.0, -1.0}) { blob({.15, k * .09, .91}, {.045, .045, .045}, Milk); blob({.10, k * .13, .03}, {.14, .08, .04}, ToyPaint(1)); blob({0, k * .28, .46}, {.09, .05, .27}, Ink); }
+		blob({.01, 0, .70}, {.215, .215, .06}, ToyPaint(i));
+	}
+}
+void MeteorDress(Shape &s)
+{
+	const Fuselage f = Smooth(19.8, .30, 3.66, 1.46, 9.0, .66, .86, 2.8);
+	/* A rainbow is its tail. */
+	for (int i = 0; i < 5; i++) Strip(s, f, -9.55 + i * .5, .7, .62 + i * .12, .62 + (i + 1) * .12, .022, ToyPaint(i));
+	Eyes(s, f, 7.7, .75, .30);
+	for (int i = 0; i < 4; i++) Spring(s, {-1.6 + i * .75, i % 2 ? .42 : -.42, 3.62}, .20 + .10 * (i % 3), .22, i % 2 ? Milk : Gold);
+	for (double x : {-8.9, -6.7}) for (double k : {1.0, -1.0}) Star(s, {x, k * .84, 4.0}, .34, k, Gold);
+}
+
 } // namespace
+
+void MakeToyDress(Shape &s, int index)
+{
+	constexpr void (*ALL[])(Shape &) = {Buttons, BluebellDress, ThistleDress, LarkspurDress, HeronDress, BuffaloDress, DamselflyDress, PeregrineDress, MoonbeamDress, WhisperDress, GlacierDress, MeteorDress};
+	ALL[index - piece::TOY_BUTTONS](s);
+}
 
 void MakeToyVehicle(Shape &s, int index)
 {

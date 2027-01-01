@@ -18,6 +18,7 @@ struct BankArt {
 	LifeLand land = LifeLand::Mild;
 	double houses = 0;                                ///< 0 to 1: how close a town is. It brings jetties, huts and people.
 	double wild = 1;                                  ///< 0 to 1: how much grows and lies there.
+	double lush = 0;                                  ///< 0 to 1: groups of bushes and tall grass up to 14 m behind the reeds of a river or a lake. 0: as until version 43.
 	SafeFunction<double(double x, double y)> sandy;  ///< On the map, 0 to 1: how much of the ground is sand. Without it: a beach at the sea, and earth elsewhere.
 	bool people = true;                               ///< Anglers. Leave them out at night and in heavy rain, or in winter.
 	int year = 1950;

@@ -424,7 +424,7 @@ double LightScale(const Shape &s)
 bool KeepsBare(int i)
 {
 	using namespace piece;
-	return (i >= COW && i <= HEN) || i == LUGGAGE || i == DUCK || i == GULL || (i >= WAITER_A && i <= WAITER_D) || (i >= BODY_GENT && i <= BUTTERFLY) || (i >= BODY_SUIT_A && i <= DEER_SHIN) || (i >= BODY_LONG && i < COUNT) || (i >= SHEEP && i <= PIG) || (i >= SAIL_LEFT && i <= SAIL_RIGHT) || i == ROWER || i == OAR || i == SWAN_BOAT || i == ANGLER || i == GREY_HERON || i == FISH ||
+	return (i >= COW && i <= HEN) || i == LUGGAGE || i == DUCK || i == GULL || (i >= WAITER_A && i <= WAITER_D) || (i >= BODY_GENT && i <= BUTTERFLY) || (i >= BODY_SUIT_A && i <= DEER_SHIN) || (i >= BODY_LONG && i <= PHONE) || (i >= BODY_CHEST && i < COUNT) || (i >= SHEEP && i <= PIG) || (i >= SAIL_LEFT && i <= SAIL_RIGHT) || i == ROWER || i == OAR || i == SWAN_BOAT || i == ANGLER || i == GREY_HERON || i == FISH ||
 		(i >= HAMMER && i <= HAND_FLAG) || i == CONFETTO || (i >= LOAD_BOX && i <= STRONG_BOX) || i == LOAD_PIG;
 }
 
@@ -522,6 +522,11 @@ Piece PieceAt(int i)
 		"Port_Store_Log", "Port_Store_Clay", "Port_Store_Hut", "Port_Store_Toy", "Port_Office_Log", "Port_Office_Clay", "Port_Office_Hut", "Port_Office_Toy", "Air_Lodge_Log", "Air_Lodge_Clay", "Air_Lodge_Hut", "Air_Lodge_Toy", "Field_Bay_Log", "Field_Bay_Clay", "Field_Bay_Hut", "Field_Bay_Toy", "Field_End_Log", "Field_End_Clay", "Field_End_Hut", "Field_End_Toy", "Field_Gable_Log", "Field_Gable_Clay", "Field_Gable_Hut", "Field_Gable_Toy",
 		"Lamp_Toy", "Shelter_Log", "Shelter_Clay", "Shelter_Hut", "Shelter_Toy", "Shelter_Slim", "Gate_Wing", "Gate_Cane", "Car_Tall", "Car_Parcel", "Car_City", "Car_Pod", "Car_Tin", "Car_Bricks", "Car_Bubble",
 		"Load_Bunker", "Load_Rack", "Load_Tank", "Load_Corral", "Load_Vault", "Road_Light_Pole_Old", "Road_Light_Arm_Old", "Road_Light_Head_Old", "Road_Light_Pole_Slim", "Road_Light_Arm_Slim", "Road_Light_Head_Slim", "Road_Light_Pole_Toy", "Road_Light_Arm_Toy", "Road_Light_Head_Toy", "Station_Blocks", "Station_Globes", "Body_Suit_A", "Body_Suit_B", "Body_Smart", "Body_Straw", "Deer_Neck", "Deer_Arm", "Deer_Thigh", "Deer_Shin", "Wall_Grass", "Wall_Weeds", "Vine", "Street_Clock", "Box_Planter", "Flower_Tub", "Milk_Cans", "Notice_Board", "Flower_Baskets", "Roof_Aerial", "Roof_Dish", "Body_Long", "Body_Tee", "Body_Summer", "Body_Puffer", "Body_Scarf", "Person_Calf", "Person_Shoe", "Person_Upper", "Person_Fore_A", "Person_Fore_B", "Person_Fore_C", "Person_Bare_A", "Person_Bare_B", "Person_Bare_C", "Phone",
+		"Glass_Panel", "Glass_Pair", "Modern_Panel", "Modern_Pair", "Glass_Corner_Panel",
+		"Toy_Buttons", "Toy_Bluebell", "Toy_Thistle", "Toy_Larkspur", "Toy_Heron", "Toy_Buffalo", "Toy_Damselfly", "Toy_Peregrine", "Toy_Moonbeam", "Toy_Whisper", "Toy_Glacier", "Toy_Meteor",
+		"Blank_Trio", "Blank_High", "Blank_Tall", "Pane_Trio", "Pane_High", "Pane_Tall", "Balcony_Trio", "Balcony_High", "Balcony_Tall", "Low_Blank_Trio", "Low_Pane_Trio", "Corner_High", "Corner_Tall", "Foot_Trio", "Foot_Pair", "Roof_Nine", "Roof_Four", "Brick_Six", "Brick_Trio", "Brick_Tall_Pair", "Tall_Foot",
+		"North_Gable", "North_Gable_Glass", "North_Gallery", "North_Porch", "North_Spire", "Arcade", "Wind_Tower", "Sun_Grid", "Claustra", "Louvres", "Sun_Fins", "Green_Edge", "Plain_Block",
+		"North_Boards", "North_Pane", "Boards_Pane_Tall", "Boards_Pane_High", "Louvres_Six", "Louvres_Tall", "Claustra_Six", "Claustra_Tall", "Sun_Grid_Six", "Sun_Grid_Tall", "Sun_Fins_Six", "Sun_Fins_Tall", "Green_Pair", "Adobe_Window_Tall", "Hut_Blank_Tall",
 	};
 	static_assert(std::size(OTHER) == piece::BODY_CHEST - piece::WINDOW);
 	if (i >= piece::BODY_CHEST && i < piece::COUNT) return {PieceAt(piece::BodyOf((i - piece::BODY_CHEST) % piece::BODY_KINDS)).name + (i < piece::BODY_HEAD ? "_Chest" : "_Head")};
@@ -581,7 +586,7 @@ bool SmallFromAfar(int i)
 {
 	using namespace piece;
 	if (i >= CHIMNEY && i < VANE) return true;
-	for (int k : {DORMER, GARDEN_SHED, GLASS_HOUSE, RAIL_PLAIN, RAIL_TIMBER, RAILING, RAILING_POST, PARAPET_POST, PARAPET_LAMP, CITY_CORNICE_CORNER, CROSS, COPING, BALUSTRADE_POST, HUT_DECK, HUT_DECK_OPEN}) if (i == k) return true;
+	for (int k : {DORMER, GARDEN_SHED, GLASS_HOUSE, RAIL_PLAIN, RAIL_TIMBER, RAILING, RAILING_POST, PARAPET_POST, PARAPET_LAMP, CITY_CORNICE_CORNER, CROSS, COPING, BALUSTRADE_POST, HUT_DECK, HUT_DECK_OPEN, CITY_FOOT, FOOT_TRIO, FOOT_PAIR, MODERN_EDGE, MODERN_EDGE_CORNER}) if (i == k) return true;
 	return false;
 }
 
@@ -597,6 +602,7 @@ bool LiesFlat(int i)
 
 int DetailOf(int i)
 {
+	if (i >= piece::GLASS_PANEL && i < piece::BODY_CHEST) return 0;
 	if (i >= piece::BODY_SUIT_A) return i == piece::VINE || i == piece::STREET_CLOCK ? 2 : 3;
 	if (i >= piece::STATION_BLOCKS) return 0;
 	if (i >= piece::LOAD_BUNKER) return i <= piece::LOAD_VAULT ? 2 : 1;

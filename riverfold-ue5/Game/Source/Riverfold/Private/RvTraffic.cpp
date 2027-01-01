@@ -315,6 +315,8 @@ void ARvWorld::UpdateTraffic(float Delta)
 	TMap<uint32, const FRvTrainView*> Old;
 	if (Earlier) for (const FRvTrainView& T : Earlier->Fleet) Old.Add(T.Id, &T);
 	const std::vector<TrainModel>& Models = TrainModels();
+	static const bool bDressed = RvHas(TEXT("ToyTrains"));
+	const bool bToyTrains = bDressed && RvClimeOf(Moment->Map.get()) == art::Clime::Toy;
 
 	for (const FRvTrainView& T : Moment->Fleet)
 	{
@@ -349,6 +351,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			Car.fill = C.Fill;
 			Car.turned = RvLooksBack(T, c);
 			Car.wire = T.State != TrainState::InDepot;
+			Car.toy = bToyTrains;
 			FVector F = Stand[c].F, B = Stand[c].B, Way = (F - B).GetSafeNormal();
 			if (Way.IsNearlyZero()) continue;
 			/* In a bend each set of wheels follows the track. */
@@ -1280,7 +1283,7 @@ void ARvWorld::AddLife()
 	if (!GLife.Finding.IsValid() && High < 150 && (GLife.Net != Moment->Net || FVector2D::Distance(GLife.At, Eye) > 30))
 	{
 		GLife.Net = Moment->Net; GLife.At = Eye;
-		GLife.Finding = UE::Tasks::Launch(TEXT("RvLife"), [Roads = Moment->Net, Now = Moment, Homes = Moment->Homes, Map = Moment->Map, Year = Moment->Date.year, Layout = Moment->Layout, Shared = Shared, Eye] {
+		GLife.Finding = UE::Tasks::Launch(TEXT("RvLife"), [Roads = Moment->Net, Now = Moment, Homes = Moment->Homes, Towns = Moment->Towns, Map = Moment->Map, Year = Moment->Date.year, Layout = Moment->Layout, Shared = Shared, Eye] {
 		TSharedPtr<FRvLifeFound> Out = MakeShared<FRvLifeFound>();
 		Out->Roads = Roads;
 		/* Doors that open on the pavement, for people who go into a shop or come out of a house: -RvNoFrontDoors. Those behind a garden stay shut. */
@@ -1291,7 +1294,7 @@ void ARvWorld::AddLife()
 		{
 			if (H->empty || H->great != GreatStep::None || H->kind == BuildingKind::Square || H->kind == BuildingKind::Park) continue;
 			const Vec2 Ahead = H->Front();
-			art::TownArt Art = RvTownArt(Shared->World->land, *Roads, *H);
+			art::TownArt Art = RvTownArt(Shared->World->land, *Roads, *H, Towns.get());
 			Art.varied = Art.halls = true; Art.clime = RvClimeOf(Map.get()); Art.dry = Art.clime != art::Clime::Hot || RvDryAt(Shared->World->land, H->p.XY());
 			for (const art::Placement& P : art::BuildTown(Art).still) if (art::IsFrontDoor(P.piece) && P.frame.x.x * Ahead.x + P.frame.x.y * Ahead.y > 0.9 && P.frame.o.z < H->p.z + 1.2) Doors.push_back({P.frame.o.x, P.frame.o.y});
 		}
@@ -1379,7 +1382,7 @@ void ARvWorld::AddLife()
 			static const bool bSitters = RvHas(TEXT("Sitters"));
 			const FRvReading May(*Shared);
 			if (!bSitters || !May || Out->Seats.size() > 24) continue;
-			for (const art::Placement& P : bGreat ? art::BuildGreat(RvGreatArt(Shared->World->land, *H, Map.get(), Year)).still : art::BuildTown(RvTownArt(Shared->World->land, *Roads, *H)).still)
+			for (const art::Placement& P : bGreat ? art::BuildGreat(RvGreatArt(Shared->World->land, *H, Map.get(), Year)).still : art::BuildTown(RvTownArt(Shared->World->land, *Roads, *H, nullptr)).still)
 				if (P.piece == art::piece::BENCH && art::Random(uint64(H->id) * 64 + Out->Seats.size() * 7 + uint64(FMath::Abs(P.frame.o.x * 10))).Chance(0.55)) Out->Seats.push_back(P.frame.Moved({0.02, P.frame.o.y > H->p.y ? 0.35 : -0.35, 0.45}));
 		}
 		return Out;

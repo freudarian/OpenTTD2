@@ -78,6 +78,7 @@ struct GreenArt {
 	uint64_t seed = 0;
 	int year = 1900;
 	bool city = false;                ///< Between flats and offices: a small park. Else also vegetables, washing and animals.
+	bool edge = false;                ///< Where the town ends and the land begins: trees, orchards, vegetables and animals.
 	Folk folk = Folk::City;           ///< Office: often a paved square, and nothing of a village. Country: also the village pump.
 	Clime clime = Clime::Mild;
 	bool dry = true;                  ///< Only for Hot: a desert, and no rainforest.
@@ -86,7 +87,7 @@ struct GreenArt {
 };
 constexpr double GREEN_MOST = 15;     ///< The largest circle.
 constexpr double GREEN_LEAST = 2.6;
-enum class Green : uint8_t { Tree, Flowers, Rest, Orchard, Play, Allotment, Washing, Paddock, Pond, Goals, Music, Meadow, Plaza, Pump, End };
+enum class Green : uint8_t { Tree, Flowers, Rest, Orchard, Play, Allotment, Washing, Paddock, Pond, Goals, Music, Meadow, Plaza, Pump, Grove, End };
 /** What a lawn becomes. The same answer for the same seed. */
 Green GreenOf(const GreenArt &art);
 std::vector<Placement> BuildGreen(const GreenArt &art);

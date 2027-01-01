@@ -144,6 +144,8 @@ Joris chose on 2026-12-31 that a works always takes its cargo, pays for it, and 
 | Desert | 3,937 | 4,238 | 3,998 |
 | Toy world | 3,476 | 5,839 | 3,855 |
 
+Measured once more after the rivals' roads were repaired (c4f2dbdb8), column "Now": 4,096, 4,141, 3,762 and 5,185. All other tables are from before that repair.
+
 **One company of the computer alone from 1950 to 1990**: money in the bank in 1990, and what it had paid for great works of towns until then, in millions:
 
 | Map | Version 42 | Now |

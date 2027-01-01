@@ -43,7 +43,7 @@ static bool SoundTowns(const World &w, std::string &why, bool dug)
 		for (const BuildingPtr &o : all.Near(p - Vec2{100, 100}, p + Vec2{100, 100})) if (o->id != b->id && Overlap(*b, *o, -0.05)) return bad("two buildings overlap", *b, o->id);
 		for (uint32_t id : net->Near(p.x - 70, p.y - 70, p.x + 70, p.y + 70)) {
 			const Edge &e = *net->GetEdge(id);
-			for (size_t k = 0; k < e.line.size(); k++) if (double d = b->Distance(e.line[k]); d < (e.kind == Kind::Road ? RulesOf(e).side : 2.2) && e.z[k] < b->p.z + 4) return bad("a house on a road", *b, d);
+			for (size_t k = 0; k < e.line.size(); k++) if (e.bridge[k] != uint8_t(Bed::Tunnel) || e.z[k] > b->p.z - b->base - 6) if (double d = b->Distance(e.line[k]); d < (e.kind == Kind::Road ? RulesOf(e).side : 2.2) && e.z[k] < b->p.z + 4) return bad("a house on a road", *b, d);
 		}
 		for (const SitePtr &s : *w.Money()->Sites()) if (s->Distance(p) < 1) return bad("a house in an industry", *b, s->id);
 		const bool shaped = b->great != GreatStep::Wished; // Only a plot so far: its ground is made level and its trees go when the work begins.
@@ -182,7 +182,8 @@ static void TestShape()
 	/* A protected house, a frozen district and a station in an empty field. */
 	auto old = w.Cities()->buildings.Near(c - Vec2{90, 90}, c + Vec2{90, 90});
 	std::vector<BuildingPtr> kept;
-	for (const BuildingPtr &b : old) if (!SpecOf(b->kind).once && kept.size() < 6) { kept.push_back(b); w.Do({1, TownCommand{Protect{b->id, Mm(b->p.x), Mm(b->p.y), true}}}, Threads); }
+	w.Service()->Judge(id, 1, 1000);
+	for (const BuildingPtr &b : old) if (!SpecOf(b->kind).once && kept.size() < 6 && w.Do({1, TownCommand{Protect{b->id, Mm(b->p.x), Mm(b->p.y), true}}}, Threads).ok) kept.push_back(b);
 	Vec2 field{};
 	double empty = 0;
 	for (double y = -2500; y <= 2500; y += 250) for (double x = -2500; x <= 2500; x += 250) {
