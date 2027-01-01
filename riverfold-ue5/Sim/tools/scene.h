@@ -92,6 +92,10 @@ static void Record(const std::string &name, const char *what, World &w, int most
 	if (!again) return;
 	for (int i = from; i < tick; i++) again->Step(&threads);
 	Check(Happened(*again, what, p), name + ": and it happens again after that");
+	/* Not from inside a building. */
+	const auto hidden = [&](double way) { const Vec2 back{-Cos(way * PI / 180), -Sin(way * PI / 180)}; for (double s = 2; s < far + 10 && w.Homes(); s += 2) if (w.Homes()->At(p + back * s, 1)) return true; return false; };
+	for (int k = 0; k < 24 && hidden(turn); k++) turn += 15;
+	Check(!hidden(turn), name + ": the camera sees it");
 	Write(name, before);
 	dates[name] = TextOf(w.Money()->Today());
 	Picture(name, what, p, turn, far, slope, (tick - from) * World::STEP + 15, picture, picture.empty() ? "" : "clean", shows);

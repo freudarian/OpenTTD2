@@ -554,6 +554,16 @@ static void Worlds(Climate climate, const std::string &word)
 	Keep(save, w);
 }
 
+/** All roads and tracks so near to a place are high bridges. */
+static bool Decks(const World &w, Vec2 p, double far)
+{
+	int count = 0;
+	for (uint32_t id : w.Net()->Near(p.x - far, p.y - far, p.x + far, p.y + far)) {
+		const Edge &e = *w.Net()->GetEdge(id);
+		for (double s = 0; s <= e.Length(); s += 2) if (const Vec3 q = e.At(s); (q.XY() - p).Length() < far) { if (!e.OnBridge(s) || q.z - w.land.Height(q.x, q.y) < 7) return false; count++; }
+	}
+	return count > 0;
+}
 /** Junctions on bridges. */
 static void OnDecks()
 {
@@ -562,19 +572,20 @@ static void OnDecks()
 	const Vec2 reach = w.Map()->Half() - Vec2{800, 800};
 	int k = 0;
 	/* A bridge of 400 m, 10 m above land without houses, and a second line that starts on it or lies across it. */
-	const auto pair = [&](const std::string &name, Kind kind, Vec2 a, Vec2 b, double up) {
+	const auto pair = [&](const std::string &name, Kind kind, Vec2 a, Vec2 b, double up, Vec2 mid = {}) {
 		for (; k < 20000; k++) {
 			const Vec2 p{(Hash01(k, 1, 46) * 2 - 1) * reach.x, (Hash01(k, 2, 46) * 2 - 1) * reach.y}, far{420, 420};
 			if (!w.Homes()->Near(p - far, p + far).empty() || !w.Net()->Near(p.x - 420, p.y - 420, p.x + 420, p.y + 420).empty() || w.Trees()->Count(p, 60) > 3) continue;
 			const auto line = [&](Vec2 from, Vec2 to, double high) { Draft d; d.kind = kind; d.steady = true; d.a_up = 10000; d.b_up = Mm(high); d.ax = Mm(p.x + from.x); d.ay = Mm(p.y + from.y); d.bx = Mm(p.x + to.x); d.by = Mm(p.y + to.y); return w.Do({1, Build{d}}, Threads).ok; };
 			if (!line({-200, 0}, {200, 0}, 10)) continue;
-			if (line(a, b, up)) return p;
+			/* The price decides what is a bridge: on a hill only the ends were one, and the picture showed a street on the grass. */
+			if (line(a, b, up) && Decks(w, p + mid, 45)) return p;
 			w.Do({1, Undo{}}, Threads);
 		}
 		Check(false, "decks: a place for " + name);
 		return Vec2{};
 	};
-	const Vec2 street = pair("a street", Kind::Road, {0, 0}, {60, -190}, 10), rail = pair("a switch", Kind::Track, {-150, 0}, {190, -60}, 10), cross = pair("a crossing", Kind::Track, {60, -190}, {-60, 190}, 10);
+	const Vec2 street = pair("a street", Kind::Road, {0, 0}, {60, -190}, 10), rail = pair("a switch", Kind::Track, {-150, 0}, {190, -60}, 10, {-90, 0}), cross = pair("a crossing", Kind::Track, {60, -190}, {-60, 190}, 10);
 	for (const Vec2 p : {street, rail}) Check(std::any_of(w.Net()->nodes.begin(), w.Net()->nodes.end(), [&](const auto &n) { return n && n->edges.size() > 2 && (n->p.XY() - p).Length() < 200; }), "decks: the second line joins the first");
 	Shot(save, "46-deck-street", street, 60, 75, -32, "clean", "a street that splits on a bridge, from above: one surface with its lines and pavements" + walls);
 	Shot(save, "46-deck-street-below", street, 35, 26, 20, "clean", "the same junction from below: walls, an underside without holes and square pillars that stand in the ground, and the three bridges begin right behind it");
@@ -680,7 +691,9 @@ static void Tools()
 			refused = true;
 			std::printf("      %d, %d: %s\n", n, j, r.message.c_str());
 			char first[120]; std::snprintf(first, sizeof first, "try 0 %d 0 refused %.2f %.2f %.2f %.2f", int(I::WholeLine), from.x, from.y, to.x, to.y);
-			Shot(save, "46-try-refused", (from + to) * 0.5, TurnOf((to - from).Unit()), (to - from).Length() * 1.5, -45, first, "a whole line that can't be built: a red line to its end, and beside the mouse why not. The game goes on");
+			const Vec2 on = (to - from).Unit();
+			const double high = (to - from).Length() * 1.5; // In the left part of the picture, as in Connects.
+			Shot(save, "46-try-refused", (from + to) * 0.5 - on * high * 0.05 + on.Left() * high * 0.36, TurnOf(on), high, -50, first, "a whole line that can't be built: a red line to its end, and beside the mouse why not. The game goes on");
 		}
 		if (!refused) w.Do({1, Undo{}}, Threads);
 	}
