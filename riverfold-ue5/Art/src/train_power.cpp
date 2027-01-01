@@ -4,6 +4,8 @@
 
 namespace rv::art {
 
+using namespace railyard;
+
 namespace {
 
 using namespace colour;
@@ -40,6 +42,8 @@ void Wheels(Shape &s, std::initializer_list<double> xs, double r, double half, c
 	s.Lathe({0, 0, high + .09}, {{.30, 0}, {.30, .05}, {.18, .10}, {0, .10}}, 20, Steel);
 }
 
+} // namespace
+namespace railyard {
 /** Beams and floor below a body, and a box or a tank in the middle. */
 void Below(Shape &s, double beam, double floor, double tank, double low, const Paint &paint)
 {
@@ -52,7 +56,11 @@ void Below(Shape &s, double beam, double floor, double tank, double low, const P
 	s.Box({-tank + .2, -1.0, low + .001}, {tank - .2, 1.0, low + .05}, paint.Times(.7), .01);
 	for (double k : {-1.0, 1.0}) { for (double x : {-tank * .5, 0.0, tank * .5}) t.Side(s, k, x - .02, x + .02, low + .12, floor - .10, 0, .02, paint.Times(.7)); t.Side(s, k, tank * .62, tank * .62 + .22, floor - .34, floor - .16, .05, .03, Signal); }
 }
+}
+namespace {
 
+} // namespace
+namespace railyard {
 /** Slats that let the air through. */
 void Vent(Shape &s, const Hull &h, double k, double x0, double x1, double z0, double z1, const Paint &slat)
 {
@@ -61,10 +69,14 @@ void Vent(Shape &s, const Hull &h, double k, double x0, double x1, double z0, do
 	const int n = std::max(2, static_cast<int>((z1 - z0) / .085));
 	for (int i = 0; i < n; i++) { const double z = z0 + (i + .5) * (z1 - z0) / n; h.Side(s, k, x0 + .01, x1 - .01, z - .020, z + .020, 0, .032, slat); }
 }
+}
+namespace {
 void Porthole(Shape &s, const Hull &h, double k, double x, double z, double r, const Paint &rim) { h.Side(s, k, x - r - .045, x + r + .045, z - r - .045, z + r + .045, r * .94 + .04, .018, rim); h.Side(s, k, x - r, x + r, z - r, z + r, r * .93, .026, Glass); }
 
+} // namespace
+namespace railyard {
 /** Door of a cab with a window, bars to hold, and steps. */
-void CabDoor(Shape &s, const Hull &h, double k, double x, double low, double high, const Paint &paint, const Paint &rim, double foot = .45)
+void CabDoor(Shape &s, const Hull &h, double k, double x, double low, double high, const Paint &paint, const Paint &rim, double foot)
 {
 	h.Side(s, k, x - .33, x + .33, low, high, .06, .010, Night);
 	h.Side(s, k, x - .31, x + .31, low + .02, high - .02, .05, .016, paint);
@@ -81,9 +93,17 @@ void CabDoor(Shape &s, const Hull &h, double k, double x, double low, double hig
 	for (double z = foot; z < low - .12; z += .30) s.Box({x - .24, y - .11, z}, {x + .24, y + .11, z + .03}, Grey, .008);
 	for (double e : {-.24, .24}) s.Box({x + e - .015, y - .03, foot}, {x + e + .015, y + .03, low - .02}, Black, .005);
 }
+}
+namespace {
 
+} // namespace
+namespace railyard {
 void Horns(Shape &s, V3 at) { for (double y : {-.10, .10}) { const Placed p(s, FaceForward(s.at.Moved(at + V3{0, y, 0}))); s.Lathe({0, 0, 0}, {{0, 0}, {.03, .01}, {.025, .16}, {.04, .26 + y * .4}, {.075, .33 + y * .4}, {.05, .33 + y * .4}, {0, .24 + y * .4}}, 14, Brass); } s.Box(at + V3{.02, -.14, -.10}, at + V3{.10, .14, -.02}, Black, .01); }
+}
+namespace {
 
+} // namespace
+namespace railyard {
 /** Fan below a grille, on a flat place of a roof. */
 void Fan(Shape &s, double x, double y, double z, double r)
 {
@@ -93,8 +113,12 @@ void Fan(Shape &s, double x, double y, double z, double r)
 	for (double q : {.35, .7}) { std::vector<V3> ring; for (int i = 0; i <= 28; i++) { const double t = 2 * Pi * i / 28; ring.push_back({x + r * q * std::cos(t), y + r * q * std::sin(t), z + .062}); } s.Tube(ring, .008, .008, 5, Silver); }
 	for (int i = 0; i < 3; i++) { const double t = Pi * i / 3; s.Bar({x - r * std::cos(t), y - r * std::sin(t), z + .056}, {x + r * std::cos(t), y + r * std::sin(t), z + .056}, .010, .010, 5, Silver, false); }
 }
+}
+namespace {
 void Exhaust(Shape &s, double x, double z, double wide) { for (double y : {-.14, .14}) { s.Box({x - wide, y - .09, z - .10}, {x + wide, y + .09, z + .10}, Black.Times(1.2), .03); s.Box({x - wide + .04, y - .05, z + .098}, {x + wide - .04, y + .05, z + .106}, Night, .002); } }
 
+} // namespace
+namespace railyard {
 /** Lamps, buffers and a plough, at both ends. `u` and `z` are their place on the end. */
 void Lights(Shape &s, const Hull &h, bool back, double u, double z, double r, const Paint &shell, bool pairs)
 {
@@ -104,6 +128,10 @@ void Lights(Shape &s, const Hull &h, bool back, double u, double z, double r, co
 		if (pairs) { const V3 at2 = h.P(h.OnEnd(u - r * 2.3, z, back), z, k); RoundLamp(s, at2 + V3{back ? -.02 : .02, 0, 0}, r * .75, .14, shell, Red, back); }
 	}
 }
+}
+namespace {
+} // namespace
+namespace railyard {
 void Plough(Shape &s, double x, const Paint &paint)
 {
 	for (double e : {1.0, -1.0}) {
@@ -116,6 +144,8 @@ void Plough(Shape &s, double x, const Paint &paint)
 		}
 	}
 }
+}
+namespace {
 
 void Lantern(Shape &s)
 {
@@ -414,6 +444,8 @@ void Breeze(Shape &s)
 
 /** Glass-like foot that keeps the current away from a roof. */
 void Insulator(Shape &s, V3 at, double high) { const Paint pot = Made(Surface::Plain, 0x9C4B2E, .3); for (int i = 0; i < 3; i++) { const double z = at.z + high * i / 3, h = high / 3; s.Lathe({at.x, at.y, z}, {{.035, 0}, {.07, h * .35}, {.075, h * .5}, {.035, h * .85}, {.035, h}}, 12, pot); } }
+} // namespace
+namespace railyard {
 /** Copper bar along a roof, and what belongs to it. */
 void RoofLine(Shape &s, double x0, double x1, double z)
 {
@@ -421,8 +453,14 @@ void RoofLine(Shape &s, double x0, double x1, double z)
 	for (int i = 0; i <= n; i++) Insulator(s, {x0 + (x1 - x0) * i / n, .0, z}, .22);
 	s.Bar({x0 - .1, 0, z + .235}, {x1 + .1, 0, z + .235}, .020, .020, 8, Copper);
 }
+}
+namespace {
+} // namespace
+namespace railyard {
 /** Boards to walk on, along both sides of a roof. */
 void RoofPath(Shape &s, double x, double y, double z) { for (double k : {-1.0, 1.0}) { s.Box({-x, k * y - .13, z}, {x, k * y + .13, z + .035}, Oak, .008); for (int i = 0; i < 5; i++) { const double a = -x + .2 + i * (2 * x - .4) / 4; s.Box({a - .03, k * y - .10, z - .14}, {a + .03, k * y + .10, z}, Black, .006); } } }
+}
+namespace {
 
 /** Small bell of a flower that hangs down, on a side. */
 void Bell(Shape &s, V3 at, double k, double size, const Paint &paint) { s.Bar(at, at + V3{size * .15, 0, -size}, size * .22, size * .48, 10, paint); s.Bar(at + V3{size * .15, 0, -size}, at + V3{size * .17, 0, -size * 1.12}, size * .48, size * .60, 10, paint.Times(1.15)); s.Bar(at + V3{-size * .7, k * -.004, size * .7}, at, .008, .010, 5, Made(Surface::Plain, 0x5E8F35, .6)); }

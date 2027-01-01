@@ -2,8 +2,10 @@
 #include "look.h"
 #include "rvui/together.h"
 #include "rvui/first.h"
+#include "rvui/lessons.h"
 #include "rvui/trial.h"
 #include "rvui/vehicles.h"
+#include "../src/garage.h"
 
 namespace rvui {
 
@@ -248,6 +250,79 @@ static void Play(Screen &screen, Trial::Line line, const std::function<void(int 
 	Check(false, std::string("it never ends: ") + Trial::NameOf(line));
 }
 
+/** A player who does only what the strip says: presses the button with the light, clicks on the light on the land, and chooses a model in the shop. */
+static void Follow(Lesson lesson)
+{
+	const Course &course = CourseOf(lesson);
+	const Parallel threads = Threads;
+	const NewWorld made = WorldFor(lesson);
+	World w(made.make(threads), threads);
+	const std::string wrong = made.then ? made.then(w, threads) : "";
+	Check(wrong.empty(), std::string(course.name) + ": its world is made " + wrong);
+	w.Do({1, Settle{}}, threads);
+	w.changed.clear();
+	Screen screen{w, {}, {}, {}, {}, {}, {}, {}, {}};
+	screen.me.company = 1; screen.me.player = 1; screen.me.taste = std::make_shared<Taste>();
+	if (lesson == Lesson::Signals) {
+		for (int i = 0; i < World::MONTH * 6; i++) { w.Step(&threads); w.changed.clear(); }
+		size_t drive = 0, wait = 0;
+		for (const auto &[id, t] : w.Rail()->trains) (t.Moves() ? drive : wait) += !t.stopped;
+		Check(drive == 1 && wait == 1, "without signals one train drives, and the other waits in the depot for half a year");
+	}
+	FirstLine first;
+	first.lesson = lesson;
+	std::string last;
+	int clicks = 0, still = 0, lit = 0;
+	const uint64_t began = w.tick;
+	for (;;) {
+		const Trial::View v = screen.View();
+		const NextStep s = first.Look(w, screen.me, v.hand, v.open);
+		if (s.text != last) {
+			std::printf("     %s\n", s.text.c_str()); last = s.text; still = 0;
+#ifdef PAGES
+			static Atlas atlas;
+			static int number = 0;
+			atlas.Set(2, rv::art::Mood::Day);
+			const Page strip = StripPage(s, {}, atlas);
+			if (const std::string bad = Crooked(strip, nullptr); !bad.empty()) Check(false, "the strip: " + bad);
+			if (const char *folder = std::getenv("RV_PNG")) { Canvas canvas(int(strip.wide * 2), int(strip.high * 2), 0x7E9A5Au); Draw(canvas, atlas, strip, nullptr, {}, 0, 0); canvas.Write(std::string(folder) + "/strip-" + std::to_string(++number) + ".png"); }
+#endif
+		}
+		if (s.done) break;
+		/* Time passes while somebody reads and clicks. */
+		const bool waits = s.step == NextStep::At::Rides;
+		for (int i = 0; i < (waits ? 200 : 20); i++) { w.Step(&threads); w.changed.clear(); }
+		if (s.text.empty() || ++still > (waits ? 400 : 12)) { Check(false, std::string(course.name) + ": it goes on after \"" + s.text + "\" " + screen.said); return; }
+		if (waits) continue;
+		clicks++;
+		const auto shop = std::find_if(screen.open.begin(), screen.open.end(), [](const Ask &a) { return a.window == Window::Shop; });
+		if (s.bar != Window::None) screen.bench.Open(w, screen.me, s.bar);
+		else if (s.step == NextStep::At::Buy && shop != screen.open.end() && s.text.find("choose ") == std::string::npos) {
+			/* What to buy is the choice of the player: the first one that fits. */
+			const Kind kind = Kind(shop->kind);
+			const size_t has = shop->filter.size() > BASKET ? shop->filter.size() - BASKET : 0;
+			const Cargo load = lesson == Lesson::Freight || lesson == Lesson::Railway ? Cargo::Grain : Cargo::People;
+			const auto sheds = ShedsOf(w, kind, 1);
+			int model = -1;
+			for (size_t n = 0; n < ModelsOf(kind) && model < 0; n++) if (const Model m = ModelOf(kind, uint16_t(n)); NotHere(w, 1, sheds.back(), uint16_t(n)).empty() && (kind == Kind::Train && !has ? m.leads && m.partner < 0 : m.load == load)) model = int(n);
+			if (shop->Filter(SHOWN) != model + 1) screen.Press([&](const Act &a) { return a.commands.empty() && a.go && a.go->window == Window::Shop && a.go->Filter(SHOWN) == model + 1 && a.go->filter.size() >= BASKET; });
+			else if (kind == Kind::Train && has < 5) screen.Press([&](const Act &a) { return a.commands.empty() && a.go && a.go->window == Window::Shop && a.go->filter.size() == BASKET + has + 1; });
+			else screen.Press(s.press);
+		}
+		else if (s.press) { if (!screen.Press(s.press)) { Check(false, std::string(course.name) + ": there is no such button: " + s.text); return; } }
+		else if (s.at && screen.Now()) { lit++; screen.Click(*s.at); }
+		else if (s.at) {
+			for (const Kind k : {Kind::Road, Kind::Train, Kind::Ship, Kind::Plane}) for (const Shed &d : ShedsOf(w, k, 1)) if ((d.p - *s.at).Length() < 30) { Ask a = screen.me; a.window = Window::Shed; a.kind = uint8_t(k); a.about = d.id; screen.Show(a); }
+		}
+		else if (s.step == NextStep::At::Free) screen.Escape();
+		else { Check(false, std::string(course.name) + ": it shows where to click: " + s.text); return; }
+	}
+	Check(true, std::string(course.name) + ": done by following the light");
+	std::printf("     %d clicks, %d of them on the land, %.1f minutes\n", clicks, lit, double(w.tick - began) * World::STEP / 60);
+	first.over = true;
+	Check(first.Look(w, screen.me, nullptr, {}).text.empty(), "after it there is no more help");
+}
+
 /** The same clicks by somebody who joined the game of another player, over a real line inside this computer: every command goes to the host first. */
 static void PlayAsGuest(std::unique_ptr<World> world, Trial::Line line)
 {
@@ -321,6 +396,9 @@ int main(int argc, char **argv)
 		if (beside) std::printf("     the longest look beside the world: %.0f ms\n", screen.longest);
 		if (beside) { std::sort(screen.slow.rbegin(), screen.slow.rend()); for (size_t n = 0; n < screen.slow.size() && n < 4; n++) std::printf("     %.1f ms: %s\n", screen.slow[n].first, screen.slow[n].second.c_str()); }
 	}
+	static const char *const LESSONS[] = {"", "learn_bus", "learn_freight", "learn_railway", "learn_signals", "learn_ship", "learn_aircraft"};
+	static_assert(std::size(LESSONS) == size_t(Lesson::COUNT));
+	for (int i = 1; i < int(Lesson::COUNT); i++) if (part == LESSONS[i]) Follow(Lesson(i));
 	/* The first map: a bus line, and then the lesson of the railway. */
 	if (part == "lesson") {
 		w = std::make_unique<World>(TheFirstGame(Threads), Threads);

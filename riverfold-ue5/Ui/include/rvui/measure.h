@@ -28,7 +28,7 @@ struct Riding {
 	std::string name;                      ///< "Blue Arrow". Empty: nothing on sale can use it.
 };
 /** The train or road vehicle that this company bought last, or an ordinary one of this year. Ask it when somebody begins to draw, not for each place of the mouse. */
-Riding RidingOn(const rv::World &world, uint8_t company, rv::Kind kind);
+Riding RidingOn(const rv::World &world, uint8_t company, rv::Kind kind, rv::Rail rail);
 /** What travellers would see along it, and what they pay more for that, with a sign on each stretch that is worth it. One look for each 100 m, of 0.1 ms. @param woods World::Trees(), or null. */
 void AddView(Preview &preview, const std::vector<const rv::Plan *> &plans, const rv::Terrain &land, const rv::Woods *woods);
 /** How long it takes over these pieces, one after the other, and what holds it up: two facts and a mark. */

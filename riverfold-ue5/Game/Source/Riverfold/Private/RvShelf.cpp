@@ -7,11 +7,16 @@
 #include "Engine/Texture2D.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformMemory.h"
+#include "HAL/PlatformMisc.h"
 #include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/Paths.h"
 #include "Tasks/Task.h"
 #include "rv/addon.h"
+#include "rvart/plane.h"
+#include "rvart/road.h"
+#include "rvart/ship.h"
+#include "rvart/train.h"
 #include "rvui/shelf.h"
 #include "rvui/kept.h"
 #include "rvui/start.h"
@@ -56,8 +61,10 @@ namespace
 	void Speak()
 	{
 		const uint32 About = rvui::TongueOf(RvShelf(), GTongue);
-		GSpoken = About ? std::make_shared<const rv::Language>(GShelf.languages[About - 1]) : nullptr;
+		GSpoken = nullptr;
+		if (About) { auto Next = std::make_shared<rv::Language>(GShelf.languages[About - 1]); rvui::Finish(*Next, GRvTaste.style); GSpoken = Next; }
 		GSpeaker.Use(GSpoken);
+		GRvTaste.tongue = GSpoken; // The search of the help looks in the words that the player reads.
 	}
 }
 
@@ -83,7 +90,7 @@ void RvReadShelf()
 {
 	std::vector<std::string> Problems;
 	rvui::Shelf Now = rvui::ReadShelf(Places(), Problems);
-	if (GShelfIsRead) { Now.settings = GShelf.settings; Now.towns = GShelf.towns; Now.map = GShelf.map; Now.sketch = GShelf.sketch; }
+	if (GShelfIsRead) { Now.settings = GShelf.settings; Now.towns = GShelf.towns; Now.map = GShelf.map; Now.sketch = GShelf.sketch; Now.lands = GShelf.lands; }
 	GShelf = std::move(Now);
 	GShelf.memory = double(FPlatformMemory::GetConstants().TotalPhysical) / (1024.0 * 1024 * 1024);
 	GShelfIsRead = true;
@@ -120,12 +127,17 @@ void RvKeepShelf(bool bWrite, bool bTesting)
 /* ---------------------------------------------------------------- Languages */
 
 uint32 RvTongue() { return rvui::TongueOf(RvShelf(), GTongue); }
-void RvSpeak(uint32 About)
+static void Choose(uint32 About)
 {
+	/* Money and numbers as they are written there, unless the player chose something else. */
+	const bool bUsual = GRvTaste.style == rvui::StyleOf(GSpoken.get());
 	GTongue = rvui::KeyOfTongue(RvShelf(), About);
 	Speak();
-	RvKeepLoud(true);
+	if (const rvui::Style Theirs = rvui::StyleOf(GSpoken.get()); bUsual && !(GRvTaste.style == Theirs)) { GRvTaste.style = Theirs; Speak(); }
 }
+void RvSpeak(uint32 About) { Choose(About); RvKeepLoud(true); }
+/** The first start: the language of this computer, when there is one. The main menu has a button to choose another. */
+void RvFirstTongue() { if (GTongue.empty()) Choose(uint32(rv::Suits(RvShelf().languages, TCHAR_TO_UTF8(*FPlatformMisc::GetDefaultLanguage())) + 1)); }
 
 /** In the language of the player, once: a text that was said already stays as it is. */
 FString RvSay(const FString& Text)
@@ -141,7 +153,9 @@ FString RvStyled(const FString& Text)
 	if (GRvTaste.style == rvui::Style() || Text.Contains(SAID)) return Text;
 	return Words(rvui::Written(GRvTaste.style, std::string(TCHAR_TO_UTF8(*Text))));
 }
-FString RvOwn(const FString& Text) { return RvSay(RvStyled(Text)); }
+FString RvOwn(const FString& Text) { return RvSay(GSpoken ? Text : RvStyled(Text)); } // A language writes money and dates itself.
+/** After another way to write money and dates. */
+void RvRestyle() { if (GSpoken) Speak(); }
 
 std::string RvSpoken(const std::string& Text) { return GSpeaker.Say(Text); }
 bool RvIsEnglish() { return GSpeaker.English(); }
@@ -175,7 +189,12 @@ int32 RvAddOnCount() { rv::Preset Last; return !GAddOns.empty() && rv::ReadPrese
 /** For the next game. The GameLoop puts them in place when the last world is gone, and tells it when they do not work together. */
 std::vector<rv::UsedAddOn> RvChosenAddOns() { return rvui::ChosenOf(RvShelf(), AddOnAsk(rvui::Ask())); }
 
-int32 RvDrawn(rv::Good What, int32 Number) { return rvui::DrawnAs(rv::Goods(), What, Number); }
+int32 RvDrawn(rv::Good What, int32 Number)
+{
+	/* A newer vehicle whose model is not made yet is drawn as the older one that is most like it. */
+	const int32 End = What == rv::Good::Train ? int32(rv::art::Car::End) : What == rv::Good::Road ? int32(rv::art::Road::End) : What == rv::Good::Ship ? int32(rv::art::Boat::End) : What == rv::Good::Aircraft ? int32(rv::art::Plane::End) : MAX_int32;
+	return rvui::DrawnAs(rv::Goods(), What, Number, End);
+}
 
 /* ---------------------------------------------------------------- Their windows */
 
@@ -193,6 +212,7 @@ void ARvPlayer::ShowShelf(rvui::Window Which, bool bToggle)
 void ARvPlayer::ShelfChoice(rvui::Ask& Ask, bool bSameWindow)
 {
 	if (Ask.window == rvui::Window::Languages) { if (bSameWindow) { if (Ask.about != RvTongue()) RvSpeak(Ask.about); } else Ask.about = RvTongue(); }
+	if (Ask.window == rvui::Window::Finds && !bSameWindow) LookForFinds();
 	if (Ask.window == rvui::Window::Scores) RvFillBest(); // A game may have ended since the shelf was read.
 	if (Ask.window == rvui::Window::AddOns) { if (bSameWindow) KeepAddOns(Ask); else Ask = AddOnAsk(Ask); } // From the window for a new game it opens with the add-ons that were chosen the last time.
 }
@@ -206,7 +226,7 @@ rv::Result ARvPlayer::ShelfDo(const rv::Command& Command)
 	return Out;
 }
 
-TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> RvShelfSheet(const rvui::Ask& Ask) { return MakeShared<rvui::Sheet, ESPMode::ThreadSafe>(rvui::Make(RvShelf(), Ask)); }
+TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> RvShelfSheet(const rvui::Ask& Ask) { return MakeShared<rvui::Sheet, ESPMode::ThreadSafe>(Ask.window == rvui::Window::Finds ? RvFindsSheet(Ask) : rvui::Make(RvShelf(), Ask)); }
 
 /** Act::keep with a list of add-ons. Empty: it is kept. */
 FString RvKeepList(const rvui::Keep& Keep) { return Words(rvui::KeepList(RvShelf(), Places().lists, Keep)); }
@@ -240,8 +260,11 @@ namespace
 		UE::Tasks::TTask<std::shared_ptr<const rvui::Sketch>> Task;
 		std::shared_ptr<std::atomic<bool>> Stop;
 		uint64 Of = 0, Failed = 0;
+		UE::Tasks::TTask<std::shared_ptr<const rvui::Image>> Lands; ///< The small pictures of the ready-made lands, once.
+		std::shared_ptr<std::atomic<bool>> StopLands;
 	};
 	FRvSketching GSketching;
+	void SketchMany(int Count, const std::function<void(int)>& Work) { ParallelFor(Count, [&](int32 i) { Work(i); }, EParallelForFlags::BackgroundPriority); }
 }
 
 /** In each frame. The old picture stays until the new one is ready. */
@@ -249,8 +272,15 @@ void ARvPlayer::WatchSketch()
 {
 	FRvSketching& G = GSketching;
 	const bool bOpen = Panes.ContainsByPredicate([](const FPane& P) { return P.bShelf && P.Ask.window == rvui::Window::NewGame; });
-	if (!bOpen && !G.Task.IsValid()) return;
+	if (!bOpen && !G.Task.IsValid() && !G.Lands.IsValid()) return;
 	rvui::Shelf& Shelf = RvShelf();
+	static const bool bOnce = [] { RvBeforeEnd([] {
+		if (GSketching.Task.IsValid()) GSketching.Stop->store(true);
+		if (GSketching.Lands.IsValid()) { GSketching.StopLands->store(true); GSketching.Lands.Wait(); GSketching.Lands = {}; }
+		if (GSketching.Task.IsValid()) { GSketching.Task.Wait(); GSketching.Task = {}; }
+	}); return true; }();
+	(void)bOnce;
+	if (G.Lands.IsValid() && G.Lands.IsCompleted()) { Shelf.lands = G.Lands.GetResult(); G.Lands = {}; SendShelf(); }
 	const uint64 Want = rvui::KeyOf(Shelf.map);
 	if (G.Task.IsValid())
 	{
@@ -260,14 +290,17 @@ void ARvPlayer::WatchSketch()
 		G.Task = {};
 		if (Made) { Shelf.sketch = Made; SendShelf(); } else if (!G.Stop->load()) G.Failed = G.Of;
 	}
+	/* First the land of now, and then the pictures of all others. */
+	if (bOpen && !Shelf.lands && !G.Lands.IsValid() && !G.Task.IsValid() && Shelf.sketch && Shelf.sketch->key == Want)
+	{
+		G.StopLands = std::make_shared<std::atomic<bool>>(false);
+		G.Lands = UE::Tasks::Launch(TEXT("RvLands"), [Stop = G.StopLands]() { return rvui::DrawLands(SketchMany, [Stop](const char*, double) { return !Stop->load(); }); }, UE::Tasks::ETaskPriority::BackgroundNormal);
+	}
 	if (!bOpen || Want == G.Failed || (Shelf.sketch && Shelf.sketch->key == Want) || !Shelf.map.Problem().empty()) return;
-	static const bool bOnce = [] { RvBeforeEnd([] { if (GSketching.Task.IsValid()) { GSketching.Stop->store(true); GSketching.Task.Wait(); GSketching.Task = {}; } }); return true; }();
-	(void)bOnce;
 	G.Of = Want;
 	G.Stop = std::make_shared<std::atomic<bool>>(false);
 	G.Task = UE::Tasks::Launch(TEXT("RvSketch"), [Map = Shelf.map, Stop = G.Stop]() {
-		const rv::Parallel Many = [](int Count, const std::function<void(int)>& Work) { ParallelFor(Count, [&](int32 i) { Work(i); }, EParallelForFlags::BackgroundPriority); };
-		return rvui::DrawSketch(Map, Many, [Stop](const char*, double) { return !Stop->load(); });
+		return rvui::DrawSketch(Map, SketchMany, [Stop](const char*, double) { return !Stop->load(); });
 	}, UE::Tasks::ETaskPriority::BackgroundNormal);
 }
 
@@ -275,24 +308,31 @@ void ARvPlayer::WatchSketch()
 void ARvHud::DrawImage(const rvui::Image& Image, const FBox2D& Box, const FBox2D& Uv)
 {
 	if (Image.wide <= 0 || Image.high <= 0 || Image.pixels.size() != size_t(Image.wide) * size_t(Image.high)) return;
-	if (!ImageTexture || ImageTexture->GetSizeX() != Image.wide || ImageTexture->GetSizeY() != Image.high)
+	/* The place that has it already, or the one that was not needed for the longest time. */
+	constexpr int32 Most = UE_ARRAY_COUNT(ImageShown);
+	ImageTextures.SetNum(Most);
+	int32 At = 0;
+	for (int32 i = 1; i < Most; i++) if (ImageShown[At] != Image.key && (ImageShown[i] == Image.key || ImageSeen[i] < ImageSeen[At])) At = i;
+	TObjectPtr<UTexture2D>& Texture = ImageTextures[At];
+	ImageSeen[At] = GFrameCounter;
+	if (!Texture || Texture->GetSizeX() != Image.wide || Texture->GetSizeY() != Image.high)
 	{
-		ImageTexture = UTexture2D::CreateTransient(Image.wide, Image.high, PF_B8G8R8A8);
-		if (!ImageTexture) return;
-		ImageTexture->SRGB = true;
-		ImageTexture->Filter = TF_Bilinear;
-		ImageTexture->AddressX = ImageTexture->AddressY = TA_Clamp;
-		ImageShown = 0;
+		Texture = UTexture2D::CreateTransient(Image.wide, Image.high, PF_B8G8R8A8);
+		if (!Texture) return;
+		Texture->SRGB = true;
+		Texture->Filter = TF_Bilinear;
+		Texture->AddressX = Texture->AddressY = TA_Clamp;
+		ImageShown[At] = 0;
 	}
-	if (ImageShown != Image.key && ImageTexture->GetPlatformData())
+	if (ImageShown[At] != Image.key && Texture->GetPlatformData())
 	{
 		/* 0xAARRGGBB lies in memory as blue, green, red, alpha: the same as the texture. */
-		FTexture2DMipMap& Mip = ImageTexture->GetPlatformData()->Mips[0];
+		FTexture2DMipMap& Mip = Texture->GetPlatformData()->Mips[0];
 		if (void* Data = Mip.BulkData.Lock(LOCK_READ_WRITE)) FMemory::Memcpy(Data, Image.pixels.data(), Image.pixels.size() * sizeof(uint32));
 		Mip.BulkData.Unlock();
-		ImageTexture->UpdateResource();
-		ImageShown = Image.key;
+		Texture->UpdateResource();
+		ImageShown[At] = Image.key;
 	}
 	const FVector2D Size = Box.GetSize(), Part = Uv.GetSize();
-	DrawTexture(ImageTexture, Box.Min.X, Box.Min.Y, Size.X, Size.Y, Uv.Min.X, Uv.Min.Y, Part.X, Part.Y, FLinearColor::White, BLEND_Opaque);
+	DrawTexture(Texture, Box.Min.X, Box.Min.Y, Size.X, Size.Y, Uv.Min.X, Uv.Min.Y, Part.X, Part.Y, FLinearColor::White, BLEND_Opaque);
 }

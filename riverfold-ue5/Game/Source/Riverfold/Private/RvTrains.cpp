@@ -181,7 +181,7 @@ void ARvPlayer::UseRails(const FVector2D& At)
 
 static rvui::Kind KindOfId(uint32 Id) { static const rvui::Kind Kinds[] = {rvui::Kind::Train, rvui::Kind::Road, rvui::Kind::Ship, rvui::Kind::Plane}; return Kinds[RvFleetOf(Id)]; }
 
-bool ARvPlayer::Honk(uint32 Found)
+bool ARvPlayer::Honk(uint32 Found, bool bOnlyAsks)
 {
 	const FRvMoment& Now = World->Now();
 	Noted N;
@@ -195,12 +195,13 @@ bool ARvPlayer::Honk(uint32 Found)
 		N.p = {T.Cars[0].Front.X, T.Cars[0].Front.Y, T.Cars[0].Front.Z};
 	}
 	for (const FRvShipView& V : Now.Ships) if (V.Id == Found) { N.sound = Sound::ShipHorn; N.timbre = CallOf(ShipModels()[V.Model], Found); N.p = {V.P.X, V.P.Y, 0}; }
+	for (const FRvRoadView& V : Now.Wheels) if (V.Id == Found && !V.bCar && V.Holds.Num() && !RoadModels()[V.Model].tram) { N.sound = Sound::RoadHorn; N.timbre = CallOf(RoadModels()[V.Model], Found); N.p = {V.Holds[0].X, V.Holds[0].Y, V.Holds[0].Z}; }
 	if (N.sound == Sound::COUNT) return false;
-	World->SoundOnce(N);
+	if (!bOnlyAsks) World->SoundOnce(N);
 	return true;
 }
 
-/** A click on the train or ship that is already chosen: it answers with its whistle or horn. */
+/** A click on the train, ship, bus or truck that is already chosen: it answers with its whistle or horn. */
 void ARvPlayer::Greet(uint32 Found) { if (Found && Found == Chosen && Shows(rvui::Window::Vehicle)) Honk(Found); }
 
 const FRvTrainInfo* ARvPlayer::Info(uint32 Id) const
@@ -217,7 +218,7 @@ void ARvPlayer::Press(const FRvButton& B)
 		case ERvAct::Close: ChooseTool(RvLook); Sheet = RvNoSheet; break;
 		case ERvAct::Ui: PressUi(B.Value); break;
 		case ERvAct::Bar: OpenBar(B.Value); break;
-		case ERvAct::NoHelp: StopHelp(); break;
+		case ERvAct::NoHelp: if (B.Value) MoreHelp(); else StopHelp(); break;
 		case ERvAct::News: PressTicker(); break;
 		case ERvAct::UiGive: GiveUi(B.Value); break;
 		default: PressSheet(B);
@@ -252,7 +253,7 @@ void ARvHud::DrawRails(ARvPlayer& P, float S)
 	float Y = 14 * S;
 	const FRvAnswer* A = P.World->Answer();
 	/* Why it cannot be built, in full: over as many lines as it needs. */
-	const FString Short = A && A->bOk ? Text(rvui::Written(GRvTaste.style, P.World->Now().Purse.Words(A->Cost))) : FString(); // Or how much money is missing.
+	const FString Short = A && A->bOk ? Text(rvui::Written(GRvTaste, P.World->Now().Purse.Words(A->Cost))) : FString(); // Or how much money is missing.
 	const TArray<FString> Why = A && (!A->bOk || !Short.IsEmpty()) ? Wrap(RvOwn(A->bOk ? Short : A->Problem), W - 28 * S, Font, S) : TArray<FString>();
 	const int32 Rows = (P.Tool == RvStation ? (P.StopSort == 0 ? 6 : P.StopSort >= 8 ? 3 : P.StopSort >= 3 ? 2 : 1) : P.Tool == RvSignal ? 4 : 1) + (A ? 3 : 1) + FMath::Max(0, Why.Num() - (Short.IsEmpty() ? 1 : 0));
 	PaperBox(X, Y, W, (48 + Rows * 21) * S);

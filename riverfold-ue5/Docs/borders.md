@@ -106,7 +106,7 @@ Tunnel mouths: `MouthsIn(net, low, high)` gives each end of a tunnel in the open
 - `Draft::beside = Parallel` follows the tracks from the place nearest to a to the place nearest to b, through all bends and switches, at the distance `apart` (millimetres to the right, less than 0 to the left). When it begins where an earlier parallel track ended, it goes on from there. For a third track, draw beside the second one.
 - `Beside::Loop` also leaves the track at a and joins it again at b: a passing loop. It needs about 160 m.
 - From one track to the other: an ordinary draft from a point on the first to a point on the second, about 60 m further on.
-- `SlipsAt(net, place, both)` gives the drafts for a single or a double slip where two tracks cross. Build them with one command.
+- `SlipsAt(net, place, both)` gives the drafts for a single or a double slip where two tracks cross. Build them with one command. The button "Slip" on the railway bar (`BarItem::Slip`) does that: one click where two tracks cross, with both curves, or the one or the other.
 - `Build::more` holds drafts that belong together: all of them are built, or nothing. One `Undo` takes them all back, or nothing when something stands in the way: the pieces are one entry in `past`. `MakePlans` makes the preview.
 - Undoing a road or track that joins a busy one leaves everybody on the old one in place (`Past::joined`, `Rejoin` in traffic.cpp). It is refused while a vehicle is on the new piece, or has its way there already.
 - `Redo` does again what `Undo` took back, for the same minute of play. After something new it is empty.

@@ -4,14 +4,14 @@
 #include "rv/route.h"
 #include "rv/save.h"
 
-static World NewWorld(uint32_t seed, int size, int rivals, int nature, int skill = 1)
+static World NewWorld(uint32_t seed, int size, int rivals, int nature, int skill = 1, int year = 1950, int sea = 0)
 {
 	MapChoices c;
 	c.rules = LandRules();
-	c.seed = seed; c.width = c.depth = size; if (nature == 5) c.sea = 45;
+	c.seed = seed; c.width = c.depth = size; if (sea || nature == 5) c.sea = sea ? sea : 45;
 	NewGame g;
 	g.map = MapPlan::Make(c, Threads);
-	g.settings[Setting::FirstYear] = 1950;
+	g.settings[Setting::FirstYear] = year;
 	g.settings[Setting::Rivals] = rivals; g.settings[Setting::RivalMonths] = 1; g.settings[Setting::RivalNature] = nature; g.settings[Setting::RivalSkill] = skill;
 	return World(g, Threads);
 }
@@ -628,9 +628,100 @@ static void TestMail()
 	Check(!has(people) && has(mail) && w.Roads()->Plan()->yards.contains(yard) && w.Stops()->all.contains(stops[0]) && w.Stops()->all.contains(stops[1]), "the buses go, and the van keeps the stops and the depot");
 }
 
+/** So much money, and the books agree with it. */
+static void Rich(World &w, uint8_t company, int64_t cash) { Company &c = const_cast<Economy &>(*w.Money()).companies.at(company); c.years.back().start += cash - c.cash; c.cash = cash; }
+
+/** A rich railway company sells its trains when they are home, lays a monorail in the place of its track, and as many new trains leave. */
+static void TestRenews()
+{
+	World w = NewWorld(3, 8, 2, 4, 1, 1985);
+	auto find = [&](uint32_t id) { const RivalLine *out = nullptr; for (auto &[company, r] : w.Others().all) for (const RivalLine &l : r.lines) if (!out && l.kind == RivalLine::Kind::Train && !l.closing && !l.vehicles.empty() && (id ? l.id == id : l.rail == Rail::Plain)) out = &l; return out; };
+	const RivalLine *line = nullptr;
+	for (int month = 0; month < 60 && !(line = find(0)); month++) Run(w, World::MONTH);
+	Check(line, "a railway with plain track");
+	if (!line) return;
+	const uint32_t id = line->id;
+	std::vector<uint32_t> old = line->vehicles;
+	bool same = true, half = false;
+	std::string why;
+	for (int part = 0; part < 200 && line && (line->rail == Rail::Plain || line->vehicles == old); part++) {
+		old = line->vehicles;
+		for (auto &[company, r] : w.Others().all) Rich(w, company, 10000000000);
+		Run(w, World::MONTH / 4);
+		line = find(id);
+		if (!line || half || line->rail == Rail::Plain || line->vehicles != old) continue;
+		half = true; // It has decided, and its trains are on their way home. Who joins now does the same.
+		auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
+		if (copy) { Run(w, World::MONTH); Run(*copy, World::MONTH); }
+		same = copy && copy->Digest() == w.Digest();
+		line = find(id);
+	}
+	Check(line && line->rail > Rail::Plain, "it chooses a better kind of track", line ? double(line->rail) : -1);
+	Check(half && same, "a copy from halfway goes on in the same way " + why);
+	if (!line || line->rail == Rail::Plain) return;
+	Check(line->vehicles != old && line->vehicles.size() >= old.size(), "as many new trains as before", double(line->vehicles.size()));
+	int plain = 0;
+	for (Vec2 p : line->track) if (const Hit h = w.Net()->Nearest(p, 5, Kind::Track); h.edge) plain += w.Net()->GetEdge(h.edge)->rail != line->rail;
+	Check(plain == 0, "all of its track has changed", plain);
+	Run(w, World::MONTH * 18);
+	line = find(id);
+	int64_t earned = 0;
+	if (line) for (uint32_t v : line->vehicles) if (auto t = w.Rail()->trains.find(v); t != w.Rail()->trains.end()) earned += t->second.earned + t->second.earned_before;
+	Check(earned > 0, "and they earn money", double(earned) / 100);
+	Check(Healthy(w, why), "the network is healthy " + why);
+}
+
+/** An airline flies to an oil rig, carries cargo from a works, and the letters of its passengers' lines. The first two are given to it as its plan, because people bring more in most worlds. */
+static void TestFreight()
+{
+	World w = NewWorld(3, 16, 1, 6, 2, 1985, 60);
+	for (int month = 0; month < 12 && w.Others().all.empty(); month++) Run(w, World::MONTH);
+	if (w.Others().all.empty()) { Check(false, "an airline begins"); return; }
+	const uint8_t company = w.Others().all.begin()->first;
+	auto lines = [&] { return w.Others().all.contains(company) ? w.Others().all.at(company).lines : std::vector<RivalLine>(); };
+	auto earned = [&](auto &&which) { int64_t sum = 0; for (const RivalLine &l : lines()) if (l.kind == RivalLine::Kind::Air && which(l)) for (uint32_t v : l.vehicles) if (auto p = w.Air()->planes.find(v); p != w.Air()->planes.end()) sum += p->second.earned + p->second.earned_before; return sum; };
+	auto to_rig = [](const RivalLine &l) { return l.to.type == Party::Type::Industry && l.cargo == Cargo::People; };
+	auto cargo = [](const RivalLine &l) { return l.cargo != Cargo::People && l.cargo != Cargo::Mail; };
+	auto mail = [](const RivalLine &l) { return l.cargo == Cargo::Mail; };
+	auto flies = [](Cargo c) { return c != Cargo::People && std::any_of(PlaneModels().begin(), PlaneModels().end(), [&](const PlaneModel &m) { return m.Takes(c) && OnSale(m, 1988); }); };
+	/* The nearest pairs that an aircraft is for. */
+	std::vector<std::pair<double, RivalLine>> plans[2];
+	for (auto &[id, works] : w.Money()->industries) for (auto &[town, t] : w.Cities()->list) {
+		const double far = (works.site->Middle() - t.Centre()).Length();
+		RivalLine l;
+		l.kind = RivalLine::Kind::Air; l.wanted = 2; l.income = 100000000;
+		const bool rig = SpecOf(works.kind).siting == Siting::Offshore;
+		if (rig) { l.size = 6; l.from = {Party::Type::Town, town}; l.to = {Party::Type::Industry, id}; if (far > 1000 && t.people > 700) plans[0].push_back({far, l}); continue; }
+	}
+	/* What comes out of the ground or the sea by itself, and not what waits for somebody else. */
+	for (auto &[id, works] : w.Money()->industries) if (SlotsOf(works.kind).in.empty()) for (Cargo c : SlotsOf(works.kind).out) for (auto &[other, goal] : w.Money()->industries) {
+		const double far = (works.site->Middle() - goal.site->Middle()).Length();
+		if (!flies(c) || SlotsOf(goal.kind).In(c) < 0 || far < 4000) continue;
+		RivalLine l;
+		l.kind = RivalLine::Kind::Air; l.wanted = 2; l.income = 100000000; l.size = 2; l.cargo = c; l.from = {Party::Type::Industry, id}; l.to = {Party::Type::Industry, other};
+		plans[1].push_back({far, l});
+	}
+	size_t next[2] = {};
+	for (auto &p : plans) std::sort(p.begin(), p.end(), [](auto &a, auto &b) { return a.first < b.first; });
+	auto has = [&](int kind) { const auto all = lines(); return std::any_of(all.begin(), all.end(), [&](const RivalLine &l) { return l.kind == RivalLine::Kind::Air && (kind ? cargo(l) : to_rig(l)); }); };
+	for (int month = 0; month < 120 && w.Others().all.contains(company) && !(earned(to_rig) > 0 && earned(mail) > 0 && earned(cargo) > 0); month++) {
+		Rich(w, company, std::max<int64_t>(w.Money()->companies.at(company).cash, 2000000000));
+		Rival &r = const_cast<Rival &>(w.Others().all.at(company));
+		auto mine = [&] { return r.stage != Rival::Stage::Rests && r.plan.kind == RivalLine::Kind::Air && (to_rig(r.plan) || cargo(r.plan)); };
+		for (int kind = 0; kind < 2; kind++) if (!mine() && (r.stage == Rival::Stage::Rests || r.stage == Rival::Stage::Looks) && !has(kind) && next[kind] < plans[kind].size()) { r.plan = plans[kind][next[kind]++].second; r.drafts.clear(); r.tries = r.part = 0; r.price = 0; r.joined = false; r.stage = Rival::Stage::Looks; }
+		Run(w, World::MONTH);
+	}
+	Show(w);
+	Check(earned(to_rig) > 0, "helicopters to an oil rig earn money", double(earned(to_rig)) / 100);
+	Check(earned(mail) > 0, "aircraft with letters earn money", double(earned(mail)) / 100);
+	Check(earned(cargo) > 0, "aircraft with cargo earn money", double(earned(cargo)) / 100);
+	std::string why;
+	Check(Healthy(w, why), "the network is healthy " + why);
+}
+
 int main(int count, char **args)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"great", TestGreat}, {"keeps", TestKeeps}, {"search", TestSearch}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"shops", TestShops}, {"late", TestLate}, {"rich", TestRich}, {"pieces", TestPieces}, {"rails", TestRails}, {"shares", TestShares}, {"half", TestHalf}, {"kinds", TestKinds}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"mail", TestMail}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"great", TestGreat}, {"keeps", TestKeeps}, {"search", TestSearch}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"shops", TestShops}, {"late", TestLate}, {"rich", TestRich}, {"pieces", TestPieces}, {"rails", TestRails}, {"shares", TestShares}, {"half", TestHalf}, {"kinds", TestKinds}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"mail", TestMail}, {"renews", TestRenews}, {"freight", TestFreight}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(args[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

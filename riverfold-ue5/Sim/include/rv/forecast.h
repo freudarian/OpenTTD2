@@ -22,8 +22,8 @@ struct Rider {
 };
 Rider RiderOf(const World &world, const RealTrain &train);     ///< Full.
 Rider RiderOf(const World &world, const RoadVehicle &vehicle); ///< Full.
-/** For a preview: the train or road vehicle that this company bought last, or an ordinary one of this year. `name` says which one it is. */
-Rider UsualRider(const World &world, uint8_t company, Kind kind, std::string &name);
+/** For a preview: the train or road vehicle that this company bought last, or an ordinary one of this year. `name` says which one it is. @param rail Of a track: only trains that can run there. */
+Rider UsualRider(const World &world, uint8_t company, Kind kind, Rail rail, std::string &name);
 
 /** A way as a vehicle feels it, one point after each `step` metres. */
 struct Course {

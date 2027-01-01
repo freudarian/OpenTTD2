@@ -43,7 +43,7 @@ static void TestTour()
 	const uint8_t me = w->Money()->companies.begin()->first;
 	const Parallel threads = Threads;
 	for (uint8_t company : {uint8_t(0), me}) {
-		Tour tour(7, company);
+		Tour tour(7, company, !company); // Behind the menu it is calm.
 		Watch watch;
 		int scenes = 0, flights = 0, own = 0, vehicles = 0;
 		double slowest = 0, all = 0;

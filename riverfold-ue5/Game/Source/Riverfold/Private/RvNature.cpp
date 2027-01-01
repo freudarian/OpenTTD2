@@ -64,7 +64,7 @@ void ARvWorld::PlayNature(float Delta)
 		if (Wanted[i] <= 0 && Is[i] < 0.002f) { if (P->IsPlaying()) P->Stop(); continue; }
 		const FVector Old = P->GetComponentLocation(), To = Places[i] * 100;
 		P->SetWorldLocation(P->IsPlaying() ? FMath::Lerp(Old, To, 1 - FMath::Exp(-Delta / 0.8f)) : To);
-		P->SetVolumeMultiplier(FMath::Max(0.001f, Is[i]));
+		P->SetVolumeMultiplier(FMath::Max(0.001f, Is[i] * Hush(P, NatureCut[i], false, false)));
 		if (P->IsPlaying()) continue;
 		USoundWave* W = Wave(Names[i], true);
 		if (!W) continue;
@@ -91,7 +91,8 @@ void ARvWorld::PlayNature(float Delta)
 	for (const art::Call& C : art::CallsIn(Here, {ViewPoint.X, ViewPoint.Y, ViewPoint.Z}, Before, Clock, Dark, Sky.rain))
 	{
 		UAudioComponent* Free = nullptr;
-		for (int32 i = ON; i < ON + CALLS && !Free; i++) if (!NaturePlayers[i]->IsPlaying()) Free = NaturePlayers[i];
+		int32 Place = 0;
+		for (int32 i = ON; i < ON + CALLS && !Free; i++) if (!NaturePlayers[i]->IsPlaying()) { Free = NaturePlayers[i]; Place = i; }
 		if (!Free) break;
 		const FString Name = FString::Printf(TEXT("near_%s"), UTF8_TO_TCHAR(art::SpecOf(C.kind).file)) + (C.which > 0 ? FString::FromInt(C.which + 1) : FString());
 		USoundWave* W = Wave(Name, false);
@@ -100,7 +101,7 @@ void ARvWorld::PlayNature(float Delta)
 		Free->SetWorldLocation(FVector(C.at.x, C.at.y, C.at.z) * 100);
 		Free->SetSound(W);
 		Free->SetPitchMultiplier(float(C.pitch));
-		Free->SetVolumeMultiplier(FMath::Max(0.0001f, float(C.loud) * All));
+		Free->SetVolumeMultiplier(FMath::Max(0.0001f, float(C.loud) * All * Hush(Free, NatureCut[Place], false, false)));
 		Free->Play();
 	}
 }

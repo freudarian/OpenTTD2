@@ -35,6 +35,16 @@ Making a map of 8 x 8 km takes about 0.15 s and one of 32 x 32 km about 2.5 s on
 
 A map can also begin with a picture of heights (`MapChoices::picture`), a list of towns (`ReadTowns`) or flat empty land (`empty`). `Heights()` gives the picture back. Reading and writing files is work for the game, not for the rules.
 
+## Names of towns
+
+`NameStyle` has two kinds. The first seven are made up from our own syllables, and have not changed. From `England` on there are names of real places in 30 countries: about 600 for each, 338 for Wales and 308 for Catalonia, where the style before goes on when all are used. They come from [GeoNames](https://www.geonames.org) under CC BY 4.0, so the window Credits must name it. `TownName` chooses:
+
+- a large town (`Size::City`) gets the name of one of the 40 largest cities of that country, and no small one does;
+- a name that tells of the sea ("-sur-Mer"), a river ("-on-Trent") or a hill only stands at such a place, in about half of the towns there;
+- no name comes twice on a map.
+
+`Scripts/place_names.py` makes `Sim/src/place_names.inl`. It leaves out quarters of cities, names of more than 20 letters, and names that hurt or make people blush. All letters are in the font Nunito. Another list gives other names for the same number of a world, so don't make it again without a reason. Test: `map_test names`.
+
 ## Lighthouses and transmitters
 
 The map maker puts them down. Companies cannot place or remove them; in Creative anybody can. Add-ons bring more kinds of objects, which can have other rules: see [add-ons.md](add-ons.md). Code: `src/map_marks.cpp`, test: `mark_test`. Maps with `rules` 1 or 2 have none, so older games stay as they were.
@@ -83,12 +93,13 @@ The heights go on for 1,024 m beyond the map. Further out the last ones would re
 
 ## Look at a map without the game
 
-`rv_map FILE.ppm seed=7 size=8 relief=1 climate=0` draws one. `at=X,Y,METRES` shows a part from near by. All words are at the top of `Sim/tools/map_picture.cpp`.
+`rv_map FILE.ppm seed=7 size=8 relief=1 climate=0` draws one. `at=X,Y,METRES` shows a part from near by. `rv_worlds NAME size=8 seeds=8 full=1` measures instead: how far towns lie from each other, how far cargo has to go, and how long the world takes. All words are at the top of `Sim/tools/map_picture.cpp`.
 
 ## Chosen by us
 
 - Sizes: 2 to 32 km for each side. On small maps the highest mountains are lower, because they would not fit.
 - Large cities have 4,000 people or more at the start, hamlets fewer than 200. An 8 km map has about 13 towns and a 32 km map about 90.
+- **Towns in groups** (`MapChoices::spread`, off as standard): one town in about twelve is the middle of a group, the largest ones first and far from each other. The others go round these in turn, within about 4 km and on the same piece of land, and one in eight stays alone. On 32 km half of the towns over 800 people have the next such town within 2.3 km, otherwise 3.8 km. Maps with towns everywhere are made exactly as before, so `rules` stays 9. `town_number` and `site_number` ask for as many as there is room for, up to 400 and 800.
 - Snow and desert are shares of the land. The snow line follows from them. Some of the towns with 300 people or more stand there on purpose (half the share of such land), because only they need food and water. Maps with `rules` below 4 have hardly any.
 - Since `rules` 9 small woods, lines of trees along old borders and groups on river banks stand in open land (`Woods::Chance`): about a quarter more trees. Older saved games keep their trees.
 - Flat worlds have low ridges, larger woods, more small lakes, and mines where the land is highest. The snow on level land has a soft edge. Coasts are smooth, ordinary or ragged, by chance. Towns look for level ground, and villages for land where nobody lives yet. All this since `rules` 7: older saved games keep their land. Measured on 40 worlds of 8 km: 3 of 525 towns with most of their ground steeper than 8% (before: 10 of 538), and flat ones have about 27 industries (before: 23).

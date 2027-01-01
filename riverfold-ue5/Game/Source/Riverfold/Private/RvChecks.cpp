@@ -800,8 +800,9 @@ void ARvPlayer::PressChecks(float Delta)
 		{
 			Do([this] { CloseUi(); ChooseTool(RvLook); ShowMap(false); });
 			Tap(EKeys::F1);
+			Until(3, [this] { return Shows(rvui::Window::Help); });
+			Do([this, Check] { Check(Shows(rvui::Window::Help), TEXT("F1 opens the help")); CloseUi(); ShowUi(rvui::Window::Keys); });
 			Until(3, [this] { return Shows(rvui::Window::Keys); });
-			Do([this, Check] { Check(Shows(rvui::Window::Keys), TEXT("F1 opens the window with all keys")); });
 			/* The list is long: turn the wheel over it until the line for the map is there. */
 			const FFind Wanted = KeyButton("Map");
 			Until(20, [this, Wanted, Place, Key] {
@@ -993,13 +994,14 @@ void ARvPlayer::PressChecks(float Delta)
 				}
 				else if (Act == TEXT("follow") || Act == TEXT("drive"))
 				{
-					Do([this, Check, Name, Turn, bDrives = Act == TEXT("drive"), Id = uint32(Number(10))] {
+					Do([this, Check, Name, Turn, bDrives = Act == TEXT("drive"), Id = uint32(Number(10)), Weather = int32(Number(11))] {
 						FVector P, F;
 						const bool bThere = World->TrainAt(Id, P, F);
 						Check(bThere, Name + TEXT(": it is on its way"));
 						if (!bThere) return;
 						Chosen = Id; bFollow = true;
 						Yaw = WantedYaw = FMath::RadiansToDegrees(FMath::Atan2(F.Y, F.X)) + Turn;
+						if (Weather > 0) { rvui::Photo Photo; Photo.sky = rvui::Photo::Sky(Weather); PoseInTest = Photo; }
 						if (const rvui::Way Ride = rvui::Way::Ride; bDrives) RideAlong(&Ride);
 					});
 					Until(12, [this] { return World->IsComplete(); });

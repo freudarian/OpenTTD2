@@ -86,8 +86,8 @@ Dash DashOf(const rv::World &world, uint8_t kind, uint32_t id);
  *  Near scenes are joined by a flight, others by a moment of darkness. */
 class Tour {
 public:
-	/** @param seed From the clock of the computer. @param company Whose vehicles come first. 0: all are equal. */
-	explicit Tour(uint32_t seed, uint8_t company = 0) : seed(seed), company(company) {}
+	/** @param seed From the clock of the computer. @param company Whose vehicles come first. 0: all are equal. @param calm For behind the menu: longer scenes, and it flies slowly and only to what is near. */
+	explicit Tour(uint32_t seed, uint8_t company = 0, bool calm = false) : seed(seed), company(company), calm(calm) {}
 	struct Now {
 		Shot shot;
 		std::string name;                  ///< Of what is to be seen: "Bramweir", "Kestrel 12". For a line at the lower edge.
@@ -103,6 +103,7 @@ private:
 	Scene Choose(const rv::World &world, uint32_t number) const;
 	uint32_t seed, number = 0;
 	uint8_t company;
+	bool calm;
 	bool started = false, chosen = false, fly = false;
 	Scene scene, next;
 	Chaser chaser, old;

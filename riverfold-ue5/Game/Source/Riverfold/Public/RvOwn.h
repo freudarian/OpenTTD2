@@ -14,6 +14,8 @@ struct FRvOwnSize { double Along = 0, Across = 0, Low = 0, High = 0; };
 FRvOwnSize RvOwnSize(int32 Piece);
 /** Such a piece at its place. x forwards. */
 rv::art::Placement RvOwnAt(int32 Piece, const rv::art::Frame& Frame, const rv::art::V3& Company);
+/** A train or road vehicle: its body first, then its wheels, turned as far as it has gone. Travelled: below 0 for one that runs backwards. Only on the thread of the game. */
+void RvOwnDrives(int32 Piece, const rv::art::Frame& Frame, const rv::art::V3& Company, double Travelled, std::vector<rv::art::Placement>& Out);
 
 /** The path as text. On Windows its letters are those of Unreal already, elsewhere they are UTF-8. */
 inline FString RvPathText(const std::filesystem::path& Path)

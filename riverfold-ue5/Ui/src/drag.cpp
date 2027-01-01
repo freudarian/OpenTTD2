@@ -181,7 +181,7 @@ static Landing Down(const World &w, const Load &load, const Ask &on, const Spot 
 Landing Over(const World &w, const Load &load, const Ask &on, const Spot &spot)
 {
 	Landing l = Down(w, load, on, spot);
-	if (on.taste) { l.tip = Written(on, l.tip); if (l.ask) Dress(on.taste->style, *l.ask); }
+	if (on.taste) { l.tip = Written(on, l.tip); if (l.ask) Dress(*on.taste, *l.ask); }
 	return l;
 }
 

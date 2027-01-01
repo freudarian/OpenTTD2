@@ -15,12 +15,15 @@ struct ShipPlan {
 	std::vector<V3> cranes;      ///< Top of the foot on which one turns.
 	std::vector<V3> paddles;     ///< Middles of the wheels, with the outside of the ship at larger |y|.
 	std::vector<V3> screws;      ///< Propellers in the air.
+	struct Wind { V3 at; int piece; };
+	std::vector<Wind> sails;     ///< Foot of what turns in the wind.
 	V3 lamp;                     ///< On the mast.
 	V3 bridge;                   ///< Its middle.
 	double wing;                 ///< Half the width where the red and green lamps are.
 	double top = 0, back = 0;    ///< Windows for the light inside: from the back to the bridge.
 };
 const ShipPlan &PlanOf(Boat boat);
+constexpr double FOIL_LIFT = .9; ///< How much higher the Flying fish stands while it sails.
 constexpr double PADDLE_R = 2.7, AIR_SCREW_R = 2.35;
 
 } // namespace rv::art

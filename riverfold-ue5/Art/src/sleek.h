@@ -10,7 +10,7 @@ using namespace colour;
 using rail::Livery, rail::Black, rail::Lining, rail::Signal, rail::Steel, rail::Pale;
 using vehicle::Ivory, vehicle::Chrome, vehicle::Silver, vehicle::Night, vehicle::Red, vehicle::Amber;
 
-inline const Paint Grey = Made(Surface::Metal, 0x6E767B, .5), Snow = Made(Surface::Metal, 0xF8F6EF, .3), Coal = Made(Surface::Metal, 0x24262B, .4), Glow = Made(Surface::Lamp, 0x9FE3E6, .35), Copper = Made(Surface::Metal, 0xD08350, .3), Straw = Made(Surface::Plain, 0xE0BC62, .9);
+inline const Paint Grey = Made(Surface::Metal, 0x6E767B, .5), Snow = Second(Made(Surface::Metal, 0xF8F6EF, .3)), Coal = Made(Surface::Metal, 0x24262B, .4), Glow = Made(Surface::Lamp, 0x9FE3E6, .35), Copper = Made(Surface::Metal, 0xD08350, .3), Straw = Made(Surface::Plain, 0xE0BC62, .9);
 
 inline Level Both(double z, double end, double half, double round) { return {z, end, -end, half, round}; }
 

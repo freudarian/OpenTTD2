@@ -247,7 +247,7 @@ bool ReadInvitation(const std::string &text, std::string &address, std::string &
 	if (text.size() > 5000) return false;
 	if (ReadWord(text, address, must, password)) return true;
 	/* Somewhere in a whole message. */
-	for (size_t at = text.find("RF-"); at != std::string::npos; at = text.find("RF-", at + 1))
+	for (size_t at = text.find("RF"); at != std::string::npos; at = text.find("RF", at + 1))
 		if (ReadWord(rv::Cut(text, at, text.find_first_not_of(std::string(LETTERS) + "-", at) - at), address, must, password)) return true;
 	return false;
 }

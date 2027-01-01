@@ -11,7 +11,7 @@ if [ -z "$UE" ]; then
 fi
 EDITOR="$UE/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
 engine() { [ -n "$UE" ] && [ -d "$UE" ] || { echo "Unreal Engine 5.9 was not found. Is it installed with the Epic Games Launcher? When it is in another place: UE=\"/its/place/UE_5.9/Engine\" bash Scripts/mac.sh ..."; exit 1; }; }
-game() { mkdir -p Game/Content/Choices && cp Art/pictures/choices/*.png Art/logo/riverfold-logo.png Game/Content/Choices/; "$EDITOR" "$P" -game "$@"; }
+game() { mkdir -p Game/Content/Choices && cp Art/pictures/choices/*.png Art/pictures/opening/*.png Art/logo/riverfold-logo.png Game/Content/Choices/; "$EDITOR" "$P" -game "$@"; }
 # What is missing, in plain words. Nothing is installed or changed.
 check() {
 	local bad=0 os xc chip mem free; yes() { echo "  ok    $1"; }; no() { echo "  TO DO $1"; bad=1; }

@@ -29,7 +29,7 @@ int32 RvDrawn(rv::Good What, int32 Number);      ///< The built-in model that is
 /** What a worker thread needs to go on when the level is already gone. */
 struct FRvShared
 {
-	rv::World* World = nullptr;    ///< It belongs to the GameLoop of URvEvening. Null after LetGo().
+	rv::World* World = nullptr;    ///< GameLoop::Seen() of URvEvening, and it belongs to that. Null after LetGo(). Behind the menu it can become another one while threads read: both are whole, and the old one stays for a while.
 	TSharedPtr<FRvTriangles> Grid;
 	TArray<uint32> Corners;        ///< The same triangles, to take some away for a tunnel.
 	std::atomic<bool> bStop{false};
@@ -191,7 +191,7 @@ struct FRvAnswer
 /** @param Waters Water that the map does not have, for each tile of land that changed: canals, wider rivers and floods. */
 /** What there is to hear after a step. */
 struct FRvHeard { std::vector<rv::Voice> Voices; rv::Backdrop Back; bool bVoices = false; std::vector<rv::Noted> Noted; };
-struct FRvStepped { TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Now; std::vector<int> Tiles; TArray<TPair<int32, rv::WaterShape>> Waters; TSharedPtr<FRvHeard> Heard; };
+struct FRvStepped { TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Now; std::vector<int> Tiles; TArray<TPair<int32, rv::WaterShape>> Waters; TSharedPtr<FRvHeard> Heard; bool bTurned = false; };
 /** One source of sound that plays. */
 struct FRvSpeaker
 {
@@ -199,7 +199,8 @@ struct FRvSpeaker
 	rv::Sound Sound = rv::Sound::Click;
 	class UAudioComponent* Player = nullptr;
 	float Loud = 0, Wanted = 0, Rate = 1, WantedRate = 1;
-	bool bOnce = false, bSeen = false;
+	bool bOnce = false, bSeen = false, bTunnel = false;
+	float Cut = 0;                    ///< Hertz that it lets through now.
 	double Seconds = 0;               ///< How long a sound of an add-on lasts that happens once. 0: the engine knows it.
 };
 struct FRvLater { rv::Noted What; double At = 0; };
@@ -359,6 +360,7 @@ public:
 	void AddAnimals(); ///< After AddLife, because some run away from people: RvAnimals.cpp.
 	bool ReadPack(); ///< False when the deer of the pack are not there. Then ours are shown.
 	void ShowPack(const std::vector<rv::art::Deer>& Deer);
+	bool PackPulls(); ///< Whether the horses, donkeys and oxen of the pack are there too. Then they go before the carts near the camera.
 	bool FindDeer(const FVector2D& Near, FVector2D& Found) const;
 	bool bFrighten = false;                  ///< For pictures of deer that run from the camera.
 	bool bTame = false;                      ///< For pictures of pigeons: they come down and stay.
@@ -395,6 +397,7 @@ public:
 		rv::art::Seat Seat;
 		double Speed = 0, Pulls = 0, Wheel = 0; ///< What moves in the cab, softly.
 		rv::art::V3 Ahead;
+		rv::art::Wipers Wipers;
 	} Driven;
 	void SitIn(const rv::art::Seat& Seat, const rv::art::Frame& Is, const rv::art::V3& Company, double Speed, double Fill, float Delta, std::vector<rv::art::Placement>& Parts); ///< Changes the pieces of the vehicle into what its driver sees.
 	void LightCab();
@@ -535,6 +538,7 @@ protected:
 	UPROPERTY() TMap<FString, TObjectPtr<class USoundWave>> Waves;
 	UPROPERTY() TObjectPtr<class UAudioComponent> MusicPlayer;
 	TSharedPtr<struct FStreamableHandle> SongRead; ///< The file of the song that begins. Reading it at once held up the picture for 73 ms.
+	float NatureCut[7] = {};
 	UPROPERTY() TArray<TObjectPtr<class UAudioComponent>> NaturePlayers; ///< Three that go on, small waves, reeds and road works, and four for calls.
 	int32 NatureKind = 0, NatureWhich = 0;   ///< How many of those recordings are read.
 	std::vector<rv::art::Caller> Callers;    ///< Animals near the camera, as AddAnimals shows them.
@@ -544,6 +548,10 @@ protected:
 	double DugFar = 1e9;                     ///< how far it is, in metres,
 	uint32 DugId = 0;                        ///< and its road.
 	void PlaySounds(float Delta);
+	/** Sounds of the world while the player sits in a cab: lets less of a player through. -RvNoHush: as loud as outside. @param Cut What it let through before, in hertz. @return How loud it is then, from 0 to 1. */
+	float Hush(class UAudioComponent* Player, float& Cut, bool bOwn, bool bTunnel);
+	float Shut = 0;                          ///< 1: inside a cab. It glides.
+	rv::art::Cab HushedBy = rv::art::Cab::None;
 	void PlayNature(float Delta);            ///< Animals, small waves and reeds close to the camera. RvNature.cpp.
 	void PlayMusic(float Real);
 public:
@@ -554,6 +562,7 @@ public:
 	rvui::Reply UseHand(const rvui::Hand& Hand, const rvui::Mouse& Mouse);
 	std::optional<rvui::Load> LiftUi(const rvui::Ask& Ask, const rvui::Spot& Spot); ///< Dragging in windows: see Docs/keys.md.
 	rvui::Landing OverUi(const rvui::Load& Load, const rvui::Ask& On, const rvui::Spot& Spot);
+	TSharedPtr<const TArray64<uint8>, ESPMode::ThreadSafe> OwnRide(rv::Good What, int32 Number) const; ///< The picture of a vehicle with a model of its own, as a PNG: see rvui::DrawRide. Null: it has none.
 	double Shaking = 0;  ///< The ground trembles below the camera, 0 to 1. For the player's camera: a few centimetres at most.
 	bool bHold = false;  ///< The picture of the whole map is being made: the world stands still. The player sets it in each frame.
 	bool WithWorld(TFunctionRef<void(const rv::World&)> Work);           ///< Between two steps, on the thread of the game. False: there is no world yet.
@@ -570,6 +579,7 @@ private:
 	TSharedPtr<const struct FRvOwnTone, ESPMode::ThreadSafe> OwnTone(rv::Sound Sound, const rv::Timbre& Timbre) const;
 	class USoundWave* OwnWave(const TSharedPtr<const struct FRvOwnTone, ESPMode::ThreadSafe>& Tone, bool bGoesOn, double Start);
 	TMap<FString, TSharedPtr<const struct FRvOwnTone, ESPMode::ThreadSafe>> OwnTones; ///< By the name of the file that they replace.
+	TMap<int32, TSharedPtr<const TArray64<uint8>, ESPMode::ThreadSafe>> OwnRides; ///< By 65536 times its kind, and its number.
 	TSharedPtr<struct FRvOwnRead, ESPMode::ThreadSafe> OwnRead; ///< What a worker reads, or what waits to be shown.
 	TFuture<void> OwnReading;
 	int32 OwnShown = 0;                      ///< Models of it that are shown.
@@ -596,8 +606,9 @@ private:
 	TSharedPtr<struct FRvLife> LifeShown;     ///< People near the camera: RvTraffic.cpp.
 	TSharedPtr<struct FRvAnimals> AnimalsShown; ///< RvAnimals.cpp.
 	TSharedPtr<struct FRvPack> Pack;
-	UPROPERTY() TArray<TObjectPtr<class USkeletalMesh>> PackSkins; ///< Stag, doe and fawn.
-	UPROPERTY() TArray<TObjectPtr<class UPoseableMeshComponent>> PackParts; ///< One for each deer that was ever near at the same time.
+	std::vector<rv::art::Deer> Pullers;       ///< Animals of the pack before the carts of this frame.
+	UPROPERTY() TArray<TObjectPtr<class USkeletalMesh>> PackSkins; ///< In the order of FRvPack::EKind.
+	UPROPERTY() TArray<TObjectPtr<class UPoseableMeshComponent>> PackParts; ///< One for each animal that was ever near at the same time.
 	std::vector<rv::art::Wake> Wakes;         ///< Ships of this frame that gulls go with.
 	UInstancedStaticMeshComponent* PuffPart = nullptr;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> RainPart; ///< Drops and flakes around the camera.

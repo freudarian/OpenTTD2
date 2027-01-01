@@ -271,6 +271,87 @@ void TowerCab(Shape &s)
 	const Placed p(s, s.at.Moved({1.9, -1.2, 8.7})); s.Blob({0, 0, .7}, {.7, .7, .7}, 24, White);
 }
 
+/* ---------------------------------------------------------------- Halls of later times */
+
+/** Roof of a Commuter field: a sheet of concrete in folds, 3 m each. */
+constexpr double FOLD_LOW = 4.15, FOLD_HIGH = 5.25;
+double Fold(double y) { const double t = std::abs(std::fmod(y + 60, 3.0) - 1.5) / 1.5; return FOLD_LOW + (FOLD_HIGH - FOLD_LOW) * (1 - t); }
+void FoldBay(Shape &s)
+{
+	Sides(s, [&](bool air) {
+		s.Box({-.25, -6, 0}, {.05, 6, .5}, Brick, .01); s.Box({-.05, -6, .5}, {.03, 6, 3.5}, Glass, .003); s.Box({-.3, -6, 3.5}, {.10, 6, 4.0}, White, .01);
+		for (int i = 0; i < 8; i++) s.Box({-.08, -5.25 + i * 1.5 - .045, .5}, {.10, -5.25 + i * 1.5 + .045, 3.5}, i % 4 == 2 ? Flat : White, .012);
+		s.Box({-.06, -6, 2.62}, {.08, 6, 2.72}, White, .01); if (air) Doors(s, {.05, 0, .06}, 1.7, 2.5, White);
+		/* Above the wall the glass follows the folds. */
+		for (int i = 0; i < 8; i++) { const double a = -6 + i * 1.5, b = a + 1.5; const V3 g[] = {{.0, a, 3.98}, {.0, b, 3.98}, {.0, b, Fold(b) - .08}, {.0, a, Fold(a) - .08}}; s.Quad(g[0], g[1], g[2], g[3], Glass); }
+		for (double y : {-4.5, -1.5, 1.5, 4.5}) { s.Beam({1.9, y - 1.5, 0}, {1.7, y, 4.2}, {1, 0, 0}, .20, .16, White, .03); s.Beam({1.9, y + 1.5, 0}, {1.7, y, 4.2}, {1, 0, 0}, .20, .16, White, .03); }
+	});
+	const double x0 = -22.8, x1 = 2.8;
+	for (int i = 0; i < 8; i++) {
+		const double a = -6 + i * 1.5, b = a + 1.5, za = Fold(a), zb = Fold(b); const V3 n = Norm({0, za - zb, b - a});
+		s.Quad({x0, a, za}, {x1, a, za}, {x1, b, zb}, {x0, b, zb}, White); s.Quad({x0, b, zb - .16}, {x1, b, zb - .16}, {x1, a, za - .16}, {x0, a, za - .16}, Pine);
+		for (double k : {1.0, -1.0}) { const double x = k > 0 ? x1 : x0; s.Beam({x, a, za - .08}, {x, b, zb - .08}, n, .24, .12, Flat, .01); }
+	}
+}
+void FoldEnd(Shape &s)
+{
+	/* A wall of brick with small squares of coloured glass. */
+	const Placed p(s, s.at.Moved({-10, 0, 0}).Turned(Pi / 2));
+	s.Box({-.05, -10, 0}, {.32, 10, 4.3}, Brick, .02); s.Box({-.1, -12.8, 4.1}, {.55, 12.8, 4.42}, White, .04); s.Box({.5, -12.8, 4.05}, {.6, 12.8, 4.47}, Flat, .01);
+	Random r(7719); const uint32_t glow[] = {0xF2C24E, 0x6FB3C8, 0xE0795A, 0x9CC08A};
+	for (int i = 0; i < 9; i++) for (int j = 0; j < 3; j++) if (r.Chance(.72)) { const V3 m{.33, -6.4 + i * 1.6 + r.Around(.25), 1.1 + j * .95 + r.Around(.12)}; const double h = r.In(.22, .36); s.Box({.25, m.y - h - .06, m.z - h - .06}, {.36, m.y + h + .06, m.z + h + .06}, White, .01); s.Box({.3, m.y - h, m.z - h}, {.375, m.y + h, m.z + h}, Made(Surface::Glass, glow[r.Below(4)], .15), .005); }
+}
+void TowerRoof(Shape &s)
+{
+	/* It begins inside the hall, and its room is 9 to 12 m high. */
+	s.Box({-1.5, -1.5, 0}, {1.5, 1.5, 8.2}, Brick, .04);
+	for (double k : {1.0, -1.0}) { s.Box({k * 1.52 - .04, -.34, 5.4}, {k * 1.52 + .04, .34, 7.7}, Glass, .006); for (int i = 0; i < 4; i++) s.Box({k * 1.52 - .07, -.40, 5.4 + i * .76 - .03}, {k * 1.52 + .07, .40, 5.4 + i * .76 + .03}, White, .01); s.Box({-.9, k * 1.52 - .05, 6.5}, {.9, k * 1.52 + .05, 6.9}, Tint, .02); }
+	s.Lathe({0, 0, 8.1}, {{1.7, 0}, {2.5, .55}, {2.5, .7}, {0, .72}}, 32, White);
+	Cab(s, 9.0, 2.2, 2.2, Tint);
+}
+
+/** Roof of a Hub: one long wave over the hall, which ripples a little along its edges. */
+double Wave(double x, double y) { const double e = std::max(0.0, std::abs(x + 9.5) - 10) / 7; return 12.6 + 4.1 * std::sin((x + 10) * 2 * Pi / 34) + .09 * (x + 10) + .55 * e * std::cos(2 * Pi * y / 12); }
+void WaveBay(Shape &s)
+{
+	for (bool air : {true, false}) {
+		const double foot = air ? 0 : -TERMINAL_DEEP, k = air ? 1 : -1;
+		const Placed p(s, air ? s.at : s.at.Moved({foot, 0, 0}).Turned(Pi));
+		const double top = Wave(foot, 0) - .25;
+		s.Box({-.4, -6, 0}, {.10, 6, .6}, Limestone, .02); s.Box({-.05, -6, .6}, {.0, 6, top}, Glass, .003);
+		for (int i = 0; i < 4; i++) s.Box({-.12, -4.5 + i * 3 - .05, .6}, {.16, -4.5 + i * 3 + .05, top}, White, .012);
+		for (double z = 3.1; z < top - .5; z += 2.5) s.Box({-.08, -6, z - .035}, {.10, 6, z + .035}, White, .008);
+		s.Box({-.2, -6, 4.3}, {.24, 6, 4.9}, Flat, .02); if (air) for (double y : {-3.0, 3.0}) Doors(s, {.05, y, .10}, 1.9, 2.6, White);
+		/* A tree of steel holds the edge. */
+		const double x = air ? 2.6 : 2.0; const V3 fork{x, 0, top * .52};
+		s.Lathe({x, 0, 0}, {{.42, 0}, {.36, .3}, {.24, .4}, {.20, fork.z}}, 18, White);
+		for (double q : {-3.9, 0.0, 3.9}) for (double far : {-1.6, 2.2}) { const double wx = foot + k * (x + far); s.Bar(fork, {x + far, q, Wave(wx, q * k) - .28}, .17, .09, 12, White); }
+	}
+	constexpr int N = 44, M = 10; const double x0 = -27, x1 = 7.5;
+	auto at = [&](int i, int j, double down) { const double x = x0 + (x1 - x0) * i / N, y = -6 + 12.0 * j / M; return V3{x, y, Wave(x, y) - down}; };
+	auto n = [&](int i, int j, double k) { const V3 v = at(i, j, 0); return Norm({-(Wave(v.x + .01, v.y) - Wave(v.x - .01, v.y)) / .02, -(Wave(v.x, v.y + .01) - Wave(v.x, v.y - .01)) / .02, 1}) * k; };
+	for (int i = 0; i < N; i++) for (int j = 0; j < M; j++) {
+		/* A lens of glass in the crest of each bay. */
+		const double u = (i + .5 - 32) / 4.2, v = (j + .5 - M / 2.0) / 3.6; const bool glass = u * u + v * v < 1;
+		Facing(s, at(i, j, 0), at(i + 1, j, 0), at(i + 1, j + 1, 0), at(i, j + 1, 0), n(i, j, 1), n(i + 1, j, 1), n(i + 1, j + 1, 1), n(i, j + 1, 1), glass ? Glass : White);
+		Facing(s, at(i, j, .30), at(i + 1, j, .30), at(i + 1, j + 1, .30), at(i, j + 1, .30), n(i, j, -1), n(i + 1, j, -1), n(i + 1, j + 1, -1), n(i, j + 1, -1), (i + j) % 2 ? Pine : Pine.Times(.92));
+		if (glass) { s.Beam(at(i, j, 0), at(i + 1, j, 0), {0, 1, 0}, .07, .09, White, 0); s.Beam(at(i, j, 0), at(i, j + 1, 0), {1, 0, 0}, .07, .09, White, 0); }
+	}
+	for (int i : {0, N}) for (int j = 0; j < M; j++) s.Beam(at(i, j, .15), at(i, j + 1, .15), {1, 0, 0}, .22, .42, Flat, .02);
+}
+void WaveEnd(Shape &s)
+{
+	const Placed p(s, s.at.Moved({-10, 0, 0}).Turned(Pi / 2)); // y = 10 is the side of the road.
+	auto top = [](double y) { return Wave(-10 - y, 6) - .25; };
+	s.Box({-.1, -10.1, 0}, {.42, 10.1, .6}, Limestone, .02);
+	std::vector<V3> o{{0, -10, .6}, {0, 10, .6}}; for (int i = 0; i <= 20; i++) { const double y = 10 - i; o.push_back({0, y, top(y)}); }
+	s.Plate(o, -.05, .10, Glass);
+	for (int i = -4; i <= 4; i++) s.Box({.0, i * 2.4 - .06, .6}, {.32, i * 2.4 + .06, top(i * 2.4) - .02}, White, .02);
+	for (double z : {3.1, 5.6}) s.Box({.0, -10, z - .04}, {.24, 10, z + .04}, White, .01);
+	s.Box({-.05, -10.1, 4.3}, {.40, 10.1, 4.9}, Flat, .02);
+	for (int i = 0; i < 46; i++) { const double a = -17.5 + 34.5 * i / 46, b = -17.5 + 34.5 * (i + 1) / 46; s.Beam({.9, a, top(a) + .10}, {.9, b, top(b) + .10}, {1, 0, 0}, 1.9, .34, White, .01); }
+}
+
 /* ---------------------------------------------------------------- Hangars. The door is at x = 0. */
 
 void Hangar(Shape &s, int size)
@@ -616,6 +697,11 @@ void MakeAirport(Shape &s, int index)
 		case piece::HELI_HUT: Hut(s, false); break;
 		case piece::HELIPAD_GROUND: PadGround(s); break;
 		case piece::EXTINGUISHER: Extinguisher(s); break;
+		case piece::TERMINAL_FOLD: FoldBay(s); break;
+		case piece::TERMINAL_FOLD_END: FoldEnd(s); break;
+		case piece::TOWER_ON_ROOF: TowerRoof(s); break;
+		case piece::TERMINAL_WAVE: WaveBay(s); break;
+		case piece::TERMINAL_WAVE_END: WaveEnd(s); break;
 		case piece::TERMINAL_TOWN: TownBay(s); break;
 		case piece::TERMINAL_TOWN_END: TownEnd(s); break;
 		case piece::TERMINAL_CITY: CityBay(s); break;

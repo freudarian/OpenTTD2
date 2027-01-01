@@ -91,7 +91,8 @@ static constexpr DeedSpec DEEDS[] = {
 	D(Fewer, "fewer", Drawing, Placing, false, "Minus", "Fewer", "Fewer tracks or bays, or signals closer together", "F", "PageDown")
 	D(NextSort, "next-sort", Drawing, Placing, false, "Next", "Next kind", "Another kind of depot, stop or signal", "K", "")
 
-	D(Help, "help", Windows, Always, false, "Help", "Keys", "This list", "F1", "")
+	D(Help, "help", Windows, Always, false, "Help", "Help", "About the tool in your hand, or the window in front", "F1", "")
+	D(KeyList, "keys", Windows, Always, false, "Keyboard", "Keys", "This list", "Shift+F1", "")
 	D(Map, "map", Windows, Always, false, "Map", "Map", "The map of the whole land", "M", "")
 	D(Money, "money", Windows, Always, false, "Money", "Money", "Income and costs", "F2", "")
 	D(Towns, "towns", Windows, Always, false, "Towns", "Towns", "All towns", "F3", "")
@@ -317,7 +318,8 @@ std::optional<Ask> WindowOf(Deed deed, const Ask &from)
 	switch (deed) {
 		case Deed::Picture: return open(Window::Photo);
 		case Deed::AllTools: return open(Window::Tools);
-		case Deed::Help: return open(Window::Keys);
+		case Deed::Help: return open(Window::Help); // The game asks HelpHere() first.
+		case Deed::KeyList: return open(Window::Keys);
 		case Deed::Money: return open(Window::Books);
 		case Deed::Towns: return open(Window::Towns);
 		case Deed::Industries: return open(Window::Industries);

@@ -1,9 +1,10 @@
-// Riverfold: names for towns. All lists are our own.
+// Riverfold: names for towns. The made-up ones come from our own syllables, the real ones from GeoNames.
 #include "rv/addon.h"
 #include "rv/map.h"
 #include "rv/safe.h"
 #include <cstdlib>
 #include <set>
+#include <string_view>
 
 namespace rv {
 
@@ -29,8 +30,40 @@ static const NameParts &PartsOf(NameStyle style)
 	return ALL[std::min(int(style), 6)];
 }
 
-std::string TownName(NameStyle style, bool river, bool coast, bool hill, Random &random, const std::vector<std::string> &used)
+static const char *const REAL[] = {
+#include "place_names.inl"
+};
+static_assert(std::size(REAL) == size_t(NameStyle::COUNT) - size_t(NameStyle::England));
+
+/** The name of a real place, or nothing when all are used. */
+static std::string PlaceName(NameStyle style, bool river, bool coast, bool hill, bool city, Random &random, const std::vector<std::string> &used)
 {
+	const std::set<std::string_view> gone(used.begin(), used.end());
+	const uint32_t luck = random.Below(100);
+	const char want = city ? '*' : coast && luck < 55 ? '~' : river && luck < 50 ? '=' : hill && luck < 60 ? '^' : 0;
+	/* Those that say what is there, those that say nothing, and then all others. */
+	std::vector<std::string_view> fits, plain, other;
+	for (std::string_view all = REAL[size_t(style) - size_t(NameStyle::England)]; !all.empty();) {
+		const size_t end = all.find('|');
+		std::string_view name = all.substr(0, end);
+		all.remove_prefix(end + 1);
+		const char sign = std::string_view("*~=^").find(name[0]) == std::string_view::npos ? 0 : name[0];
+		if (sign) name.remove_prefix(1);
+		if (!gone.count(name)) (sign == want && want ? fits : sign ? other : plain).push_back(name);
+	}
+	const std::vector<std::string_view> &from = !fits.empty() ? fits : !plain.empty() ? plain : other;
+	return from.empty() ? "" : std::string(from[random.Below(uint32_t(from.size()))]);
+}
+
+std::string TownName(NameStyle style, bool river, bool coast, bool hill, bool city, Random &random, const std::vector<std::string> &used)
+{
+	if (style >= NameStyle::England && style < NameStyle::COUNT) {
+		std::string name = PlaceName(style, river, coast, hill, city, random, used);
+		/* Wales and Catalonia have too few for a full map: England and Spain stand before them. */
+		if (name.empty() && style > NameStyle::England) name = PlaceName(NameStyle(int(style) - 1), river, coast, hill, city, random, used);
+		if (!name.empty()) return name;
+		style = NameStyle::English;
+	}
 	const NameParts &p = PartsOf(style);
 	auto one = [&](const std::vector<const char *> &list) { return std::string(list[random.Below(uint32_t(list.size()))]); };
 	std::string name;
