@@ -16,6 +16,7 @@ struct RoadDepotArt {
 	Clime clime = Clime::Mild;
 	bool dry = true;           ///< Only for Hot: false where jungle grows.
 	bool varied = false;       ///< Follow the year and the world. Otherwise it is of bricks.
+	bool local = false;        ///< As DepotArt::local.
 };
 constexpr double ROAD_DEPOT_WALL = 2.2; ///< From the gate to the wall with the door.
 constexpr double ROAD_DEPOT_DOOR = 7.0; ///< Width of the door: the longest tram swings out this far in the bend. It is 5.5 m high.
@@ -28,6 +29,8 @@ void PoseRoadDepotDoor(const RoadDepotArt &depot, const Frame &gate, double open
 
 /** What people plant beside roads in a world: a tree, `pick` from 0 to 2, and the colour of a lawn. */
 int RoadTree(Clime clime, bool dry, int pick);
+/** What grows in this world where `piece`, a tree or a bush of the mild world, would stand. All other pieces stay as they are. */
+int PlantOf(int piece, Clime clime, bool dry);
 V3 LawnColour(Clime clime, bool dry);
 
 /* ---- Stops at the kerb. ---- */

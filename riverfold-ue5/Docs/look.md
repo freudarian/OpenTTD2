@@ -401,6 +401,15 @@ Sources: Wikipedia, "Loft (building)" (logs, outer galleries); RIBA Journal on t
 
 To look at in Unreal: a street of each of the three worlds from 30 m, a city from 500 m and 3 km, people who go into a shop, a building site, a station and a factory, and the walls between two neighbours of different heights.
 
+## Depots, hangars and terminals of a region (for 45, not switched on)
+
+All other buildings were set beside each other in grey for the three worlds (depots, garages, docks, shipyards, airports, headquarters, great works, industries). Docks, shipyards, headquarters, great works, industries and small airports already differ. The same everywhere were: depots and garages of steel (since about 1985), hangars, and the terminals of city and large airports. Picture: project files riverfold-art/unreal-worlds/depots-and-airports-by-region.png.
+
+- Code: local.h, by the table above for 2005. Depots and garages (`BuildLocalHall`) stand in the pieces of the houses. Hangars, bays and ends of terminals are 22 pieces of their own, `LOCAL_HANGAR` to `LOCAL_LAST`, put together from those same pieces by `PartsOfLocal`: **1600 pieces in all, all assets again.**
+- On with `local` in `DepotArt`, `RoadDepotArt` and `AirportArt`. Nothing sets it. To switch on: `Art.local = RvRegions();` in `AddDepot`, `AddYard` and `AddAirport` (RvHomes.cpp).
+- Cost, counted: a depot with two tracks 87 to 102 pieces and 55,000 to 69,000 triangles, before 69 and 70,000. A city or large airport with three stands 77 to 117 pieces, before 77 to 98, and 0.34 to 0.69 M triangles, before 0.25 to 0.35 M. The desert has the most, because of its screens.
+- Left as they are: bus yards (their house already differs, the small roofs over the bays don't), control towers and cranes.
+
 ## Stations that become modern (for 44)
 
 Joris, 2027-01-01: squares grow and become modern, also where there is no free room; stations "hyper modern", but also "keep the old basics and add modern things to it". Picture: project files, `riverfold-art/unreal-life/station-square-through-the-years.png`, drawn with the code in `prototype-station-squares/` beside it.
@@ -413,3 +422,41 @@ Joris, 2027-01-01: squares grow and become modern, also where there is no free r
 - The game: `CourtOf` and `AddPlatform` in RvHomes.cpp, people on the squares in `AddLife`, no grass on them in `GrowGrass` and the block of `StationsChanged` in RvWorld.cpp.
 - To look at in Unreal: a station with each size of square on a slope (no grass or land through the paving), a station before and after its renewal, its doors and steps, people who walk around the fountain, lamps at night, and the frame time beside a square of size 3 with and without `-RvNoSquares`.
 - Cost, counted: a square of size 1 is 13 to 20 pieces and 0.1 to 0.2 M triangles, size 2 is 41 to 50 and 0.2 to 0.4 M, size 3 is 58 to 99 and 0.3 to 0.6 M, all before Nanite leaves out what is small. The hall with the roof like a wave has 9,900 triangles.
+
+## Narrow lanes in the desert (version 45)
+
+Side streets of desert towns are lanes: `RoadKind::Lane`, by the maps thread. 6 m to drive on, 1 m on each side, and the walls 0.3 m behind that. Not built in Unreal when this was written. **All assets again**: 1602 pieces, two of them new, one icon (`Lane`) and one picture (`RoadLane`). Materials again.
+
+| What | How | Switch |
+|---|---|---|
+| One surface of sand-coloured stones from wall to wall, two rows of long stones as a gutter in the middle, sand at the walls. No kerb, no lines, no repairs | `RvLaneStones` in `M_Road` and `M_Pavement`. `RvLines.cpp` marks a lane: 120 in the green of the asphalt, 255 in the blue of the pavement. A crossing of lanes only has stones too; where a lane meets a street there is asphalt | none |
+| Cloth for shade on four poles, in groups; in half of the lanes above 30 m one arch in the colour of a house; lamps on the walls, left and right in turn; jars | `art::BuildLane` (yard.h), `FBuilder::AddLanes` (RvHomes.cpp), pieces `LANE_CLOTH` and `LANE_ARCH` | `-RvNoLaneLife` |
+| People walk along the walls | `RvTraffic.cpp` | as on pavements |
+
+- 4.5 m stay free over the 6 m where buses and trucks drive, and no pole or pier stands before a door (`Lanes()` in the tests).
+- The stones cost nine cells of noise for each pixel, only on lanes and below 60 m. Not measured: compare a lane from 5 m with a street at Low and Medium.
+- shortcut: the houses at a lane are put together once more to find their doors. When making squares takes too long there, keep the doors of `AddBuilding` instead.
+
+Look at this in Unreal: a lane from 2 m and from 60 m at noon and at night, in rain, a bus below a cloth, the place where a lane meets a street, and the lamps on the walls, which must not hang in the air. Picture: project file riverfold-art/unreal-worlds/desert-lanes.png.
+
+## What the pictures of 44 showed (repairs for 45)
+
+Not built in Unreal when this was written. Assets again: `ADOBE_BLANK` and `ADOBE_SCREEN`, and the materials `M_Land` and `M_Road`. No new pieces.
+
+| In 44 | Cause | Now |
+|---|---|---|
+| Thin stepped lines on blank desert walls, like the height lines of a map (v44-south4-street, v44-south13-city-street) | The blank wall was modelled 3 cm wavy with bent normals, stretched over large walls. No other wall is. Which part of the light shows the steps was not found out: shadow maps, distance fields and the 10 bits of a normal all can | The wall is flat. **Look at it first**: when lines are still there, the cause is another one |
+| Green lawn between the houses of desert towns | `M_Land` painted every town as lawn | Trodden sand, gravel and a little scrub where `town` is high and there is no rainforest; green within about 40 m of a river. No blades of grass there (`UpdateGrass`), more dune grass, gorse, pebbles and cactus, clay walls instead of hedges around allotments |
+| Oaks and beeches on the squares and in the gardens of the cold, desert and rainforest worlds | `Square`, `Park` and `Gardener` asked for trees of the mild world | `PlantOf` (roadside.h): one table with what grows there instead |
+| Repairs in city asphalt with an outline as from a pen | The seam was 5 cm wide and half as dark as the road | 3 cm, and a quarter darker |
+
+Look at these in Unreal: v44-south4-street and v44-south13-city-street from the same place, the edge where the sand of a town meets the land around it, a desert town at a river, and a square in each world. Picture: project file riverfold-art/unreal-worlds/desert-town-ground.png.
+
+### After the pictures of 45
+
+Code and two materials only: `M_Land` and `M_Art` (with its sisters `M_ArtOwn` and `M_ArtGlass`, made by the same code). No pieces. Not built in Unreal when this was written.
+
+- **Lawn in desert towns near a river.** The river was not the cause: the map only knows a town as large as it began, so the newer parts of a grown town had no sand. `ARvWorld::PaintTowns` keeps middle and radius of each town in the south, `MakeLand` paints sand that far, and the land is made again when a town grew by a tenth. Green stays in a strip of about 25 m along the water. Grass blades and hedges of painted fields follow the same circle. The rainforest keeps its lawn.
+- **Grey streaks on white walls.** In the desert the dirt is a tenth to a third as strong and yellow: `dirt` in `M_Art` is the one number to change. `RvDustAt` gives 3 more for a building in the desert.
+- Look at: v45-south4-street and v45-south3-town from the same places, the edge of a town against its fields from 300 m, and a white wall from 20 m. Measure: a year in a late world of the south with `-RvSlow`, because land is made again there.
+- **The green in v45b-south3-town was the picture, not the game.** With `-RvShots` the sky is fixed, `UpdateSky` returned before it told the materials which world it is, and they drew the ground of the mild world. Calculated for `-RvMap=7 -RvClimate=2`: in that town (8512, -12672) town is 1, jungle 0 and the river far away, so `M_Land` gives sand as soon as `World` is 2; look-44-street-desert, which asks for an hour, always had sand. `World` is now set before that return. Older pictures of `-RvShots` from the cold, desert, rainforest and toy worlds show wrong colours of ground, grass and woods: do not compare with them.

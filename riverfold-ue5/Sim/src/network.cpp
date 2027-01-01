@@ -63,7 +63,7 @@ const RoadSpec &SpecOf(RoadKind road)
 		{"Tram track", 1890, 1, 3.4, 3.4, 0.6, 70, 25, 0.08, 2700, false, 0.02, false}, // Two tracks on grass.
 		{"Footpath", 1, 1, 1.0, 1.1, 0.3, 5, 4, 0.16, -13800, false, 0.02, true},
 		{"Cycle path", 1880, 1, 1.5, 1.6, 0.4, 20, 9, 0.08, -10800, false, 0.02, true}, // Since the first bicycles with two equal wheels.
-		{"Narrow lane", 1, 1, 3.0, 3.0, 1.0, 30, 12, 0.10, -4000, true, KERB, false}, // The side streets of towns in the desert.
+		{"Narrow lane", 1, 1, 3.0, 3.0, 1.0, 30, 12, 0.10, -4000, true, 0.02, false}, // The side streets of towns in the desert.
 	};
 	return list[road < RoadKind::COUNT ? int(road) : 0];
 }
@@ -1499,16 +1499,23 @@ struct Planner {
 					this->Fail(p.line[i], "There is a bank of earth in the way. Go over it, or rebuild that part as a bridge.");
 					continue;
 				}
-				if (h.distance >= needed) continue;
+				/* At another height the land between them needs room too: clearing a line takes the ground up to 1.5 m beside it, and a little more at corners. */
+				const double room = this->rules.side + RulesOf(e).side + 2.3;
+				const bool step = h.distance >= needed;
+				const bool begins = (p.a.type && s < 20) || (p.b.type && s > p.length - 20); // On the ground of the line that it leaves.
+				if (step && (std::abs(up) <= 1 || h.distance >= room || begins)) continue;
 				/* Where they meet they may lie side by side, but not with a step between them. */
 				if ((this->Joined(e, s, h.s, zone) && std::abs(up) < 2) || (p.draft.slip && both_tracks)) continue;
 				bool crossing = false;
 				for (const Cross &c : this->crosses) crossing |= c.edge == id && std::abs(c.s - s) < std::max(45.0, needed * 2.5);
 				/* Beside a canal a bridge may be a little lower than above it, but its end stays away. */
 				const bool canal = (e.kind == Kind::Canal) != this->Canal();
-				if (crossing && (!canal || up >= this->Room(e, true) - 3 || -up >= this->Room(e, false) - 3)) continue;
+				/* Above the other one, but too low for a bridge and too high for a bank: there is no ground to lie on. */
+				const bool over = !step && !canal && p.state[i] == 0 && up > 2 && h.distance < this->rules.side + RulesOf(e).side;
+				if (crossing && !over && (!canal || up >= this->Room(e, true) - 3 || -up >= this->Room(e, false) - 3)) continue;
 				p.state[i] = 2;
-				this->Fail(p.line[i], both_tracks ? "Too close to another track. Keep at least 4.2 m between them." : "Too close to another %s.", e.kind == Kind::Road ? "road" : e.kind == Kind::Canal ? "canal" : "track");
+				if (step) this->Fail(p.line[i], "Too close to another %s at another height. Keep at least %.0f m between them, or build it as high as that one.", e.kind == Kind::Road ? "road" : e.kind == Kind::Canal ? "canal" : "track", std::ceil(room));
+				else this->Fail(p.line[i], both_tracks ? "Too close to another track. Keep at least 4.2 m between them." : "Too close to another %s.", e.kind == Kind::Road ? "road" : e.kind == Kind::Canal ? "canal" : "track");
 			}
 		}
 		/* A short piece of ground between two bridges becomes bridge as well. */

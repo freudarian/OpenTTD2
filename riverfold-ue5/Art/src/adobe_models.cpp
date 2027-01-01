@@ -31,14 +31,8 @@ template <class F> void Wall(Shape &s, double half, double low, F top, double de
 /** Pointed round arch. */
 auto Arch(double half, double spring, double rise) { return [=](double y) { const double u = std::min(1.0, std::abs(y) / half); return spring + rise * std::pow(1 - u * u, .55) * (1 - .06 * u); }; }
 
-/** Plastered by hand: a bit uneven, but straight at its edges. */
-void Blank(Shape &s)
-{
-	constexpr int N = 6, M = 5;
-	auto at = [](int i, int k) { const double u = static_cast<double>(i) / N, v = static_cast<double>(k) / M; return V3{.035 * std::sin(Pi * u) * std::sin(Pi * v) * std::sin(i * 2.7 + k * 1.9), (u - .5) * ADOBE_BAY, v * ADOBE_FLOOR}; };
-	auto way = [&](int i, int k) { if (i == 0 || k == 0 || i == N || k == M) return V3{1, 0, 0}; return Norm(Cross(at(i + 1, k) - at(i - 1, k), at(i, k + 1) - at(i, k - 1))); };
-	for (int i = 0; i < N; i++) for (int k = 0; k < M; k++) s.Quad({at(i, k), at(i + 1, k), at(i + 1, k + 1), at(i, k + 1)}, {way(i, k), way(i + 1, k), way(i + 1, k + 1), way(i, k + 1)}, Mud);
-}
+/** Flat on purpose: until 44 it was 3 cm wavy, and in the game each step of that showed as a thin line, like the height lines of a map. The patches of plaster are in M_Art. */
+void Blank(Shape &s) { constexpr double W = ADOBE_BAY / 2; s.Quad({0, -W, 0}, {0, W, 0}, {0, W, ADOBE_FLOOR}, {0, -W, ADOBE_FLOOR}, Mud); }
 
 /** Beams of the floor above stick out of the wall. */
 void Beams(Shape &s, double z) { Random r(2301); for (int i = 0; i < 4; i++) { const double y = -1.12 + i * .75 + r.Around(.03); s.Bar({-.1, y, z + r.Around(.01)}, {.28 + r.Around(.05), y, z + r.Around(.01)}, .06, .055, 9, Vary(Beam, r, .15)); } }

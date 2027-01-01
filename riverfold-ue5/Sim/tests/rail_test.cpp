@@ -20,6 +20,7 @@ namespace rv { struct TestVehicles {
 		w.tick -= 12 * World::MONTH; s.town = 0; s.rated.erase(Cargo::People); w.towns->list.erase(1);
 	}
 	static void Set(World &w, const Slab &s) { w.SetSlab(s); }
+	static uint64_t WoodsOf(const World &w) { return w.woods->Digest(); }
 	/** Towns build much at once. */
 	static void Grow(World &w) { for (auto &[id, t] : w.towns->list) for (int k = 0; k < 10; k++) w.TownBuilds(t, true); w.changed.clear(); }
 }; } // What a bankruptcy does.
@@ -646,7 +647,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0xa6db8b9b63f9087a;
+	constexpr uint64_t EXPECTED = 0xe619b62b8c2dd045;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);
@@ -1284,11 +1285,31 @@ static void TestWhole()
 	Check(over >= 2 && refused == 0, "a line across it goes over it, and what is shown is built", over * 100 + level * 10 + refused);
 }
 
+/** A street beside a railway on a bank, in a direction across the metres of the land: nobody digs away the ground under the rails. */
+static void TestBank()
+{
+	for (double apart : {9.5, 11.0}) {
+		MapChoices c;
+		c.width = c.depth = 4; c.empty = true;
+		NewGame g;
+		g.map = MapPlan::Make(c, Threads);
+		World w(g, Threads);
+		const Vec2 a{-300, -210}, b{300, 190}, off = (b - a).Unit().Left() * apart;
+		auto steady = [](Command k) { Draft &d = std::get<Build>(k.what).draft; d.steady = d.exact = true; d.wish = Draft::Wish::Earth; return k; };
+		Check(w.Do(steady(Line(Kind::Track, a, b, 3, 3)), Threads).ok, "a railway on a bank", apart);
+		const Result r = w.Do(steady(Line(Kind::Road, a + off, b + off)), Threads);
+		Check(r.ok == (apart > 10), "a street far enough beside it " + r.message, apart);
+		double most = 0;
+		for (const EdgePtr &e : w.Net()->edges) if (e && e->kind == Kind::Track) for (size_t i = 0; i < e->line.size(); i++) most = std::max(most, e->z[i] - w.land.Height(e->line[i].x, e->line[i].y));
+		Check(most < 0.6, "the ground stays under the rails", most);
+	}
+}
+
 /** The square before the building of a station: it grows, makes room for roads, is renewed, and is saved. */
 static void TestSquare()
 {
 	MapChoices c;
-	c.width = c.depth = 4; c.empty = true;
+	c.width = c.depth = 4; c.empty = true; c.trees = Amount::None;
 	NewGame g;
 	g.map = MapPlan::Make(c, Threads);
 	for (Setting s : {Setting::Disasters, Setting::Breakdowns, Setting::Rivals, Setting::Industries}) g.settings[s] = 0;
@@ -1302,7 +1323,7 @@ static void TestSquare()
 		if (!r.ok) return;
 		auto slab = [&]() -> const Slab & { for (auto &[id, s] : w.Stops()->Plan()->slabs) if (s.station == r.id && s.hall >= 0) return s; std::abort(); };
 		const Vec2 front = slab().HallFront(), at = slab().HallAt().XY();
-		w.Do({1, PlantTrees{Mm((at + front * 14).x), Mm((at + front * 14).y), 15000}}, Threads);
+		if (tracks == 1) w.Do({1, PlantTrees{Mm((at + front * 14).x), Mm((at + front * 14).y), 15000}}, Threads); // The other one lies on bare ground.
 		const int trees = w.Trees()->Count(at + front * 14, 15);
 		TestVehicles::Year(w, r.id, 0, 0);
 		const int32_t year = slab().square_year;
@@ -1311,11 +1332,13 @@ static void TestSquare()
 		Check(slab().square == 1, "stays small in a small town");
 		TestVehicles::Year(w, r.id, 1200, 2500);
 		Check(slab().square == 2, "grows with the people and the town", slab().square);
+		(void)w.Trees(); // The copy for a save, which must not stay as it is.
 		TestVehicles::Year(w, r.id, 5000, 12000);
 		Check(slab().square == 3, "and again", slab().square);
+		Check(w.Trees()->Digest() == TestVehicles::WoodsOf(w), "a save has the cleared ground, also where no tree stood");
 		TestVehicles::Year(w, r.id, 0, 300);
 		Check(slab().square == 3, "never shrinks by itself");
-		Check(w.Trees()->Count(at + front * 14, 15) < trees, "its trees are gone", double(trees - w.Trees()->Count(at + front * 14, 15)));
+		if (tracks == 1) Check(w.Trees()->Count(at + front * 14, 15) < trees, "its trees are gone", double(trees - w.Trees()->Count(at + front * 14, 15)));
 		bool kept = true;
 		const std::vector<Paved> paved = PavedIn(w.Stops()->Plan().get(), nullptr, nullptr, at - Vec2{50, 50}, at + Vec2{50, 50});
 		for (double out = SQUARE_IN + 0.1; out < SQUARES[3].out; out += 1) for (double side = 0.1 - SQUARES[3].half; side < SQUARES[3].half; side += 1) {
@@ -1375,7 +1398,7 @@ static void TestSquare()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"shut", TestShut}, {"handy", TestHandy}, {"square", TestSquare}, {"junction", TestJunction}, {"whole", TestWhole}, {"lost", TestLost}, {"beside", TestBeside}, {"goal", TestGoal}, {"area", TestArea}, {"bays", TestBays}, {"throat", TestThroat}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"sound", TestSound}, {"kinds", TestKinds}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"shut", TestShut}, {"handy", TestHandy}, {"square", TestSquare}, {"bank", TestBank}, {"junction", TestJunction}, {"whole", TestWhole}, {"lost", TestLost}, {"beside", TestBeside}, {"goal", TestGoal}, {"area", TestArea}, {"bays", TestBays}, {"throat", TestThroat}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"sound", TestSound}, {"kinds", TestKinds}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

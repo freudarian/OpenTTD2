@@ -60,7 +60,7 @@ static void Pieces()
 		const Shape s = MakePiece(i);
 		const std::string name = PieceAt(i).name;
 		CHECK(names.insert(name).second, "%s is there twice", name.c_str());
-		CHECK(s.triangles.size() > (i >= piece::DRESS_BLIND ? 5 : 20) && s.triangles.size() < 300000, "%s has %zu triangles", name.c_str(), s.triangles.size());
+		CHECK(s.triangles.size() > (i == piece::ADOBE_BLANK ? 1 : i >= piece::DRESS_BLIND ? 5 : 20) && s.triangles.size() < 300000, "%s has %zu triangles", name.c_str(), s.triangles.size());
 		int bad = 0, away = 0, colour = 0;
 		double paints = 0;
 		V3 low{1e9, 1e9, 1e9}, high{-1e9, -1e9, -1e9};
@@ -2183,6 +2183,15 @@ static void Greens()
 			first.push_back(sum);
 		}
 	}
+	/* Squares, parks and gardens have the plants of their world. */
+	for (int world = 0; world < 3; world++) for (int seed = 0; seed < 24; seed++) {
+		const Clime clime = world == 0 ? Clime::Cold : Clime::Hot;
+		std::vector<Placement> all;
+		for (Town kind : {Town::Square, Town::Park}) { TownArt a; a.kind = kind; a.seed = seed; a.width = a.depth = 30; a.year = 1950; a.varied = a.periods = true; a.clime = clime; a.dry = world == 1; const auto one = BuildTown(a).still; all.insert(all.end(), one.begin(), one.end()); }
+		GreenArt g; g.radius = 12; g.seed = seed; g.clime = clime; g.dry = world == 1; for (const Placement &p : BuildGreen(g)) all.push_back(p);
+		YardArt y; y.use = seed % 2 ? YardUse::Court : YardUse::Garden; y.x0 = -14; y.x1 = 0; y.y0 = -7; y.y1 = 7; y.seed = seed; y.clime = clime; y.dry = world == 1; for (const Placement &p : BuildYard(y)) all.push_back(p);
+		for (const Placement &p : all) { CHECK(p.piece != piece::BEECH && (world == 0 || (p.piece != piece::OAK && p.piece != piece::WILLOW && p.piece != piece::BIRCH)), "%s in world %d", PieceAt(p.piece).name.c_str(), world); CHECK(world != 1 || (p.piece != piece::HEDGE && p.piece != piece::BUSH && p.piece != piece::FERN), "%s in the desert", PieceAt(p.piece).name.c_str()); }
+	}
 	/* What stands on chimneys follows the year, and a house keeps its choice. */
 	const auto roofs = [](int now, Clime clime, int wanted) {
 		int many = 0;
@@ -2318,7 +2327,7 @@ static void Greens()
 	int kinds[static_cast<int>(Green::End)] = {};
 	size_t most = 0;
 	for (int i = 0; i < 6000; i++) {
-		GreenArt a; a.seed = i; a.radius = 2 + i % 131 * .1; a.clime = static_cast<Clime>(i % 4); a.year = 1880 + i % 7 * 20; a.city = i % 3 == 0; a.folk = static_cast<Folk>(i / 7 % 3); a.edge = i % 5 == 4;
+		GreenArt a; a.seed = i; a.radius = 2 + i % 131 * .1; a.clime = static_cast<Clime>(i % 4); a.year = 1880 + i % 7 * 20; a.city = i % 3 == 0; a.folk = static_cast<Folk>(i / 7 % 3); a.edge = i % 5 == 4; a.street = i % 11 * .5;
 		if (i % 5 == 0) a.ground = [](double x, double) { return x * .06; };
 		if (i % 4 == 0) a.taken = [](double x, double y) { return std::hypot(x - 3, y - 2) < 1; };
 		const auto out = BuildGreen(a);
@@ -2326,15 +2335,38 @@ static void Greens()
 		if (out.empty()) continue;
 		const Green kind = GreenOf(a);
 		kinds[static_cast<int>(kind)]++;
-		CHECK(kind != Green::Plaza || a.folk == Folk::Office, "a paved square away from the offices");
+		CHECK(kind != Green::Plaza || (a.folk == Folk::Office && a.street < PLAZA_NEAR), "a paved square away from the offices or the street");
 		CHECK(kind != Green::Pump || a.folk == Folk::Country, "a village pump in a city");
 		most = std::max(most, out.size());
-		for (const Placement &q : out) CHECK(std::hypot(q.frame.o.x, q.frame.o.y) < a.radius && q.scale > 0 && (!a.taken || !a.taken(q.frame.o.x, q.frame.o.y)), "%s stands wrong on a lawn of %.1f m", PieceAt(q.piece).name.c_str(), a.radius);
+		for (const Placement &q : out) CHECK((std::hypot(q.frame.o.x, q.frame.o.y) < a.radius || (kind == Green::Plaza && std::abs(q.frame.o.y) < .01 && q.frame.o.x < a.radius + a.street)) && q.scale > 0 && (!a.taken || !a.taken(q.frame.o.x, q.frame.o.y)), "%s stands wrong on a lawn of %.1f m", PieceAt(q.piece).name.c_str(), a.radius);
 		CHECK(BuildGreen(a).size() == out.size(), "a lawn differs the second time");
 	}
 	for (int k = 0; k < static_cast<int>(Green::End); k++) CHECK(kinds[k] > 20, "lawns of kind %d came %d times", k, kinds[k]);
 	CHECK(most < 110, "a lawn has %zu pieces", most);
 	std::printf("Lawns: at most %zu pieces\n", most);
+}
+
+/** Narrow lanes: buses and trucks fit below everything, and no pole stands before a door. */
+static void Lanes()
+{
+	for (int piece : {piece::LANE_CLOTH, piece::LANE_ARCH}) for (const Triangle &t : MakePiece(piece).triangles) for (const V3 &v : t.p) {
+		CHECK(std::abs(v.y) > 3.01 || v.z >= LANE_FREE, "%s hangs at %.2f, %.2f m", PieceAt(piece).name.c_str(), v.y, v.z);
+		CHECK(std::abs(v.y) < 4.31, "%s reaches %.2f m to the side", PieceAt(piece).name.c_str(), v.y);
+	}
+	int cloths = 0, arches = 0, lamps = 0;
+	for (int i = 0; i < 300; i++) {
+		LaneArt a; a.seed = i; a.length = 10 + i % 90;
+		a.along = [](double s) { Frame f; f.o = {s, 0, 0}; return f; };
+		const auto door = [i](double s, int side) { return std::abs(std::fmod(s + i % 5 + (side > 0 ? 3 : 0), 9) - 4.5); };
+		a.wall = [&](double s, int side) { LaneWall w; if (side > 0 && i % 4 == 0 && s > 20) return w; w.away = 4.3; w.edge = std::fmod(s, 9); w.door = door(s, side); return w; };
+		for (const Placement &p : BuildLane(a)) {
+			CHECK(p.frame.o.x > 0 && p.frame.o.x < a.length, "%s stands beyond the lane", PieceAt(p.piece).name.c_str());
+			lamps += p.piece == piece::WALL_LAMP; cloths += p.piece == piece::LANE_CLOTH; arches += p.piece == piece::LANE_ARCH;
+			if (p.piece == piece::LANE_CLOTH) for (double e : {-1.65, 1.65}) for (int side : {-1, 1}) CHECK(door(p.frame.o.x + e, side) >= .55, "a pole before a door");
+			if (p.piece == piece::LANE_CLOTH || p.piece == piece::LANE_ARCH) CHECK(i % 4 || p.frame.o.x < 20, "nothing to hang it on");
+		}
+	}
+	CHECK(cloths > 300 && arches > 50 && lamps > 800, "%d cloths, %d arches and %d lamps", cloths, arches, lamps);
 }
 
 /** Towns from far away: one shape in place of many pieces, about as large, and never much lost. */
@@ -3045,8 +3077,43 @@ static void LocalBuildings()
 	}
 }
 
+/* Depots, hangars and terminals of a region: nothing stands in a door or in the way of aircraft, and no part is broken. */
+static void LocalHalls()
+{
+	std::map<int, Shape> made;
+	const auto corners = [&](const std::vector<Placement> &all, auto &&look) { for (const Placement &p : all) {
+		CHECK(std::isfinite(Len(p.frame.o)) && p.stretch.x > 0 && p.stretch.y > 0 && p.stretch.z > 0, "%s of a hall is broken", PieceAt(p.piece).name.c_str());
+		if (!made.contains(p.piece)) made[p.piece] = MakePiece(p.piece);
+		for (const Triangle &t : made[p.piece].triangles) for (const V3 &v : t.p) look(p, p.frame.At({v.x * p.stretch.x * p.scale, v.y * p.stretch.y * p.scale, v.z * p.stretch.z * p.scale}));
+	} };
+	for (int world = 0; world < 3; world++) for (int i = 0; i < 9; i++) {
+		LocalHall h; h.clime = world ? Clime::Hot : Clime::Cold; h.dry = world == 1; h.seed = i;
+		if (i < 6) { h.width = 6.5 * (i + 1); h.depth = 24; h.wall = 6; h.half = 2.05; h.high = 4.42; h.span = 6.5; h.doors.clear(); for (int k = 0; k <= i; k++) h.doors.push_back((k - i / 2.0) * 6.5); }
+		else { const HangarSize z = SizeOfHangar(i - 6); h.width = z.wide; h.depth = z.deep; h.wall = z.door + 1.5; h.half = z.wide / 2 - 1.55; h.high = z.door; h.span = 12; }
+		int closed = 0;
+		corners(BuildLocalHall(h).still, [&](const Placement &, V3 v) { for (double d : h.doors) closed += std::abs(v.y - d) < h.half - .1 && v.x > -h.depth + 1 && v.z > .6 && v.z < h.high - .05; CHECK(v.x < 2.6 && v.x > -h.depth - 2 && std::abs(v.y) < h.width / 2 + 1.3 && v.z < h.wall * 1.4 + 9, "a hall in world %d reaches %.1f, %.1f, %.1f", world, v.x, v.y, v.z); });
+		CHECK(closed == 0, "%d corners stand in the doors of hall %d in world %d", closed, i, world);
+	}
+	/* Whole bays, hangars and ends. */
+	for (int i = piece::LOCAL_HANGAR; i <= piece::LOCAL_LAST; i++) {
+		const Shape shape = MakePiece(i);
+		const bool hangar = i < piece::LOCAL_BAYS, end = i >= piece::LOCAL_ENDS;
+		CHECK(shape.triangles.size() > 500 && shape.triangles.size() < 120000, "%s has %d triangles", PieceAt(i).name.c_str(), static_cast<int>(shape.triangles.size()));
+		for (const Triangle &t : shape.triangles) for (const V3 &v : t.p) {
+			CHECK(t.paint.rgb.x >= 0 && t.paint.rgb.y >= 0 && t.paint.rgb.z >= 0, "%s has a colour below black", PieceAt(i).name.c_str());
+			CHECK(hangar || (end ? v.y < .8 && v.y > -1 : v.x < (v.z < 8 ? 3.6 : 4.8) && v.x > -26 && std::abs(v.y) < 7.1 && v.z < 32), "%s reaches %.1f, %.1f, %.1f", PieceAt(i).name.c_str(), v.x, v.y, v.z);
+		}
+	}
+	/* The depots of before don't change, and only the late ones of steel belong to their region. */
+	DepotArt d; d.varied = d.local = true; d.clime = Clime::Cold; d.year = 1930; DepotArt e = d; e.local = false;
+	CHECK(BuildDepot(d, {}).still.size() == BuildDepot(e, {}).still.size(), "an old depot changed");
+	d.year = e.year = 2010; const auto now = BuildDepot(d, {}).still; CHECK(std::none_of(now.begin(), now.end(), [](const Placement &p) { return p.piece == piece::SHED_WALL || p.piece == piece::DEPOT_STEEL; }), "a late depot has walls of steel in the cold");
+}
+
 int main()
 {
+	Lanes();
+	LocalHalls();
 	LocalBuildings();
 	Callers();
 	Choices();

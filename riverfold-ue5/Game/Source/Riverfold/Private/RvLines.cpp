@@ -567,9 +567,10 @@ FRvLines MakeLines(const Terrain& Land, const Network& Net, const TArray<uint32>
 	RoadSurface Roads;
 	TArray<FColor> Paint; // For the asphalt: what kind of road it is, see M_Road.
 	TArray<uint8> Dust; // For the pavement, of each corner: RvDustAt.
-	auto Dusty = [&](Vec2 P) {
+	constexpr uint8 STONES = 128; // One surface of stones, from wall to wall: RoadKind::Lane.
+	auto Dusty = [&](Vec2 P, bool bStones) {
 		const uint8 Here = uint8(RvDustAt(Towns, P));
-		while (Dust.Num() < int32(Roads.pavement.vertices.size())) Dust.Add(Here);
+		while (Dust.Num() < int32(Roads.pavement.vertices.size())) Dust.Add(Here + (bStones ? STONES : 0));
 		return Here;
 	};
 	FStrip Bed, Rails, Verge;
@@ -641,7 +642,7 @@ FRvLines MakeLines(const Terrain& Land, const Network& Net, const TArray<uint32>
 			}
 			const RoadSpec& Spec = SpecOf(E.road);
 			const int32 Lanes = !Spec.cars ? 0 : E.road == RoadKind::Highway ? Spec.lanes : Spec.lanes * 2;
-			const FColor Kind(uint8(FMath::Clamp(FMath::RoundToInt(Spec.half * 10), 0, 127) + (E.one_way ? 0 : 128)), uint8(Lanes * 20 + (E.tram || !Spec.cars ? 128 : 0)), uint8(FMath::Clamp(Spec.lane * 50, 0.0, 255.0)), uint8(E.id * 97 % 61 * 4 + Dusty(E.At(E.Length() / 2).XY()))); // The last one tells streets apart.
+			const FColor Kind(uint8(FMath::Clamp(FMath::RoundToInt(Spec.half * 10), 0, 127) + (E.one_way ? 0 : 128)), uint8(E.road == RoadKind::Lane && !E.tram ? 120 : Lanes * 20 + (E.tram || !Spec.cars ? 128 : 0)), uint8(FMath::Clamp(Spec.lane * 50, 0.0, 255.0)), uint8(E.id * 97 % 61 * 4 + Dusty(E.At(E.Length() / 2).XY(), E.road == RoadKind::Lane))); // The last one tells streets apart.
 			while (Paint.Num() < int32(Roads.asphalt.vertices.size())) Paint.Add(Kind);
 			Roads.deck.vertices.resize(Points);
 			Roads.deck.indices.resize(Corners);
@@ -657,7 +658,8 @@ FRvLines MakeLines(const Terrain& Land, const Network& Net, const TArray<uint32>
 		if (!bEnd) AddCrossing(Roads, Net, Id);
 		else if (bEnds) AddEnd(Roads, Verge, Land, Net, Id);
 		const Node* N = Net.GetNode(Id);
-		const FColor Kind(255, 255, 255, uint8(252 + Dusty(N ? N->p.XY() : Vec2{})));
+		const bool bStones = N && std::all_of(N->edges.begin(), N->edges.end(), [&](uint32 Id2) { const Edge* E = Net.GetEdge(Id2); return !E || E->kind != Kind::Road || E->road == RoadKind::Lane; });
+		const FColor Kind(255, bStones ? 120 : 255, 255, uint8(252 + Dusty(N ? N->p.XY() : Vec2{}, bStones)));
 		while (Paint.Num() < int32(Roads.asphalt.vertices.size())) Paint.Add(Kind);
 	}
 	Out.Parts[RvRoad] = FromSurface(Roads.asphalt, Origin, &Paint);
@@ -668,7 +670,7 @@ FRvLines MakeLines(const Terrain& Land, const Network& Net, const TArray<uint32>
 	for (size_t i = 0; i < Row.size(); i++)
 	{
 		const bool bRow = Row[i].u < 0 && i + 3 < Row.size();
-		for (int32 k = 0; k < (bRow ? 4 : 1); k++) Wide.Add(FColor(uint8(bRow ? FMath::Clamp(FMath::RoundToInt(Row[i + 2].u * 25), 0, 255) : 255), Dust[int32(i) + k], 0));
+		for (int32 k = 0; k < (bRow ? 4 : 1); k++) Wide.Add(FColor(uint8(bRow ? FMath::Clamp(FMath::RoundToInt(Row[i + 2].u * 25), 0, 255) : 255), Dust[int32(i) + k] & 3, Dust[int32(i) + k] & STONES ? 255 : 0));
 		if (bRow) i += 3;
 	}
 	Out.Parts[RvPavement] = FromSurface(Roads.pavement, Origin, &Wide);

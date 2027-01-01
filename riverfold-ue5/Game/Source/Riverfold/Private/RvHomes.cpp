@@ -349,7 +349,7 @@ struct FBuilder
 		Out.Things[P.piece] |= 1 << Thing;
 		Out.Where[P.piece].Add(PlaceOf(P));
 		if (!bLooked && P.piece < art::piece::COUNT) art::LampsOf({&P, 1}, {}, Out.Lights);
-		/* How worn it is and the height of its foot travel in the same number: 3 bits for the kind, 3 for the wear, 14 for the height in steps of 12 cm, and 2 for a town or a city. A float keeps that exactly. */
+		/* How worn it is and the height of its foot travel in the same number: 3 bits for the kind, 3 for the wear, 14 for the height in steps of 12 cm, and 3 for a town or a city, in the desert or not. A float keeps that exactly. */
 		int32 Kind = Thing;
 		if (Wear)
 		{
@@ -360,7 +360,7 @@ struct FBuilder
 		Out.Tint[P.piece].Append({float(P.tint.x), float(P.tint.y), float(P.tint.z), float(Kind)});
 	}
 	int32 Wear = 0;                  ///< Of the building that comes now, 0 to 7. M_Art draws it.
-	int32 Dust = 0;                  ///< RvDustAt for that building.
+	int32 Dust = 0;                  ///< RvDustAt for that building, and 3 more in the desert: see M_Art.
 	double Floor = 0;                ///< The height of its ground floor.
 	/** Old houses are more worn than new ones, and each one in its own way. In steps of years, so that a town is not sent again every year. */
 	int32 WearOf(const Building& B) const
@@ -463,6 +463,7 @@ struct FBuilder
 	void AddHands(const art::WorksLook& Look, uint32 Site, uint32 Station);
 	void AddKerbsides(const FRvMoment& Now, const FBox2D& Square);
 	void AddGreens(const FRvMoment& Now, const FBox2D& Square);
+	void AddLanes(const FRvMoment& Now, const FBox2D& Square);
 	void AddEntrances(const FRvMoment& Now, const FBox2D& Square);
 	void AddGround(const WorksSite& Site, FRvMesh& Mesh);
 	void AddFields(const WorksSite& Site, const FRvMoment& Now, FRvMesh& Mesh);
@@ -581,6 +582,9 @@ void FBuilder::AddPark(const Building& B)
 	}
 	Put(art::piece::STREET_LAMP, B.p.x, B.p.y, B.turn, 1);
 }
+
+/** What stands on the line between two squares belongs to one of them. IsInside of Unreal says no for both: a street in the middle of a village had no lamps and no trees. */
+static bool Within(const FBox2D& Square, Vec2 P) { return P.x >= Square.Min.X && P.x < Square.Max.X && P.y >= Square.Min.Y && P.y < Square.Max.Y; }
 
 /** From a place to a rectangle, 0 inside it. */
 static double FromRect(Vec2 D, Vec2 Ahead, double Back, double Front, double Low, double High)
@@ -908,7 +912,8 @@ void FBuilder::AddGreens(const FRvMoment& Now, const FBox2D& Square)
 			Art.year = Year; Art.clime = Clime; Art.dry = Clime != art::Clime::Hot || RvDryAt(Land, Best); Art.city = !bEdge && High * 3 > int32(Near.size()); Art.edge = bEdge; Art.folk = FolkAt(Best);
 			/* It looks at the street. */
 			Vec2 Way{FMath::Cos(double(I * 3 + J)), FMath::Sin(double(I * 3 + J))};
-			if (const Hit H = Net.Nearest(Best, 60, Kind::Road); const Edge* E = Net.GetEdge(H.edge)) if (const Vec2 To = E->At(H.s).XY() - Best; To.Length() > 1) Way = To.Unit();
+			Art.street = 60;
+			if (const Hit H = Net.Nearest(Best, 60, Kind::Road); const Edge* E = Net.GetEdge(H.edge)) if (const Vec2 To = E->At(H.s).XY() - Best; To.Length() > 1) { Way = To.Unit(); if (SpecOf(E->road).Paved()) Art.street = FMath::Max(0.0, H.distance - RulesOf(*E).side - R); }
 			Art.frame = FrameAt({Best.x, Best.y, Land.Height(Best.x, Best.y)}, Way);
 			const art::Frame At = Art.frame;
 			Art.ground = [this, At](double X, double Y) { const art::V3 Q = At.At({X, Y, 0}); return Land.Height(Q.x, Q.y) - At.o.z; };
@@ -993,7 +998,7 @@ void FBuilder::AddKerbsides(const FRvMoment& Now, const FBox2D& Square)
 		if (!E || E->kind != Kind::Road || E->Length() < 2 * ENDS + 10) continue;
 		const RoadSpec& Spec = SpecOf(E->road);
 		const Vec2 Mid = E->path.At(E->Length() / 2);
-		if (!Spec.Paved() || Spec.side < 1.8 || !Square.IsInside(FVector2D(Mid.x, Mid.y))) continue;
+		if (!Spec.Paved() || Spec.side < 1.8 || !Within(Square, Mid)) continue;
 		if (Homes->Near({Mid.x - 45, Mid.y - 45}, {Mid.x + 45, Mid.y + 45}).size() < 2) continue;
 		/* Bridges and tunnels have lamps of their own. */
 		if (std::any_of(E->bridge.begin(), E->bridge.end(), [](uint8 Bed) { return Bed != 0; }) || !E->leaves.empty()) continue;
@@ -1042,6 +1047,64 @@ void FBuilder::AddKerbsides(const FRvMoment& Now, const FBox2D& Square)
 			};
 			for (const art::Placement& Q : art::BuildPavement(Art)) Add(Q);
 		}
+	}
+}
+
+/** Lamps on the walls, cloth and arches over the narrow lanes of towns in the desert: art::BuildLane. A lane belongs to the square that has its middle. */
+void FBuilder::AddLanes(const FRvMoment& Now, const FBox2D& Square)
+{
+	static const bool bOn = RvHas(TEXT("LaneLife"));
+	if (!bOn || !bRich || !Homes) return;
+	constexpr double ENDS = 7;
+	for (const uint32 Id : Net.Near(Square.Min.X, Square.Min.Y, Square.Max.X, Square.Max.Y))
+	{
+		const Edge* E = Net.GetEdge(Id);
+		if (!E || E->kind != Kind::Road || E->road != RoadKind::Lane || E->tram || !Within(Square, E->path.At(E->Length() / 2))) continue;
+		if (std::any_of(E->bridge.begin(), E->bridge.end(), [](uint8 Bed) { return Bed != 0; })) continue;
+		const double Edge = RulesOf(*E).side;
+		/* The houses on both sides, and their doors. */
+		struct FHouse { int32 Side; double From, To, Away; art::V3 Colour; };
+		TArray<FHouse> Houses;
+		TArray<std::pair<int32, double>> Doors;
+		const Vec2 Mid = E->path.At(E->Length() / 2);
+		const double Reach = E->Length() / 2 + 20;
+		for (const BuildingPtr& H : Homes->Near(Mid - Vec2{Reach, Reach}, Mid + Vec2{Reach, Reach}))
+		{
+			if (H->empty || H->great != GreatStep::None || H->kind == BuildingKind::Square || H->kind == BuildingKind::Park) continue;
+			const Vec2 Wall = H->p.XY() + H->Front() * (H->depth / 2);
+			const Hit On = NearestOf(*E, Wall);
+			if (On.distance > Edge + 2.5) continue;
+			const Vec2 Left = E->path.Direction(On.s).Left();
+			const int32 Side = (Wall - E->path.At(On.s)).Dot(Left) > 0 ? 1 : -1;
+			if (H->Front().Dot(Left) * Side > -0.9) continue;
+			art::TownArt Art = RvTownArt(Land, Net, *H, Now.Towns.get());
+			Art.varied = Art.halls = true; Art.clime = Clime; Art.dry = Clime != art::Clime::Hot || RvDryAt(Land, H->p.XY());
+			art::V3 Colour{1, 1, 1};
+			for (const art::Placement& P : art::BuildTown(Art).still)
+			{
+				if (P.piece >= art::piece::ADOBE_BLANK && P.piece <= art::piece::ADOBE_SHOP) Colour = P.tint;
+				if (art::IsFrontDoor(P.piece) && P.frame.o.z < H->p.z + 1.2) Doors.Add({Side, NearestOf(*E, {P.frame.o.x, P.frame.o.y}).s});
+			}
+			Houses.Add({Side, On.s - H->width / 2, On.s + H->width / 2, On.distance, Colour});
+		}
+		if (Houses.IsEmpty()) continue;
+		art::LaneArt Art;
+		Art.length = E->Length() - 2 * ENDS;
+		Art.seed = Id;
+		Art.along = [E, ENDS](double S) {
+			const double Where = FMath::Clamp(ENDS + S, 0.0, E->Length());
+			const Vec2 D = E->path.Direction(Where), Q = E->path.At(Where), L = D.Left();
+			art::Frame F;
+			F.o = {Q.x, Q.y, E->Z(Where)}; F.x = {D.x, D.y, 0}; F.y = {L.x, L.y, 0};
+			return F;
+		};
+		Art.wall = [&](double S, int Side) {
+			art::LaneWall W;
+			for (const FHouse& H : Houses) if (H.Side == Side && S + ENDS >= H.From && S + ENDS <= H.To) { W.away = H.Away; W.edge = FMath::Min(S + ENDS - H.From, H.To - S - ENDS); W.colour = H.Colour; }
+			for (const auto& [At, Where] : Doors) if (At == Side) W.door = FMath::Min(W.door, FMath::Abs(Where - S - ENDS));
+			return W;
+		};
+		for (const art::Placement& Q : art::BuildLane(Art)) Add(Q);
 	}
 }
 
@@ -1756,7 +1819,7 @@ void FBuilder::AddEntrances(const FRvMoment& Now, const FBox2D& Square)
 		for (const bool bAtB : {false, true})
 		{
 			const Node* N = Net.GetNode(bAtB ? E->b : E->a);
-			if (!N || !Square.IsInside(FVector2D(N->p.x, N->p.y))) continue;
+			if (!N || !Within(Square, N->p.XY())) continue;
 			bool bTown = false;
 			for (const uint32 Other : N->edges) if (const Edge* O = Net.GetEdge(Other); O && O->id != E->id && O->kind == Kind::Road && SpecOf(O->road).Paved()) bTown = true;
 			if (!bTown) continue;
@@ -1857,7 +1920,7 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 	/* Lighthouses, transmitters and objects of add-ons. Their lamps move, so those come with the vehicles. */
 	if (Now.Map) for (const Landmark* Mark : MarksIn(*Now.Map, Now.Lands.get(), {Wanted.Square.Min.X, Wanted.Square.Min.Y}, {Wanted.Square.Max.X, Wanted.Square.Max.Y}))
 	{
-		if (!Wanted.Square.IsInside(FVector2D(Mark->p.x, Mark->p.y))) continue; // On the edge it belongs to one of the two squares.
+		if (!Within(Wanted.Square, Mark->p)) continue;
 		const art::LandmarkArt Art = RvLandmarkOf(*Now.Map, *Mark, B.Land);
 		if (const int32 Own = RvOwnPiece(Good::Object, int32(Mark->kind))) { B.Add(RvOwnAt(Own, Art.frame, {1, 1, 1})); continue; }
 		art::WorksLook Look = art::BuildLandmark(Art);
@@ -1881,11 +1944,11 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 	Mark(rvui::Thing::Houses);
 	if (Now.Homes) for (const BuildingPtr& H : Now.Homes->Near({Wanted.Square.Min.X, Wanted.Square.Min.Y}, {Wanted.Square.Max.X - 0.0001, Wanted.Square.Max.Y - 0.0001}))
 	{
-		B.Wear = B.WearOf(*H); B.Dust = RvDustAt(Now.Towns.get(), H->p.XY()); B.Floor = H->p.z;
+		B.Wear = B.WearOf(*H); B.Dust = RvDustAt(Now.Towns.get(), H->p.XY()) + (B.Clime == art::Clime::Hot && RvDryAt(Land, H->p.XY()) ? 3 : 0); B.Floor = H->p.z;
 		B.AddBuilding(*H, Now.Day);
 	}
 	B.Wear = 0;
-	B.AddKerbsides(Now, Wanted.Square);
+	B.AddKerbsides(Now, Wanted.Square); B.AddLanes(Now, Wanted.Square);
 	B.AddGreens(Now, Wanted.Square); B.AddEntrances(Now, Wanted.Square);
 	FRvMesh Fields, Bodies;
 	Mark(rvui::Thing::Industries);

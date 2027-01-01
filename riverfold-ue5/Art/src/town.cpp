@@ -311,8 +311,7 @@ private:
 	/** Something that stands on the land around the building. */
 	void Stand(int piece, double x, double y, double yaw = 0, double scale = 1, V3 tint = WHITE)
 	{
-		if (this->art.periods && piece == piece::BIRCH) piece = RoadTree(this->art.clime, this->art.dry, this->art.clime == Clime::Mild ? 1 : 0);
-		if (this->art.periods && piece == piece::HEDGE && this->art.clime == Clime::Hot && this->art.dry) piece = piece::DUNE_GRASS;
+		if (this->art.periods) piece = PlantOf(piece, this->art.clime, this->art.dry);
 		this->Add(piece, this->At({x, y, this->Land(x, y)}, yaw), tint, WHITE, scale);
 	}
 	void Lamp(V3 at, double size = 8) { this->out.marks.push_back({Mark::Kind::Lamp, this->art.frame.At(at), size}); }
@@ -2563,8 +2562,6 @@ V3 StationAccent(uint64_t station, Clime clime)
 	constexpr uint32_t ALL[] = {0x2F6B5E, 0x7C2F35, 0x2E4A6B, 0x3E6E3E, 0x8A5A2E, 0x5A4A7A, 0x2F7F8A, 0xA8483A}, TOY[] = {0xE0568A, 0x3FA9A0, 0xE8A020, 0x7A5AC0, 0x5CA83E, 0xE0702E};
 	return Rgb(clime == Clime::Toy ? TOY[r.Below(6)] : ALL[r.Below(8)]);
 }
-
-bool KeepsOldStation(uint64_t station) { return Random(station ^ 0x0D1D).Chance(.5); }
 
 /** The building of a station that was modernised. */
 TownLook RenewedStation(StationArt a)
