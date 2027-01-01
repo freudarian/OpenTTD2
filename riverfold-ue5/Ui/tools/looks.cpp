@@ -583,6 +583,127 @@ static void OnDecks()
 	Keep(save, w);
 }
 
+/** A tool from its bar, used as a player does it. @param option A button in its window, or 0. @return What the last click did, or why it did nothing. */
+static Result Uses(World &w, rvui::Window bar, rvui::BarItem item, int option, const std::vector<Vec2> &at)
+{
+	rvui::Bench bench;
+	rvui::Ask me;
+	me.player = 1; // As in the commands here, so that Undo is theirs.
+	bench.Open(w, me, bar);
+	const auto press = [&](const rvui::Ask &page, int id, bool in_bar) {
+		const rvui::Sheet sheet = rvui::Make(w, page);
+		for (const rvui::Part &part : sheet.parts) for (const rvui::Button &b : part.buttons) if (b.id == id && b.enabled) return bench.Click(w, b.act, in_bar);
+		return false;
+	};
+	Result r;
+	r.message = "there is no such button";
+	if (!press(bench.bar, int(item), true) || !bench.hand || (option && !press(bench.hand->ask, option, false))) return r;
+	r.message.clear();
+	for (const Vec2 p : at) for (const bool down : {false, true, false}) {
+		rvui::Mouse m; m.at = p; m.over = true; m.down = down;
+		const rvui::Reply reply = rvui::Use(w, *bench.hand, m);
+		bench.hand = reply.hand;
+		if (!reply.say.empty()) r.message = reply.say;
+		for (const Command &c : reply.act.commands) r = w.Do(c, Threads);
+	}
+	if (r.ok || item != rvui::BarItem::WholeLine) return r;
+	const rvui::Preview seen = rvui::See(w, *bench.hand);
+	if (seen.ok || seen.problem.empty()) r.message.clear(); else r.message = seen.problem;
+	return r;
+}
+
+/** Tools that the game itself takes from their bars and uses, for "try" in RvChecks.cpp. Here they are tried first, and taken back: the saved game has none of it. */
+static void Tools()
+{
+	World w = Begin(6, Climate::Mild, 1990);
+	const std::string save = "look-tools";
+	const Vec2 reach = w.Map()->Half() - Vec2{600, 600};
+	int k = 0;
+	const auto attempt = [&](const std::string &name, const char *what, rvui::Window bar, rvui::BarItem item, int option, const std::vector<Vec2> &at, Vec2 look, double turn, double far, const std::string &shows) {
+		if (Happened(w, what, look) || !Uses(w, bar, item, option, at).ok) return false;
+		const bool good = Happened(w, what, look);
+		w.Do({1, Undo{}}, Threads);
+		if (!good || Happened(w, what, look)) return false;
+		int number = 0;
+		while (rvui::Bars()[size_t(number)].bar != bar) number++;
+		std::string first = "try " + std::to_string(number) + " " + std::to_string(int(item)) + " " + std::to_string(option) + " built";
+		for (const Vec2 p : at) { char t[60]; std::snprintf(t, sizeof t, " %.2f %.2f", p.x, p.y); first += t; }
+		if (name.find(wanted) != std::string::npos) Picture(save, what, look, turn, far, -34, 10, name, first, shows);
+		return true;
+	};
+	const auto find = [&](const std::string &name, double room, const std::function<bool(Vec2)> &fits) {
+		for (const int end = k + 20000; k < end; k++) {
+			const Vec2 p{(Hash01(k, 1, 47) * 2 - 1) * reach.x, (Hash01(k, 2, 47) * 2 - 1) * reach.y}, far{room, room};
+			if (w.Homes()->Near(p - far, p + far).empty() && w.Net()->Near(p.x - room, p.y - room, p.x + room, p.y + room).empty() && fits(p)) return;
+		}
+		Check(false, "tools: a place for " + name);
+	};
+	const auto line = [&](Kind kind, RoadKind road, Vec2 a, Vec2 b) { Draft d; d.kind = kind; d.road = road; d.ax = Mm(a.x); d.ay = Mm(a.y); d.bx = Mm(b.x); d.by = Mm(b.y); return w.Do({1, Build{d}}, Threads).ok; };
+	using I = rvui::BarItem;
+	find("a lane", 200, [&](Vec2 p) { return attempt("46-try-lane", "lane", Window::RoadBar, I::Road, 100 + int(RoadKind::Lane), {p - Vec2{45, 0}, p + Vec2{45, 0}}, p, 60, 70, "a narrow lane of 90 m, drawn with its button in the window of the tool Road. That window is open, and \"Lane\" is pressed in it"); });
+	find("a road beside a railway", 300, [&](Vec2 p) {
+		if (!line(Kind::Track, RoadKind::Street, p - Vec2{150, 0}, p + Vec2{150, 0})) return false;
+		for (double off = 4; off < 14; off += 0.5) if (attempt("46-try-beside", "road", Window::RoadBar, I::Road, 100, {p + Vec2{-90, off}, p + Vec2{90, off}}, p + Vec2{0, off}, 40, 60, "a street as close beside a railway as it can be: nothing of the one lies on the other")) { std::printf("      %.1f m from the middle of the track\n", off); return true; }
+		w.Do({1, Undo{}}, Threads);
+		return false;
+	});
+	find("a bridge over a highway", 300, [&](Vec2 p) {
+		if (!line(Kind::Road, RoadKind::Highway, p - Vec2{150, 0}, p + Vec2{150, 0})) return false;
+		for (double far = 90; far < 200; far += 20) if (attempt("46-try-over", "over", Window::RoadBar, I::Bridge, 100, {p - Vec2{0, far}, p + Vec2{0, far}}, p, 35, 120, "a bridge for a road over a highway, made with the tool Bridge: the highway goes on below it, and no crossing was made")) return true;
+		w.Do({1, Undo{}}, Threads);
+		return false;
+	});
+	find("an airport", 300, [&](Vec2 p) { return attempt("46-try-airport", "airport", Window::AirBar, I::Airport, 0, {p}, p, 30, 420, "an airport that was just placed with its tool"); });
+	find("a dock", 250, [&](Vec2 p) {
+		if (w.land.Water(p.x, p.y) != Terrain::NO_WATER) return false;
+		for (int i = 0; i < 8; i++) { // To the water, and then along its edge.
+			const Vec2 out{Cos(i * 0.785398), Sin(i * 0.785398)};
+			for (double s = 10; s < 120; s += 10) if (const Vec2 q = p + out * s; w.land.Water(q.x, q.y) != Terrain::NO_WATER) { if (attempt("46-try-dock", "dock", Window::WaterBar, I::Dock, 0, {q}, q, TurnOf(out * -1), 130, "a dock that was just placed with its tool, half on the land and half over the water")) return true; break; }
+		}
+		return false;
+	});
+	/* A whole line whose last piece is too short to begin with: the game stopped there in version 45 (Layer::Crosses in route.cpp). Few places are like that, so the search begins shortly before one. */
+	static const std::vector<House> NO_HOUSES;
+	bool refused = false;
+	for (int n = 355; n < 1000 && !refused; n++) {
+		const Vec2 p{(Hash01(n, 1, 48) * 2 - 1) * reach.x, (Hash01(n, 2, 48) * 2 - 1) * reach.y};
+		if (!line(Kind::Track, RoadKind::Street, p - Vec2{200, 0}, p + Vec2{200, 0})) continue;
+		for (int j = 0; j < 4 && !refused; j++) {
+			const double a = 6.28 * Hash01(n, j, 50), far = 200 + 900 * Hash01(n, j, 51);
+			const Vec2 from = p + Vec2{Cos(a), Sin(a)} * far, to = p + Vec2{380 * Hash01(n, j, 52) - 190, 0};
+			LineWish wish;
+			wish.like.kind = Kind::Track; wish.points = {from, to};
+			const WholeLine found = FindLine(w.land, *w.Net(), NO_HOUSES, *w.Around(1), wish);
+			if (found.plans.size() < 2 || !found.plans.back().line.empty()) continue;
+			const Result r = Uses(w, Window::RailBar, I::WholeLine, 0, {from, to});
+			if (r.ok || r.message.empty()) continue;
+			refused = true;
+			std::printf("      %d, %d: %s\n", n, j, r.message.c_str());
+			char first[120]; std::snprintf(first, sizeof first, "try 0 %d 0 refused %.2f %.2f %.2f %.2f", int(I::WholeLine), from.x, from.y, to.x, to.y);
+			Shot(save, "46-try-refused", (from + to) * 0.5, TurnOf((to - from).Unit()), (to - from).Length() * 1.5, -45, first, "a whole line that can't be built: a red line to its end, and beside the mouse why not. The game goes on");
+		}
+		if (!refused) w.Do({1, Undo{}}, Threads);
+	}
+	Check(refused, "tools: a whole line whose last piece is refused");
+	Keep(save, w);
+}
+
+/** A van takes letters at a stop of the buses. */
+static void Mail()
+{
+	World w = Begin(6, Climate::Mild, 1960);
+	std::vector<uint32_t> stops;
+	std::vector<Vec2> at;
+	const uint32_t yard = Stops(w, Largest(w), 2, 300, stops, at);
+	uint16_t model = 0;
+	while (model < RoadModels().size() && (RoadModels()[model].load != Cargo::Mail || RoadModels()[model].tram || !OnSale(RoadModels()[model], 1960, 0))) model++;
+	uint32_t van = 0;
+	const bool runs = yard && stops.size() == 2 && model < RoadModels().size() && Drive(w, yard, Bus(1960), stops) && Drive(w, yard, model, stops, &van);
+	Check(runs, "mail: a van with the orders of a bus");
+	Months(w, 4); // Until letters wait.
+	if (runs) Record("look-mail", "mail", w, 20 * 600, [&] { return w.Roads()->HeadOf(w.Roads()->vehicles.at(van)).XY(); }, 40, 30, -20, "46-mail-van", "a mail van that stands at a bus stop and has taken letters there");
+}
+
 /** What the add-on Toy box brings: a station, a track, a bridge and a tower. It must be the last one, because the add-on stays for the whole program. */
 static void ToyBox()
 {
@@ -810,6 +931,7 @@ int main(int count, char **args)
 		{{"44-square-1", "44-square-2", "44-square-3", "44-station-1900", "44-station-1970", "44-station-1998", "44-station-2012", "44-renewed-part", "44-renewed-whole", "44-river"}, StationsOfTimes},
 		{{"44-street-north"}, [] { Regions(Climate::North); }}, {{"44-street-desert", "44-street-rainforest", "45-lane"}, [] { Regions(Climate::South); }},
 		{{"46-deck-street", "46-deck-switch", "46-deck-cross"}, OnDecks},
+		{{"46-try-lane", "46-try-beside", "46-try-over", "46-try-airport", "46-try-dock", "46-try-refused"}, Tools}, {{"46-mail-van"}, Mail},
 		{{"39-edge-small"}, [] { Coast(8); }}, {{"39-edge-large"}, [] { Coast(32); }},
 		{{"39-beach-low", "39-airport", "40-sea-low", "40-mist"}, Free}, {{"37-box"}, ToyBox}};
 	for (const auto &s : all) if (std::any_of(s.names.begin(), s.names.end(), [](const std::string &n) { return n.find(wanted) != std::string::npos || wanted.find(n) != std::string::npos; })) { const double began = Now(); s.make(); std::printf("  %s: %.1f s\n", s.names[0], (Now() - began) / 1000); }

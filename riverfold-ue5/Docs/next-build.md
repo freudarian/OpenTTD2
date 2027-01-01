@@ -298,9 +298,11 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
-## Version 46, so far
+## Version 46
 
-Open since 2027-01-01 on top of 45 (4fcff504a), not built in Unreal. Saves stay version 17. A repair of 45 is made on top of 4fcff504a, and the same change comes here.
+Closed on 2027-01-01, on top of 45 (4fcff504a and its repair 4203f768f), not built in Unreal; only repairs still go in. Saves stay version 17.
+
+**New tools without the mouse**: `look 46-try` takes each tool from its bar, presses its buttons and clicks on the land by itself (the word "try" in RvChecks.cpp, `Tools` in looks.cpp, where the same clicks were tried first). Each ends with "its tool built it" and a picture: a narrow lane, a street close beside a railway, the tool Bridge over a highway, an airport, a dock, and a whole line whose last piece is refused, where 45 stopped. `look 46-mail` waits until a mail van has taken letters at a bus stop.
 
 **16 new pieces, 1618 in all**, no materials (all assets again would end with "SAVED all 1747 files", calculated). When all assets were made from 4fcff504a: `Scripts/dev.sh assets -RvOnly=SM_Stairs_Cold+SM_Stairs_Desert+SM_Stairs_Rain+SM_Stairs_Toy+SM_Footbridge_Cold+SM_Footbridge_Desert+SM_Footbridge_Rain+SM_Footbridge_Toy+SM_Statue_Cold+SM_Statue_Desert+SM_Statue_Rain+SM_Statue_Toy+SM_Owner_Statue_Cold+SM_Owner_Statue_Desert+SM_Owner_Statue_Rain+SM_Owner_Statue_Toy`, which must end with "SAVED all 20 files": the four old ones are written again too, because their names are part of the new ones. Otherwise all assets: "SAVED all 1747 files". Both calculated, never run.
 
