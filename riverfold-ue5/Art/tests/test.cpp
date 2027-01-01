@@ -2337,6 +2337,29 @@ static void Greens()
 	std::printf("Lawns: at most %zu pieces\n", most);
 }
 
+/** Narrow lanes: buses and trucks fit below everything, and no pole stands before a door. */
+static void Lanes()
+{
+	for (int piece : {piece::LANE_CLOTH, piece::LANE_ARCH}) for (const Triangle &t : MakePiece(piece).triangles) for (const V3 &v : t.p) {
+		CHECK(std::abs(v.y) > 3.01 || v.z >= LANE_FREE, "%s hangs at %.2f, %.2f m", PieceAt(piece).name.c_str(), v.y, v.z);
+		CHECK(std::abs(v.y) < 4.31, "%s reaches %.2f m to the side", PieceAt(piece).name.c_str(), v.y);
+	}
+	int cloths = 0, arches = 0, lamps = 0;
+	for (int i = 0; i < 300; i++) {
+		LaneArt a; a.seed = i; a.length = 10 + i % 90;
+		a.along = [](double s) { Frame f; f.o = {s, 0, 0}; return f; };
+		const auto door = [i](double s, int side) { return std::abs(std::fmod(s + i % 5 + (side > 0 ? 3 : 0), 9) - 4.5); };
+		a.wall = [&](double s, int side) { LaneWall w; if (side > 0 && i % 4 == 0 && s > 20) return w; w.away = 4.3; w.edge = std::fmod(s, 9); w.door = door(s, side); return w; };
+		for (const Placement &p : BuildLane(a)) {
+			CHECK(p.frame.o.x > 0 && p.frame.o.x < a.length, "%s stands beyond the lane", PieceAt(p.piece).name.c_str());
+			lamps += p.piece == piece::WALL_LAMP; cloths += p.piece == piece::LANE_CLOTH; arches += p.piece == piece::LANE_ARCH;
+			if (p.piece == piece::LANE_CLOTH) for (double e : {-1.65, 1.65}) for (int side : {-1, 1}) CHECK(door(p.frame.o.x + e, side) >= .55, "a pole before a door");
+			if (p.piece == piece::LANE_CLOTH || p.piece == piece::LANE_ARCH) CHECK(i % 4 || p.frame.o.x < 20, "nothing to hang it on");
+		}
+	}
+	CHECK(cloths > 300 && arches > 50 && lamps > 800, "%d cloths, %d arches and %d lamps", cloths, arches, lamps);
+}
+
 /** Towns from far away: one shape in place of many pieces, about as large, and never much lost. */
 static void Shores()
 {
@@ -3080,6 +3103,7 @@ static void LocalHalls()
 
 int main()
 {
+	Lanes();
 	LocalHalls();
 	LocalBuildings();
 	Callers();

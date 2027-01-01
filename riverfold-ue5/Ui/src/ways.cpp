@@ -13,7 +13,7 @@ using namespace rv;
 static const char *IconOf(Rail r) { switch (SpecOf(r).like) { case Rail::Electric: return "Wires"; case Rail::Monorail: return "Monorail"; case Rail::Maglev: return "Maglev"; default: return "Track"; } }
 static const char *IconOf(RoadKind r)
 {
-	static const char *const NAMES[] = {"Street", "Country", "Avenue", "Highway", "TramRails", "Footpath", "Cycleway", "Street"};
+	static const char *const NAMES[] = {"Street", "Country", "Avenue", "Highway", "TramRails", "Footpath", "Cycleway", "Lane"};
 	return r < RoadKind::COUNT ? NAMES[size_t(r)] : "Street";
 }
 static std::string NotBefore(int32_t year) { return "Not before " + std::to_string(year) + "."; }

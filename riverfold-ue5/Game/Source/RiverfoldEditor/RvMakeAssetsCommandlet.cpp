@@ -79,6 +79,25 @@ float3 RvD(float3 v) { return v; }
 float3 RvD(FWSVector3 v) { return WSDemote(v); }
 float RvHash(float2 p) { uint2 q = uint2(int2(floor(p))); uint h = q.x * 0x9E3779B1u + q.y * 0x85EBCA77u; h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 13; h *= 0x297A2D39u; h ^= h >> 15; return float(h >> 8) / 16777216.0; }
 float RvNoise(float2 p) { float2 i = floor(p), f = p - i; f = f * f * (3 - 2 * f); return lerp(lerp(RvHash(i), RvHash(i + float2(1, 0)), f.x), lerp(RvHash(i + float2(0, 1)), RvHash(i + 1), f.x), f.y); }
+/* A lane of sand-coloured stones, each one different. Far away only their mean colour. */
+float3 RvLaneStones(float2 P, float away)
+{
+	float3 col = float3(0.410, 0.315, 0.200) * (0.86 + 0.28 * RvNoise(P * 0.35 + 7));
+	float seen = saturate(2 - away / 30);
+	[branch] if (seen > 0)
+	{
+		float2 q = P / 0.33, i = floor(q), best = 0; float a = 9, b = 9;
+		for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++)
+		{
+			float2 c = i + float2(x, y), d = c + 0.5 + 0.38 * (float2(RvHash(c), RvHash(c + float2(311, 77))) * 2 - 1) - q; float l = dot(d, d);
+			if (l < a) { b = a; a = l; best = c; } else b = min(b, l);
+		}
+		float h = RvHash(best + float2(41, 7)), joint = 1 - smoothstep(0.03, 0.16 + away * 0.004, sqrt(b) - sqrt(a));
+		float3 stone = col * lerp(0.76, 1.22, h) * lerp(float3(1.03, 1, 0.94), float3(0.97, 1, 1.07), RvHash(best + float2(5, 90))) * (0.93 + 0.14 * RvNoise(P * 17));
+		col = lerp(col, lerp(stone, float3(0.205, 0.155, 0.098), joint * 0.75), seen);
+	}
+	return col;
+}
 float RvFbm(float2 p) { return RvNoise(p) * 0.5 + RvNoise(p * 2.03 + 17.1) * 0.3 + RvNoise(p * 4.1 + 5.7) * 0.2; }
 /* A line of a width in metres that does not flicker far away. */
 /* The colour of grass land. Blades of grass use it too, so that they belong to the ground below them. */
@@ -607,12 +626,24 @@ float3 col = lerp(float3(0.052, 0.052, 0.056), float3(0.088, 0.085, 0.082), RvFb
 float road = step(UV.x, 50);
 /* The colour of a corner tells the kind of road: ten times half its width with 128 more for two directions, the number of lanes with 128 more for rails, and the width of a lane. */
 float two = step(127.5, VC.r * 255), wide = (VC.r * 255 - two * 128) / 10, code = VC.g * 255, tram = step(127.5, code) * road, n = round((code - step(127.5, code) * 128) / 20), lane = max(VC.b * 5.1, 2.5);
+float stones = step(abs(code - 120), 2); n *= 1 - stones; tram *= 1 - stones; // A lane in the desert: RvLines.cpp.
 float k = UV.x / lane + n * 0.5, idx = round(k), off = (k - idx) * lane;
 float inner = step(0.5, idx) * step(idx, n - 0.5);
 float solid = step(abs(idx - n * 0.5), 0.25) * two * step(3.5, n);
 float dash = step(frac(UV.y / 7), 0.45);
 float rim = n * lane * 0.5 - 0.05 < wide - 0.1 ? n * lane * 0.5 - 0.05 : wide - 0.45;
 float paint = road * step(0.5, n) * (inner * lerp(RvLine(off, 0.07) * dash, RvLine(abs(off) - 0.13, 0.055), solid) + RvLine(abs(UV.x) - rim, 0.06));
+[branch] if (stones > 0)
+{
+	float away = length(RvD(Cam) - RvD(WP)) * 0.01, x = abs(UV.x), fine = saturate(0.05 / max(fwidth(UV.x) + fwidth(UV.y), 0.001));
+	col = RvLaneStones(P, away) * (1 - 0.16 * road * exp(-x * x * 2.2));
+	/* The gutter in the middle: two rows of long stones, a bit lower. */
+	float in_gutter = road * step(x, 0.26);
+	float2 cell = float2(floor(UV.y / 0.44 + step(0, UV.x) * 0.5), step(0, UV.x));
+	float gap = max(step(0.465, abs(frac(UV.y / 0.44 + step(0, UV.x) * 0.5) - 0.5)), step(x, 0.018));
+	col = lerp(col, lerp(float3(0.235, 0.185, 0.125) * lerp(0.85, 1.15, RvHash(cell)), float3(0.120, 0.092, 0.060), gap * fine), in_gutter);
+	col *= 1 - 0.35 * fine * road * saturate(1 - abs(x - 0.26) / 0.035);
+}
 /* Only trams: two tracks in the grass. */
 col = lerp(col, RvMeadow(P, length(RvD(Cam) - RvD(WP)) * 0.01, 1, World, Grass) * 0.94, tram * step(n, 0.5));
 /* Streets and avenues of towns, up to 110 m away: repaired patches, a trench that was filled, cracks with tar, covers of iron and drains at the kerb. The fourth number of the corner is another one for each street, and its last two bits tell whether it is in a village, a town or a city: see RvDustAt. */
@@ -695,8 +726,15 @@ float3 col = lerp(float3(0.285, 0.26, 0.22), float3(0.37, 0.34, 0.29), RvHash(ce
 float2 g = abs(frac(float2(UV.y, UV.x) / 0.6) - 0.5) * 0.6;
 float joint = saturate((max(g.x, g.y) - 0.285) / max(fwidth(UV.y) + fwidth(UV.x), 0.004)) * saturate(0.05 / max(fwidth(UV.y), 1e-3));
 col = lerp(col, float3(0.16, 0.145, 0.12), joint * 0.7);
+float stones = step(0.5, VC.b);
 /* Up to 140 m away: a few darker slabs, stains, dust that gathers at the houses, and moss between the slabs where few people walk. The first number of the corner is the width, RvLines.cpp. Its second number is 0 in a village, 1 in a town and 2 in a city, where all of it is stronger: see RvDustAt. Not in the toy world. */
-float away = length(RvD(Cam) - RvD(WP)) * 0.01, city = round(VC.g * 255) * 0.25, used = (1 - Plain) * step(World, 2.5) * saturate(2 - away / 70);
+float away = length(RvD(Cam) - RvD(WP)) * 0.01, city = round(VC.g * 255) * 0.25, used = (1 - Plain) * step(World, 2.5) * saturate(2 - away / 70) * (1 - stones);
+/* The edge of a lane: the same stones as in the middle, and sand that the wind leaves at the walls. */
+[branch] if (stones > 0)
+{
+	float edge = max(VC.r * 10.2 - UV.x, 0), n = RvNoise(P * 1.3) * 0.6 + RvNoise(P * 6) * 0.4;
+	col = lerp(RvLaneStones(P, away), float3(0.400, 0.315, 0.205) * (0.9 + 0.2 * RvNoise(P * 9)), saturate(1.25 - edge / (0.10 + 1.1 * n * n)) * 0.85);
+}
 [branch] if (used > 0)
 {
 	float3 clean = col;
@@ -722,7 +760,7 @@ float away = length(RvD(Cam) - RvD(WP)) * 0.01, city = round(VC.g * 255) * 0.25,
 	/* In towns and cities a dark line of dirt where the wall stands on the pavement, as wide as a broom misses, and a paler one before it. */
 	col = lerp(col, float3(0.070, 0.058, 0.043) * (0.7 + 0.6 * n), used * min(city * 2.4, 1) * (0.80 * saturate(1 - edge / (0.06 + 0.30 * n * n)) + 0.34 * saturate(1 - edge / (0.5 + 1.4 * n * n)) * (0.5 + n)));
 }
-col = lerp(col, float3(0.43, 0.41, 0.375) * (1 - (0.25 + 0.40 * city) * used * RvNoise(P * 2.7)), step(UV.x, 0.18));
+col = lerp(col, float3(0.43, 0.41, 0.375) * (1 - (0.25 + 0.40 * city) * used * RvNoise(P * 2.7)), step(UV.x, 0.18) * (1 - stones));
 Rough = 0.85; Metal = 0;
 col *= 1 - 0.38 * Wet; Rough = lerp(Rough, 0.22, Wet);
 float snowed = smoothstep(0.3, 0.7, White + (RvNoise(P * 1.3) - 0.5) * 0.4);

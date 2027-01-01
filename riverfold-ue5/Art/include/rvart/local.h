@@ -13,6 +13,8 @@ TownLook BuildLocalStation(const StationArt &art);
 TownLook BuildLocalPlant(const PlantArt &art);
 
 /** Halls with doors, and terminals. They are made of the same pieces as the houses of their region. */
+constexpr double LANE_WIDE = 8.6;    ///< From wall to wall over a narrow lane, for LANE_CLOTH and LANE_ARCH.
+
 struct LocalHall {
 	Frame frame;                 ///< Middle of the front at the height of the floor. x points out of the doors.
 	double width = 17, depth = 14, wall = 6.6;

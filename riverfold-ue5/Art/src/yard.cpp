@@ -1,5 +1,6 @@
 // Riverfold: the rules for gardens, courts and pavements. Runs in the game.
 #include "rvart/yard.h"
+#include "rvart/local.h"
 #include "rvart/safe.h"
 #include <algorithm>
 
@@ -404,6 +405,49 @@ std::vector<Placement> BuildPavement(const PavementArt &art)
 			put(tree, s, .50, r.In(0, 2 * Pi), grown * r.In(.9, 1.1));
 			if (r.Chance(.22)) put(piece::BICYCLE, s + .1, .60, 0, .95, Rgb(std::initializer_list<uint32_t>{0xB23A34, 0x2E5C8A, 0x3E7A3B, 0xD98A2B}.begin()[r.Below(4)]));
 		}
+	}
+	return out;
+}
+
+std::vector<Placement> BuildLane(const LaneArt &art)
+{
+	std::vector<Placement> out;
+	if (!art.along || !art.wall || art.length < 12) return out;
+	Random r(art.seed ^ 0x1A9E);
+	constexpr uint32_t CLOTHS[] = {0xC4623A, 0x3F7F8C, 0xE0A63A, 0xA8443C, 0x5E7F5A};
+	const V3 cloth = Rgb(CLOTHS[r.Below(5)]);
+	const double L = art.length;
+	/** From wall to wall, with its posts away from doors. */
+	const auto across = [&](int piece, double s, double half, double clear, V3 tint) {
+		if (s < half + 1 || s > L - half - 1) return false;
+		LaneWall at[2];
+		for (const double e : {-half, half}) for (int k = 0; k < 2; k++) {
+			const LaneWall w = art.wall(s + e, k ? 1 : -1);
+			if (!w.away || w.away > LANE_WIDE / 2 + .9 || w.away < LANE_WIDE / 2 - .5 || w.door < clear) return false;
+			at[k] = w;
+		}
+		const double wide = at[0].away + at[1].away;
+		out.push_back({piece, art.along(s).Moved({0, (at[1].away - at[0].away) / 2, 0}), 1, piece == piece::LANE_ARCH ? at[r.Below(2)].colour : tint, {1, wide / LANE_WIDE, 1}});
+		return true;
+	};
+	double arch = -99;
+	if (L > 30 && r.Chance(.55)) { const double want = L * r.In(.25, .75); for (double d = 0; d < L / 2 && arch < 0; d += .3) for (double k : {-1.0, 1.0}) if (arch < 0 && across(piece::LANE_ARCH, want + k * d, .55, .6, {1, 1, 1})) arch = want + k * d; }
+	/* Cloth hangs in groups, where people sell and sit. */
+	for (double s = r.In(5, 14); s < L - 3; s += r.In(12, 24)) for (int i = 0, n = r.Chance(.45) ? 3 : 1 + r.Below(2); i < n; i++, s += 3.6) {
+		const V3 tint = r.Chance(.7) ? cloth : Rgb(CLOTHS[r.Below(5)]);
+		for (double d = 0; d < 4; d += .25) if (std::abs(s + d - arch) > 2.6 && across(piece::LANE_CLOTH, s + d, 1.65, .55, tint)) { s += d; break; } // The next place where no pole stands before a door.
+	}
+	/* A lamp near the corner of a house, left and right in turn, and sometimes jars below it. */
+	double last = -6;
+	int side = r.Chance(.5) ? 1 : -1;
+	for (double s = 2; s < L - 2; s += .4) {
+		if (s - last < 9) continue;
+		const LaneWall w = art.wall(s, side);
+		if (!w.away || w.door < .8 || (w.edge > .9 && s - last < 15) || w.away > LANE_WIDE / 2 + 2 || std::abs(s - arch) < 1) continue;
+		const Frame f = art.along(s).Moved({0, side * w.away, 0}).Turned(side > 0 ? -Pi / 2 : Pi / 2);
+		out.push_back({piece::WALL_LAMP, f.Moved({.04, 0, 3.0}), 1.25, {1, 1, 1}});
+		if (r.Chance(.4)) out.push_back({piece::CLAY_JARS, f.Moved({.34, .3, 0}), .62, {1, 1, 1}});
+		last = s; side = -side;
 	}
 	return out;
 }

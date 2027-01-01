@@ -21,7 +21,7 @@ For the small windows of the bars: every kind of depot, station, stop, dock, air
 | `RailTool::Waypoint` | `WaypointRail` |
 | `RailTool::Signal`: Path, the same with `one_way`, Block, Entrance, Exit, Combined. `SignalLook::Arms` | `ArmsPath`, `ArmsOneWay`, `ArmsBlock`, `ArmsEntrance`, `ArmsExit`, `ArmsCombined` |
 | The same with `SignalLook::Lamps` | `LampsPath`, `LampsOneWay`, `LampsBlock`, `LampsEntrance`, `LampsExit`, `LampsCombined` |
-| `RoadKind`, in its order | `RoadStreet`, `RoadCountry`, `RoadAvenue`, `RoadHighway`, `RoadTramway`, `RoadFootpath`, `RoadCyclepath` |
+| `RoadKind`, in its order | `RoadStreet`, `RoadCountry`, `RoadAvenue`, `RoadHighway`, `RoadTramway`, `RoadFootpath`, `RoadCyclepath`, `RoadLane` |
 | `RoadTool::Yard` and `RoadTool::TramYard` | `DepotRoad`, `DepotTram` |
 | `StopKind::Bus` with `bays` 0, 1, 2 or more, and with `cover` | `BusStop`, `BusBay`, `BusYard`, `BusHall` |
 | `StopKind::Truck`, the same | `TruckStop`, `TruckBay`, `TruckYard`, `TruckHall` |

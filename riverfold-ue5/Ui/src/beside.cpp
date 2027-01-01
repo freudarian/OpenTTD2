@@ -108,7 +108,7 @@ static std::string NameOf(const Layer &l)
 }
 static const char *IconOf(const Layer &l)
 {
-	static const char *const ROADS[] = {"Street", "Country", "Avenue", "Highway", "TramRails", "Footpath", "Cycleway", "Street"};
+	static const char *const ROADS[] = {"Street", "Country", "Avenue", "Highway", "TramRails", "Footpath", "Cycleway", "Lane"};
 	switch (l.what) {
 		case Layer::What::Trees: return "Trees";
 		case Layer::What::Road: return l.road < RoadKind::COUNT ? ROADS[size_t(l.road)] : "Street";

@@ -283,7 +283,17 @@ void Make(Choice what, Scene &s)
 		if (rails) { Track(s, 0, .3, s.y0, s.y1); f.o = {0, 0, .45}; } else { Road_(s, -4.6, {4, .9, .02, false}, 0, {0}, {-3.6, 3.6}); f.o = {-.6, 0, .02}; }
 		s.Take(BuildWaypoint(f, rails, RED));
 	} else if (is(C::ArmsPath, C::LampsCombined)) { const int k = i - static_cast<int>(C::ArmsPath); Signal(s, static_cast<SignalArt::Kind>(k % 6), k < 6 ? SignalArt::Look::Arms : SignalArt::Look::Lights); }
-	else if (is(C::RoadStreet, C::RoadCyclepath)) {
+	else if (what == C::RoadLane) {
+		s.Box(-7.2, 7.2, -8.5, 8.5); s.tilt = 34;
+		s.Flat(-4, 4, s.y0, s.y1, .02, Made(Surface::Stone, 0x9C8158, .95));
+		Random r(31);
+		for (double y = s.y0; y < s.y1 - .2; y += .62) for (int k = -6; k < 6; k++) { const double x = (k + .5) * .64 + (k < 0 ? -.16 : .16) + r.Around(.05), at = y + .31 + r.Around(.07); s.body.Box({x - .28, at - .27, .02}, {x + .28, at + .27, .05}, Made(Surface::Stone, 0xD8BC8C, .9).Times(r.In(.86, 1.14)), .03); }
+		for (double y = s.y0; y < s.y1 - .2; y += .5) for (double k : {-.13, .13}) s.body.Box({k - .11, y + .03, .0}, {k + .11, y + .47, .035}, Made(Surface::Stone, 0xA78A60, .9).Times(r.In(.9, 1.1)), .01);
+		Frame f; f.x = {0, 1, 0}; f.y = {-1, 0, 0};
+		const auto put = [&](int piece, V3 at, double scale = 1, V3 tint = {1, 1, 1}) { s.Take(std::vector<Placement>{{piece, [&] { Frame g = f; g.o = at; return g; }(), scale, tint}}); };
+		put(piece::LANE_ARCH, {0, 4.6, 0}, 1, Rgb(0xE9CFA2)); put(piece::LANE_CLOTH, {0, .6, 0}, 1, Rgb(0xC4623A)); put(piece::LANE_CLOTH, {0, -3.1, 0}, 1, Rgb(0xC4623A));
+		s.Tree(piece::PALM, 5.9, 6.4, .8); s.Tree(piece::PALM, -6.0, -.5, .7); s.Tree(piece::CLAY_JARS, 3.75, -6.2, .9);
+	} else if (is(C::RoadStreet, C::RoadCyclepath)) {
 		const double wide = what == C::RoadHighway ? 14 : what == C::RoadAvenue ? 11.5 : what >= C::RoadFootpath ? 4.5 : 8.5;
 		s.Box(-wide, wide, -wide * 1.05, wide * 1.05); s.tilt = 34;
 		if (what == C::RoadStreet) { Road_(s, 0); Auto(s, 11, {2, 3, .03}, {0, 1, 0}); Auto(s, 7, {-2, -4, .03}, {0, -1, 0}); for (double y : {-5.0, 5.0}) for (double k : {-1.0, 1.0}) s.Tree(piece::STREET_LAMP, k * 5, y * k); }

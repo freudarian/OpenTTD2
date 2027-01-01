@@ -422,3 +422,19 @@ Joris, 2027-01-01: squares grow and become modern, also where there is no free r
 - The game: `CourtOf` and `AddPlatform` in RvHomes.cpp, people on the squares in `AddLife`, no grass on them in `GrowGrass` and the block of `StationsChanged` in RvWorld.cpp.
 - To look at in Unreal: a station with each size of square on a slope (no grass or land through the paving), a station before and after its renewal, its doors and steps, people who walk around the fountain, lamps at night, and the frame time beside a square of size 3 with and without `-RvNoSquares`.
 - Cost, counted: a square of size 1 is 13 to 20 pieces and 0.1 to 0.2 M triangles, size 2 is 41 to 50 and 0.2 to 0.4 M, size 3 is 58 to 99 and 0.3 to 0.6 M, all before Nanite leaves out what is small. The hall with the roof like a wave has 9,900 triangles.
+
+## Narrow lanes in the desert (version 45)
+
+Side streets of desert towns are lanes: `RoadKind::Lane`, by the maps thread. 6 m to drive on, 1 m on each side, and the walls 0.3 m behind that. Not built in Unreal when this was written. **All assets again**: 1602 pieces, two of them new, one icon (`Lane`) and one picture (`RoadLane`). Materials again.
+
+| What | How | Switch |
+|---|---|---|
+| One surface of sand-coloured stones from wall to wall, two rows of long stones as a gutter in the middle, sand at the walls. No kerb, no lines, no repairs | `RvLaneStones` in `M_Road` and `M_Pavement`. `RvLines.cpp` marks a lane: 120 in the green of the asphalt, 255 in the blue of the pavement. A crossing of lanes only has stones too; where a lane meets a street there is asphalt | none |
+| Cloth for shade on four poles, in groups; in half of the lanes above 30 m one arch in the colour of a house; lamps on the walls, left and right in turn; jars | `art::BuildLane` (yard.h), `FBuilder::AddLanes` (RvHomes.cpp), pieces `LANE_CLOTH` and `LANE_ARCH` | `-RvNoLaneLife` |
+| People walk along the walls | `RvTraffic.cpp` | as on pavements |
+
+- 4.5 m stay free over the 6 m where buses and trucks drive, and no pole or pier stands before a door (`Lanes()` in the tests).
+- The stones cost nine cells of noise for each pixel, only on lanes and below 60 m. Not measured: compare a lane from 5 m with a street at Low and Medium.
+- shortcut: the houses at a lane are put together once more to find their doors. When making squares takes too long there, keep the doors of `AddBuilding` instead.
+
+Look at this in Unreal: a lane from 2 m and from 60 m at noon and at night, in rain, a bus below a cloth, the place where a lane meets a street, and the lamps on the walls, which must not hang in the air. Picture: project file riverfold-art/unreal-worlds/desert-lanes.png.
