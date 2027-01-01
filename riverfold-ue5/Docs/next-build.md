@@ -337,7 +337,7 @@ Off: `-RvNoShow`.
 
 ## Version 48, models
 
-Not built in Unreal. No change of saves or rules, no new pieces or sounds. **The materials and all assets again**: all vehicles have a place for the second colour, and M_Art, M_ArtGlass and M_ArtOwn read two colours from one tint. With only one of the two made again, vehicles have wrong colours.
+Not built in Unreal. No change of saves or rules, no new sounds, 1713 pieces. **The materials and all assets again**: all vehicles have a place for the second colour, and M_Art, M_ArtGlass and M_ArtOwn read two colours from one tint. With only one of the two made again, vehicles have wrong colours.
 
 | New | To look at |
 |---|---|
@@ -345,6 +345,9 @@ Not built in Unreal. No change of saves or rules, no new pieces or sounds. **The
 | Everything of a company has the colour that it chose. Until 47 vehicles, stations and depots took a colour from the number of the company, and the choice in the company window only changed windows and faces | Company window, Colours: another first colour for the whole company. Vehicles change at once, stations, depots, airports, shipyards, headquarters, signs and the map within a second or two. Then another one for buses only: only buses change. Company 1 of an older save may look different from before: it has the colour of its windows now. |
 | The second colour of a company is on all its vehicles: roofs, lines, bridges of ships, bodies of aircraft. While both colours are the same, as in a new game, those parts stay ivory and nothing looks different from before. `Second()` in `Art/src/kit.h`, `BothPaints` in `shape.h`, `RvPaints` in `RvHomes.h` | First a game with one colour: everything as in 47, no white or black parts. Then Company window, Colours, a second colour: blue and orange must look like `riverfold-art/unreal-life/two-company-colours.png`. Also from far away, and a bus behind glass at night |
 | The shop shows each vehicle, small in the list and large above its facts, in the colours of the company. 151 new files in `Content/Choices`, copied by `dev.sh`. `RidePicture` in `RvFaces.cpp`, `rvui/ride.h`, pictures by `Art/tools/vehicles.py` | the shop of each kind of depot: pictures come within a moment, all with colour. Other company colours: other pictures. In the toy world electric trains wear their toy look. With `AddOns/toy-box`: the round tin bus, also in the shop |
+| Models of 26 aircraft (17 to 42 of `Plane`), and two airports: `Field::Commuter` (7) and `Field::Hub` (8), with the choices AirportCommuter and AirportVast. New files with a wrapper: `plane_new.cpp`, `plane_table.cpp`. Nothing shows them until the rules know these numbers | Pictures `riverfold-art/unreal-aircraft/`. Rotors, propellers and the tilting rotors of the Hummingbird turn; each stands on its wheels at the gate; lights at night |
+| Models of 18 road vehicles (28 to 45 of `Road`), wrapper `ArtRoadNew.cpp` | `riverfold-art/unreal-vehicles/new-road-vehicles.png`. Two bodies stay together in a bend (Silkworm, trucks with a trailer, trams); wheels turn |
+| Models of 11 ships (17 to 27 of `Boat`), wrapper `ArtShipNew.cpp` | `riverfold-art/unreal-vehicles/new-ships.png`. The Flying fish rises on its foils when it leaves and lies down in the harbour; cylinders of the Marlin and sails of the Bowhead turn at sea and stand still at a dock; gangways at the Petrel, Kittiwake and Flying fish |
 
 ## Version 48, the animals of the pack before carts
 

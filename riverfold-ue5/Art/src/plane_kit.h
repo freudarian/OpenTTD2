@@ -22,6 +22,7 @@ public:
 	double end = .08;          ///< Size of the tail at its end.
 	double hump0 = 0, hump1 = 0, hump = 0; ///< A second floor from x = hump0 to hump1, so much higher, as a part of `tall`.
 	double square = 2;         ///< Of its cut: 2 is an ellipse, and more is more like a box.
+	double waist = 0, waist_x = 0; ///< So much thinner around this x, as a part of its size.
 	double cut = 1e9;          ///< Nothing before this x,
 	bool closed = false;       ///< With a wall there,
 	double from = -1e9;        ///< and nothing behind this one.
@@ -52,6 +53,7 @@ void Blade(Shape &s, double turn, double r0, double r1, double chord, double thi
 void JetEngine(Shape &s, const Jet &jet, const Paint &shell, const Paint &lip);
 void Pylon(Shape &s, const Jet &jet, double top, double back, const Paint &paint); ///< From the engine up to the wing.
 void Nacelle(Shape &s, V3 front, double r, double length, const Paint &shell, bool radial); ///< Engine of a propeller, from its front to the back.
+void MakePlaneNew(Shape &s, int index); ///< Those behind the Whirligig and their parts.
 void Lamp(Shape &s, V3 at, double r, uint32_t rgb);
 void Emblem(Shape &s, V3 at, double r, double thick); ///< Round sign on both sides of the fin.
 

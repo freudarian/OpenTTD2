@@ -11,6 +11,10 @@ using namespace vehicle;
 constexpr double PART = 1.2;
 const Paint Load = Made(Surface::Stone, 0xFFFFFF, .85, true), Pipe = Made(Surface::Metal, 0x7D8084, .4);
 
+} // namespace
+
+/* Parts that road_new.cpp uses too. */
+
 /** Letter with a small seal, the sign of all mail vans. */
 void Letter(Shape &s, const Hull &h, double k, double x, double z, double size)
 {
@@ -47,6 +51,8 @@ void Radiator(Shape &s, double x, double half, double z0, double z1, const Paint
 	for (int i = 1; i < n; i++) { const double y = -half + i * 2 * half / n; if (std::abs(y) < half - .085) s.Box({x + .010, y - .009, z0 + .08}, {x + .026, y + .009, z1 - .16 + .095 * std::sqrt(std::max(0.0, 1 - y * y / ((half - .07) * (half - .07))))}, shell, .003); }
 }
 
+namespace {
+
 void SteeringWheel(Shape &s, V3 at, double r)
 {
 	const V3 axis = Norm({-.45, 0, .75}), u{0, 1, 0}, v = Cross(axis, u);
@@ -56,6 +62,8 @@ void SteeringWheel(Shape &s, V3 at, double r)
 	for (int i = 0; i < 4; i++) s.Bar(Mix(at, ring[i * 5], .1), ring[i * 5], .010, .010, 6, Brass);
 	s.Bar(at + axis * .02, at - axis * .55, .02, .02, 8, Black);
 }
+
+} // namespace
 
 /** Two beams under a vehicle, with an axle at each place, springs, a tank and a box for tools. */
 void Chassis(Shape &s, double x0, double x1, double z, double half, std::initializer_list<double> axles, double wheel)
@@ -67,6 +75,8 @@ void Chassis(Shape &s, double x0, double x1, double z, double half, std::initial
 		for (double k : {-1.0, 1.0}) for (int i = 0; i < 4; i++) { const double h = .55 - i * .11, d = wheel + .13 - i * .028; const V3 leaf[] = {{x - h, k * (half + .13), d + .08}, {x - h * .4, k * (half + .13), d}, {x + h * .4, k * (half + .13), d}, {x + h, k * (half + .13), d + .08}}; s.Tube(leaf, .02, .02, 6, Black); }
 	}
 }
+
+namespace {
 
 /* ---------------------------------------------------------------- Mail vans */
 

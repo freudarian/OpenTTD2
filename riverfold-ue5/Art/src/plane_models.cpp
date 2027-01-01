@@ -436,7 +436,7 @@ void Prop(Shape &s, int blades)
 {
 	/* One metre from its middle to the tips. */
 	const Paint blade = blades == 2 ? Made(Surface::Wood, 0x9A5F34, .5) : Black, tip = Made(Surface::Metal, 0xF2C230, .5);
-	for (int i = 0; i < blades; i++) Blade(s, 2 * Pi * i / blades + .3, .06, 1, blades == 4 ? .19 : .17, .035, 1.15, .30, blade, tip);
+	for (int i = 0; i < blades; i++) Blade(s, 2 * Pi * i / blades + .3, .06, 1, blades == 4 ? .19 : blades > 4 ? .15 : .17, .035, 1.15, .30, blade, tip);
 	const Placed p(s, FaceForward(s.at)); s.Lathe({0, 0, 0}, {{0, -.10}, {.13, -.10}, {.14, -.02}, {.12, .08}, {.07, .16}, {0, .20}}, 24, blades == 2 ? Silver : Livery);
 }
 void Rotor(Shape &s, int blades)
@@ -454,12 +454,13 @@ void Wheel(Shape &s, V3 at, double r, double w)
 	s.Lathe({0, 0, 0}, {{0, -w * .30}, {r * .20, -w * .34}, {r * .34, -w * .24}, {r * .56, -w * .42}}, 24, Silver);
 	s.Lathe({0, 0, 0}, {{r * .56, w * .42}, {r * .34, w * .24}, {r * .20, w * .34}, {0, w * .30}}, 24, Silver);
 }
-void Gear(Shape &s, bool large, bool low)
+void Gear(Shape &s, int wheels, bool low)
 {
 	/* From the ground to its hinge at z = 2.6, or 2.05 where it ends inside a low wing. */
 	const double r = .50;
-	for (double x : large ? std::vector<double>{.56, -.56} : std::vector<double>{0}) { for (double y : {.30, -.30}) Wheel(s, {x, y, r}, r, .32); s.Bar({x, -.36, r}, {x, .36, r}, .07, .07, 12, Silver); }
-	if (large) s.Bar({-.66, 0, r}, {.66, 0, r}, .09, .09, 12, Silver);
+	const bool large = wheels > 2; const double far = wheels == 6 ? 1.08 : .56;
+	for (double x : wheels == 6 ? std::vector<double>{far, 0, -far} : large ? std::vector<double>{far, -far} : std::vector<double>{0}) { for (double y : {.30, -.30}) Wheel(s, {x, y, r}, r, .32); s.Bar({x, -.36, r}, {x, .36, r}, .07, .07, 12, Silver); }
+	if (large) s.Bar({-far - .1, 0, r}, {far + .1, 0, r}, .09, .09, 12, Silver);
 	s.Bar({0, 0, r}, {0, 0, 1.55}, .07, .07, 14, Made(Surface::Metal, 0xE4E7E8, .15)); s.Bar({0, 0, low ? 1.15 : 1.35}, {0, 0, low ? 2.05 : 2.62}, .115, .125, 16, White);
 	s.Beam({.10, 0, .62}, {.36, 0, 1.0}, {0, 1, 0}, .12, .04, Silver, .008); s.Beam({.36, 0, 1.0}, {.10, 0, 1.46}, {0, 1, 0}, .12, .04, Silver, .008);
 	if (low) s.Bar({0, 0, 1.45}, {.5, 0, 1.96}, .05, .05, 10, White); else s.Bar({0, 0, 1.7}, {-.75, 0, 2.55}, .05, .05, 10, White);
@@ -487,13 +488,17 @@ void MakePlane(Shape &s, int index)
 		case piece::PROP_FOUR: Prop(s, 4); break;
 		case piece::ROTOR_TWO: Rotor(s, 2); break;
 		case piece::ROTOR_FOUR: Rotor(s, 4); break;
-		case piece::GEAR_TWO: Gear(s, false, false); break;
-		case piece::GEAR_FOUR: Gear(s, true, false); break;
-		case piece::GEAR_TWO_LOW: Gear(s, false, true); break;
-		case piece::GEAR_FOUR_LOW: Gear(s, true, true); break;
+		case piece::GEAR_TWO: Gear(s, 2, false); break;
+		case piece::GEAR_FOUR: Gear(s, 4, false); break;
+		case piece::GEAR_TWO_LOW: Gear(s, 2, true); break;
+		case piece::GEAR_FOUR_LOW: Gear(s, 4, true); break;
+		case piece::GEAR_SIX: Gear(s, 6, true); break;
+		case piece::PROP_SIX: Prop(s, 6); break;
+		case piece::PROP_EIGHT: Prop(s, 8); break;
+		case piece::ROTOR_FIVE: Rotor(s, 5); break;
 		case piece::STORK_RAMP: StorkRamp(s); break;
 		case piece::MASTODON_NOSE: MastodonNose(s); break;
-		default: break;
+		default: MakePlaneNew(s, index); break;
 	}
 }
 

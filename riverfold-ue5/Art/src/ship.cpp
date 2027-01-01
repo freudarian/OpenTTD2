@@ -28,12 +28,24 @@ const ShipPlan &PlanOf(Boat boat)
 		{ ShipPlan &p = at(Boat::Bathtub); p.size = {54, 6, 1.2, 6}; p.holds = {{-13.6, 19.8, 2.15, 1.25}}; p.funnels = {{{-22.4, 0, 3.1}, .26, 1.9, .04, 1, false}}; p.lamp = {-16.6, 0, 5.5}; p.bridge = {-17, 0, 4.2}; p.wing = 1.4; p.back = -23; }
 		{ ShipPlan &p = at(Boat::ToyCrate); p.size = {98, 18, 6, 28}; p.holds = {{23.4, 34.6, 5.0, 4.4}, {8.4, 19.6, 5.0, 4.4}, {-6.6, 4.6, 5.0, 4.4}, {-21.6, -10.4, 5.0, 4.4}}; p.goods = 1.8; p.cranes = {{21.5, 0, 9.6}, {6.5, 0, 9.6}, {-8.5, 0, 9.6}}; p.funnels = {{{-39.2, 0, 10.3}, 1.9, 9.6, .02, 1, false}}; p.radars = {{-31.4, 0, 20.2}}; p.lamp = {-37.5, 0, 25}; p.bridge = {-30, 0, 15.6}; p.wing = 7.8; p.back = -43; }
 		{ ShipPlan &p = at(Boat::Bottle); p.size = {54, 11, 3, 16}; p.funnels = {{{-19.6, 0, 8.2}, .85, 3.8, 0, 1, false}}; p.lamp = {-15.2, 0, 15.2}; p.bridge = {-15, 0, 9.4}; p.wing = 4.2; p.back = -22; }
+		/* Later ones. */
+		{ ShipPlan &p = at(Boat::Porpoise); p.size = {72, 11, 3, 16}; p.holds = {{9.2, 24.2, 3.7, 2.5}, {-13.2, 1.8, 3.7, 2.5}}; p.goods = 1.5; p.funnels = {{{-30.0, 0, 10.0}, 1.0, 2.9, .10, .8, true}}; p.radars = {{-22.6, 0, 13.0}}; p.lamp = {26.6, 0, 14.6}; p.bridge = {-22, 0, 11}; p.wing = 4.8; p.back = -32; }
+		{ ShipPlan &p = at(Boat::Pilchard); p.size = {68, 11, 3, 16}; p.funnels = {{{-28.5, 0, 9.8}, 1.15, 3.2, .14, .7, true}}; p.radars = {{-20.5, 0, 12.8}}; p.lamp = {24, 0, 12}; p.bridge = {-20, 0, 10.6}; p.wing = 4.7; p.back = -30; }
+		{ ShipPlan &p = at(Boat::Swordfish); p.size = {185, 26, 8.5, 35}; p.funnels = {{{-81.5, 0, 20.3}, 4.6, 7.4, .04, .95, true}}; p.radars = {{-66.5, 0, 31.0}}; p.lamp = {-69, 0, 34}; p.bridge = {-67, 0, 27}; p.wing = 12.2; p.back = -83; }
+		{ ShipPlan &p = at(Boat::Manatee); p.size = {60, 6, 1.2, 6}; p.holds = {{11.4, 24.6, 2.3, 1.25}, {-3.0, 10.2, 2.3, 1.25}, {-17.4, -4.2, 2.3, 1.25}}; p.funnels = {{{-26.8, 1.6, 3.2}, .17, .9, 0, 1, false}}; p.radars = {{-20.6, 0, 5.0}}; p.lamp = {25.6, 0, 4.3}; p.bridge = {-20.4, 0, 4.0}; p.wing = 2.0; p.back = -27; }
+		{ ShipPlan &p = at(Boat::FinWhale); p.size = {118, 18, 6, 28}; p.holds = {{24.4, 43.0, 7.3, 5.6}, {3.2, 21.8, 7.3, 5.6}, {-18.0, .6, 7.3, 5.6}, {-35.6, -20.6, 7.3, 5.6}}; p.goods = 1.8; p.cranes = {{23.1, -6.9, 15.2}, {-19.3, -6.9, 15.2}}; p.funnels = {{{-52.0, 0, 18.6}, 2.3, 5.6, .06, .7, true}}; p.radars = {{-41.5, 0, 24.2}}; p.lamp = {-43, 0, 26.8}; p.bridge = {-42, 0, 22.5}; p.wing = 8.6; p.back = -51; }
+		{ ShipPlan &p = at(Boat::Petrel); p.size = {48, 11, 3, 16}; p.radars = {{1.6, 0, 11.9}}; p.lamp = {.2, 0, 13.8}; p.bridge = {4, 0, 9.4}; p.wing = 3.6; p.back = -19; }
+		{ ShipPlan &p = at(Boat::Kittiwake); p.size = {60, 11, 3, 16}; p.radars = {{0, 0, 13.9}}; p.lamp = {0, 0, 15.6}; p.bridge = {2, 0, 12}; p.wing = 4.9; p.back = -16; }
+		{ ShipPlan &p = at(Boat::Beluga); p.size = {80, 11, 3, 16}; p.holds = {{2.6, 23.6, 4.2, 2.6}, {-20.4, .6, 4.2, 2.6}}; p.goods = 1.2; p.radars = {{32.0, 0, 11.6}, {-33.5, 0, 8.6}}; p.lamp = {32, 0, 13.6}; p.bridge = {31, 0, 9}; p.wing = 2.0; p.back = -33; }
+		{ ShipPlan &p = at(Boat::FlyingFish); p.size = {20, 6, 1.2, 6}; p.radars = {{1.2, 0, 3.75}}; p.lamp = {.2, 0, 4.7}; p.bridge = {3, 0, 3}; p.wing = 1.5; p.back = -7; }
+		{ ShipPlan &p = at(Boat::Bowhead); p.size = {185, 26, 8.5, 35}; for (int i = 0; i < 5; i++) p.holds.push_back({-52 + i * 26.2, -33.4 + i * 26.2, 7.6, 6.4}); p.goods = 2.4; p.sails = {{{50.4, 0, 8.2}, piece::STIFF_SAIL}, {{-2.0, 0, 8.2}, piece::STIFF_SAIL}, {{76.6, 0, 9.4}, piece::STIFF_SAIL}}; p.funnels = {{{-82.0, 0, 15.3}, 2.8, 7.2, .05, .7, true}}; p.radars = {{-66, 0, 26.0}}; p.lamp = {-68, 0, 29}; p.bridge = {-66, 0, 22}; p.wing = 12.2; p.back = -82; }
+		{ ShipPlan &p = at(Boat::Marlin); p.size = {126, 18, 6, 28}; p.sails = {{{36, 0, 6.0}, piece::ROTOR_SAIL}, {{2, 0, 6.0}, piece::ROTOR_SAIL}}; p.funnels = {{{-36.6, 5.4, 15.9}, 1.2, 4.6, .05, .8, true}}; p.radars = {{-28.6, 0, 22.6}}; p.lamp = {-30.4, 0, 25}; p.bridge = {-29, 0, 20}; p.wing = 8.6; p.back = -38; }
 		return v;
 	}();
 	return all[std::min(static_cast<size_t>(boat), all.size() - 1)];
 }
 
-int BodyPiece(Boat boat) { return boat > Boat::Sturgeon ? piece::PAPER_BOAT + static_cast<int>(boat) - static_cast<int>(Boat::PaperBoat) : piece::OTTER + static_cast<int>(boat); }
+int BodyPiece(Boat boat) { return boat > Boat::Bottle ? piece::PORPOISE + static_cast<int>(boat) - static_cast<int>(Boat::Porpoise) : boat > Boat::Sturgeon ? piece::PAPER_BOAT + static_cast<int>(boat) - static_cast<int>(Boat::PaperBoat) : piece::OTTER + static_cast<int>(boat); }
 BoatSize SizeOf(Boat boat) { return PlanOf(boat).size; }
 
 bool BoardAt(Boat boat, V3 &at)
@@ -46,6 +58,9 @@ bool BoardAt(Boat boat, V3 &at)
 		case Boat::Puffin: at = {-.15 * s.length, s.beam / 2 - 1.3, 2.62}; return true;
 		case Boat::Gannet: at = {-.35 * s.length, s.beam / 2 - .7, 2.75}; return true;
 		case Boat::Albatross: at = {-.25 * s.length, s.beam / 2 - .15, 6.25}; return true;
+		case Boat::Petrel: at = {-.3 * s.length, s.beam / 2 - .45, 3.0}; return true;
+		case Boat::Kittiwake: at = {0, s.beam / 2 - .5, 3.0}; return true;
+		case Boat::FlyingFish: at = {-5.0, 1.55, 1.15}; return true;
 		case Boat::Skimmer: at = {0, s.beam / 2 - .8, 1.97}; return true;
 		default: return false;
 	}
@@ -55,15 +70,17 @@ void PoseBoat(const BoatArt &b, const Frame &f, std::vector<Placement> &out)
 {
 	const ShipPlan &p = PlanOf(b.boat);
 	auto add = [&](int piece, const Frame &g, V3 tint, V3 stretch = {1, 1, 1}, double scale = 1) { out.push_back({piece, g, scale, tint, stretch}); };
-	add(BodyPiece(b.boat), b.boat == Boat::Skimmer && !b.running ? f.Moved({0, 0, -.45}) : f, b.company);
+	add(BodyPiece(b.boat), b.boat == Boat::Skimmer && !b.running ? f.Moved({0, 0, -.45}) : b.boat == Boat::FlyingFish && b.running ? f.Moved({0, 0, FOIL_LIFT}) : f, b.company);
 	for (const V3 &w : p.paddles) add(piece::PADDLE_WHEEL, f.Moved(w).Tipped(b.travelled * 1.1 / PADDLE_R), b.company);
 	for (const V3 &w : p.screws) add(piece::AIR_SCREW, f.Moved({w.x, w.y, w.z - (b.running ? 0 : .45)}).Rolled(b.running ? (w.y > 0 ? 1 : -1) * std::fmod(b.time * 14, 2 * Pi) : .4), b.company);
-	for (size_t i = 0; i < p.radars.size(); i++) add(piece::RADAR, f.Moved(p.radars[i]).Turned(std::fmod(b.time * (i == 0 ? 2.4 : 1.5), 2 * Pi)), {1, 1, 1});
+	for (size_t i = 0; i < p.radars.size(); i++) add(piece::RADAR, f.Moved(p.radars[i] + V3{0, 0, b.boat == Boat::FlyingFish && b.running ? FOIL_LIFT : 0}).Turned(std::fmod(b.time * (i == 0 ? 2.4 : 1.5), 2 * Pi)), {1, 1, 1});
 	for (size_t i = 0; i < p.cranes.size(); i++) {
 		/* Out over the quay, and back over the hold. Each one has a time of its own. */
 		const double t = b.cranes > 0 ? b.cranes + i * 9.0 : 0, ease = b.cranes > 0 ? std::min(1.0, b.cranes / 8) : 0, swing = .5 - .5 * std::cos(2 * Pi * t / 34);
 		add(piece::SHIP_CRANE, f.Moved(p.cranes[i]).Turned(ease * b.side * (Pi / 2 * swing) * 1.0), b.company);
 	}
+	/* Sails turn slowly after the wind, each a bit later, and cylinders turn fast. In the harbour both stand still, the sails along the ship. */
+	for (size_t i = 0; i < p.sails.size(); i++) add(p.sails[i].piece, f.Moved(p.sails[i].at).Turned(!b.running ? 0 : p.sails[i].piece == piece::ROTOR_SAIL ? std::fmod(b.time * 9, 2 * Pi) : .42 + .16 * std::sin(b.time * .05 - i * .5)), b.company);
 	/* What lies in the holds. The first ones are filled first. */
 	const double n = static_cast<double>(p.holds.size());
 	for (size_t i = 0; i < p.holds.size(); i++) {

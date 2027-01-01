@@ -535,6 +535,7 @@ void Make(Choice what, Scene &s)
 	} else if (is(C::AirportGrass, C::AirportLarge)) {
 		Airfield(s, i - static_cast<int>(C::AirportGrass));
 	} else if (what == C::Heliport) { s.all = SampleAirport(4, s.body); std::erase_if(s.body.triangles, [](const Triangle &t) { return Len(t.p[1] - t.p[0]) > 1000 || Len(t.p[2] - t.p[0]) > 1000; }); for (Triangle &t : s.body.triangles) for (V3 &p : t.p) p.z += .05; s.Box(-18, 18, -18, 18); s.turn = -140; }
+	else if (is(C::AirportCommuter, C::AirportVast)) { s.all = SampleAirport(6 + i - static_cast<int>(C::AirportCommuter), s.body); std::erase_if(s.body.triangles, [](const Triangle &t) { return Len(t.p[1] - t.p[0]) > 1000 || Len(t.p[2] - t.p[0]) > 1000; }); for (Triangle &t : s.body.triangles) for (V3 &p : t.p) p.z += .05; const bool vast = what == C::AirportVast; s.Box(vast ? -150 : -82, vast ? 44 : 30, vast ? -112 : -62, vast ? 112 : 62); s.turn = -140; s.tilt = 36; }
 	else if (what == C::HeliportHangar || what == C::Hangar) {
 		const bool heli = what == C::HeliportHangar; const int size = heli ? 0 : 1; const HangarSize h = SizeOfHangar(size);
 		AirportArt a; a.field = Field::Town; a.company = heli ? GOLD : BLUE; a.seed = 4;
@@ -633,8 +634,9 @@ bool Vehicle(const std::string &name, V3 company, Scene &s)
 	} else if (const int i = number("Road", int(Road::End)); i >= 0) {
 		RoadArt r; r.road = Road(i); r.company = company; r.fill = .9;
 		switch (r.road) {
-			case Road::Magpie: case Road::Wagtail: case Road::Swift: case Road::Envelope: case Road::Parcel: r.goods = Goods::Bags; break;
-			case Road::Donkey: case Road::Ox: case Road::Bison: case Road::Mammoth: r.goods = Goods::Heap; break;
+			case Road::Magpie: case Road::Wagtail: case Road::Swift: case Road::Envelope: case Road::Parcel: case Road::Chiffchaff: case Road::Redstart: case Road::Robin: r.goods = Goods::Bags; break;
+			case Road::Donkey: case Road::Ox: case Road::Bison: case Road::Mammoth: case Road::Pony: case Road::Yak: r.goods = Goods::Heap; break;
+			case Road::MuskOx: case Road::Ibex: case Road::Reindeer: r.goods = Goods::Containers; break;
 			case Road::Blocks: case Road::Crayon: case Road::Drum: case Road::Domino: r.goods = Goods::Heap; r.colour = sweet; break;
 			case Road::CottonReel: r.goods = Goods::Rolls; r.colour = yarn; break;
 			case Road::Oak: r.goods = Goods::Containers; break;
@@ -642,7 +644,7 @@ bool Vehicle(const std::string &name, V3 company, Scene &s)
 		}
 		std::vector<V3> holds; for (const double b : HoldsOf(r.road)) holds.push_back({-b, 0, 0});
 		PoseRoad(r, holds, 3, s.all);
-	} else if (const int i = number("Ship", int(Boat::End)); i >= 0) { BoatArt b; b.boat = Boat(i); b.company = company; b.fill = 1; PoseBoat(b, {}, s.all); }
+	} else if (const int i = number("Ship", int(Boat::End)); i >= 0) { BoatArt b; b.boat = Boat(i); b.company = company; b.fill = 1; if (b.boat == Boat::FinWhale || b.boat == Boat::Beluga) { b.look = Goods::Containers; b.fill = .9; } PoseBoat(b, {}, s.all); }
 	else if (const int i = number("Plane", int(Plane::End)); i >= 0) { PlaneArt p; p.plane = Plane(i); p.company = company; s.turn = 40; s.tilt = 28; PosePlane(p, {}, s.all); }
 	std::erase_if(s.all, [](const Placement &p) { return p.piece < 0; }); // What is not there now.
 	return !s.all.empty();

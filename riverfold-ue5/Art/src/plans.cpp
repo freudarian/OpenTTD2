@@ -534,6 +534,8 @@ Piece PieceAt(int i)
 		"Stairs_Cold", "Stairs_Desert", "Stairs_Rain", "Stairs_Toy", "Footbridge_Cold", "Footbridge_Desert", "Footbridge_Rain", "Footbridge_Toy",
 		"Statue_Cold", "Statue_Desert", "Statue_Rain", "Statue_Toy", "Owner_Statue_Cold", "Owner_Statue_Desert", "Owner_Statue_Rain", "Owner_Statue_Toy", "Track_Pole", "Track_Span",
 		"Horse", "Horse_Head", "Donkey_Head", "Ox_Body", "Ox_Head", "Horse_Arm", "Horse_Thigh", "Horse_Shin", "Harness", "Harness_Small", "Yoke", "Toy_Horse", "Cart_Shafts", "Cart_Reins", "Cart_Dray", "Cart_Van", "Cart_Carriage", "Cart_Shade", "Cart_Hoop", "Cart_Toy",
+		"Sparrow", "Starling", "Pelican", "Crane", "Lark", "Mayfly", "Jackdaw", "Plover", "Sandpiper", "Bustard", "Siskin", "Martlet", "Toucan", "Condor", "Hawkmoth", "Merlin", "Tern", "Nightingale", "Goldcrest", "Falcon", "Dove", "Hummingbird", "Kingfisher", "Snowy_Owl", "Partridge", "Wide_Windows", "Cargo_Door", "Pelican_Left", "Pelican_Right", "Dove_Nose", "Tilt_Engine", "Jet_Round", "Jet_Thin", "Jet_Teeth", "Prop_Six", "Prop_Eight", "Rotor_Five", "Gear_Six",
+		"Terminal_Fold", "Terminal_Fold_End", "Tower_On_Roof", "Terminal_Wave", "Terminal_Wave_End", "Stag_Beetle", "Grasshopper", "Glowworm", "Silkworm", "Silkworm_Back", "Ant_Bus", "Butterfly_Bus", "Chiffchaff", "Redstart", "Robin_Van", "Pony", "Yak", "Musk_Ox", "Ibex", "Reindeer", "Smooth_Trailer", "Larch_Tram", "Rowan_Tram", "Willow_Tram", "Ginkgo_Tram", "Porpoise", "Pilchard", "Swordfish", "Manatee", "Fin_Whale", "Petrel", "Kittiwake", "Beluga", "Flying_Fish", "Bowhead", "Marlin", "Stiff_Sail", "Rotor_Sail",
 		"Cab_Brass", "Cab_Round", "Cab_Modern", "Cab_Tram", "Cab_Steam", "Cab_Desk", "Cab_Wheelhouse", "Cab_Bridge", "Cab_Cockpit", "Cab_Toy", "Cab_Needle", "Cab_Wheel_Brass", "Cab_Wheel_Round", "Cab_Wheel_Modern", "Cab_Wheel_Toy", "Cab_Helm", "Cab_Crank", "Cab_Regulator", "Cab_Lever", "Cab_Yoke",
 	};
 	static_assert(std::size(OTHER) == piece::DRIVER_HOOD - piece::WINDOW);
@@ -625,6 +627,8 @@ bool LiesFlat(int i)
 int DetailOf(int i)
 {
 	if (i == piece::TRACK_POLE || i == piece::TRACK_SPAN) return i == piece::TRACK_POLE ? 2 : 3;
+	if (i >= piece::TERMINAL_FOLD && i <= piece::TERMINAL_WAVE_END) return 0;
+	if (i >= piece::SPARROW && i <= piece::GEAR_SIX) return i <= piece::PARTRIDGE || (i >= piece::PELICAN_LEFT && i <= piece::DOVE_NOSE) ? 0 : 1;
 	if (i >= piece::GLASS_PANEL && i < piece::BODY_CHEST) return i == piece::LANE_CLOTH || (i >= piece::STAIRS_COLD && i <= piece::STATUE_TOY) ? 1 : 0;
 	if (i >= piece::BODY_SUIT_A) return i == piece::VINE || i == piece::STREET_CLOCK ? 2 : 3;
 	if (i >= piece::STATION_BLOCKS) return 0;

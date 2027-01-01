@@ -80,6 +80,11 @@ void Wiper(Shape &s, const Hull &h, double u, double z, double lean, double high
 void Mirror(Shape &s, V3 at, double k, double size);
 /** Person that sits, with the seat at the origin, looking along x. */
 void Person(Shape &s, V3 at, const Paint &coat, const Paint &hat, bool cap);
+/* Of trucks and vans. */
+void Letter(Shape &s, const Hull &h, double k, double x, double z, double size);
+void BackDoors(Shape &s, const Hull &h, double half, double z0, double z1, const Paint &paint, bool windows);
+void Radiator(Shape &s, double x, double half, double z0, double z1, const Paint &shell);
+void Chassis(Shape &s, double x0, double x1, double z, double half, std::initializer_list<double> axles, double wheel);
 /** Bench along y, for two or more. It looks along x when `way` is 1. */
 void Bench(Shape &s, V3 at, double half, double way);
 

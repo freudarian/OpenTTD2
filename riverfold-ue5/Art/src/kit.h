@@ -89,6 +89,7 @@ void MakeCityModern(Shape &s, int index); ///< Modern flats, glass towers and th
 void MakeCart(Shape &s, int index);      ///< Horses and carts.
 void MakeRoadCar(Shape &s, int index);   ///< Private cars.
 void MakeRoadTram(Shape &s, int index);
+void MakeRoadNew(Shape &s, int index);   ///< Those from the Stag beetle on.
 void MakeRoadTruck(Shape &s, int index); ///< Vans, trucks, their bodies and loads.
 void MakeRoadPart(Shape &s, int index);  ///< Buses, wheels and doors.
 void MakeCityPark(Shape &s, int index);  ///< Stadium, squares and parks.
@@ -100,6 +101,7 @@ void MakeToyStation(Shape &s, int index); ///< Stations of the toy world.
 void MakeStreetWorld(Shape &s, int index); ///< Shelters, lamps and gates of other worlds and times.
 void MakePortWorld(Shape &s, int index); ///< Harbours and airports of the other worlds.
 void MakeShip(Shape &s, int index);
+void MakeShipNew(Shape &s, int index);   ///< Those from the Porpoise on.
 void MakePlane(Shape &s, int index); ///< Aircraft.
 void MakeAirport(Shape &s, int index);
 void MakeRoadside(Shape &s, int index); ///< Depots and stops for buses, trucks and trams.
