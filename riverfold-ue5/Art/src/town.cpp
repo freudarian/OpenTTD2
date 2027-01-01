@@ -2564,8 +2564,6 @@ V3 StationAccent(uint64_t station, Clime clime)
 	return Rgb(clime == Clime::Toy ? TOY[r.Below(6)] : ALL[r.Below(8)]);
 }
 
-bool KeepsOldStation(uint64_t station) { return Random(station ^ 0x0D1D).Chance(.5); }
-
 /** The building of a station that was modernised. */
 TownLook RenewedStation(StationArt a)
 {

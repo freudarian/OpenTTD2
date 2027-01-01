@@ -121,7 +121,7 @@ public:
 			if (i < h.doors.size()) from = h.doors[i] + h.half;
 		}
 		this->Cube(-.3, .1, y0 - .03, y1 + .03, h.high, top, cold ? Rgb(0xB98A5A) : tint);
-		if (cold) for (int i = 0; i < n; i++) this->Sheet(x0, .05, y0 + i * each, y0 + (i + 1) * each, top, each * .82, i % 2 || n < 3, i % 2 || n < 3 ? Rgb(0xB98A5A) : tint);
+		if (cold) for (int i = 0; i < n; i++) this->Sheet(x0, .05, y0 + i * each, y0 + (i + 1) * each, top, each * .82, i % 2 != 0 || n < 3, i % 2 != 0 || n < 3 ? Rgb(0xB98A5A) : tint);
 		else if (dry) {
 			this->Vaults(x0, .1, y0, y1, top, n, tint);
 			for (double y : {y0, y1}) this->Cube(x0, .1, y - .2, y + .2, top, top + .35, tint);

@@ -298,9 +298,21 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
-## Version 44, so far
+## Version 45, so far
 
-Open since 2027-01-01, not built in Unreal. **Saves are version 16**; those of 43 and older open (tried with a game of 43 and with full-2020). Games of 43 and 44 can't play together. **All assets again**, materials too: 1578 pieces, 68 of them once more as calm plants, so the last line must be "SAVED all 1707 files". A repair of 43 is made on top of f44050640, never from here.
+Open since 2027-01-01 on top of 44 (ebafbfc9f), not built in Unreal. **Saves are version 17** (narrow lanes). Games of 44 and 45 can't play together. **All assets again**: 1600 pieces, 68 of them once more as calm plants, so the last line must be "SAVED all 1729 files" (calculated). A repair of 44 is made on top of ebafbfc9f, and the same change comes here.
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| Narrow lanes: the side streets of new towns in the desert, and a road for players. Still with the surface of a town street | [roads.md](roads.md), [towns.md](towns.md) | a new game in the desert: side streets of 8 m, people and cars on them, no lamps or trees (their pavement is 1 m wide); "Narrow lane" in the road window |
+| Mail vans load and unload at bus stops. Until 44 they looked for truck stops and never earned anything | [stations.md](stations.md) | a bus line in a town, then a Magpie with the orders of the bus |
+| The shop shows a model for the chosen cargo; Share and Copy are grey for orders with the wrong kind of stop; the advice of a line names a detour | [survey.md](survey.md) | the same line; the numbers are in [balance.md](balance.md), "The mail van and the tram of 1925" |
+| Who has just come into a depot goes to the end of the queue | [roads.md](roads.md) | nothing to see, a test of random commands found it |
+| Depots, hangars and terminals by region, **switched off until Joris has chosen** | [look.md](look.md), "Depots, hangars and terminals of a region", also how to switch them on | nothing may look different from 44 |
+
+## Version 44
+
+Since 2027-01-01, not built in Unreal by the thread that joined it. To take: ebafbfc9f, or the same with repairs. **Saves are version 16**; those of 43 and older open (tried with a game of 43 and with full-2020). Games of 43 and 44 can't play together. **All assets again**, materials too: 1578 pieces, 68 of them once more as calm plants, so the last line must be "SAVED all 1707 files". A repair of 43 is made on top of f44050640, never from here.
 
 **Only the materials again:** when all assets of 44 were made from c058879ab or later, `Scripts/dev.sh assets -RvOnly=M_Road+M_Pavement+M_Art+M_ArtOwn+M_ArtGlass` is enough for the quieter village streets and the dirt at the walls. It deletes nothing, makes no pieces, and must end with "SAVED all 5 files" (calculated, never run). Without quotes or commas: a comma ends the list.
 

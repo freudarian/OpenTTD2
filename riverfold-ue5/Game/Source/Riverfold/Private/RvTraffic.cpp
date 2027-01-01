@@ -1308,7 +1308,7 @@ void ARvWorld::AddLife()
 			if (!E || E->kind != Kind::Road || E->Length() < 2 * ENDS + 15 || !E->leaves.empty() || WithStop.Contains(Id)) continue;
 			const RoadSpec& Spec = SpecOf(E->road);
 			const bool bPath = E->road == RoadKind::Footpath, bCycle = E->road == RoadKind::Cyclepath;
-			if (!bPath && !bCycle && (!Spec.Paved() || Spec.side < 1.3)) continue;
+			if (!bPath && !bCycle && (!Spec.Paved() || Spec.side < 0.9)) continue; // A narrow lane has 1 m.
 			if (!Roads->MeetsOf(Id).empty()) continue;
 			const double Long = E->Length() - 2 * ENDS;
 			const Vec2 Mid = E->path.At(E->Length() / 2);

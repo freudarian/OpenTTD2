@@ -286,7 +286,7 @@ WorksLook BuildAirport(const AirportArt &a)
 		LocalBay part; part.large = look == 2; part.clime = a.clime; part.dry = a.dry;
 		for (int i = 0; i < n; i++) {
 			const double y = -half + (i + .5) * wide;
-			if (region) { part.porch = n < 3 ? i == 0 : i % 3 == 1; part.high = i % 2; s.push_back(PlaceLocalBay(part, f.Moved({0, y, 0}), a.seed, a.company, wide)); }
+			if (region) { part.porch = n < 3 ? i == 0 : i % 3 == 1; part.high = i % 2 != 0; s.push_back(PlaceLocalBay(part, f.Moved({0, y, 0}), a.seed, a.company, wide)); }
 			if (!region || look == 1) Add(s, bay, f.Moved({0, y, 0}), a.company, {1, wide / TERMINAL_BAY, 1});
 			mark(f, {.8, y, WallOf(a.field) * .5}, 14);
 			if (look == 0 && i % 3 == (n < 3 ? 0 : 1)) for (double x : {0.0, -TERMINAL_DEEP}) Add(s, world >= 0 ? piece::FIELD_GABLE_LOG + world : piece::TERMINAL_GABLE, x == 0 ? f.Moved({0, y, 0}) : f.Moved({x, y, 0}).Turned(Pi), a.company);

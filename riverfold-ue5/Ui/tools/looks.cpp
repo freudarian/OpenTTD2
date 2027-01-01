@@ -10,9 +10,15 @@
 #include "rvui/first.h"
 #include "rvui/tools.h"
 #include "rvui/vehicles.h"
+#include "rvart/station.h"
 #include <set>
 
 using rvui::Window;
+
+namespace rv { struct TestVehicles { // Years of a station at once, for its picture.
+	static uint8_t Room(const World &w, const Slab &s) { return w.SquareFor(s, 3); }
+	static void Set(World &w, const Slab &s) { w.SetSlab(s); const Vec2 p = s.HallAt().XY(), far{60, 60}; w.woods->Clear(p - far, p + far, [&](Vec2 q) { return s.OnSquare(q, 1); }); w.woods_copy = nullptr; }
+}; }
 
 static std::string wanted;
 constexpr double DEGREES = 57.29578;
@@ -657,6 +663,101 @@ static void Free()
 	Keep("look-free", w);
 }
 
+/** Stations of each time with squares of each size, and the bank of a river. */
+static void StationsOfTimes()
+{
+	World w = Begin(21, Climate::Mild, 2015);
+	const std::string save = "look-stations", close = ". The doors reach the ground, and no grass or land comes through the paving";
+	const struct { const char *name; int year, square, paved, renewed; std::string shows; } all[] = {
+		{"44-square-1", 1900, 1, 1900, 0, "a small square before an old station: small stones, a bench or two and a lamp" + close},
+		{"44-square-2", 1970, 2, 1970, 0, "a square of middle size from 1970: large slabs in two tones, rows of trees and a clock" + close},
+		{"44-square-3", 2012, 3, 2014, 0, "the largest square, from 2014: long strips, hills of grass with a rim to sit on, tables, water jets and stands for bicycles" + close},
+		{"44-station-1900", 1900, 1, 1900, 0, "a station of 1900: walls of brick or stone and a steep roof"},
+		{"44-station-1970", 1970, 1, 1970, 0, "a station of 1970: a plain building of its time, not the one of 1900"},
+		{"44-station-1998", 1998, 1, 1998, 0, "a station of 1998: much glass, not the one of 1970"},
+		{"44-station-2012", 2012, 1, 2012, 0, "a station of 2012: a roof like a wave. It stands on its pillars, and nothing hangs in the air"},
+		{"44-renewed-part", 1900, 2, 2014, 2014, "a station of 1900 that was modernised: the old building is still there, with a new part below a roof like a wave in place of its lower wing. No gap between them, and both stand on the ground"},
+		{"44-renewed-whole", 1900, 2, 2014, 2014, "a station of 1900 that was modernised: nothing of the old building is left, all of it is new"}};
+	const Vec2 reach = w.Map()->Half() - Vec2{500, 500};
+	int k = 0;
+	std::vector<Vec2> taken;
+	for (const auto &one : all) {
+		if (std::string(one.name).find(wanted) == std::string::npos) continue;
+		bool found = false;
+		for (; k < 20000 && !found; k++) {
+			const Vec2 p{(Hash01(k, 1, 11) * 2 - 1) * reach.x, (Hash01(k, 2, 11) * 2 - 1) * reach.y}, far{130, 130};
+			if (w.land.Water(p.x, p.y) != Terrain::NO_WATER || !w.Homes()->Near(p - far, p + far).empty() || !w.Net()->Near(p.x - 130, p.y - 130, p.x + 130, p.y + 130).empty() || w.Trees()->Count(p, 100) > 12) continue;
+			if (std::any_of(taken.begin(), taken.end(), [&](Vec2 q) { return (q - p).Length() < 400; })) continue;
+			const double a = 6.28 * Hash01(k, 3, 11);
+			const Vec2 way = Vec2{Cos(a), Sin(a)} * 70;
+			StationDraft d;
+			d.ax = Mm((p - way).x); d.ay = Mm((p - way).y); d.bx = Mm((p + way).x); d.by = Mm((p + way).y); d.join = JOIN_NONE; d.style = StationStyle::Town;
+			const Result r = w.Do({1, BuildStation{d}}, Threads);
+			if (!r.ok) continue;
+			for (auto &[id, old] : w.Stops()->Plan()->slabs) if (old.station == r.id && old.hall >= 0) {
+				if (TestVehicles::Room(w, old) < one.square || (one.renewed && art::KeepsOldStation(id) != (one.name == std::string("44-renewed-part")))) break;
+				Slab now = old;
+				now.year = one.year; now.square = uint8_t(one.square); now.square_year = one.paved; now.renewed = one.renewed;
+				TestVehicles::Set(w, now);
+				found = true;
+				taken.push_back(p);
+				const Vec2 front = now.HallFront();
+				Shot(save, one.name, now.HallAt().XY() + front * (one.square > 1 ? 14 : 6), TurnOf(front * -1) + 28, one.square > 1 ? 74 : 46, -26, "hour 11", one.shows);
+				break;
+			}
+			if (!found) w.Do({1, Undo{}}, Threads);
+		}
+		Check(found, std::string("stations: a place for ") + one.name);
+	}
+	/* A river with many trees beside it, seen along its left bank from over the water. */
+	int most = 0;
+	Vec2 bank, along;
+	for (const River &one : w.Map()->Rivers()) for (size_t i = 6; i + 6 < one.points.size(); i++) {
+		const RiverPoint &p = one.points[i];
+		const Vec2 way = one.points[i + 1].p.XY() - one.points[i - 1].p.XY(), far{150, 150};
+		if (p.lake || p.width < 14 || p.width > 50 || way.Length() < 1) continue;
+		const Vec2 at = p.p.XY() + way.Unit().Left() * (p.width / 2);
+		const int trees = w.Trees()->Count(at, 60);
+		if (trees <= most || !w.Map()->Inside(at.x, at.y, 400) || !w.Homes()->Near(at - far, at + far).empty() || !w.Net()->Near(at.x - 150, at.y - 150, at.x + 150, at.y + 150).empty()) continue;
+		most = trees; bank = at; along = way.Unit();
+	}
+	Check(most > 10, "stations: a river with trees", most);
+	Shot(save, "44-river", bank, TurnOf(along) + 20, 60, -17, "hour 11", "the bank of a river: behind the strip of reeds and stones groups of bushes, ferns and tall grass, and trees. Nothing grows in the water or floats over it");
+	Keep(save, w);
+}
+
+/** Streets in the way of their region. In the south the ground below a town decides between desert and rainforest. */
+static void Regions(Climate climate)
+{
+	World w = Begin(6, climate, 2010);
+	const bool south = climate == Climate::South;
+	const std::string save = south ? "look-region-south" : "look-region-north";
+	const auto street = [&](TownLay lay, bool lane) {
+		size_t most = 0;
+		Vec2 at, way;
+		for (auto &[id, t] : w.Cities()->list) if (t.lay == lay) for (uint32_t k : w.Net()->Near(t.Centre().x - t.Radius(), t.Centre().y - t.Radius(), t.Centre().x + t.Radius(), t.Centre().y + t.Radius())) {
+			const Edge &e = *w.Net()->GetEdge(k);
+			if (e.kind != Kind::Road || e.owner || !SpecOf(e.road).Paved() || (e.road == RoadKind::Lane) != lane || e.Length() < (lane ? 45 : 70)) continue;
+			const Vec2 p = e.path.At(e.Length() / 2), d = e.path.Direction(e.Length() / 2);
+			if (d.Dot(e.path.Direction(5)) < 0.98 || d.Dot(e.path.Direction(e.Length() - 5)) < 0.98) continue; // Straight, so that no house stands before the camera.
+			if (const size_t n = w.Homes()->Near(p - Vec2{45, 45}, p + Vec2{45, 45}).size(); n > most) { most = n; at = p; way = d; }
+		}
+		return std::tuple(most, at, way);
+	};
+	const std::string clean = ". Roofs and walls meet, nothing flickers, and no house stands on the pavement";
+	const auto shoot = [&](TownLay lay, bool lane, const std::string &name, const std::string &shows) {
+		const auto [most, at, way] = street(lay, lane);
+		Check(most > 3, "regions: " + name, double(most));
+		Shot(save, name, at, TurnOf(way) + 4, lane ? 34 : 50, -22, "hour 11", shows + clean);
+	};
+	if (south) {
+		shoot(TownLay::Desert, false, "44-street-desert", "a street in the desert: closed rows at the pavement, flat roofs, thick pale walls, screens before windows, old and new ones beside each other");
+		shoot(TownLay::Rainforest, false, "44-street-rainforest", "a street in the rainforest: loose houses with a porch, wide roofs, some on stilts, old and new ones beside each other");
+		shoot(TownLay::Desert, true, "45-lane", "a narrow lane in the desert, 8 m from wall to wall, with people on its narrow pavements and no trees or lamps");
+	} else shoot(TownLay::Cold, false, "44-street-north", "a street in the cold world: loose houses of wood in yards, steep roofs, old and new ones beside each other");
+	Keep(save, w);
+}
+
 int main(int count, char **args)
 {
 	std::setvbuf(stdout, nullptr, _IONBF, 0);
@@ -674,6 +775,8 @@ int main(int count, char **args)
 		{{"38-dock-north", "38-airport-north", "40-shipyard-north", "40-stop-north", "40-head-north", "42-gulls"}, [] { Worlds(Climate::North, "north"); }},
 		{{"37-foundation", "37-wooden-walls", "39-desert-near", "39-desert", "38-dock-south", "38-airport-south", "40-shipyard-south", "40-stop-south", "40-head-south", "43-water-tower"}, [] { Worlds(Climate::South, "south"); }},
 		{{"38-dock-toy", "38-airport-toy", "40-shipyard-toy", "40-stop-toy", "40-head-toy", "38-toy", "39-toy-bridge"}, [] { Worlds(Climate::Toy, "toy"); }},
+		{{"44-square-1", "44-square-2", "44-square-3", "44-station-1900", "44-station-1970", "44-station-1998", "44-station-2012", "44-renewed-part", "44-renewed-whole", "44-river"}, StationsOfTimes},
+		{{"44-street-north"}, [] { Regions(Climate::North); }}, {{"44-street-desert", "44-street-rainforest", "45-lane"}, [] { Regions(Climate::South); }},
 		{{"39-edge-small"}, [] { Coast(8); }}, {{"39-edge-large"}, [] { Coast(32); }},
 		{{"39-beach-low", "39-airport", "40-sea-low", "40-mist"}, Free}, {{"37-box"}, ToyBox}};
 	for (const auto &s : all) if (std::any_of(s.names.begin(), s.names.end(), [](const std::string &n) { return n.find(wanted) != std::string::npos || wanted.find(n) != std::string::npos; })) { const double began = Now(); s.make(); std::printf("  %s: %.1f s\n", s.names[0], (Now() - began) / 1000); }
