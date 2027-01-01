@@ -151,6 +151,10 @@ shortcut: the rules know no days of the week, so offices are as busy on every da
 
 Picture: project file riverfold-art/unreal-life/people-by-place.png.
 
+Since 43 a street with doors has as many people as one without: most who use a door are inside for more than half of the time, so `AddLife` asks for twice as many (in `look-42-offices` 12 people were within 60 m by the sums, now 35). Near offices there are 12 for each 100 m of pavement instead of 3 to 9. In winter a quarter of those in suits wears a coat with a scarf over it, elsewhere 60%.
+
+When there are more people than the limit in `AddLife` (1000 pieces, 1400 with elbows), all are seen a little less far, so the farthest go one by one (`FRvLife::Far`). Tried in six places near offices of a full world of 2020 without Unreal (project files `riverfold-measure/review-43/cap2.cpp`): 85 to 140 m, and the limit is kept within 2%.
+
 ## Birds and deer (version 42)
 
 Joris, 2026-12-31: "maybe some city birds flying and seagulls above the harbors", "maybe we can use a deer in the forrest? make the world more come to life?" Not built in Unreal. Four new pieces, `Deer_Neck`, `Deer_Arm`, `Deer_Thigh` and `Deer_Shin`, and new shapes for the deer: 1449 in all with the three of the lived-in look, **all assets again**. Everything is in `Private/RvAnimals.cpp`; how they move is in `Art/LIFE.md`.
@@ -176,7 +180,7 @@ Joris, 2026-12-31, after a clip of both: "use the pack it looks much better". So
 2. `build`, then `shots deer- -RvDeer`: 6 pictures from close by while the nearest deer graze and walk, 8 while they run from the camera, one from 90 m. The log must say `Riverfold deer: those of the pack, read in … ms`, and then every 60 frames how many are shown and what they cost. `Riverfold deer: our own, because …` names the file that is missing.
 3. `package` cooks the folder (`DirectoriesToAlwaysCook`). The same line stands in the log of the packaged game, but it only says that the files opened: make the pictures with the package too (`-RvShots -RvDeer`), and look whether legs move and colours are right.
 
-How: `ReadPack` reads all bones of all frames once. `PoseAnimals` tells what each deer does (`art::Deer`), and `ShowPack` mixes standing, grazing, walking and running, and sets the bones of a `UPoseableMeshComponent` itself. There is no animation blueprint. Where they stand and what frightens them is the same for both. Far away the legs move in every second or fourth frame, and at Low in half as many; at Low they have no shadow. A deer is 1,300 to 1,900 triangles.
+How: `ReadPack` reads all bones of all frames once. `PoseAnimals` tells what each deer does (`art::Deer`), and `ShowPack` mixes standing, grazing, walking and running, and sets the bones of a `UPoseableMeshComponent` itself. There is no animation blueprint. The files are read behind the loading picture (370 ms on Joris's PC), and one of each kind is drawn there, so that nothing stops when the first deer come: in the log the line of the pack must stand before "loading is done". Where they stand and what frightens them is the same for both. Far away the legs move in every second or fourth frame, and at Low in half as many; at Low they have no shadow. A deer is 1,300 to 1,900 triangles.
 
 `-RvNoPack` shows our own deer, to compare. Not built in Unreal yet, and what it costs there is not measured. Look at: colours beside our trees and houses at noon, at dusk and in snow; feet on slopes; deer that come and go at 240 m; frame time with `-RvNoDeer` and without.
 
@@ -185,6 +189,10 @@ The first pictures from Unreal (2026-12-31, version 42): size, colours and stanc
 shortcut: the pack's fawn doesn't lower its head to the grass, and the pack's deer don't turn their heads to what comes. Both need bones moved by hand; do it when somebody misses it.
 
 Look at this in Unreal: a harbour from 200 m with a ship that arrives and leaves (gulls must not fly through its masts or the cranes); a square of a town with the camera low, until the pigeons fly and come down on chimneys; the same places at dusk; frame time with `-RvAnimals=0` and without.
+
+Since version 43 the pigeons of a square live on its largest free spot (`FlockSpot` in `town.h`): not in a stall, a bench or the bandstand, and not close to the street. The people of the square choose no place there, so they chase the birds up less often: measured without Unreal, the birds sit 71% of the day instead of 61%. Pigeons and people on a square stand on its paving, which follows the land; until 42 they floated up to 70 cm above it.
+
+The picture `42-pigeons` of version 42 showed no bird, and its check said that all was well, because it did not look for birds. Very likely they were flying, above the camera. Now `birds NAME HOUR NUMBER METRES` in `looks.cpp` keeps them on the ground (`ARvWorld::bTame`), waits until so many pieces of that name are given to the graphics card there, looks at their middle, and fails when too few are in the picture, or none. A bird behind a tree still counts.
 
 shortcut: no pigeons on a square where a house within 45 m stands higher than 39 m above it, because they would have to fly between towers. Gulls and deer don't look out for other ships or single trees.
 
@@ -203,7 +211,7 @@ Joris, 2026-12-31: "the sidewalks where the houses touch the street are super cl
 
 How worn a building is, 0 to 7, comes from its age, its seed and its place (`FBuilder::WearOf`): nothing in the first three years, most after 70 years, a bit less in the middle of a town. More grass and vines come with it, and what was there stays. The toy world has none of this, and the desert has no grass and no vines.
 
-The wear needs no memory of its own. It travels in the fourth number of each instance, together with the kind of thing (`FBuilder::Add`): 3 bits for the kind, 3 for the wear, 14 for the height of the foot. **Whoever reads that number must take `% 8` for the kind**, as `M_ArtGlass` does. The width of a pavement is the red of its corners (`RvLines.cpp`).
+The wear needs no memory of its own. It travels in the fourth number of each instance, together with the kind of thing (`FBuilder::Add`): 3 bits for the kind, 3 for the wear, 14 for the height of the foot, and since version 43 2 for a town or a city. **Whoever reads that number must take `% 8` for the kind**, as `M_ArtGlass` does. The width of a pavement is the red of its corners (`RvLines.cpp`).
 
 Cost, counted in the oldest district of a large map (year 2020): 13 percent more pieces within a view from 100 m, 0.5 percent more triangles drawn, no shadows of grass; a square of 256 m takes 75.5 instead of 72.3 ms to put together in the background. The materials were not measured: compare a street from 10 m with and without `-RvNoWear` at Low and Medium. Grass at walls goes away with the smallest things, vines with the middle ones (`DetailOf`).
 
@@ -211,9 +219,82 @@ Three new pieces, `WALL_GRASS`, `WALL_WEEDS` and `VINE`, 1449 in all with the fo
 
 Look at this in Unreal: an old street from 5 m at noon and after rain, the same in snow, a wall with a vine in summer, autumn and winter, a new district, and the toy world, which must be as clean as before. If dirt begins too high or too low on walls at a slope, the height of the foot in `FBuilder::Add` is the place.
 
+**Stronger since version 43.** The first real picture (look-42-worn) showed much less of it than the chosen one (lived-in.png). Everything was there, but at noon the sun is so bright that the film shows only half of each difference: a slab that is 20 percent darker went from 215 to 206 of 255, and in the chosen picture from 180 to 163. So dirt and dust are 1.4 times as strong (the number 1.4 in `M_Art` and in `M_Pavement`; 1 is as before), and the stones of pavements and kerbs are 14 percent darker, because in the sun they were nearly white. Materials again. Look at the same place, and at a city towards evening, where it must not be too much. When noon itself becomes darker, go back to about 1.2.
+
 shortcut: a pavement does not know the age of its street, so it is equally dusty in old and new districts. Change this when streets keep the year they were built.
 
 Picture: project file riverfold-art/unreal-life/lived-in.png. It was drawn in Blender from a saved game, with the same sums as the materials.
+
+## More dust and rougher surfaces in cities (version 43)
+
+Joris, 2026-12-31: "the dust and textures of a city can be a bit more". The lived-in look above, stronger where more people live. Not built in Unreal when this was written. Only materials and code: **materials again**, no new pieces.
+
+| What | Where | At Low and Medium |
+|---|---|---|
+| Wider and darker dust at the foot of walls and houses, more soot, lines of rain, stains, dark slabs, dirty kerbs, cracks and repairs | `M_Art`, `M_Pavement`, `M_Road`, up to 110 or 140 m away | yes: only other factors in sums that were made already |
+| Grain of plaster, brick and stone, spots and cracked slabs, up to 40 m away; small stones, dust and dark stains on asphalt and paint, up to 110 m | the same, behind the number `Grit` | no: `Grit` is 0 there, and the branch is skipped |
+
+`RvDustAt` says how much: nothing in villages (less than 1000 people) and outside towns, half in towns, all of it in cities (4000 or more). Nothing in the toy world. It travels in the fourth number of each house (`FBuilder::Add`), in the green of the corners of a pavement and in the last two bits of the fourth number of asphalt (`RvLines.cpp`). `-RvNoCityDust` gives version 42.
+
+How strong a city is: the 0.25 behind `city` in the three materials, which makes 0.5 for a city. For "clearly more" in the picture, write 0.5 there in all three.
+
+Look at this in Unreal: a street in a city from 3 m and from 30 m, whether the grain flickers when the camera moves, the same street after rain and in snow, a village and the toy world, which must be as before, and the frame time in a city from 10 m at Low, Medium and Ultra with and without `-RvNoCityDust`. The materials were compiled as HLSL with glslang, and the numbers that they get were counted in a village, a town and a city; the cost on a graphics card was not measured.
+
+When a village becomes a town, or a town a city, its streets, houses and lawns are made again in the background (`ARvWorld::UpdateLines`). A town that shrinks keeps what it has until something else changes there or the game is loaded.
+
+Picture: project file riverfold-art/unreal-life/city-dust.png, drawn in Blender with the same sums.
+
+## Streets that fit the place (after version 42)
+
+Joris, 2026-12-31: "just to create some diversity for financial districts and small towns". The people came first (above); this is the street itself. The places are the same three, `RvFolkAt`, asked once for each square of 64 m. Not built in Unreal when this was written. Switch: `-RvNoDistricts`; `-RvNoFolk` takes it away too.
+
+| Where | What | In |
+|---|---|---|
+| offices | lawns become paved squares with a fountain, a statue or a tree in the middle, benches, planters and tables; no goals, washing or vegetables | `Green::Plaza` in `yard.cpp` |
+| offices | stone planters, benches, bicycles, and at one of four sides of a street a clock on a post | `BuildPavement` |
+| village | a green with a pump, a tree with a bench around it, a notice board and tubs with flowers | `Green::Pump` |
+| village | tubs with flowers, benches, milk cans until 1970, now and then a notice board | `BuildPavement` |
+| village | more gardens with vegetables and a wheelbarrow, fewer trampolines and pools | `Gardener::Garden` |
+| everywhere else | as in version 42 | |
+
+On a pavement these take the place of some street trees: about half of every third place. Houses of the desert keep their own gardens.
+
+Five new pieces, `STREET_CLOCK`, `BOX_PLANTER`, `FLOWER_TUB`, `MILK_CANS` and `NOTICE_BOARD`, after `VINE`: 1451 in all, **all assets again**. Only the first number of `far_data.cpp` changed. They go away with the smallest things, the clock with the middle ones (`DetailOf`).
+
+Cost, counted in a saved game of 2020: 2 percent more pieces around the offices of a large city, the same number in a village, and no more time to put a square of the map together (128.5 beside 128.1 ms).
+
+Look at this in Unreal: the middle of the largest city from 100 m and from the street, a paved square on a slope (its slabs must lie on the grass without gaps), and a village of less than 1000 people.
+
+Since version 43 a town that passes 1000 or 4000 people changes its lawns on that day.
+
+Picture: project file riverfold-art/unreal-life/streets-by-place.png.
+
+## Baskets on lamps, aerials on roofs (after version 42)
+
+Three new models, so all assets again: `Flower_Baskets`, `Roof_Aerial`, `Roof_Dish`. Only close by (`DetailOf` 3). Not built in Unreal.
+
+| What | Where | Switch |
+| --- | --- | --- |
+| Two baskets with flowers on a lamp post | six in ten streets of villages, less than half between offices, three in ten elsewhere; not on oil lamps, and not in the toy world, where the lamps have no room | `-RvNoBaskets` |
+| An aerial or a dish on a chimney | homes and shops (`DressChimneys`). Aerials from 1952, most from 1975 to 1995, a third of that in 2020; dishes from 1986. In a town all look the same way. None in the toy world | `-RvNoAerials` |
+
+Covers and drains needed nothing: `M_Road` draws them since version 37.
+
+To check in Unreal: baskets hang on the post and not beside it; aerials don't shimmer at 50 m; no aerial in 1950. A house gets its aerial when its square is made again, not on 1 January.
+
+Picture: project file riverfold-art/unreal-life/baskets-and-aerials.png.
+
+## Hedges between painted fields (after version 42)
+
+The land between farms is painted as fields by `M_Land`, and their edges were flat dark strips of 6 m, also up close. Now something stands on them up to 420 m away: hedges with a tree here and there, low walls of stone and wild strips, a kind for each border and other shares in each world, with a gap now and then. No new models; `M_Land` changed, so materials again. Not built in Unreal.
+
+`PaintedField` (Art/src/fence.cpp) is the same sum as in `M_Land`, with the same noise (`LandNoise`), so both lie on each other: change them together. `BuildFieldEdges` makes a square of 128 m, `Hedges()` in RvNear.cpp asks for it and keeps free of roads, tracks, houses, industries, water and the farms' own fields. Below 260 m the painted strip is 2 m wide, from 430 m on 6 m as before. Switch: `-RvNoHedges` (the strip stays narrow then).
+
+In nfull-2020, one look every 1.5 km: 2,133 squares with 48,500 pieces, about 23 in a square; at a busy place 800 within 230 m.
+
+To check in Unreal: hedges stand on the painted strips, also 15 km from the middle of the map; none on a road, a track or in a farm's field; no jump at 420 m (210 m at Low, 294 m at Medium) that catches the eye; speed of the low flight with and without `-RvNoHedges`.
+
+Picture: project file riverfold-art/unreal-life/hedges.png. Its ground is coloured by hand, not by the material.
 
 ## Smoke and trails
 
@@ -562,3 +643,27 @@ To check in Unreal: build a bus stop between two streets with a lawn behind it, 
 shortcut: a house or road that comes later changes the path at once, but a lawn in the next square only when that square is made again; ask for those squares too when a path is seen through a flower bed.
 
 Picture: project file riverfold-art/unreal-details/before-after.png.
+
+## People up close (after version 42)
+
+Joris, 2026-12-31, asked for people that look more real, without a large change of their style. All of them are our own shapes: nothing of City Sample is used. **All assets again**: 1510 pieces, 53 more. Not built in Unreal.
+
+| What | How | Switch |
+| --- | --- | --- |
+| Feet slid over the street, 8 mm in each frame | a foot that carries stays where it landed, in bends and on slopes too. The knee follows from the hip and that foot (`Steps` and `Doll::Leg` in Art/src/life.cpp). At the end of a way both feet come together, and somebody who turns on the spot takes small steps | none: the old walk is gone |
+| Arms and feet were stiff | within 45 m, at High and up: elbows, feet that roll from heel to toe, shoulders against the hips, a head that turns and nods | `-RvNoLimbs`: as at Low and Medium |
+| People who stand | they shift their weight from one leg to the other, look around with the head first, look at a watch, a telephone (since 2005) or a newspaper (until 2010), or put a hand at their side | also `-RvNoLimbs` |
+| Clothes were the same in each season and nearly each decade | long dresses until 1920, brown and orange from 1966 to 1979; T-shirts, summer dresses and short sleeves in summer; coats with a scarf in winter, and quilted jackets with a woollen hat since 1980 | `-RvNoWardrobe` |
+| Proportions | shoulders that slope, a waist, coats and skirts with room for the knees | none |
+
+Season: `LifeView::warm` beside `cold`, by the calendar. In the south it is always warm; the toy world has no seasons.
+
+New pieces, after `ROOF_DISH`: five bodies (`BODY_LONG` to `BODY_SCARF`), nine limbs, a telephone, and all 19 bodies in two, `BODY_CHEST` and `BODY_HEAD`. The last ones make themselves from the whole bodies, so a change of a coat counts for both.
+
+Cost, counted without Unreal: at Low and Medium not one piece more, a platform with 200 people is 206 as before. At High 13 pieces instead of 7 for a person within 45 m; the same platform is 257. The sums for 50 walkers take 0.11 ms instead of 0.05. The most that people in the streets may take together went from 1000 to 1400 pieces at High.
+
+To check in Unreal: the walk from the side at 5 m; the step at 45 m where elbows go away; people in the first and the last days of summer; a full station at Low, Medium and High beside version 42.
+
+shortcut: whoever goes around the outside of a bend by somebody's hand drags a foot a little, change this if it is seen. From further away short sleeves look long, and children have no winter clothes.
+
+Clip: project file riverfold-art/unreal-life/people-up-close.mp4.

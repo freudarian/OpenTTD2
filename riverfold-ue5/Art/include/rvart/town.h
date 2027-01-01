@@ -37,6 +37,7 @@ struct TownArt {
 	bool dressed = false;             ///< Blinds, curtains, plants and lamps in the windows of large buildings, different in each. False: all alike, as until version 36.
 	double trade = -1;                ///< How full the shops of the town are, 0 to 1: more or fewer stalls on squares and at market halls. Below 0: as until version 37. The picture only changes when TradeOf changes.
 	double grass = 0, vines = 0;      ///< How much of them grows against the walls, 0 to 1: more at old houses. For Overgrow in yard.h.
+	int now = 0;                      ///< The year of the game: what people put on their chimneys. 0: nothing.
 	bool halls = false;               ///< Only for Hot: public buildings of the south, see adobe.h.
 };
 
@@ -51,6 +52,9 @@ constexpr double TradeOf(double full) { return full < 0 ? -1 : full >= 1 ? 1 : s
 constexpr bool StallOpen(double trade, int i, int n) { return trade < 0 || i < 1 + static_cast<int>(TradeOf(trade) * (n - 1) + .5); }
 /** Every kind works, with any size close to that of the rules. Safe on any thread. */
 TownLook BuildTown(const TownArt &art);
+
+/** The best free spot on the paving of a square for a flock of pigeons, also when all stalls are open. `middle` is in the world, on the paving. @return How wide it is from there, at most 2.8 m. 0: there is none. */
+double FlockSpot(const TownArt &square, V3 &middle);
 
 /** Whether a piece of BuildTown is a wall or a frame with a door that people use. x points out of it. */
 bool IsFrontDoor(int piece);

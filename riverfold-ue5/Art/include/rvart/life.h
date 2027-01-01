@@ -24,7 +24,9 @@ struct LifeView {
 	/* The same number of people everywhere, only their clothes differ. Set `folk` again for each place. */
 	Folk folk = Folk::City;
 	LifeLand land = LifeLand::Mild;
-	bool cold = false;                               ///< In winter there are coats, and no straw hats.
+	bool cold = false, warm = false;                 ///< In winter there are coats, and no straw hats. In summer short sleeves.
+	bool wardrobe = true;                            ///< Clothes follow the decade and the season.
+	double fine = 0;                                 ///< Metres from the camera within which people have elbows, feet and a head that turns: about 13 pieces for each, instead of 7. 0: nobody.
 	SafeFunction<double(double seconds)> hour;       ///< 0 to 24. It is asked for the moment when somebody leaves, so nobody changes clothes in the street. Without it always noon.
 };
 
@@ -123,6 +125,7 @@ struct Nerves {
 	double watch = 0; V3 look;            ///< Deer: from 0 to 1, how much they look at something, and where it is.
 	int turn = 0;                         ///< Pigeons: flights so far. After an odd one they sit on `seats`.
 	std::vector<V3> seats;
+	bool tame = false;                    ///< Pigeons: once they are on the ground they stay there. For pictures.
 };
 /** Once in a frame for each herd, before PoseAnimals. `seats`: tops of chimneys around a flock. `calm`: at night they stay where they sleep. */
 void Stir(const Herd &herd, Nerves &nerves, std::span<const Threat> threats, std::span<const V3> seats, double seconds, bool calm);

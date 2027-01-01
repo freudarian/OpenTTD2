@@ -5,6 +5,7 @@
 #include "rv/forecast.h"
 #include "rv/route.h"
 #include "rv/scenic.h"
+#include "rv/weather.h"
 #include "rvui/company.h"
 #include "rvui/first.h"
 #include "rvui/tools.h"
@@ -182,8 +183,7 @@ static void Shops()
 	Check(w.Cities()->Trade(w.Cities()->list.at(id)) > 800, "shops: they are full", w.Cities()->Trade(w.Cities()->list.at(id)));
 	Check(w.Homes()->Find(square->id, square->p.XY()) != nullptr, "shops: the square is still there");
 	shoot("look-shops-full", "38-shops-full", "the same square after a year of food and goods: more stalls, with awnings and wares. No stall stands in another or on the street");
-	const Vec2 side{Cos(square->id * 2.4), Sin(square->id * 2.4)}; // As in RvAnimals.cpp.
-	Shot("look-shops-full", "42-pigeons", square->p.XY() + side * 6, TurnOf(side * -1), 17, -34, "hour 11", "pigeons on the square of a town: they walk and peck beside what stands in its middle, and at times all fly up together. None stands in a stall or in a person");
+	Shot("look-shops-full", "42-pigeons", square->p.XY(), TurnOf(square->Front() * -1), 15, -34, "birds Pigeon 11 5 20", "ten pigeons or more in the middle of the picture, on the paving of the square of a town: they walk and peck. None floats or stands in a stall or in a person");
 	Shot("look-shops-full", "38-shops-window", square->p.XY(), -55, 420, -32, Open(Window::Town, id), "the window of the town says how full its shops are, and that it grows faster because of it");
 	/* People by place: near offices, and in the smallest town. */
 	const TownData &t = Largest(w), *village = &t;
@@ -198,19 +198,36 @@ static void Shops()
 		if (floors > tall) { tall = floors; offices = p; }
 	}
 	Check(tall >= 12 && t.people >= 4000 && village->people < 1000, "shops: offices in a city, and a village", tall);
-	Shot("look-shops-full", "42-offices", offices, along(offices) + 14, 40, -20, "hour 9", "a street with offices in the morning: many people in suits, and between them others as everywhere");
-	Shot("look-shops-full", "42-village", village->Centre(), along(village->Centre()) + 14, 40, -20, "hour 11", "the same day in a village: coats and colours of the land, nobody in a suit. In summer there are straw hats");
+	Shot("look-shops-full", "42-offices", offices, along(offices) + 14, 40, -20, "hour 9 15 4", "a street with offices in the morning: many people in suits, and between them others as everywhere");
+	Shot("look-shops-full", "42-village", village->Centre(), along(village->Centre()) + 14, 40, -20, "hour 11 3 0", "the same day in a village: pavements in the sun show their stones, and coats and colours of the land, nobody in a suit. In summer there are straw hats");
+	Shot("look-shops-full", "43-city", offices, along(offices) + 14, 9, -12, "hour 9", "the same street from close by: dust at the foot of the walls, dark spots and cracks in pavement and asphalt, rough plaster that does not flicker, and it still looks cared for. People have elbows, their feet don't slide, and those who wait look around");
+	Shot("look-shops-full", "43-offices", offices, along(offices) + 14, 110, -42, "hour 11", "the offices from above: paved squares with a fountain or a tree, benches and planters where lawns were. The slabs lie on the ground without gaps");
+	Shot("look-shops-full", "43-village", village->Centre(), along(village->Centre()) + 40, 70, -32, "hour 11", "a village: a green with a pump and a bench, vegetable gardens, baskets with flowers on the lamp posts, aerials on some chimneys that all look the same way");
+	Shot("look-shops-full", "43-village-near", village->Centre(), along(village->Centre()) + 14, 9, -12, "hour 11", "the street of the village from close by: no more dust or cracks than in version 42");
+	/* Painted fields far from the next farm, town and road. */
+	Vec2 field;
+	float farm = 0;
+	for (int k = 0; k < 4000; k++) {
+		const Vec2 p = t.Centre() + Vec2{Hash01(k, 1, 9) - 0.5, Hash01(k, 2, 9) - 0.5} * 7000;
+		float least = w.Net()->Nearest(p, 120, Kind::Road).edge || !w.Homes()->Near(p - Vec2{150, 150}, p + Vec2{150, 150}).empty() ? 0 : 1;
+		for (int i = 0; i < 9 && least > farm; i++) { const Vec2 q = p + Vec2{i % 3 - 1.0, i / 3 - 1.0} * 120; const double h = w.land.Height(q.x, q.y); least = std::min(least, w.land.CoverAt(q.x, q.y, h).farm); }
+		for (const SitePtr &one : *w.Money()->Sites()) if ((one->Middle() - p).Length() < 700) least = 0;
+		if (least > farm) { farm = least; field = p; }
+	}
+	Check(farm > 0.55, "shops: painted fields", farm);
+	Shot("look-shops-full", "43-hedges", field, -55, 170, -24, "hour 11", "fields between the farms: hedges with a tree here and there, low walls and wild strips stand exactly on the borders that are painted on the land, with a gap now and then");
 	/* A small house of 60 years or more, near others that are old: its foot from close by. */
 	const int year = DateOf(w.Money()->clock.day).year;
 	BuildingPtr old;
+	const Vec3 sun = DaylightAt(0, {.hold = 11}).sun;
 	double most = 0;
-	for (auto &[id, one] : w.Cities()->list) for (const BuildingPtr &b : w.Homes()->Near(one.Centre() - Vec2{700, 700}, one.Centre() + Vec2{700, 700})) if ((b->kind == BuildingKind::Cottage || b->kind == BuildingKind::WingHouse || b->kind == BuildingKind::Farmhouse) && !b->empty) {
+	for (auto &[id, one] : w.Cities()->list) for (const BuildingPtr &b : w.Homes()->Near(one.Centre() - Vec2{700, 700}, one.Centre() + Vec2{700, 700})) if ((b->kind == BuildingKind::Cottage || b->kind == BuildingKind::WingHouse || b->kind == BuildingKind::Farmhouse) && !b->empty && b->Front().Dot({sun.x, sun.y}) > 0.45) { // Its front in the sun: dirt in the shade looks like shadow.
 		double worn = 0;
 		for (const BuildingPtr &o : w.Homes()->Near(b->p.XY() - Vec2{25, 25}, b->p.XY() + Vec2{25, 25})) worn += std::min((year - o->year) / 70.0, 1.0);
 		if (year - b->year >= 60 && worn > most) { most = worn; old = b; }
 	}
 	Check(old != nullptr, "shops: old houses beside each other", most);
-	if (old) Shot("look-shops-full", "42-worn", old->p.XY() + old->Front() * (old->depth / 2), TurnOf(old->Front() * -1) + 40, 13, -14, "hour 11", "old houses from close by: dust and splashes at the foot of the walls, faded paint, grass along them, here and there a vine. Nothing grows before a door or a window, and it is not too much");
+	if (old) Shot("look-shops-full", "42-worn", old->p.XY() + old->Front() * (old->depth / 2), TurnOf(old->Front() * -1) + 25, 9, -14, "hour 11", "the front of an old house in the sun, with the pavement before it: dust and splashes at the foot of the walls, faded paint, grass along them, here and there a vine. Nothing grows before a door or a window, and it is not too much");
 	Keep("look-shops-full", w);
 }
 
@@ -377,10 +394,15 @@ static void Whole(const World &w, const std::vector<std::pair<double, std::pair<
 	for (size_t i = pairs.size(); i-- > 0;) {
 		const TownData &s = *pairs[i].second.first, &t = *pairs[i].second.second;
 		const Vec2 on = (t.Centre() - s.Centre()).Unit(), a = h.line.from = s.Centre() + on * (s.Radius() + 150), b = h.line.to = t.Centre() - on * (t.Radius() + 150);
-		if ((a - b).Length() > 3500) continue;
+		const double far_apart = (b - a).Length();
+		if (far_apart > 2500) continue;
 		const rvui::Preview p = rvui::See(w, h);
 		if (!p.ok || std::none_of(p.marks.begin(), p.marks.end(), [](const rvui::Mark &m) { return m.tone == rvui::Tone::Dim && m.points.size() > 1; })) continue;
-		Shot("look-connects", "42-whole-line", (a + b) * 0.5, TurnOf(b - a) + 70, (a - b).Length() * 1.1, -44, "whole" + Draws(0, a, b).substr(6), "a whole track from " + s.name + " to " + t.name + " before it is built: the chosen way as a ribbon on the land, the flat way beside it pale but well seen, and the window with \"Build it\" and both prices");
+		rvui::Mouse mouse;
+		const std::array<int64_t, 2> prices = rvui::Use(w, h, mouse).hand.ask.prices;
+		if (prices[0] == prices[1]) continue; // The flat way is the cheapest one here: then there is only one line to see.
+		/* The line goes away from the camera in the left part of the picture: the windows stand in the middle and at the right. */
+		Shot("look-connects", "42-whole-line", (a + b) * 0.5 - on * far_apart * 0.13 + on.Left() * far_apart * 0.33, TurnOf(b - a), far_apart * 1.15, -50, "whole" + Draws(0, a, b).substr(6), "a whole track from " + s.name + " to " + t.name + " before it is built: the chosen way as a ribbon on the land, the flat way beside it pale but well seen, and the window with \"Build it\" and both prices");
 		return;
 	}
 	Check(false, "connects: a whole line with two ways");
@@ -442,7 +464,7 @@ static void Worlds(Climate climate, const std::string &word)
 	Check(airport != 0, word + ": an airport");
 	if (climate == Climate::North) for (auto &[id, b] : w.Stops()->Plan()->slabs) if (b.dock && !b.rig) { // Where RvAnimals.cpp puts them.
 		const Vec2 out = b.Direction(b.Length() / 2).Left();
-		Shot(save, "42-gulls", b.At(b.Length() / 2).XY() + out * (b.width / 2 + 34), TurnOf(out) + 50, 80, -14, "hour 11", "gulls over the water before a dock: they glide, turn and come down on the water, and none flies through the quay or a ship");
+		Shot(save, "42-gulls", b.At(b.Length() / 2).XY() + out * (b.width / 2 + 34), TurnOf(out) + 50, 80, -14, "birds Seagull 11 3 50", "gulls over the water before a dock: they glide, turn and come down on the water, and none flies through the quay or a ship");
 		break;
 	}
 	if (dock) Shot(save, "38-dock-" + word, port, TurnOf(port - water) + 35, 100, -24, "clean", "a harbour in the look of its world (" + word + "): its own hall, crane and quay, worn concrete, and people at work. It stands the right way round, with its quay at the water");
@@ -454,6 +476,7 @@ static void Worlds(Climate climate, const std::string &word)
 	}
 	Check(yards != 0, word + ": a shipyard");
 	for (auto &[id, y] : w.Fleet()->Harbour()->yards) if (id == yards) Shot(save, "40-shipyard-" + word, y.p, TurnOf(y.out * -1) + 35, 110, -20, "clean", "a shipyard in the look of its world (" + word + "), from the water: its own hall and roof, no gap between the roof and the front beam, and a ship inside");
+	for (auto &[id, i] : w.Money()->industries) if (LikeOf(i.kind) == Works::WaterTower) { Shot(save, "43-water-tower", i.site->Middle(), -55, 90, -24, "clean", "a water tower between the houses of a town in the desert: beside the street and not in it, and no house stands in it"); break; }
 	const TownData &home = Largest(w);
 	std::vector<uint32_t> bus;
 	std::vector<Vec2> kerb;
@@ -643,13 +666,13 @@ int main(int count, char **args)
 	/* The words in the names of their pictures, so that only the worlds are made that are needed. */
 	struct { std::vector<const char *> names; std::function<void()> make; } const all[] = {
 		{{"37-windows-near", "37-windows-far", "37-songs", "38-paths", "38-depot-corner", "38-steps", "38-quality", "38-settings", "39-house-wishes", "41-"}, InTown},
-		{{"38-shops-empty", "38-shops-full", "38-shops-window", "42-pigeons", "42-offices", "42-village", "42-worn"}, Shops},
+		{{"38-shops-empty", "38-shops-full", "38-shops-window", "42-pigeons", "42-offices", "42-village", "42-worn", "43-city", "43-offices", "43-village", "43-hedges"}, Shops},
 		{{"37-works-ways", "38-works-grow", "39-fields"}, AtWork},
 		{{"37-view-drawn", "37-view-colours", "37-banks", "37-lookout", "37-stripes"}, Lines},
 		{{"37-prices", "37-subsidies", "38-profit", "39-first-railway"}, Money},
 		{{"39-connects", "42-whole-line"}, Connects},
 		{{"38-dock-north", "38-airport-north", "40-shipyard-north", "40-stop-north", "40-head-north", "42-gulls"}, [] { Worlds(Climate::North, "north"); }},
-		{{"37-foundation", "37-wooden-walls", "39-desert-near", "39-desert", "38-dock-south", "38-airport-south", "40-shipyard-south", "40-stop-south", "40-head-south"}, [] { Worlds(Climate::South, "south"); }},
+		{{"37-foundation", "37-wooden-walls", "39-desert-near", "39-desert", "38-dock-south", "38-airport-south", "40-shipyard-south", "40-stop-south", "40-head-south", "43-water-tower"}, [] { Worlds(Climate::South, "south"); }},
 		{{"38-dock-toy", "38-airport-toy", "40-shipyard-toy", "40-stop-toy", "40-head-toy", "38-toy", "39-toy-bridge"}, [] { Worlds(Climate::Toy, "toy"); }},
 		{{"39-edge-small"}, [] { Coast(8); }}, {{"39-edge-large"}, [] { Coast(32); }},
 		{{"39-beach-low", "39-airport", "40-sea-low", "40-mist"}, Free}, {{"37-box"}, ToyBox}};

@@ -204,7 +204,6 @@ private:
 		HarboursPtr harbours_before, harbours_after;
 		BuildingPtr building;                            ///< That was removed.
 		std::vector<std::pair<int, TilePtr>> ground;     ///< The land below it.
-		uint32_t town = 0;
 		std::vector<std::pair<int32_t, uint8_t>> squares; ///< Of land that was bought or sold, with the owner before that.
 		uint8_t square_owner = 0;                        ///< And after it.
 		std::vector<uint32_t> walls_made;
@@ -212,7 +211,7 @@ private:
 		std::vector<MarkPtr> marks_made, marks_gone;
 		std::vector<uint32_t> marks_map;                 ///< Objects of the map that were removed.
 		std::vector<uint32_t> plots;                     ///< Districts that were made.
-		int32_t opinion = 0;                             ///< Of this town, and how it changed.
+		std::vector<std::pair<uint32_t, int32_t>> opinions; ///< Of towns, and how each changed.
 	};
 	std::shared_ptr<const MapPlan> map;
 	uint64_t map_digest = 0;

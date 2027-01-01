@@ -361,6 +361,8 @@ public:
 	void ShowPack(const std::vector<rv::art::Deer>& Deer);
 	bool FindDeer(const FVector2D& Near, FVector2D& Found) const;
 	bool bFrighten = false;                  ///< For pictures of deer that run from the camera.
+	bool bTame = false;                      ///< For pictures of pigeons: they come down and stay.
+	TArray<FVector> ShownOf(int32 Piece, const FVector2D& Near, double Far) const; ///< For checks: where the graphics card was told to draw this moving piece, in metres.
 	TArray<FVector> DeerSeen;                ///< Those of the pack in this frame, in metres.
 	void UpdateBoarding(double Now); ///< People who get on and off, and who carry goods: RvBoarding.cpp.
 	rv::art::LifeView PeopleView(double Far); ///< For all people near the camera in this frame.
@@ -489,6 +491,8 @@ protected:
 	rv::NetworkPtr ShownNet;
 	rv::LayoutPtr LaysOf;                    ///< The stations for which Lays was made.
 	TArray<FRvLay> Lays;                     ///< Bays beside a lane.
+	std::shared_ptr<const std::vector<rv::TownSpot>> TownsOf; ///< The towns for which GrownTo was made.
+	TMap<uint32, int32> GrownTo;             ///< The most that each town was: 0 a village, 1 a town, 2 a city.
 	rv::HousesPtr ShownHouses;
 	std::shared_ptr<const rv::Buildings> ShownHomes;
 	rv::SitesPtr ShownSites;

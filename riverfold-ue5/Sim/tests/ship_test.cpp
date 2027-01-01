@@ -577,6 +577,9 @@ static void TestChange()
 	const std::vector<std::string> cut = t.sh.CutOff(low, *t.st.Plan());
 	Check(cut.size() == 1 && cut[0] == s.name, "the preview of a low bridge names the ship that cannot pass", double(cut.size()));
 	Check(t.sh.CutOff(t.chart, *t.st.Plan()).empty(), "and nobody without it");
+	auto beside = std::make_shared<Chart>(*t.chart);
+	for (size_t i = 0; i < beside->head.size(); i++) if ((beside->PointOf(int(i)) - to).Length() < 30) beside->head[i] = 10;
+	Check(t.sh.CutOff(beside, *t.st.Plan()).size() == 1, "nor may one lie right in front of the dock");
 	t.sh.SetWater(low);
 	bool lost = false;
 	for (int i = 0; i < 30000 && !lost; i++) { t.Step(); lost = s.trouble == Unit::Trouble::NoWay; }

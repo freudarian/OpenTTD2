@@ -1686,13 +1686,55 @@ static void DressWindows(const TownArt &art, std::vector<Placement> &still)
 	}
 }
 
+/** Aerials and dishes on the chimneys of homes and shops. A whole town looks at the same mast, and at the same place in the sky. */
+static void DressChimneys(const TownArt &art, std::vector<Placement> &still)
+{
+	if (art.now < 1952 || art.kind >= Town::Chapel || art.clime == Clime::Toy) return;
+	const double year = art.now, aerials = .75 * std::min({1., (year - 1950) / 25, std::max(.33, 1 - (year - 1995) / 40)}), dishes = .4 * std::clamp((year - 1986) / 18, 0., 1.);
+	Random town(art.town * 977 + 11), r(art.seed * 31 + 7013);
+	const double mast = town.In(0, 2 * Pi), sky = town.In(0, 2 * Pi), aerial = r.Unit(), dish = r.Unit(), size = r.In(.85, 1.1);
+	const auto top = std::find_if(still.begin(), still.end(), [](const Placement &p) { return p.piece >= piece::CHIMNEY && p.piece < piece::CHIMNEY + CHIMNEYS; });
+	if (top == still.end()) return;
+	const Frame f = top->frame;
+	if (aerial < aerials) still.push_back({piece::ROOF_AERIAL, Frame{f.At({.33, .1, 1.6})}.Turned(mast), size}); // Through the stone on top.
+	if (dish >= dishes) return;
+	/* On the side of the chimney that looks most that way. */
+	const V3 way{std::cos(sky), std::sin(sky), 0};
+	const double x = Dot(way, f.x), y = Dot(way, f.y), wide = top->piece == piece::CHIMNEY + 1 ? .62 : .40;
+	still.push_back({piece::ROOF_DISH, Frame{f.At(std::abs(x) > std::abs(y) ? V3{x > 0 ? .34 : -.34, 0, 1.15} : V3{0, y > 0 ? wide : -wide, 1.15})}.Turned(sky), size});
+}
+
 static TownLook MakeTown(const TownArt &art) { if (art.clime == Clime::Hot && HasAdobe(art.kind)) return art.dry ? BuildAdobe(art) : BuildHut(art); if (art.clime == Clime::Hot && art.halls && HasSouthHall(art.kind)) return BuildSouthHall(art); return Builder(art).Run(); }
 
 TownLook BuildTown(const TownArt &art)
 {
 	TownLook out = MakeTown(art);
 	if (art.dressed) DressWindows(art, out.still);
+	DressChimneys(art, out.still);
 	return out;
+}
+
+double FlockSpot(const TownArt &square, V3 &middle)
+{
+	TownArt art = square;
+	art.trade = 1;
+	const Frame &f = art.frame;
+	struct Thing { double x, y, wide; };
+	std::vector<Thing> things;
+	for (const Placement &p : MakeTown(art).still) {
+		if (p.piece == piece::PAVING) continue;
+		const V3 d = p.frame.o - f.o;
+		const bool big = p.piece == piece::BANDSTAND || p.piece == piece::FOUNTAIN;
+		things.push_back({Dot(d, f.x), Dot(d, f.y), big ? 3.6 : p.piece == piece::STALL || p.piece == piece::KIOSK ? 1.9 : p.piece == piece::STREET_LAMP ? .3 : 1.2});
+	}
+	double best = 0, x = 0, y = 0;
+	for (double u = -art.depth / 2 + 1; u < art.depth / 2 - 1; u += .5) for (double v = -art.width / 2 + 1; v < art.width / 2 - 1; v += .5) {
+		double room = std::min({2.8, art.depth / 2 + std::min(u, -2 - u), art.width / 2 - std::abs(v)}); // Not close to the street, or every car would chase them up.
+		for (const Thing &t : things) room = std::min(room, std::hypot(t.x - u, t.y - v) - t.wide);
+		if (room > best + 1e-6) { best = room; x = u; y = v; }
+	}
+	middle = f.At({x, y, (art.ground ? art.ground(x, y) : 0) + .03});
+	return best < .8 ? 0 : best;
 }
 
 TownLook BuildHead(const HeadArt &a)

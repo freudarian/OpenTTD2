@@ -402,6 +402,21 @@ Result World::Run(uint8_t player, const Build &c, const Parallel &parallel)
 		std::vector<LandChange> &land_log = this->past[player].back().land;
 		FitLand(this->land, *this->net, shape.first, shape.second, parallel, land_log);
 		AddTiles(r, land_log);
+		/* The whole line is one thing to undo. In pieces, a vehicle on the third one from the end left the others without their land. */
+		auto &list = this->past[player];
+		for (size_t i = 0; i < count; i++) {
+			Past last = std::move(list.back());
+			list.pop_back();
+			Past &p = list.back();
+			auto both = [](auto &before, auto &after, auto &later_before, auto &later_after) { if (!later_after) return; if (!after) before = later_before; after = later_after; };
+			both(p.net_before, p.net_after, last.net_before, last.net_after);
+			both(p.layout_before, p.layout_after, last.layout_before, last.layout_after);
+			both(p.rails_before, p.rails_after, last.rails_before, last.rails_after);
+			both(p.streets_before, p.streets_after, last.streets_before, last.streets_after);
+			auto add = [](auto &to, auto &more) { to.insert(to.end(), more.begin(), more.end()); };
+			add(p.land, last.land); add(p.woods, last.woods); add(p.scars, last.scars); add(p.opinions, last.opinions);
+			p.cost += last.cost;
+		}
 	}
 	if (!c.walls.empty() && !c.more.empty()) {
 		Result now = this->PutWalls(player, walls, quays, true, parallel);
@@ -922,9 +937,24 @@ Result World::TakeBack(uint8_t player)
 	NetworkPtr back = p.net_before;
 	if (p.net_after && p.net_after != this->net && this->map) back = p.net_after == p.net_before ? this->net : this->net->Without(*p.net_before, *p.net_after);
 	if (p.building) for (const BuildingPtr &o : this->towns->buildings.Near(p.building->p.XY() - Vec2{LONGEST * 2, LONGEST * 2}, p.building->p.XY() + Vec2{LONGEST * 2, LONGEST * 2})) if (Overlap(*o, *p.building, -0.1)) { r.message = "Something else was built here, so it cannot be undone any more."; return r; }
+	std::vector<Vec2> lines;
 	if (p.building) for (uint32_t id : this->net->Near(p.building->p.x - LONGEST, p.building->p.y - LONGEST, p.building->p.x + LONGEST, p.building->p.y + LONGEST)) {
 		const Edge &e = *this->net->GetEdge(id);
+		for (size_t i = 0; i < e.line.size(); i++) if (!e.bridge[i]) lines.push_back(e.line[i]);
 		for (size_t i = 0; i < e.line.size(); i++) if (!e.bridge[i] && p.building->Distance(e.line[i]) < RulesOf(e).side) { r.message = "Something else was built here, so it cannot be undone any more."; return r; }
+	}
+	const bool same = std::all_of(p.ground.begin(), p.ground.end(), [&](const auto &g) { return this->land.At(g.first) == g.second; });
+	if (p.building && !same) {
+		/* Its ground is made anew. A road or track that came beside it meanwhile must keep its own. */
+		std::vector<double> was;
+		for (Vec2 q : lines) was.push_back(this->land.Height(q.x, q.y));
+		std::vector<LandChange> log;
+		this->land.Level({PadOf(*p.building)}, false, this->Workers(), log);
+		bool moved = false;
+		for (size_t i = 0; i < lines.size(); i++) moved |= std::abs(this->land.Height(lines[i].x, lines[i].y) - was[i]) > 0.05;
+		std::vector<int> tiles;
+		this->land.Restore(log, tiles);
+		if (moved) { r.message = "Something else was built here, so it cannot be undone any more."; return r; }
 	}
 	if ((p.net_after && p.net_after != this->net && (!this->map || !back)) || (p.houses_after && p.houses_after != this->houses)) { r.message = "Something else was built after this, so it cannot be undone any more."; return r; }
 	LayoutPtr platforms = this->stations ? this->stations->Plan() : nullptr;
@@ -1019,7 +1049,6 @@ Result World::TakeBack(uint8_t player)
 	if (p.net_before || p.rails_after || p.streets_after) this->SetNet(p.net_before ? back : this->net, rails, {}, streets);
 	if (p.layout_after) this->Platforms(platforms);
 	if (p.building) {
-		const bool same = std::all_of(p.ground.begin(), p.ground.end(), [&](const auto &g) { return this->land.At(g.first) == g.second; });
 		if (same) this->Stand(*p.building); else this->Raise(*p.building);
 		this->towns->Count(p.building->town, this->economy->clock.day);
 	}
@@ -1042,7 +1071,7 @@ Result World::TakeBack(uint8_t player)
 		this->lands = now;
 	}
 	if (!p.plots.empty()) std::erase_if(this->towns->districts, [&](const District &d) { return std::find(p.plots.begin(), p.plots.end(), d.id) != p.plots.end(); });
-	if (p.town) this->towns->Judge(p.town, p.company, -p.opinion);
+	for (auto [town, change] : p.opinions) this->towns->Judge(town, p.company, -change);
 	if (p.houses_before) this->houses = p.houses_before;
 	if (this->woods && !p.woods.empty()) { this->woods->Undo(p.woods); this->woods_copy = nullptr; }
 	this->scars.Undo(p.scars);
@@ -1231,7 +1260,7 @@ std::shared_ptr<const Surroundings> World::Around(uint8_t company) const
 const char *Surroundings::InTheWay(Vec3 at, double room) const
 {
 	const Vec2 p = at.XY();
-	if (this->buildings && this->buildings->Any(p - Vec2{LONGEST + room, LONGEST + room}, p + Vec2{LONGEST + room, LONGEST + room}, [&](const Building &b) { return b.Distance(p) < room && at.z < b.p.z + 4 + 3.3 * b.floors; })) return "A house";
+	if (this->buildings && this->buildings->Any(p - Vec2{LONGEST + room, LONGEST + room}, p + Vec2{LONGEST + room, LONGEST + room}, [&](const Building &b) { return b.Closer(p, room) && at.z < b.p.z + 4 + 3.3 * b.floors; })) return "A house";
 	const Footprints *quick = room <= Footprints::ROOM ? this->footprints.get() : nullptr;
 	auto works = [&](const WorksSite &s) { return std::abs(s.x / 1000.0 - p.x) < 150 && std::abs(s.y / 1000.0 - p.y) < 150 && s.Distance(p) < room; };
 	if (quick && quick->of_sites == this->sites) { if (quick->sites.Any(p, works)) return "An industry"; }

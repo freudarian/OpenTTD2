@@ -242,11 +242,24 @@ ShoreStrip BuildShoreStrip(const BankArt &bank, const SafeFunction<bool(double x
 	return out;
 }
 
+double LandHash(double x, double y)
+{
+	uint32_t h = static_cast<uint32_t>(static_cast<int32_t>(std::floor(x))) * 0x9E3779B1u + static_cast<uint32_t>(static_cast<int32_t>(std::floor(y))) * 0x85EBCA77u;
+	h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 13; h *= 0x297A2D39u; h ^= h >> 15;
+	return (h >> 8) / 16777216.0;
+}
+double LandNoise(double x, double y)
+{
+	const double i = std::floor(x), j = std::floor(y);
+	double u = x - i, v = y - j;
+	u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+	return std::lerp(std::lerp(LandHash(i, j), LandHash(i + 1, j), u), std::lerp(LandHash(i, j + 1), LandHash(i + 1, j + 1), u), v);
+}
+
 ShoreLook ShoreAt(const ShorePoint &p, double t, double white)
 {
 	/* Keep this the same as M_Shore in SHORE.md and RvMakeAssets. */
-	auto hash = [](double x, double y) { uint32_t h = static_cast<uint32_t>(static_cast<int32_t>(std::floor(x))) * 0x9E3779B1u + static_cast<uint32_t>(static_cast<int32_t>(std::floor(y))) * 0x85EBCA77u; h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 13; h *= 0x297A2D39u; h ^= h >> 15; return (h >> 8) / 16777216.0; };
-	auto noise = [&](double x, double y) { const double i = std::floor(x), j = std::floor(y); double u = x - i, v = y - j; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); return std::lerp(std::lerp(hash(i, j), hash(i + 1, j), u), std::lerp(hash(i, j + 1), hash(i + 1, j + 1), u), v); };
+	const auto &noise = LandNoise;
 	auto step = [](double a, double b, double x) { const double q = std::clamp((x - a) / (b - a), 0.0, 1.0); return q * q * (3 - 2 * q); };
 	auto sat = [](double x) { return std::clamp(x, 0.0, 1.0); };
 	const double x = p.at.x, y = p.at.y, u = p.across, S = p.sand, W = p.waves;

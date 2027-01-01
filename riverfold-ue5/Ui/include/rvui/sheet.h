@@ -179,6 +179,7 @@ struct Ask {
 	std::string find;                      ///< Only rows with these letters.
 	std::vector<int32_t> filter;           ///< Choices of the filter buttons. Each window says what they mean.
 	std::vector<uint64_t> picked;          ///< Rows or cells that the player has chosen, by key. In order.
+	std::array<int64_t, 2> prices{-1, -1}; ///< Whole line: what the cheap and the flat way cost, in cents. -1: not known. The tool fills them in.
 	Vec2 eye;                              ///< Where the camera looks, for "the nearest first". The game fills it in before each Make. Not a reason to draw again.
 	bool host = true;                      ///< May use commands that only the host may give (rv::ForHost). False for guests in multiplayer.
 	std::shared_ptr<const Taste> taste;    ///< For the settings: the game fills it in before each Make. Null: nothing about sound and colours is shown.

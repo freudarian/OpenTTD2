@@ -253,6 +253,7 @@ private:
 	Mover *Before(int queue, double at, const Mover *not_me) const;
 	Mover *Behind(int queue, double at, const Mover *not_me) const;
 	bool MayJoin(const Mover &mover, const Lane &lane, double at) const; ///< Room between the others for its body with its front there.
+	bool LetIn(Mover &mover, const Lane &lane, double at, int64_t tick); ///< Whether it may join. After some time the next one behind that place stops for it.
 	bool Borrow(Mover &mover, const Lane &lane, double from, double to);
 	bool Across(Mover &tram, double run);  ///< Has all lanes for itself while it goes over to the other side of the road, with up to `run` metres behind it.
 	void GiveBack(Mover &mover);
@@ -286,6 +287,8 @@ private:
 	void Inside(RoadVehicle &vehicle, uint32_t yard, Scene &scene);
 	const Mover *InWay(const RoadVehicle &tram) const; ///< It is Turning, and cannot.
 	bool AtGate(const Mover &mover) const;
+	const Mover *Ahead(const Mover &mover) const; ///< Who must go on before this one can.
+	const RoadVehicle *Keeper(const RoadVehicle &vehicle) const; ///< Who stands in the road until it is full, before one that wants to go on to another place. Null when one between them is held up too: that one says it.
 	bool Jammed(const Mover &mover) const; ///< It waits for somebody who waits for it, or it can't go on although nobody is in its way.
 	void Tow(RoadVehicle &vehicle, Scene &scene);
 	/* bays.cpp */
