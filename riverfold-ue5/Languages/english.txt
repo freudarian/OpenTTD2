@@ -2362,6 +2362,10 @@ en Each side of the map must be 2, 4, 8, 16 or 32 km.
 # to
 en A share must be from 0 to 100.
 # to
+en A map has at most {1} towns.
+# to
+en A map has at most {1} places for industries.
+# to
 en This map was made by a newer version of Riverfold.
 # to
 en The picture must be from 2 to 16,384 points wide and high.
@@ -13388,6 +13392,132 @@ en Search for {1}
 # to
 
 # Ui start
+en Green valleys
+# to
+en Hills, rivers and a coast. Names from England
+# to
+en Low country
+# to
+en Flat, with much water and many towns. Names from the Netherlands
+# to
+en River land
+# to
+en Long rivers for ships between gentle hills. Names from France
+# to
+en High valleys
+# to
+en Tall mountains and no sea: railways need tunnels. Names from Austria
+# to
+en Fjords
+# to
+en Deep water between snowy mountains. Names from Norway
+# to
+en Northern lakes
+# to
+en Flat snowy woods, full of lakes. Names from Finland
+# to
+en Dry coast
+# to
+en Half of it is desert, with towns at the sea. Names from Spain
+# to
+en Great plains
+# to
+en Wide and flat, with towns in groups: for long and fast lines. Names from America
+# to
+en Islands
+# to
+en More sea than land: for ships and aircraft. Names from Indonesia
+# to
+en Sweets, toys and colours. Names that we made up
+# to
+en This is not the text of a world, or a part of it is missing.
+# to
+en This world comes from a newer version of Riverfold.
+# to
+en This world needs an add-on or a version of Riverfold that is not here.
+# to
+en England
+# to
+en Scotland
+# to
+en Wales
+# to
+en Ireland
+# to
+en Netherlands
+# to
+en Belgium
+# to
+en Germany
+# to
+en Austria
+# to
+en Switzerland
+# to
+en France
+# to
+en Spain
+# to
+en Catalonia
+# to
+en Portugal
+# to
+en Italy
+# to
+en Norway
+# to
+en Sweden
+# to
+en Denmark
+# to
+en Finland
+# to
+en Poland
+# to
+en Czechia
+# to
+en Slovakia
+# to
+en Hungary
+# to
+en Romania
+# to
+en Turkey
+# to
+en United States
+# to
+en Latin America
+# to
+en Brazil
+# to
+en Australia
+# to
+en Japan
+# to
+en Indonesia
+# to
+en Invented
+# to
+en English, made up
+# to
+en Dutch, made up
+# to
+en German, made up
+# to
+en French, made up
+# to
+en Nordic, made up
+# to
+en Spanish, made up
+# to
+en From an add-on
+# to
+en Your own
+# to
+en Ready-made land
+# to
+en All of the land and its names at once. What you choose below it changes that.
+# to
 en From west to east
 # to
 en How large the map is.
@@ -13460,6 +13590,18 @@ en Woods, and trees between the fields.
 # to
 en How many there are in the beginning.
 # to
+en Towns, exactly
+# to
+en As far as there is room. 0: the choice above.
+# to
+en Towns lie
+# to
+en In groups, first lines are short.
+# to
+en Everywhere
+# to
+en In groups
+# to
 en Large towns
 # to
 en How many of them are cities.
@@ -13468,19 +13610,9 @@ en What fits the map
 # to
 en Names of places
 # to
-en In which language towns have their names.
+en The country that they come from.
 # to
-en Dutch
-# to
-en German
-# to
-en French
-# to
-en Nordic
-# to
-en Spanish
-# to
-en Invented
+en Industries, exactly
 # to
 en Highest place
 # to
@@ -13498,13 +13630,83 @@ en A quarter to the right
 # to
 en The picture decides this.
 # to
-en From an add-on
+en Choose a land
+# to
+en Winter
+# to
+en Make it your own
+# to
+en {1}% of the map
+# to
+en No sea
+# to
+en About how much of the map is sea
+# to
+en How high the land is
+# to
+en How many there are in the beginning
+# to
+en In groups the next town is near, with open land between the groups
+# to
+en Woods
+# to
+en Woods, and trees between the fields
+# to
+en {1} by {2} km
+# to
+en Ruler
+# to
+en From west to east, and from south to north
+# to
+en Toys
+# to
+en Spring
+# to
+en Fields and woods, with a little snow in winter
+# to
+en Snow on the hills, and other industries
+# to
+en Desert and rainforest, and other industries
+# to
+en A land of toys, with sweets to carry
+# to
+en The country that towns have their names from
 # to
 en New game
 # to
-en Drawing the land.
+en Your world
 # to
-en {1} with {2}, {3}. {4} is water. The highest point lies at {5} m.
+en Nature
+# to
+en Towns and industries
+# to
+en Game and rivals
+# to
+en What matters most
+# to
+en Size, hills and climate
+# to
+en Sea, rivers, lakes and woods
+# to
+en How many there are, and how towns grow
+# to
+en Years, money, and companies of the computer
+# to
+en In the beginning. They grow with good transport
+# to
+en In the beginning
+# to
+en To the next larger town
+# to
+en There are no two
+# to
+en For half of the towns with more than 800 people. Near ones make the first line easy and cheap
+# to
+en Highest point
+# to
+en {1} m, and {2} is water
+# to
+en Ground that is high is often steep
 # to
 en This computer has {1} GB of memory. That is little for so large a map: the game may become slow after many years. Up to 16 by 16 km is safer.
 # to
@@ -13521,6 +13723,16 @@ en The number of the world. The same number and the same choices give the same l
 en World {1}
 # to
 en Type the number of a world that you know
+# to
+en Copy a short text for a friend. With it they get this same land, and choose their own rules
+# to
+en A picture does not fit in so short a text.
+# to
+en Paste the text of a world that a friend shared
+# to
+en From a friend
+# to
+en Make the land that a friend shared with you as a text
 # to
 en All rules
 # to
@@ -13546,25 +13758,13 @@ en Very slow
 # to
 en Everything costs three times as much. Each line has to be planned well
 # to
+en What industries take
+# to
 en Take everything
 # to
 en Harder: a works needs all its supplies together, and takes no more when its stores are full
 # to
 en A works always takes and pays what you bring, and makes something of each supply by itself
-# to
-en Nature
-# to
-en Towns and industries
-# to
-en Game and rivals
-# to
-en Size, land and climate
-# to
-en Sea, rivers, lakes and woods
-# to
-en How many there are, and how towns grow
-# to
-en Years, money, and companies of the computer
 # to
 en Choice
 # to
@@ -15201,6 +15401,8 @@ en Music in Riverfold
 en Letters: Nunito by The Nunito Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts/nunito
 # to
 en Encryption between players: Monocypher by Loup Vaillant, Michael Savage and Fabio Scotoni, in the public domain (CC0 1.0), https://monocypher.org
+# to
+en Names of towns: a selection from GeoNames, https://www.geonames.org, CC BY 4.0, https://creativecommons.org/licenses/by/4.0
 # to
 
 # Game RvReports

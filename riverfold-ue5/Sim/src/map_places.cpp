@@ -29,7 +29,7 @@ void MapMaker::AddTown(TownPlace t)
 	for (const TownPlace &o : m.towns) used.push_back(o.name);
 	for (const TownWish &o : m.choices.town_wishes) used.push_back(o.name);
 	t.river = m.RiverDistance(t.p.x, t.p.y) < t.radius + 60;
-	if (t.name.empty()) t.name = TownName(m.choices.names, t.river, t.coast, hill > m.highest * 0.4 && hill > 60, this->random, used);
+	if (t.name.empty()) t.name = TownName(m.choices.names, t.river, t.coast, hill > m.highest * 0.4 && hill > 60, t.size == TownPlace::Size::City, this->random, used);
 	m.towns.push_back(std::move(t));
 }
 

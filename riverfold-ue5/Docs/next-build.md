@@ -298,6 +298,20 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
+## For version 48: a new window for a new game
+
+On claude/project-thread-4idv8z, not built in Unreal. Saves are version 18. No new assets.
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| The window New game is 1,180 units wide: the choices at the left, a large map with the names of the towns at the right. Ten ready-made lands, towns in groups, exact numbers of towns and industries | [windows.md](windows.md), "A new game"; `Ui/src/start.cpp` | "New game": the map comes first, and some seconds later the icons on the ten lands become pictures. Click each land, and turn each choice: the map follows. At 1920 x 1080 and with windows at 150% |
+| A window may have several pictures of its own: three textures, found again by the key of the picture | `DrawImage` and `WatchSketch` in `RvShelf.cpp` | the map and the ten pictures stand still together. If they flicker or change places, look at `ImageShown` |
+| Names of real places from 30 countries | [maps.md](maps.md), "Names of towns" | a new game in "Fjords": Norwegian names |
+| GeoNames in the credits, one line more | `DrawAll` in `RvPlayer.cpp` | F8: the last line lies inside the panel, also at 1920 x 1080 |
+| "Share" and "From a friend" | `TextOfWorld`, `ReadWorld` | Share, choose another land, From a friend, Ctrl + V, Ready: the first land is back |
+
+`-RvKeys` looks at the window as well, and now also waits for the pictures of the lands.
+
 ## Version 47, so far
 
 Open since 2027-01-01 on top of 46 (e71fee584 and its repair), not built in Unreal. Saves stay version 17.

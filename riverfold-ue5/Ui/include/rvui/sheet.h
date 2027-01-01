@@ -354,6 +354,8 @@ struct Line { std::string name; Tone tone = Tone::Normal; uint8_t company = 0; s
 
 /** A picture that comes with the window. The first pixel is the one at the top on the left; 0xAARRGGBB. */
 struct Image { int32_t wide = 0, high = 0; std::vector<uint32_t> pixels; uint64_t key = 0; }; ///< Another picture has another key.
+/** A name on such a picture, such as that of a town on a map: below a dot at x and y, from 0 to 1. Not translated. */
+struct MapLabel { double x = 0, y = 0; std::string text; };
 
 /** A piece of a window. They stand below each other. */
 struct Part {
@@ -379,7 +381,9 @@ struct Part {
 	bool bars = false;                     ///< Bars instead of lines.
 	Subject subject;
 	Way way = Way::Round;
-	std::shared_ptr<const Image> image;
+	std::shared_ptr<const Image> image;    ///< For Buttons: one picture for each of them, beside each other.
+	std::vector<MapLabel> marks;              ///< On the image of a View. The first ones matter most: one that would lie over another is left out.
+	enum class Side : uint8_t { Whole, Left, Right } side = Side::Whole; ///< Parts at the left and at the right stand beside each other, in a wide window.
 };
 
 struct Sheet {

@@ -509,8 +509,8 @@ private:
 	void DrawFace(const rvui::Face& Face, float X, float Y, float Wide);
 	UPROPERTY() TObjectPtr<class UTexture2D> StoryTexture;
 	UPROPERTY() TObjectPtr<class UTexture2D> SaveTexture;
-	UPROPERTY() TObjectPtr<class UTexture2D> ImageTexture; ///< Of a window with a picture of its own. One is enough: only the window for a new game has it.
-	uint64 ImageShown = 0;
+	UPROPERTY() TArray<TObjectPtr<class UTexture2D>> ImageTextures; ///< Of a window with pictures of its own. Only the window for a new game has them: the map, and the ready-made lands.
+	uint64 ImageShown[3] = {}, ImageSeen[3] = {}; ///< Image::key, and the frame that needed it last.
 	void DrawImage(const rvui::Image& Image, const FBox2D& Box, const FBox2D& Uv);
 	FRvPng StoryPng, SavePng;
 	class UTexture2D* StoryPicture(ARvWorld& World, uint32 Page);

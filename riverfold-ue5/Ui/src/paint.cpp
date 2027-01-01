@@ -407,18 +407,22 @@ Mesh Atlas::Weave(const Page &page)
 				const Inside::Font &f = *a.fonts[i.head ? 1 : 0];
 				const double s = stbtt_ScaleForMappingEmToPixels(&f.info, float(size));
 				const int base = y0 + int(std::lround((f.ascent + f.descent) * s / 2));
-				const uint32_t rgb = a.ColourOf(i.ink, i.paint, i.rgb);
-				const double from = i.x * k;
-				a.Walk(i.text, size, i.head, [&](const Inside::Metric &m, double x) {
-					const double at = std::floor((from + x) * 4 + .5) / 4, whole_part = std::floor(at);
-					const Inside::Place &p = a.Letter(m, size, int((at - whole_part) * 4 + .25), rgb);
-					if (p.there && p.w) quad(float(whole_part) + float(p.dx), float(base + p.dy), float(p.w), float(p.h), float(p.x), float(p.y), float(p.w), float(p.h), i.alpha, i.body);
-				});
+				auto write = [&](uint32_t rgb, double dx, int dy) {
+					const double from = i.x * k + dx;
+					a.Walk(i.text, size, i.head, [&](const Inside::Metric &m, double x) {
+						const double at = std::floor((from + x) * 4 + .5) / 4, whole_part = std::floor(at);
+						const Inside::Place &p = a.Letter(m, size, int((at - whole_part) * 4 + .25), rgb);
+						if (p.there && p.w) quad(float(whole_part) + float(p.dx), float(base + dy + p.dy), float(p.w), float(p.h), float(p.x), float(p.y), float(p.w), float(p.h), i.alpha, i.body);
+					});
+				};
+				if (i.edge >= 0) for (const auto &[dx, dy] : {std::pair{-1, -1}, {1, -1}, {-1, 1}, {1, 1}, {0, -1}, {0, 1}, {-1, 0}, {1, 0}}) write(a.ColourOf(Ink::Exact, -1, i.edge), dx * 1.25, dy);
+				write(a.ColourOf(i.ink, i.paint, i.rgb), 0, 0);
 				break;
 			}
 			default: {
 				Stroke s;
 				s.piece = int32_t(n);
+				s.u = float(i.piece) / float(i.pieces); s.uw = 1 / float(i.pieces);
 				s.x = float(x0); s.y = float(y0); s.w = float(px(i.x + i.w) - x0); s.h = float(px(i.y + i.h) - px(i.y));
 				if (i.body) {
 					if (s.y >= bottom || s.y + s.h <= top || s.h <= 0) break;
