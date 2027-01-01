@@ -84,7 +84,7 @@ world.Do({me, BuildStation{d}});
 - Not everybody travels: more and better destinations bring more travellers.
 - Where ships come, people wait eight times as long before they go home (`DOCK_PATIENCE`).
 - When a line closes, people on the platform look for another way. Without one they go home. Those aboard leave at the next stop and pay nothing.
-- Letters come from the houses, like people, and wait at the same stops. So a mail van halts at bus stops and can share the orders of a bus (`KerbFor`). Trucks halt at truck stops.
+- Letters come from the houses, like people, and wait at the same stops. So a mail van halts at bus stops and can share the orders of a bus (`KerbFor`). Trucks halt at truck stops. A van needs no bus: letters wait wherever it has been, also when nobody takes people there.
 - Mail also has a destination. All other cargo goes to anybody who takes it. The setting can be changed for each kind.
 - The setting "Share cargo": vehicles that wait for the same thing take turns of a second, so all fill up together. Normally the first is filled first.
 - Industries are served straight ahead: their goods come by carts and pipes, also over a river.

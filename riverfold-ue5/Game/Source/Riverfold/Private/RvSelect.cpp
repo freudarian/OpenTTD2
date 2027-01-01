@@ -84,6 +84,7 @@ uint32 ARvPlayer::VehicleOnScreen(const FVector2D& At) const
 	double Near = 14;
 	uint32 Found = 0;
 	auto Try = [&](uint32 Id, const FVector& Front, const FVector& Back, double High) {
+		if (Id == Chosen && IsDriving()) return; // All around the driver.
 		const FVector Up(0, 0, High / 2);
 		FVector2D A, B, C;
 		if (FVector::Dist(Eye, Front) > SEEN || !PC->ProjectWorldLocationToScreen((Front + Up) * 100, A) || !PC->ProjectWorldLocationToScreen((Back + Up) * 100, B)) return;
@@ -140,7 +141,12 @@ void ARvPlayer::UsePointer(bool bPressed, bool bDown, bool bAdds, const FVector2
 {
 	if (bPressed && !bOverBar) { bPointerDown = true; bBoxing = false; BoxFrom = Mouse; BoxAt = At; bBoxLand = bHasPoint; }
 	if (!bPointerDown) return;
-	if (bDown) { bBoxing |= FVector2D::Distance(Mouse, BoxFrom) > SHORT_CLICK * 2; return; }
+	if (bDown)
+	{
+		if (FVector2D::Distance(Mouse, BoxFrom) <= SHORT_CLICK * 2) return;
+		if (IsDriving()) bPointerDown = false; else bBoxing = true; // In a cab it turns the head: see HoldMouse.
+		return;
+	}
 	bPointerDown = false;
 	if (bBoxing) { bBoxing = false; TakeBox(bAdds); return; }
 	if (bBoxLand || VehicleOnScreen(BoxFrom)) SelectAt(BoxAt, BoxFrom, bAdds);
@@ -195,11 +201,11 @@ void ARvPlayer::SelectAt(const FVector2D& At, const FVector2D& On, bool bAdds)
 	LastClick = Clock; LastVehicle = Is.Vehicle; LastName = Is.Thing.name;
 	if (bTwice)
 	{
-		if (Is.Vehicle) { Chosen = Is.Vehicle; bFollow = true; WantedDistance = FMath::Min(WantedDistance, 260.0); }
+		if (Is.Vehicle) { RideAlong(nullptr); Chosen = Is.Vehicle; bFollow = true; WantedDistance = FMath::Min(WantedDistance, 260.0); }
 		else GoTo(FVector2D(Is.Thing.p.x, Is.Thing.p.y), 420);
 		return;
 	}
-	if (Is.Vehicle) { Greet(Is.Vehicle); Chosen = Is.Vehicle; ShowUi(rvui::Window::Vehicle, Is.Vehicle, uint8(rvui::Kind(1 + RvFleetOf(Is.Vehicle)))); return; }
+	if (Is.Vehicle) { Greet(Is.Vehicle); if (!IsDriving()) Chosen = Is.Vehicle; ShowUi(rvui::Window::Vehicle, Is.Vehicle, uint8(rvui::Kind(1 + RvFleetOf(Is.Vehicle)))); return; }
 	if (Is.Thing.opens) OpenUi(*Is.Thing.opens);
 	else if (!Is.Thing.more.empty() || Is.Thing.company) World->WithWorld([&](const rv::World& W) {
 		const auto C = W.Money()->companies.find(Is.Thing.company);

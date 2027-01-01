@@ -962,6 +962,13 @@ static void TestTravel()
 	for (size_t i = 1; i < 4; i++) fast += two_lines.cars[i].total;
 	Check(slow > 0 && fast > slow, "two lines share the travellers, and the better one gets more", double(fast) / std::max<int64_t>(slow, 1));
 
+	/* Only a mail van, and nobody who takes people. */
+	Three post(false);
+	post.cars.clear();
+	post.cars.emplace_back(30, 1, std::vector<uint32_t>{post.a, post.b}, Cargo::Mail, 26, 1, 60);
+	Run(post, post.cars, 2 * YEAR);
+	Check(post.cars[0].earned > 0 && post.e.delivered[int(Cargo::Mail)] > 20 && Balanced(post, post.cars), "letters need no bus beside the mail van", double(post.e.delivered[int(Cargo::Mail)]));
+
 	/* The simple way. */
 	Three any(false);
 	any.st.Do(1, GoalRule{Cargo::People, false}, any.e);

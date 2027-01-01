@@ -231,11 +231,13 @@ static void AddSizes(const Terrain &land, const Hand &h, const Kit &kit, Preview
 
 Hand Take(const World &, const Ask &ask) { Hand h; h.ask = ask; return h; }
 
+static bool LeftBuilt(const Hand &h, Vec2 at, double far) { return (at - *h.built).Length() > std::max(2.0, far * 0.02); }
+
 Thought Think(const World &w, const Hand &h)
 {
 	Thought t;
 	const Kit *k = KitOf(h.ask.window);
-	if (!k || !k->work || !w.Money() || (!h.over && !h.down && !h.line.ends)) return t; // A whole line stays in the picture on the way to the button that builds it.
+	if (!k || !k->work || !w.Money() || (!h.over && !h.down && !h.line.ends) || (h.built && !LeftBuilt(h, h.at, h.far))) return t; // A whole line stays in the picture on the way to the button that builds it.
 	t.work = [g = Moment(w, h, *k), h, k](const Terrain &land) {
 		Preview p = k->grip == Kit::Grip::Brush && g->map && !g->map->Inside(h.at.x, h.at.y) ? Fail(k->name, "This is beyond the edge of the map.") : h.ask.kind == 1 && k->window >= Window::Draw && k->window <= Window::PlaceAirport ? TakeAway(*g, land, h) : k->work(*g, land, h);
 		AddSizes(land, h, *k, p);
@@ -295,8 +297,10 @@ std::string PriceWords(const Preview &p)
 	return what + (*p.cost < 0 ? "It brings in " + Cash(-*p.cost) : (p.most ? "It costs at most " : "It costs ") + Cash(*p.cost)) + ". Nothing was built.";
 }
 
-Reply Use(const World &w, const Hand &hand, const Mouse &m)
+Reply Use(const World &w, const Hand &before, const Mouse &m)
 {
+	Hand hand = before;
+	if (hand.built && ((m.down && !hand.down) || LeftBuilt(hand, m.at, m.far))) hand.built.reset();
 	Reply r;
 	r.hand = hand;
 	Hand &h = r.hand;

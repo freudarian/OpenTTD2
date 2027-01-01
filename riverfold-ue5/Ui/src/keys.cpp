@@ -32,6 +32,7 @@ static constexpr DeedSpec DEEDS[] = {
 	D(Nearer, "nearer", Camera, Always, true, "Plus", "Nearer", "The wheel does this too", "Home", "")
 	D(Farther, "farther", Camera, Always, true, "Minus", "Farther away", "The wheel does this too", "End", "")
 	D(Follow, "follow", Camera, Always, false, "Look", "Follow", "Go along with the chosen vehicle, or stop that", "T", "")
+	D(Drive, "drive", Camera, Always, false, "Drive", "Driver's seat", "Sit in the chosen vehicle, or get out", "Shift+T", "")
 	D(Home, "home", Camera, Always, false, "Home", "Home", "To your headquarters, or where you began", "H", "")
 	D(NorthUp, "north-up", Camera, Always, false, "Map", "Straight from above", "North at the top, for planning. Again: back to how it was", "Tab", "")
 	D(KeepPlace1, "keep-place-1", Camera, Always, false, "Save", "Remember place 1", "Remember where the camera is", "Ctrl+One", "")

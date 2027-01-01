@@ -529,8 +529,8 @@ static void TakeRoads(const World& W, const FRvMoment* Before, FRvMoment& M)
 		Vec3 P;
 		if (!Road->Point(C, 0, P) || FVector2D::DistSquared(View, FVector2D(P.x, P.y)) > FMath::Square(1700.0)) continue;
 		FRvRoadView V;
-		if (!Hold(C, art::CAR_HOLDS, V)) continue;
-		V.Id = Id; V.bCar = true; V.Look = C.look; V.Speed = float(C.speed); V.Travelled = C.travelled;
+		if (!Hold(C, C.Cart() ? std::span<const double>(art::CART_HOLDS) : std::span<const double>(art::CAR_HOLDS), V)) continue;
+		V.Id = Id; V.bCar = true; V.bCart = C.Cart(); V.Look = C.look; V.Speed = float(C.speed); V.Travelled = C.travelled;
 		M.Wheels.Add(MoveTemp(V));
 	}
 
@@ -1160,7 +1160,7 @@ void ARvWorld::UpdateSky(float Delta)
 		if (Count) RainPart->AddInstances(Fresh, false, true, false);
 	}
 	if (!Count) return;
-	const double Wide = 56, Tall = 36, Speed = bSnow ? 1.6 : 11;
+	const double Wide = 56, Tall = 36, Speed = bSnow ? 1.6 : 11, Dry = !Driven.Is ? 2.5 : RvFleetOf(Driven.Id) == 2 ? 7.5 : 2.8; // It does not rain in a cab.
 	const FVector Middle = ViewPoint + ViewWay * 24;
 	const FVector Wind(Sky.wind.x, Sky.wind.y, 0);
 	const FQuat Lean = FRotationMatrix::MakeFromZX(FVector(0, 0, 1) * Speed - Wind * 0.6, FVector(1, 0, 0)).ToQuat();
@@ -1179,7 +1179,7 @@ void ARvWorld::UpdateSky(float Delta)
 		if (bSnow) { P.X += FMath::Sin(Seconds * 1.1 + i) * 0.5; P.Y += FMath::Cos(Seconds * 0.9 + i * 1.7) * 0.5; }
 		P = FVector(Wrap(P.X, Middle.X, Wide), Wrap(P.Y, Middle.Y, Wide), Wrap(P.Z, Middle.Z, Tall));
 		/* One right before the lens would be a broad stripe over the picture. */
-		const float Close = float(FMath::Clamp((FVector::Dist(P, ViewPoint) - 2.5) / 4, 0.0, 1.0));
+		const float Close = float(FMath::Clamp((FVector::Dist(P, ViewPoint) - Dry) / 4, 0.0, 1.0));
 		Where.Add(FTransform(bSnow ? FQuat::Identity : Lean, P * 100, (bSnow ? FVector(0.035) : FVector(0.011, 0.011, 0.5)) * FMath::Max(Close, 0.001f)));
 		Data.Append({0.86f * Day, 0.9f * Day, 0.96f * Day, bSnow ? 0.9f : 0.42f});
 	}
@@ -1374,6 +1374,8 @@ bool ARvWorld::OnlyChanges(UInstancedStaticMeshComponent* Part, const TArray<FTr
 void ARvWorld::FollowNetwork()
 {
 	const NetworkPtr Now = Moment->Net;
+	/* A company has another colour: its stations, depots and signs are made again. */
+	if (const uint32 Turn = RvPaintTurn(); Turn != PaintsShown) { PaintsShown = Turn; for (auto& [Key, C] : HomeCells) C.Wanted++; }
 	/* A house or road that came may lie on the square before a station, which can belong to the next square of the map. */
 	auto NearCourt = [this](Vec2 P, double Reach) {
 		for (int32 k = 0; k < 9; k++) if (FRvHomeCell* C = HomeCells.Find(LineCell(P + Vec2(k % 3 - 1, k / 3 - 1) * Reach)); C && C->Content && C->Content->bCourt) C->Wanted++;

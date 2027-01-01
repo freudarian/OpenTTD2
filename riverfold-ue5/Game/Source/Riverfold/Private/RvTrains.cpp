@@ -180,11 +180,8 @@ void ARvPlayer::UseRails(const FVector2D& At)
 
 static rvui::Kind KindOfId(uint32 Id) { static const rvui::Kind Kinds[] = {rvui::Kind::Train, rvui::Kind::Road, rvui::Kind::Ship, rvui::Kind::Plane}; return Kinds[RvFleetOf(Id)]; }
 
-/** A click on the land without a building tool: it opens the window of what is there. */
-void ARvPlayer::Greet(uint32 Found)
+bool ARvPlayer::Honk(uint32 Found)
 {
-	/* A click on the train or ship that is already chosen: it answers with its whistle or horn. */
-	if (!Found || Found != Chosen || !Shows(rvui::Window::Vehicle)) return;
 	const FRvMoment& Now = World->Now();
 	Noted N;
 	N.sound = Sound::COUNT;
@@ -197,8 +194,13 @@ void ARvPlayer::Greet(uint32 Found)
 		N.p = {T.Cars[0].Front.X, T.Cars[0].Front.Y, T.Cars[0].Front.Z};
 	}
 	for (const FRvShipView& V : Now.Ships) if (V.Id == Found) { N.sound = Sound::ShipHorn; N.timbre = CallOf(ShipModels()[V.Model], Found); N.p = {V.P.X, V.P.Y, 0}; }
-	if (N.sound != Sound::COUNT) World->SoundOnce(N);
+	if (N.sound == Sound::COUNT) return false;
+	World->SoundOnce(N);
+	return true;
 }
+
+/** A click on the train or ship that is already chosen: it answers with its whistle or horn. */
+void ARvPlayer::Greet(uint32 Found) { if (Found && Found == Chosen && Shows(rvui::Window::Vehicle)) Honk(Found); }
 
 const FRvTrainInfo* ARvPlayer::Info(uint32 Id) const
 {

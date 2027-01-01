@@ -256,8 +256,14 @@ void ARvPlayer::DoDeed(Deed D)
 	switch (D)
 	{
 		case Deed::Follow: bFollow = !bFollow; return;
+		case Deed::Drive:
+			if (const rvui::Way Ride = rvui::Way::Ride; IsDriving()) RideAlong(nullptr);
+			else if (Chosen) RideAlong(&Ride);
+			else Tell(TEXT("Click on a vehicle first"), false);
+			return;
 		case Deed::Home: WantedFocus = FVector(World->Home().x, World->Home().y, 0); WantedDistance = 700; bFollow = false; return;
 		case Deed::NorthUp:
+			if (IsDriving()) RideAlong(nullptr);
 			if (K.Before && WantedPitch < -88) { FLook Back = *K.Before; Back.Focus = WantedFocus; Back.Distance = WantedDistance; const bool bWas = bFollow; LookLike(Back); bFollow = bWas; K.Before.Reset(); return; }
 			K.Before = LookNow();
 			WantedYaw = Yaw + FMath::Fmod(FMath::Fmod(90 - Yaw, 360.0) + 540, 360.0) - 180; // Along +y: as the map shows it.
@@ -354,6 +360,14 @@ void ARvPlayer::MoveByKeys(APlayerController* PC, float Delta)
 {
 	FRvKeys& K = Hands();
 	const rvui::Speeds Speeds = rvui::SpeedsOf(GRvTaste.steering);
+	const double Closer = double(Held(Deed::Nearer)) - double(Held(Deed::Farther));
+	if (Closer != 0) WantedDistance = FMath::Clamp(WantedDistance * FMath::Exp(-1.6 * Closer * FMath::Abs(Speeds.wheel) * Delta), 6.0, 32000.0);
+	if (IsDriving()) // All of them turn the head.
+	{
+		WantedYaw += 75 * Speeds.turn * Delta * (double(Held(Deed::Right) || Held(Deed::TurnRight)) - double(Held(Deed::Left) || Held(Deed::TurnLeft)));
+		WantedPitch += 45 * Speeds.tilt * Delta * (double(Held(Deed::Forward)) - double(Held(Deed::Back)));
+		return;
+	}
 	const FRotator Flat(0, Yaw, 0);
 	const FVector Ahead = Flat.Vector(), Right = FRotationMatrix(Flat).GetScaledAxis(EAxis::Y);
 	FVector Go = FVector::ZeroVector;
@@ -374,8 +388,6 @@ void ARvPlayer::MoveByKeys(APlayerController* PC, float Delta)
 	if (!Go.IsZero()) { WantedFocus += Go * (FMath::Max(12.0, WantedDistance * 0.9) * (Held(Deed::Quicker) ? 2.8 : 1.0) * Speeds.move * Delta); bFollow = false; }
 	if (Held(Deed::TurnLeft)) WantedYaw += 75 * Speeds.turn * Delta;
 	if (Held(Deed::TurnRight)) WantedYaw -= 75 * Speeds.turn * Delta;
-	const double Closer = double(Held(Deed::Nearer)) - double(Held(Deed::Farther));
-	if (Closer != 0) WantedDistance = FMath::Clamp(WantedDistance * FMath::Exp(-1.6 * Closer * FMath::Abs(Speeds.wheel) * Delta), 6.0, 32000.0);
 }
 
 /** The right and the middle button: one turns the camera, the other pulls the land along. @return A short click with the right button. */
@@ -383,7 +395,8 @@ bool ARvPlayer::HoldMouse(APlayerController* PC, bool bMouse, const FVector2D& N
 {
 	FRvKeys& K = Hands();
 	auto Watches = [&](const char* Name) { return std::find(K.Watched.Names.begin(), K.Watched.Names.end(), Name) != K.Watched.Names.end(); };
-	const bool bRight = PC->IsInputKeyDown(EKeys::RightMouseButton), bMiddle = PC->IsInputKeyDown(EKeys::MiddleMouseButton) && !Watches("MiddleMouseButton"); // The player may have given the middle button another task.
+	const bool bLook = IsDriving() && PC->IsInputKeyDown(EKeys::LeftMouseButton) && (bDragging || !bOverBar) && UiDrag < 0 && !Dragging(); // In a cab every button turns the head.
+	const bool bRight = PC->IsInputKeyDown(EKeys::RightMouseButton) || bLook, bMiddle = PC->IsInputKeyDown(EKeys::MiddleMouseButton) && !Watches("MiddleMouseButton"); // The player may have given the middle button another task.
 	if (!bRight && !bMiddle)
 	{
 		const bool bShort = bDragging && K.bRight && Dragged < 6;
@@ -395,7 +408,7 @@ bool ARvPlayer::HoldMouse(APlayerController* PC, bool bMouse, const FVector2D& N
 		bDragging = true;
 		Dragged = 0;
 		K.bRight = bRight;
-		K.Pull = rvui::PullOf(GRvTaste.steering, bRight ? rvui::MouseButton::Right : rvui::MouseButton::Middle);
+		K.Pull = IsDriving() ? rvui::Pull::Turn : rvui::PullOf(GRvTaste.steering, bRight ? rvui::MouseButton::Right : rvui::MouseButton::Middle);
 		K.bGrab = K.Pull == rvui::Pull::Move && bHasPoint;
 		K.Grab = Point;
 		return false;

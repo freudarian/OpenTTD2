@@ -278,7 +278,13 @@ constexpr double ROAD_DETOUR = 180;       ///< Seconds to a depot that a vehicle
 constexpr int FLIP_TICKS = 80;            ///< A tram driver walks to the other end.
 constexpr int CARS_FROM = 1905, CARS_ALL = 1965; ///< The years in which the people get their cars.
 constexpr int PEOPLE_FOR_CAR = 30;        ///< In the end one car is on the road for so many people: a town of 3,000 has 100. More would fill the short streets of a small town.
-constexpr int CARS_MOST = 2500;           ///< On the whole map, for the speed of the game.
+/* Before that they drive with a horse and a cart. */
+constexpr int CARTS_GONE = 1940;          ///< From CARS_FROM until then there are fewer every year. Cars come about as quickly, so the streets stay equally full.
+constexpr int PEOPLE_FOR_CART = 90;       ///< One cart is on the road for so many people, as many as cars in 1925.
+constexpr double CART_LONG = 6.5;         ///< Metres, with the horse. By this length a cart is known, also in a save.
+constexpr int CART_YIELDS = 20;           ///< Ticks: so often its driver looks back, and leaves the street for somebody quicker.
+constexpr double CART_LOOKS = 60;         ///< So many metres back. With 15 m, and only every five seconds, buses earned a sixth less in full streets; so it is a tenth.
+constexpr int CARS_MOST = 2500;           ///< Cars and carts on the whole map, for the speed of the game.
 constexpr double DRIVEWAY_CAR = 4.6;      ///< Metres from the kerb lane to a parking place beside the house.
 
 /* ---------------------------------------------------------------- Ships and water */

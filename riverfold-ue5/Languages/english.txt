@@ -3400,9 +3400,9 @@ en This part of the bridge opens for ships. Join it further away.
 # to
 en {1} has no room for another line between its arch or cables. Give it another kind of bridge first, such as girders or beams.
 # to
-en No room to climb over this {1}. Begin the bridge {2} m before it, and end it {3} m behind it. Or begin and end it up to {4} m higher.
+en No room to climb over this {1}. Begin the bridge {2} m before it, and end it {3} m behind it. Or begin it {4} m above the ground and end it at {5} m.
 # to
-en The land is too low here to climb over this {1}. Begin and end the bridge up to {2} m higher.
+en The land is too low here to climb over this {1}. Begin the bridge {2} m above the ground and end it at {3} m.
 # to
 en This track belongs to another company. To cross it with a bridge, begin about {1} m before it, and end as far behind it.
 # to
@@ -4898,7 +4898,7 @@ en A number from 0 up to, but not including, this one.
 # to
 en Something from the list, by chance.
 # to
-en A text such as 1,250,000.
+en A text such as $ 1,250,000, in the money of each player.
 # to
 en Of the calendar.
 # to
@@ -6892,11 +6892,11 @@ en that you may borrow yourself
 # to
 
 # Ui camera
+en Vehicle
+# to
 en Riverfold{1}.png
 # to
 en Camera
-# to
-en Vehicle
 # to
 en Near
 # to
@@ -9497,6 +9497,14 @@ en End
 en Follow
 # to
 en Go along with the chosen vehicle, or stop that
+# to
+en Drive
+# to
+en Driver's seat
+# to
+en Sit in the chosen vehicle, or get out
+# to
+en Shift+T
 # to
 en To your headquarters, or where you began
 # to
@@ -12952,7 +12960,7 @@ en Shops with enough food and goods let a town grow faster. It pays less for mor
 # to
 en Private cars
 # to
-en Per cent of the usual number.
+en Per cent of the usual number, also of the horse carts before 1940.
 # to
 en Drive on the left
 # to
@@ -14488,6 +14496,8 @@ en Let it stop
 # to
 en The camera goes with it
 # to
+en See the world as its driver does
+# to
 en A small window that keeps looking at it
 # to
 en It has no goal now.
@@ -15020,6 +15030,12 @@ en Taking a picture of the whole map
 # to
 en Escape: stop
 # to
+en Sound the horn
+# to
+en Look ahead again. Pull with the mouse to look around
+# to
+en Get out
+# to
 en Writing the picture...
 # to
 en Saved: {1}
@@ -15048,6 +15064,8 @@ en My own way
 # to
 
 # Game RvKeys
+en Click on a vehicle first
+# to
 en Place {1} is remembered
 # to
 en No place {1} yet
