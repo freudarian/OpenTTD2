@@ -470,9 +470,17 @@ void ARvWorld::UpdateTraffic(float Delta)
 			Out.clear();
 			const bool bNight = !V.bBroken && HasNight(V.Holds[0], 600) && Shared->World->land.Height(V.Holds[0].X, V.Holds[0].Y) < V.Holds[0].Z + 5;
 			art::NightPose Pose;
-			if (bNight && V.bCar) art::LightCar(std::span<const art::V3>(Holds.GetData(), Holds.Num()), Pose);
-			if (V.bCar) art::PoseCar(V.Look, Year, std::span<const art::V3>(Holds.GetData(), Holds.Num()), Travelled, Out, bToys);
-			else
+			if (V.bCart)
+			{
+				static const bool bCarts = RvHas(TEXT("Carts"));
+				if (!bCarts) continue;
+				art::LifeView View = PeopleView(120); // Further away nobody sits on it.
+				art::PoseCart(V.Look, std::span<const art::V3>(Holds.GetData(), Holds.Num()), V.Speed, Travelled, RvClimeOf(Moment->Map.get()), RvDryAt(Shared->World->land, {V.Holds[0].X, V.Holds[0].Y}), View, Out);
+				if (bNight) { art::NightLight& L = Pose.lights.emplace_back(); L.kind = art::NightLight::Kind::Always; L.at = Holds[1] + art::V3{0, 0, 1.7}; L.colour = {1, 0.72, 0.40}; L.reach = 5; }
+			}
+			else if (bNight && V.bCar) art::LightCar(std::span<const art::V3>(Holds.GetData(), Holds.Num()), Pose);
+			if (V.bCar && !V.bCart) art::PoseCar(V.Look, Year, std::span<const art::V3>(Holds.GetData(), Holds.Num()), Travelled, Out, bToys);
+			else if (!V.bCar)
 			{
 				art::RoadArt Art;
 				Art.road = art::Road(RvDrawn(Good::Road, V.Model));
@@ -512,6 +520,11 @@ void ARvWorld::UpdateTraffic(float Delta)
 				for (double B : art::HoldsOf(Art.road)) Holds.Add(ToA(At - Way * B));
 				if (const int32 Own = RvOwnPiece(Good::Road, W.model)) Out.push_back(RvOwnAt(Own, OnRoad(Holds[0], Holds.Last(), W.model, false), Art.company));
 				else art::PoseRoad(Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), 0, Out);
+			}
+			else if (W.model == 1) // A cart, without its horse.
+			{
+				for (double B : art::CART_HOLDS) Holds.Add(ToA(At - Way * B));
+				art::PoseCart(W.look, std::span<const art::V3>(Holds.GetData(), Holds.Num()), 0, 0, RvClimeOf(Moment->Map.get()), RvDryAt(Shared->World->land, {At.X, At.Y}), PeopleView(120), Out, true);
 			}
 			else
 			{
