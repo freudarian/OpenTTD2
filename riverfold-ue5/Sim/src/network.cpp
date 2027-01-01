@@ -274,6 +274,18 @@ double RoomBeside(const Network &net, double half, const std::vector<Vec3> &line
 	return room;
 }
 
+bool SharedSide(const Network &net, const Edge &e, double s, bool left)
+{
+	const Vec3 p = e.At(s);
+	const Vec2 q = p.XY() + e.path.Direction(s).Left() * (left ? 1.0 : -1.0) * DeckHalf(e.kind, e.road);
+	for (uint32_t id : net.Near(q.x - 12, q.y - 12, q.x + 12, q.y + 12)) {
+		const Edge &o = *net.GetEdge(id);
+		if (id == e.id || o.kind == Kind::Canal) continue;
+		if (const Hit h = NearestOf(o, q); h.distance < DeckHalf(o.kind, o.road) && h.s > 0 && h.s < o.Length() && o.OnBridge(h.s) && std::abs(o.Z(h.s) - p.z) < 1) return true;
+	}
+	return false;
+}
+
 /** The nearest place that is not in a tunnel. */
 static Hit NearestOpen(const Edge &e, Vec2 p)
 {
@@ -666,6 +678,19 @@ bool OnGround(const Edge &e, double from, double to)
 {
 	for (size_t i = 0; i < e.bridge.size(); i++) if (double s = double(i) * e.Spacing(); e.bridge[i] && s > from - 1 && s < to + 1) return false;
 	return true;
+}
+
+bool OneBed(const Network &net, uint32_t node)
+{
+	int on = 0, off = 0;
+	for (uint32_t id : net.GetNode(node)->edges) {
+		const Edge &e = *net.GetEdge(id);
+		const bool last = e.b == node;
+		const double cut = last ? e.cut_b : e.cut_a;
+		if (cut <= 0) continue;
+		for (size_t i = 0; i < e.bridge.size(); i++) if (const double s = last ? e.Length() - double(i) * e.Spacing() : double(i) * e.Spacing(); s < cut + 1) { if (e.bridge[i] == uint8_t(Bed::Tunnel)) return false; (e.bridge[i] ? on : off)++; }
+	}
+	return !on || !off;
 }
 
 /* ---------------------------------------------------------------- Planning */
@@ -1259,8 +1284,13 @@ struct Planner {
 		/* A mouth lies inside a piece, never where two pieces meet. */
 		if (!this->Canal()) for (bool last : {false, true}) if (uint8_t &at = p.state[size_t(last ? this->Last() : 0)]; at == 3 && (last ? p.b : p.a).type == Snap::AtNode && !this->JoinsTunnel(last)) at = 0; // Of a whole line, the cutting before it is not dug yet.
 		if (!this->Canal()) for (bool last : {false, true}) if (const size_t i = size_t(last ? this->Last() : 0); p.state[i] != 3 && this->JoinsTunnel(last)) { p.state[i] = 2; this->Fail(p.line[i], "There is a tunnel here, and this would dig its hill away. Go on deeper."); }
+		if (!this->Canal()) for (bool last : {false, true}) {
+			const Snap &snap = last ? p.b : p.a;
+			if (snap.type == Snap::OnEdge) this->ShareDeck(*this->net.GetEdge(snap.id), last ? p.length : 0);
+			if (snap.type == Snap::AtNode) for (uint32_t id : this->net.GetNode(snap.id)->edges) this->ShareDeck(*this->net.GetEdge(id), last ? p.length : 0);
+		}
 		for (const Cross &c : this->crosses) {
-			if (c.level) continue;
+			if (c.level) { if (!this->Canal()) this->ShareDeck(*this->net.GetEdge(c.edge), c.s); continue; }
 			const Edge &e = *this->net.GetEdge(c.edge);
 			const int near = std::clamp(int(c.s / this->spacing + 0.5), 0, this->Last());
 			if (e.InTunnel(c.other) || p.state[size_t(near)] == 3) continue;
@@ -1375,6 +1405,26 @@ struct Planner {
 		return std::abs((this->plan.path.At(s) - a).Cross((b - a).Unit())) > 0.5;
 	}
 
+	/** Whether a line can join or cross this one on its bridge. */
+	void CheckDeck(const Edge &e, double s, Vec3 where)
+	{
+		if (this->Canal()) { this->Fail(where, "Nothing can join a canal on a bridge. Join it on the ground."); return; }
+		if (this->around && this->around->company == 0) this->Fail(where, "Towns do not join bridges.");
+		if (e.LeafNear(s, 12)) this->Fail(where, "This part of the bridge opens for ships. Join it further away.");
+		if (SpecOf(e.bridge_kind).room > 0) this->Fail(where, "%s has no room for another line between its arch or cables. Give it another kind of bridge first, such as girders or beams.", SpecOf(e.bridge_kind).name);
+	}
+
+	/** Where this line lies on the same deck as another one: on a bridge there, as long as they are not clear of each other. */
+	void ShareDeck(const Edge &e, double from)
+	{
+		const double apart = this->rules.side + RulesOf(e).side + 1;
+		for (int way : {-1, 1}) for (int i = std::clamp(int(from / this->spacing + 0.5), 0, this->Last()); i >= 0 && i <= this->Last(); i += way) {
+			const Hit h = NearestOf(e, this->plan.line[size_t(i)].XY());
+			if (h.distance > apart || !e.OnBridge(h.s)) break;
+			if (this->plan.state[size_t(i)] == 0) this->plan.state[size_t(i)] = 1;
+		}
+	}
+
 	void CheckCrosses()
 	{
 		Plan &p = this->plan;
@@ -1385,7 +1435,11 @@ struct Planner {
 			if (e.kind != p.draft.kind && this->around && !this->around->level_crossings) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "In this game roads and tracks may not cross at the same height. Use a bridge or a tunnel."); }
 			if (e.kind != p.draft.kind && (this->Road() ? p.draft.road : e.road) == RoadKind::Highway) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "A highway and a track cannot cross at the same height. Use a bridge or a tunnel."); }
 			if (const double needed = this->Sharp(c); needed > 0) { this->Wrong(c.s - 15, c.s + 15); this->Fail(this->Point(c.s), "These cross at too sharp an angle: %.0f degrees, and at least %.0f is needed.", this->Angle(c), needed); }
-			if (e.OnBridge(c.other) || e.InTunnel(c.other)) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), e.OnBridge(c.other) ? "Crossings on a bridge are not possible yet." : "There is a tunnel just below. Go higher, or around it."); }
+			if (e.InTunnel(c.other)) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "There is a tunnel just below. Go higher, or around it."); }
+			if (e.OnBridge(c.other)) {
+				if (e.kind != p.draft.kind) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "A road and a track cannot cross on a bridge. Go over it or under it."); }
+				this->CheckDeck(e, c.other, this->Point(c.s));
+			}
 			if (this->Canal()) {
 				p.joints.push_back({c.p.x, c.p.y, e.Z(c.other)});
 				if (c.other < 40 || c.other > e.Length() - 40 || c.s < 40 || c.s > p.length - 40) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "Too close to another place where canals meet. End the canal there, and go on from it."); }
@@ -1452,7 +1506,11 @@ struct Planner {
 			for (const Snap &snap : {p.a, p.b}) { if (snap.type == Snap::OnEdge) no(snap.id); if (snap.type == Snap::AtNode) for (uint32_t id : this->net.GetNode(snap.id)->edges) no(id); }
 			for (const Cross &c : this->crosses) if (c.level) no(c.edge);
 		}
-		for (const Snap &snap : {p.a, p.b}) if (snap.type == Snap::OnEdge && (this->net.GetEdge(snap.id)->OnBridge(snap.s) || this->net.GetEdge(snap.id)->InTunnel(snap.s))) this->Fail(snap.p, "Joining on a bridge or in a tunnel is not possible yet.");
+		for (const Snap &snap : {p.a, p.b}) if (snap.type == Snap::OnEdge) {
+			const Edge &e = *this->net.GetEdge(snap.id);
+			if (e.InTunnel(snap.s)) this->Fail(snap.p, "Nothing can join a tunnel. Join it outside, or go over it.");
+			if (e.OnBridge(snap.s)) this->CheckDeck(e, snap.s, snap.p);
+		}
 		/* Two tracks from one switch share their ground at first, so both are in the tunnel there, or none. */
 		if (p.draft.kind == Kind::Track) for (bool last : {false, true}) {
 			const Snap &snap = last ? p.b : p.a;
@@ -1503,7 +1561,7 @@ struct Planner {
 				const double room = this->rules.side + RulesOf(e).side + 2.3;
 				const bool step = h.distance >= needed;
 				const bool begins = (p.a.type && s < 20) || (p.b.type && s > p.length - 20); // On the ground of the line that it leaves.
-				if (step && (std::abs(up) <= 1 || h.distance >= room || begins)) continue;
+				if (step && (std::abs(up) <= 1 || h.distance >= room || begins || p.state[i] == 1 || e.OnBridge(h.s))) continue;
 				/* Where they meet they may lie side by side, but not with a step between them. */
 				if ((this->Joined(e, s, h.s, zone) && std::abs(up) < 2) || (p.draft.slip && both_tracks)) continue;
 				bool crossing = false;
@@ -1594,7 +1652,13 @@ struct Planner {
 		std::vector<uint8_t> beds;
 		for (uint8_t state : p.state) beds.push_back(state == 1);
 		const double room = RoomBeside(this->net, DeckHalf(p.draft.kind, p.draft.road), p.line, beds);
-		p.bridge = p.draft.bridge == BridgeKind::Auto ? this->Canal() ? Aqueduct(year, p.bridge_length, p.bridge_height, room) : BestBridge(year, p.bridge_length, p.bridge_height, room, p.draft.rail) : p.draft.bridge;
+		/* What goes on from a bridge looks like it, where that is possible. */
+		BridgeKind like = BridgeKind::Auto;
+		for (const Snap &snap : {p.a, p.b}) for (uint32_t id : snap.type == Snap::AtNode ? this->net.GetNode(snap.id)->edges : snap.type == Snap::OnEdge ? std::vector<uint32_t>{snap.id} : std::vector<uint32_t>{}) {
+			const Edge &e = *this->net.GetEdge(id);
+			if (like == BridgeKind::Auto && !this->Canal() && e.OnBridge(snap.type == Snap::OnEdge ? snap.s : e.a == snap.id ? 0 : e.Length()) && Unfit(e.bridge_kind, year, p.bridge_length, p.bridge_height, room).empty()) like = e.bridge_kind;
+		}
+		p.bridge = p.draft.bridge == BridgeKind::Auto && like != BridgeKind::Auto ? like : p.draft.bridge == BridgeKind::Auto ? this->Canal() ? Aqueduct(year, p.bridge_length, p.bridge_height, room) : BestBridge(year, p.bridge_length, p.bridge_height, room, p.draft.rail) : p.draft.bridge;
 		if (p.draft.opens && !this->Canal()) {
 			/* The cheapest one that can open and is not slow. */
 			if (p.draft.bridge == BridgeKind::Auto) p.bridge = BestBridge(year, p.bridge_length, p.bridge_height, std::min(room, 0.0));
@@ -1700,8 +1764,8 @@ struct Planner {
 				p.touched.push_back(node);
 				if (!UpdateCuts(net, node)) { this->Fail(net.GetNode(node)->p, "There is not enough room for this crossing. Leave more space to the next one."); return; }
 				if (!SoundCrossing(net, node)) this->Fail(net.GetNode(node)->p, "These roads are too close beside each other for a crossing. Choose a wider angle.");
-				/* The picture draws a bridge only as far as the crossing, so a crossing with a part of one would hang in the air. */
-				for (uint32_t id : net.GetNode(node)->edges) if (const Edge &e = *net.GetEdge(id); (e.a == node && e.cut_a > 0 && !rv::OnGround(e, 0, e.cut_a)) || (e.b == node && e.cut_b > 0 && !rv::OnGround(e, e.Length() - e.cut_b, e.Length()))) this->Fail(net.GetNode(node)->p, "A bridge or a tunnel is too close to this crossing, or to the place where the road changes its width.");
+				/* Its roads lie on one deck, or all on the ground. */
+				if (!OneBed(net, node)) this->Fail(net.GetNode(node)->p, "A bridge or a tunnel begins too close to this crossing. Keep more room between them.");
 			}
 		} else {
 			for (const Cross &c : this->crosses) {

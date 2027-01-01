@@ -3368,6 +3368,14 @@ en The part that opens is too close to a dock or a shipyard. Ships need room to 
 # to
 en A crossing is too close to the part that opens.
 # to
+en Nothing can join a canal on a bridge. Join it on the ground.
+# to
+en Towns do not join bridges.
+# to
+en This part of the bridge opens for ships. Join it further away.
+# to
+en {1} has no room for another line between its arch or cables. Give it another kind of bridge first, such as girders or beams.
+# to
 en This track belongs to another company. To cross it with a bridge, begin about {1} m before it, and end as far behind it.
 # to
 en In this game roads and tracks may not cross at the same height. Use a bridge or a tunnel.
@@ -3376,9 +3384,9 @@ en A highway and a track cannot cross at the same height. Use a bridge or a tunn
 # to
 en These cross at too sharp an angle: {1} degrees, and at least {2} is needed.
 # to
-en Crossings on a bridge are not possible yet.
-# to
 en There is a tunnel just below. Go higher, or around it.
+# to
+en A road and a track cannot cross on a bridge. Go over it or under it.
 # to
 en Too close to another place where canals meet. End the canal there, and go on from it.
 # to
@@ -3400,13 +3408,11 @@ en This leaves the crossing at too sharp an angle.
 # to
 en This crossing already has {1} roads, which is the most.
 # to
-en This part of the bridge opens for ships. Join it further away.
-# to
 en There is a lock here. Join the canal further away from it.
 # to
 en Towns do not join highways, tram tracks and paths.
 # to
-en Joining on a bridge or in a tunnel is not possible yet.
+en Nothing can join a tunnel. Join it outside, or go over it.
 # to
 en The mouth of a tunnel is too close to this switch.
 # to
@@ -3456,7 +3462,7 @@ en There is not enough room for this crossing. Leave more space to the next one.
 # to
 en These roads are too close beside each other for a crossing. Choose a wider angle.
 # to
-en A bridge or a tunnel is too close to this crossing, or to the place where the road changes its width.
+en A bridge or a tunnel begins too close to this crossing. Keep more room between them.
 # to
 en Too close to a crossing of roads.
 # to
@@ -4552,11 +4558,11 @@ en There is not enough room for this crossing. The next one is too close.
 # to
 en These roads are too close beside each other for a crossing of that width.
 # to
+en A bridge or a tunnel is too close to the crossing for that.
+# to
 en A stop is too close to the crossing for that. Remove it first.
 # to
 en A track is too close to the crossing for that.
-# to
-en A bridge or a tunnel is too close to the crossing for that.
 # to
 en A house stands too close to this road for that. It would have to go.
 # to
