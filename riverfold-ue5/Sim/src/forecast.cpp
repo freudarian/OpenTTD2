@@ -304,7 +304,7 @@ LineLook LookAtLine(const World &world, Kind kind, uint32_t list)
 	if (gap >= 0) out.advice = "No road leads from " + name(out.legs[size_t(gap)].from) + " to " + name(out.legs[size_t(gap)].to) + " any more.";
 	else if (worst >= 0) {
 		const LineLook::Leg &leg = out.legs[size_t(worst)];
-		out.advice = "From " + name(leg.from) + " to " + name(leg.to) + " takes " + std::to_string(leg.real) + " seconds, and " + std::to_string(leg.expected) + " would be possible. Others hold it up: full streets, or too many vehicles for one stop.";
+		out.advice = "From " + name(leg.from) + " to " + name(leg.to) + " takes " + std::to_string(leg.real) + " seconds, and " + std::to_string(leg.expected) + " would be possible. " + (kind == Kind::Track ? "Other trains hold it up: too few signals, or too few platforms at a station." : "Others hold it up: full streets, or too many vehicles for one stop.");
 		double far = 0;
 		if (Way side; kind == Kind::Road && !tram && Driven(world, out.legs[(size_t(worst) + n - 1) % n].from, leg.from, stop, side) > 0) far = Driven(world, leg.from, leg.to, stop, side);
 		if (far > leg.metres * 1.5) out.advice = "From " + name(leg.from) + " to " + name(leg.to) + " it drives " + std::to_string(int(std::lround(far / 10)) * 10) + " m instead of " + std::to_string(int(std::lround(leg.metres / 10)) * 10) + ", because it finds no place to turn round before. At a stop with bays it turns at once.";

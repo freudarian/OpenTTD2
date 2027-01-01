@@ -1,5 +1,6 @@
 // Riverfold: how companies do beside each other: graphs, the league, and the final screen.
 #include "firm.h"
+#include "rvui/game.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -195,6 +196,7 @@ Sheet MakeLeague(const World &w, const Ask &ask)
 	own.tab = int32_t(CompanyTab::Rating);
 	Button how = Press(2, "Help", "Your points", "What gives points, and what is missing", Go(own));
 	more.buttons.push_back(Grey(how, Firm(w, ask.company) ? "" : "You have no company."));
+	more.buttons.push_back(Press(3, "Finish", "High scores", "The best results of all games on this computer", Go(Open(ask, Window::Scores))));
 	s.parts.push_back(std::move(more));
 	return s;
 }
@@ -304,6 +306,18 @@ Part BestList(std::vector<Best> all, const Best &now)
 	}
 	list.total = int32_t(list.rows.size());
 	return list;
+}
+
+Sheet MakeScores(const Shelf &shelf, const Ask &)
+{
+	Sheet s;
+	s.title = "High scores"; s.icon = "League";
+	s.parts.push_back(BestList(shelf.best, shelf.last));
+	s.parts.back().empty = "No game has ended yet.";
+	Part words;
+	words.rows.push_back(Sentence("A game comes into this list after its last year, or when the company is bankrupt. The last year is one of the rules of a new game.", Tone::Dim));
+	s.parts.push_back(std::move(words));
+	return s;
 }
 
 } // namespace rvui

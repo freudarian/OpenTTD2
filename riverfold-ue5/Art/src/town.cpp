@@ -1209,7 +1209,7 @@ private:
 		this->Tiles(piece::PAVING, -d / 2, d / 2, -w / 2, w / 2, 2, WHITE, .03);
 		const int what = this->r.Below(3);
 		if (what == 0) { this->Stand(piece::FOUNTAIN, 0, 0); this->out.moving.push_back({Mover::Way::Lift, {piece::SPOUT, this->At({0, 0, this->Land(0, 0) + 2.55}), 1, WHITE, WHITE}, .35, .12, 0, 0}); }
-		else if (what == 1) this->Stand(piece::STATUE, 0, 0, 0);
+		else if (what == 1) this->Stand(this->art.varied ? OfWorld(piece::STATUE, this->art.clime, this->art.dry) : piece::STATUE, 0, 0, 0);
 		else this->Stand(piece::BANDSTAND, 0, 0, this->r.Below(8) * Pi / 4);
 		const V3 cloth[] = {Rgb(0xD9483B), Rgb(0x3E8E6A), Rgb(0x2F6FA8), Rgb(0xE0A030)};
 		for (double a : {-1.0, 1.0}) for (double b : {-1.0, 1.0}) {
@@ -1263,7 +1263,7 @@ private:
 				case 2:
 					for (int i = 0; i < 3; i++) this->Stand(piece::ROSE_ARCH, x, y + (i - 1) * 3.2, Pi / 2);
 					for (int i = 0; i < 8; i++) { const double a = i < 4 ? -1 : 1, fy = y + (i % 4 - 1.5) * 2.6; this->Stand(i % 2 == 0 ? piece::FLOWERS : piece::BUSH, x + a * 2.6, fy, this->r.In(0, 6), 1.2); }
-					this->Stand(piece::STATUE, x, y + sy * 6.6, 0, .62);
+					this->Stand(this->art.varied ? OfWorld(piece::STATUE, this->art.clime, this->art.dry) : piece::STATUE, x, y + sy * 6.6, 0, .62);
 					break;
 				default:
 					for (int i = 0; i < 5; i++) { const int tree[] = {piece::OAK, piece::BIRCH, piece::BEECH, piece::APPLE, piece::PINE}; const double tx = x + (i % 2 - .5) * 6 + this->r.Around(.8), ty = y + (i - 2) * 2.9, yaw = this->r.In(0, 6), size = this->r.In(.7, .95); this->Stand(tree[i], tx, ty, yaw, size); }

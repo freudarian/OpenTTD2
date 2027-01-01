@@ -39,6 +39,7 @@ enum class Window : uint16_t {
 	Play = 110, Players = 111, Chat = 112, HouseRules = 113, ///< Only from Together::Make: see together.h.
 	/* 200 to 299: the own company. See company.h. */
 	Company = 200, FaceMaker = 201, Books = 202, Subsidies = 203, Graphs = 204, League = 205, Final = 206,
+	Scores = 222,                          ///< The best results of all games. Only from the shelf: see game.h.
 	/* 300 to 399: tools and their panels. See tools.h. */
 	AddOrders = 318,                       ///< Orders with the tool to click on stops in the hand: see tools.h.
 	Tools = 300, ChangeTrack = 301, ChangeRoad = 302, ChangeBridge = 303, ClearArea = 304, Crossing = 305, CloseTrack = 306, ShapeLand = 307, Trees = 308,

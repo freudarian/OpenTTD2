@@ -352,7 +352,7 @@ private:
 		/* Before it a square with a fountain, statues, posters and lamps. */
 		const double x = this->D / 2 - 4.6;
 		for (double k : {-1.0, 1.0}) {
-			this->Set(piece::STATUE, x + .8, k * 7.6, 0, .9); this->Set(piece::NOTICE, x1 + 1.4, k * 10.2, 0, 1.2); this->Set(piece::AD_COLUMN, x + 1, k * (y1 - 1.2)); this->Post(x + 2.2, k * 9.6); this->Post(x1 + 3, k * (y1 - .6));
+			this->Set(OfWorld(piece::STATUE, this->a.clime, this->a.dry), x + .8, k * 7.6, 0, .9); this->Set(piece::NOTICE, x1 + 1.4, k * 10.2, 0, 1.2); this->Set(piece::AD_COLUMN, x + 1, k * (y1 - 1.2)); this->Post(x + 2.2, k * 9.6); this->Post(x1 + 3, k * (y1 - .6));
 			this->Set(piece::FOUNTAIN, x - .4, k * 13.2, 0, .8); if (this->step == Done) this->out.moving.push_back({Mover::Way::Lift, {piece::SPOUT, this->At(x - .4, k * 13.2, 2.05), .8, PLAIN, PLAIN}, .35, .12, 0, 0});
 			this->Set(piece::BENCH, x + 3, k * 16); for (int i = 0; i < 3; i++) this->Set(this->Tree(i * 2), -this->D / 2 + 4 + i * 11, k * (this->W / 2 - 2.2), this->r.In(0, 6), .55);
 			for (int i = 0; i < 2; i++) this->Set(piece::FLOWER_RING, x1 + 1.4, k * (12.6 + i * 3.4), 0, 1.3); this->Flag(this->At(x + 3.4, k * 11.4), 1.3, this->Cloth(k > 0 ? 1 : 3));
@@ -448,7 +448,7 @@ private:
 		const double sx = 14 * kx, sy = -23.5 * ky, qx = 17 * kx, qy = 24 * ky; taken.push_back({sx, sy, 8}); taken.push_back({qx, qy, 8.5});
 		for (int i = 0; i < 4; i++) this->Set(piece::ROSE_ARCH, qx, qy + (i - 1.5) * 3.2, Pi / 2);
 		for (int i = 0; i < 12; i++) { const double t = i * Pi / 6; this->Set(i % 2 ? piece::FLOWER_RING : this->world == 0 || this->world == 1 ? piece::FLOWERS : this->Low(), qx + 5.6 * std::cos(t), qy + 6.8 * std::sin(t), t, 1.15); }
-		for (double e : {-1.0, 1.0}) this->Set(piece::STATUE, qx + e * 3.2, qy, e > 0 ? 0 : Pi, .6);
+		for (double e : {-1.0, 1.0}) this->Set(OfWorld(piece::STATUE, this->a.clime, this->a.dry), qx + e * 3.2, qy, e > 0 ? 0 : Pi, .6);
 		this->Set(piece::SLIDE, sx + 3, sy + 3, 1); this->Set(piece::SWING, sx - 3, sy - 3, .3, 1, this->Cloth(0)); this->Set(piece::SANDPIT, sx + 3, sy - 3); this->Set(piece::TRAMPOLINE, sx - 3.4, sy + 3); this->Set(piece::HOPSCOTCH, sx, sy);
 		/* Coffee beside the main path, with a fountain in it. */
 		const double fx = 8 * kx; taken.push_back({fx, 0, 5.5}); taken.push_back({fx + 7, -7.5, 5});

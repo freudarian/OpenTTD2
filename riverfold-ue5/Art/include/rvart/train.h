@@ -80,7 +80,7 @@ struct CarSize {
 	double pivot;  ///< From the middle to each of the two places that follow the track.
 };
 CarSize SizeOf(Car car);
-/** Where people get on and off, on both sides. `wide` 0: only a place, its door is not known to open. */
+/** Where people get on and off, on both sides. */
 struct CarDoor { double x, wide, low, high; bool swings; };
 std::vector<CarDoor> DoorsOf(Car car); ///< Empty for wagons and engines.
 

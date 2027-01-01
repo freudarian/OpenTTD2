@@ -298,9 +298,24 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
-## Version 45, so far
+## Version 46, so far
 
-Open since 2027-01-01 on top of 44 (ebafbfc9f), not built in Unreal. **Saves are version 17** (narrow lanes). Games of 44 and 45 can't play together. **All assets again**: 1602 pieces, 68 of them once more as calm plants, so the last line must be "SAVED all 1731 files" (calculated), materials too. A repair of 44 is made on top of ebafbfc9f, and the same change comes here.
+Open since 2027-01-01 on top of 45 (4fcff504a), not built in Unreal. Saves stay version 17. A repair of 45 is made on top of 4fcff504a, and the same change comes here.
+
+**16 new pieces, 1618 in all**, no materials (all assets again would end with "SAVED all 1747 files", calculated). When all assets were made from 4fcff504a: `Scripts/dev.sh assets -RvOnly=SM_Stairs_Cold+SM_Stairs_Desert+SM_Stairs_Rain+SM_Stairs_Toy+SM_Footbridge_Cold+SM_Footbridge_Desert+SM_Footbridge_Rain+SM_Footbridge_Toy+SM_Statue_Cold+SM_Statue_Desert+SM_Statue_Rain+SM_Statue_Toy+SM_Owner_Statue_Cold+SM_Owner_Statue_Desert+SM_Owner_Statue_Rain+SM_Owner_Statue_Toy`, which must end with "SAVED all 20 files": the four old ones are written again too, because their names are part of the new ones. Otherwise all assets: "SAVED all 1747 files". Both calculated, never run.
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| High scores over all games at any time. Until 45 they only came with the final screen | [windows.md](windows.md) | the main menu, "High scores", also without any game that ended; the same button in the League of a game. The menu is one line higher: nothing may lie over its lower edge |
+| The picture of a road that joins two towns: the line lies at the left of the windows, and the test fails when the line or the row "Connects" is not there | `Connects` in `Ui/tools/looks.cpp`, "line" in RvChecks.cpp | `look 39-connects`: a road on the land, and beside its end a row "Connects" with both names. `look 37-view-drawn` must now have its row "View" |
+| The newspaper tells a little more: a second sentence on most pages, and a page about a smaller event after 8 minutes without one | [news.md](news.md) | play ten minutes: the sentences fit on the page, and the page is not in the way |
+| People and goods wait in yards with bays; people get on beside trains that are longer than their platform; doors of two toy coaches; people on oil rigs | [near.md](near.md), "What moves (version 41)", at its end | -RvNoBayWaits, -RvNoBoarding, -RvNoCoachDoors |
+| Footbridges and statues of each world | [look.md](look.md), "Footbridges and statues of each world" | -RvNoVaried |
+| `BridgeArt::open`: no railing where another track lies on the same deck. Nothing sets it yet: the rules for junctions on bridges are still to come | line.h | nothing may look different |
+
+## Version 45
+
+Closed on 2027-01-01, on top of 44 (ebafbfc9f); only repairs still go in, and the next version begins on top of it. To take: 4fcff504a, or the same with repairs. Tests, each run once: 317 rules with Clang and GCC, 7 of the server, 119 of the 120 windows, the models and the strict check. The last one of the windows, `ui_vehicles_large`, has a limit of 4 ms for a depot with 4,000 vehicles and failed on a slow machine with 4.4 ms; version 44 takes 4.8 ms there. Made and seen on the PC up to 42919b165; the repair of the pictures of -RvShots and -RvSandAgain were not built by the thread that wrote this. **Saves are version 17** (narrow lanes). Games of 44 and 45 can't play together. **All assets again**: 1602 pieces, 68 of them once more as calm plants, so the last line must be "SAVED all 1731 files" (calculated), materials too. A repair of 44 is made on top of ebafbfc9f, and the same change comes here.
 
 | What | Where | How to see it |
 | --- | --- | --- |

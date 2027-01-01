@@ -297,7 +297,7 @@ static void Lines()
 	}
 	Check(best > 0, "line: one with a view", best);
 	const double turn = TurnOf(b - a) + 60;
-	Shot(save, "37-view-drawn", (a + b) * 0.5, turn, 2300, -42, Draws(0, a, b), "a track that is being drawn over beautiful land. The words beside its end have a line \"View\", and each beautiful stretch has a small sign");
+	Shot(save, "37-view-drawn", (a + b) * 0.5, turn, 2300, -42, Draws(0, a, b) + " View", "a track that is being drawn over beautiful land. The words beside its end have a line \"View\", and each beautiful stretch has a small sign");
 	Shot(save, "37-view-colours", (a + b) * 0.5, turn, 2300, -42, "wash " + std::to_string(int(rvui::Wash::Scenic)), "colours for beautiful land: strongest along water and hills, with an explanation in the window beside it");
 	/* A railway that is there, through hills and along water, for its banks and a lookout. */
 	std::vector<uint32_t> line;
@@ -433,7 +433,10 @@ static void Connects()
 		const rvui::Preview p = Drawn(w, 1, *a, *b);
 		if (!p.ok || !Says(p, "Connects")) continue;
 		const double long_ = (*a - *b).Length();
-		Shot("look-connects", "39-connects", (*a + *b) * 0.5, TurnOf(*b - *a) + 70, std::max(500.0, long_ * 1.1), -44, Draws(1, *a, *b), "a road that is being drawn from " + two.first->name + " to " + two.second->name + ". The words beside its end have a line \"Connects\" with both names, and each town has a sign");
+		/* In the left part of the picture, as for a whole line, and with room for the words beside its end. */
+		const Vec2 on = (*b - *a).Unit();
+		const double high = std::max(500.0, long_ * 1.4);
+		Shot("look-connects", "39-connects", (*a + *b) * 0.5 - on * high * 0.05 + on.Left() * high * 0.36, TurnOf(on), high, -50, Draws(1, *a, *b) + " Connects", "a road that is being drawn from " + two.first->name + " to " + two.second->name + ". The words beside its end have a line \"Connects\" with both names, and each town has a sign");
 		Whole(w, pairs);
 		Keep("look-connects", w);
 		return;

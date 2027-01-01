@@ -353,7 +353,7 @@ struct FFinder
 			for (art::Frame F : art::StatuePlaces(FrameAt(Best->p, Best->Front()), Room >= 10 ? 7.5 : FMath::Max(3.6, Room - 2.5), All.Num()))
 			{
 				F.o.z = Land.Height(F.o.x, F.o.y);
-				T->Add(art::BuildStatue(F, RvPaint(All[i]), Town * 31 + All[i]));
+				T->Add(art::BuildStatue(F, RvPaint(All[i]), RvVaried() ? RvClimeOf(Now.Map.get()) : art::Clime::Mild, RvDryAt(Land, Best->p.XY())));
 				i++;
 			}
 		}
@@ -403,12 +403,57 @@ struct FFinder
 		for (const auto& [Id, S] : Now.Layout->slabs) if (S.station == Station && !S.bays && !S.dock && !S.rig && !S.field.size && !S.roof && S.Length() > 24) List.Add(&S);
 		return List;
 	}
+	static void Waiting(FRvThing& T, const art::WaitArt& Room, const std::vector<art::Waiting>& All)
+	{
+		for (const art::Placement& P : art::BuildWaiting(Room, All)) if (P.piece >= art::piece::WAITER_A && P.piece <= art::piece::WAITER_D) T.People.push_back(P); else T.Add(P);
+	}
 	void Goods()
 	{
 		if (!Now.Layout) return;
 		for (const auto& [Station, List] : More.Goods)
 		{
 			const TArray<const Slab*> Platforms = PlatformsOf(Station);
+			/* -RvNoBayWaits: nobody and nothing waits in yards with bays, as until version 45. */
+			static const bool bYards = RvHas(TEXT("BayWaits"));
+			TArray<TPair<const Slab*, art::BayYardArt>> Yards;
+			if (bYards) for (const auto& [Id, S] : Now.Layout->slabs)
+			{
+				art::BayYardArt Art;
+				if (S.station == Station && S.bays && !S.dock && !S.field.size && RvBaysOf(Land, Now, S, Art)) Yards.Emplace(&S, MoveTemp(Art));
+			}
+			/* People wait on platforms and at buses, goods on platforms and at trucks: each kind is spread over its places. */
+			auto Places = [&](Cargo Kind) {
+				int32 Count = Platforms.Num();
+				for (const auto& [S, Art] : Yards) Count += Art.truck == (art::Goods(SpecOf(Kind).look) != art::Goods::People);
+				return FMath::Max(1, Count);
+			};
+			for (const auto& [S, Art] : Yards)
+			{
+				const int32 Bays = FMath::Clamp(Art.bays, 2, 10);
+				TArray<std::vector<art::Waiting>> All;
+				All.SetNum(Bays);
+				uint32 State = Join(uint32(Bays), Art.corner.o.x + Art.corner.o.y * 3);
+				for (const TPair<uint8, int32>& P : List)
+				{
+					const Cargo Kind = Cargo(P.Key);
+					const art::Goods Look = art::Goods(SpecOf(Kind).look);
+					if (Art.truck == (Look == art::Goods::People)) continue;
+					const int32 Here = FMath::DivideAndRoundUp(P.Value, Places(Kind));
+					for (int32 i = 0; i < Bays; i++)
+					{
+						const int32 Units = art::UnitsOf((Here + Bays - 1 - i) / Bays); // What is left over waits at the first bays.
+						All[i].push_back({Look, CargoColour(Kind), Units});
+						State = Join(State, uint32(P.Key) * 100 + Units);
+					}
+				}
+				const art::V3 Middle = Art.corner.At({20, art::BayYardLong(Bays, Art.tram) / 2, 0});
+				const art::Folk Folk = RvFolkAt(Now, {Middle.x, Middle.y});
+				FRvThingPtr T = Want(ERvNear::Goods, S->id, ToV({Middle.x, Middle.y, Middle.z}), Join(State, uint32(Folk)), 30);
+				if (!T) continue;
+				T->Folk = Folk;
+				const std::vector<art::WaitArt> Rooms = art::WaitOnBays(Art);
+				for (int32 i = 0; i < Bays; i++) Waiting(*T, Rooms[i], All[i]);
+			}
 			for (const Slab* S : Platforms)
 			{
 				std::vector<art::Waiting> All;
@@ -416,17 +461,15 @@ struct FFinder
 				for (const TPair<uint8, int32>& P : List)
 				{
 					const Cargo Kind = Cargo(P.Key);
-					const int32 Units = art::UnitsOf(FMath::DivideAndRoundUp(P.Value, Platforms.Num()));
+					const int32 Units = art::UnitsOf(FMath::DivideAndRoundUp(P.Value, Places(Kind)));
 					All.push_back({art::Goods(SpecOf(Kind).look), CargoColour(Kind), Units});
 					State = Join(State, uint32(P.Key) * 100 + Units);
 				}
 				const art::Folk Folk = RvFolkAt(Now, S->At(S->Length() / 2).XY());
 				FRvThingPtr T = Want(ERvNear::Goods, S->id, ToV(S->At(S->Length() / 2)), Join(State, uint32(Folk)), S->Length() / 2);
-				if (T) T->Folk = Folk;
-				if (T) for (const art::Placement& P : art::BuildWaiting(art::WaitOn(RvPlatformOf(Land, *S, RvPaint(1), Now.Map.get())), All))
-				{
-					if (P.piece >= art::piece::WAITER_A && P.piece <= art::piece::WAITER_D) T->People.push_back(P); else T->Add(P);
-				}
+				if (!T) continue;
+				T->Folk = Folk;
+				Waiting(*T, art::WaitOn(RvPlatformOf(Land, *S, RvPaint(1), Now.Map.get())), All);
 			}
 		}
 	}

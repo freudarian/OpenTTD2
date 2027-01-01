@@ -1634,7 +1634,11 @@ en the next stop
 # to
 en No road leads from {1} to {2} any more.
 # to
-en From {1} to {2} takes {3} seconds, and {4} would be possible. Others hold it up: full streets, or too many vehicles for one stop.
+en From {1} to {2} takes {3} seconds, and {4} would be possible. {5}
+# to
+en Other trains hold it up: too few signals, or too few platforms at a station.
+# to
+en Others hold it up: full streets, or too many vehicles for one stop.
 # to
 en From {1} to {2} it drives {3} m instead of {4}, because it finds no place to turn round before. At a stop with bays it turns at once.
 # to
@@ -3825,6 +3829,120 @@ en {1} disappears from the timetable
 en No more trains at {1}
 # to
 en News
+# to
+en Neighbours come to look over the fence every evening.
+# to
+en The foreman promises to be ready in time, and nobody believes it.
+# to
+en The first workers stood at the gate before the gatekeeper did.
+# to
+en Work shoes are sold out in all shops nearby.
+# to
+en Whoever has something to carry can ask at the gate.
+# to
+en Somebody has ordered a second kettle for the canteen.
+# to
+en The night shift asks for better lamps, and gets them.
+# to
+en The oldest worker took the sign from the gate home.
+# to
+en On the last day the soup in the canteen was free.
+# to
+en Where the loads stood, grass will grow.
+# to
+en New faces are welcome, as long as they are on time.
+# to
+en The office has one desk, one lamp and great plans.
+# to
+en At the bank they speak softly about it.
+# to
+en Suppliers like to be paid in advance now.
+# to
+en The desks and the biscuits are part of the price.
+# to
+en Serious offers only, writes the bank.
+# to
+en The new sign is painted, and the old one goes to the museum.
+# to
+en Nobody on the platform noticed a difference.
+# to
+en Whoever left last switched off the lights.
+# to
+en Travellers keep their tickets to remember it.
+# to
+en The offer hangs on every notice board.
+# to
+en At the town hall they wait beside the telephone.
+# to
+en Many hands were shaken today.
+# to
+en The cheque was wider than the door of the town hall.
+# to
+en The cakes in the shop windows get smaller.
+# to
+en Grandmothers say that they have seen worse.
+# to
+en The baker lights the second oven again.
+# to
+en People look at shop windows again, and even go in.
+# to
+en The schools gave all children the day off.
+# to
+en The band knew three songs, and played each of them twice.
+# to
+en The speech of the mayor was lost in the applause.
+# to
+en The oldest inhabitant was the first to wave.
+# to
+en Children know all its numbers by heart already.
+# to
+en Crews stood in line to sit in it once.
+# to
+en Our reporter was allowed to touch it, but not to drive it.
+# to
+en An inquiry must show how this could happen.
+# to
+en The flags hang at half mast today.
+# to
+en Helpers came from all sides.
+# to
+en Nobody talks about anything else today.
+# to
+en The first baker has come, so people will stay.
+# to
+en There is a street, a pump, and a plan for much more.
+# to
+en Others call it unfair, and ask how it was done.
+# to
+en The envelope lies in the safe of the council now.
+# to
+en The council will talk about it for a long time.
+# to
+en The school in {1} needs more chairs.
+# to
+en The postman has asked for a second bag.
+# to
+en In the evening every table in the inn is taken.
+# to
+en The pigeons have found the roof already.
+# to
+en Everybody in {1} had a better plan, and nobody had drawn it.
+# to
+en The drawings hang in the town hall, and everybody has an opinion.
+# to
+en Only the money is missing.
+# to
+en The fireworks were seen from far away.
+# to
+en The doors stay open until the last visitor has seen it.
+# to
+en Some stay on board and ride back at once.
+# to
+en The seats at the window are always taken first.
+# to
+en In the office somebody opened a bottle.
+# to
+en The next plan hangs on the wall already.
 # to
 en {1} industries are being built.
 # to
@@ -7302,6 +7420,10 @@ en What gives points, and what is missing
 # to
 en Finish
 # to
+en High scores
+# to
+en The best results of all games on this computer
+# to
 en Brought in all years
 # to
 en Best year: {1}
@@ -7331,6 +7453,10 @@ en Best of all games
 en This is the first game that ends.
 # to
 en Year
+# to
+en No game has ended yet.
+# to
+en A game comes into this list after its last year, or when the company is bankrupt. The last year is one of the rules of a new game.
 # to
 
 # Ui console
