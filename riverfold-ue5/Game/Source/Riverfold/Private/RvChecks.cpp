@@ -1168,17 +1168,9 @@ void ARvPlayer::PressChecks(float Delta)
 					Do([Note, k] { Note(FString::Printf(TEXT("from the loading picture to the menu%s: the longest frame took %.0f ms"), Of[k], Run().High)); }); // The number in the corner also counts the frame that wrote the picture before.
 					Do([this, Check] { Check(bMenu, TEXT("the menu lies open")); });
 					Snap(*(FString(TEXT("menu")) + Of[k]));
-					/* The credits, over them what each player accepts, and closed again. */
-					for (const auto& [Name, Menu] : {TPair<const TCHAR*, int32>{TEXT("credits"), 13}, {TEXT("before-you-play"), 22}})
-					{
-						Do([this, Menu = Menu] { PressSheet({FBox2D(), ERvAct::Menu, Menu}); });
-						Wait(1);
-						Snap(*(FString(Name) + Of[k]));
-					}
-					Do([this, Check] { Check(bCredits && bTerms, TEXT("the credits and the sheet over them were there")); PressSheet({FBox2D(), ERvAct::Menu, 13}); });
 					struct FScreen { const TCHAR* Name; int32 Menu; rvui::Window Which; };
 					for (const FScreen& Each : {FScreen{TEXT("new-game"), 1, rvui::Window::NewGame}, {TEXT("scenarios"), 18, rvui::Window::Tales}, {TEXT("lessons"), 19, rvui::Window::Lessons}, {TEXT("help"), 17, rvui::Window::Help},
-						{TEXT("languages"), 10, rvui::Window::Languages}, {TEXT("saves"), 6, rvui::Window::Saves}, {TEXT("play-together"), 7, rvui::Window::Play}, {TEXT("scores"), 16, rvui::Window::Scores}, {TEXT("settings"), 12, rvui::Window::Settings}})
+						{TEXT("languages"), 10, rvui::Window::Languages}, {TEXT("saves"), 6, rvui::Window::Saves}, {TEXT("play-together"), 7, rvui::Window::Play}, {TEXT("scores"), 16, rvui::Window::Scores}, {TEXT("settings"), 12, rvui::Window::Settings}, {TEXT("credits"), 13, rvui::Window::Credits}})
 					{
 						const FString Name = FString(Each.Name) + Of[k];
 						Do([this, Menu = Each.Menu] { PressSheet({FBox2D(), ERvAct::Menu, Menu}); });
@@ -1189,6 +1181,15 @@ void ARvPlayer::PressChecks(float Delta)
 						Do([this] { CloseUi(); });
 						Wait(0.2);
 					}
+					/* The other pages of the credits. */
+					for (const TCHAR* Name : {TEXT("credits-music"), TEXT("credits-sounds"), TEXT("before-you-play")})
+					{
+						Do([this] { if (!Shows(rvui::Window::Credits)) PressSheet({FBox2D(), ERvAct::Menu, 13}); });
+						Do([this] { const int32 Is = Panes.IndexOfByPredicate([](const FPane& P) { return P.Ask.window == rvui::Window::Credits; }); if (Is >= 0) { rvui::Ask Next = Panes[Is].Ask; Next.tab++; Next.from = 0; OpenUi(Next, Is, true); } });
+						Wait(1);
+						Snap(*(FString(Name) + Of[k]));
+					}
+					Do([this] { CloseUi(); });
 				}
 				/* From the show behind the menu back to the game of the player: everything that differs is made again. */
 				Until(60, [this] { return World->Loop().Shows(); });

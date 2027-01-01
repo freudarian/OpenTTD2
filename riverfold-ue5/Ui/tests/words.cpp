@@ -77,7 +77,7 @@ static std::vector<TextAt> AllTexts(const World &w, int part, int parts, std::ve
 		Sheet menu = Make(EMPTY, a);
 		if (!part) Texts(menu, [&](std::string &t, const char *place) { if (std::strcmp(place, "width") && seen.insert(t + "\t" + place).second) out.push_back({t, place, int(a.window)}); });
 	}
-	if (!part) for (Window n : {Window::NewGame, Window::Settings, Window::Languages, Window::AddOns}) for (int tab = 0; tab < 8; tab++) { // The windows of the main menu.
+	if (!part) for (Window n : {Window::NewGame, Window::Settings, Window::Languages, Window::AddOns, Window::Credits}) for (int tab = 0; tab < 8; tab++) { // The windows of the main menu.
 		static const Shelf EMPTY;
 		Ask a = ask; a.window = n; a.tab = tab;
 		Sheet s = Make(EMPTY, a);

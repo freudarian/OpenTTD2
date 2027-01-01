@@ -43,6 +43,7 @@ enum class Window : uint16_t {
 	Scores = 222,                          ///< The best results of all games. Only from the shelf: see game.h.
 	History = 224,                         ///< The book that the company writes by itself. Ask::about: of which company, 0 the own one. Ask::tab: 0 the first page, then each year.
 	Medals = 225,                          ///< Achievements: see medals.h. In the main menu too, from the shelf.
+	Credits = 226,                         ///< Who made what comes from others, and what the player agreed to. Only from the shelf: see game.h.
 	Finds = 223,                           ///< What can be found on the web. Only from Finds::Make: see finds.h.
 	/* 300 to 399: tools and their panels. See tools.h. */
 	AddOrders = 318,                       ///< Orders with the tool to click on stops in the hand: see tools.h.
@@ -353,6 +354,7 @@ struct Cell {
 	std::optional<Ride> ride;              ///< In a table before the text, in place of the icon. In facts large above all of them.
 	double share = -1;                     ///< 0 to 1: a bar behind or below the text. Below 0: none.
 	std::string tip;
+	bool exact = false;                    ///< The same in every language: a title, or words that a licence asks for. `text` is never translated.
 	uint64_t key = 0;                      ///< In a strip: what it is.
 	bool picked = false;
 	bool gap = false;                      ///< In a strip: a place between two things, where the picked ones can go. Small, or shown when something is dragged there.

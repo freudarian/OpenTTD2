@@ -8693,6 +8693,72 @@ en Type help, or press the key again to close this
 en Older lines. Page Down goes back
 # to
 
+# Ui credits
+en Letters in windows
+# to
+en Nunito
+# to
+en The Nunito Project Authors
+# to
+en SIL OFL 1.1
+# to
+en Letters on signs
+# to
+en Bevan
+# to
+en The Bevan Project Authors
+# to
+en Secret lines between players
+# to
+en Monocypher
+# to
+en Loup Vaillant, Michael Savage, Fabio Scotoni
+# to
+en CC0 1.0
+# to
+en Names of towns, a selection
+# to
+en CC BY 4.0
+# to
+en Also in the game
+# to
+en What
+# to
+en License
+# to
+en Source
+# to
+en Changed for the game: made equally loud, the loudest peaks made softer, silence at the ends cut off, and saved as Ogg Vorbis.
+# to
+en Licensed under Creative Commons: By Attribution {1}
+# to
+en Music
+# to
+en These recordings by others were cut, made even in loudness, turned into loops and mixed for the game.
+# to
+en Recording
+# to
+en Credits
+# to
+en What the game is made with
+# to
+en Who made the songs
+# to
+en Sound
+# to
+en Sounds
+# to
+en Who recorded the sounds
+# to
+en Rules
+# to
+en Before you play
+# to
+en What you agreed to
+# to
+en A click on a license or a source opens its page in your browser.
+# to
+
 # Ui drag
 en Group
 # to
@@ -9054,8 +9120,6 @@ en {1}.png
 # to
 en Choose it under "From a picture" in a new game.
 # to
-en Music
-# to
 en {1}.mp3
 # to
 en It plays with your own songs.
@@ -9200,15 +9264,11 @@ en {1}, {2} (you have {3})
 # to
 en {1} (you have {2})
 # to
-en License
-# to
 en Needs
 # to
 en Use it
 # to
 en Something is wrong with this: tell it on the page of Riverfold
-# to
-en Rules
 # to
 en What may be in this list
 # to
@@ -11334,8 +11394,6 @@ en Choose a thing
 # to
 en How long each part of the game takes
 # to
-en What
-# to
 en Owner
 # to
 en Nobody
@@ -11679,8 +11737,6 @@ en Ctrl+Comma
 en Talk with the other players
 # to
 en Enter
-# to
-en Credits
 # to
 en Who made the sounds and the music
 # to
@@ -12960,8 +13016,6 @@ en The music is off.
 # to
 en The next song
 # to
-en Sound
-# to
 en Muted
 # to
 en Hear the music again, as loud as before
@@ -13121,8 +13175,6 @@ en Riverfold contains Unreal Engine and Epic Online Services of Epic Games. For 
 en Only if you say yes to Epic's relay, Epic sees your internet address and with whom you play.
 # to
 en Rights that the law of your country gives you stay yours.
-# to
-en Before you play
 # to
 en I agree
 # to
@@ -13639,8 +13691,6 @@ en Copies from the rules what the picture needs
 en Going on to a step
 # to
 en Shows the next step of the rules
-# to
-en Sounds
 # to
 en Which sounds are near, and how loud
 # to
@@ -18059,18 +18109,6 @@ en {1} new in the chat
 en {1} fps   longest {2} ms   Lumen on
 # to
 en {1} fps   longest {2} ms   Lumen off
-# to
-en Sounds in Riverfold
-# to
-en These recordings by others were cut, made even in loudness, turned into loops and mixed for the game.
-# to
-en Music in Riverfold
-# to
-en Letters: Nunito by The Nunito Project Authors and Bevan by The Bevan Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts
-# to
-en Encryption between players: Monocypher by Loup Vaillant, Michael Savage and Fabio Scotoni, in the public domain (CC0 1.0), https://monocypher.org
-# to
-en Names of towns: a selection from GeoNames, https://www.geonames.org, CC BY 4.0, https://creativecommons.org/licenses/by/4.0
 # to
 
 # Game RvReports

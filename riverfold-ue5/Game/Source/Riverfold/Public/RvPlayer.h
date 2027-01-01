@@ -108,8 +108,6 @@ public:
 	UPROPERTY() TObjectPtr<ARvWorld> World;
 	int32 Tool = RvLook;
 	double Radius = 45, Strength = 1;
-	bool bCredits = false; ///< The list of recordings by others.
-	bool bTerms = false;   ///< Over it: what each player accepted, to read again.
 	bool bHelp = true, bFollow = false, bHasPoint = false, bTest = false, bLoading = false;
 	float Loaded = 0;                  ///< From 0 to 1.
 	void ChooseQuality(float Delta);   ///< Looks which quality this computer can show, while Display::choose is on.
