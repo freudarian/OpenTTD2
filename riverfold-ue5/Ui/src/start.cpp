@@ -16,7 +16,7 @@ uint64_t KeyOf(const MapChoices &c)
 	uint64_t h = 1469598103934665603ull;
 	auto put = [&](uint64_t v) { h = (h ^ v) * 1099511628211ull; h ^= h >> 29; };
 	for (int64_t v : {int64_t(c.seed), int64_t(c.width), int64_t(c.depth), int64_t(c.relief), int64_t(c.roughness), int64_t(c.variety), int64_t(c.sea), int64_t(c.sea_sides), int64_t(c.rivers), int64_t(c.lakes), int64_t(c.wetlands),
-		int64_t(c.towns), int64_t(c.industries), int64_t(c.trees), int64_t(c.cities), int64_t(c.climate), int64_t(c.snow), int64_t(c.desert), int64_t(c.names), int64_t(c.first_year), int64_t(c.empty), int64_t(c.rules)}) put(uint64_t(v));
+		int64_t(c.towns), int64_t(c.industries), int64_t(c.trees), int64_t(c.cities), int64_t(c.climate), int64_t(c.snow), int64_t(c.desert), int64_t(c.names), int64_t(c.first_year), int64_t(c.empty), int64_t(c.rules), int64_t(c.spread), int64_t(c.town_number), int64_t(c.site_number)}) put(uint64_t(v));
 	if (c.picture) { put(uint64_t(c.picture->width)); put(uint64_t(c.picture->height)); put(uint64_t(c.picture->highest)); put(c.picture->sea_level); put(c.picture->turns); for (size_t i = 0; i < c.picture->grey.size(); i += 1 + c.picture->grey.size() / 4096) put(c.picture->grey[i]); }
 	return h;
 }

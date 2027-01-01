@@ -41,6 +41,20 @@ static void Play(World &w, Random &r, int times, int steps)
 	}
 }
 
+/** The choices of the map that came with version 18. Without them a loaded game would stand on other land. */
+static void TestChoices()
+{
+	MapChoices c;
+	c.seed = 5; c.width = c.depth = 4; c.spread = Spread::Groups; c.town_number = 7; c.site_number = 11;
+	NewGame g;
+	g.map = MapPlan::Make(c, Threads);
+	World a(g, Threads);
+	std::string why;
+	const std::unique_ptr<World> b = Unpack(SaveNow(a), Threads, why);
+	Check(b && b->Digest() == a.Digest() && b->Map()->Digest() == a.Map()->Digest(), "a world with towns in groups comes back " + why);
+	if (b) Check(b->Map()->Choices().spread == Spread::Groups && b->Map()->Choices().town_number == 7 && b->Map()->Choices().site_number == 11, "with its choices");
+}
+
 static void TestExact()
 {
 	const NewGame game = SmallGame(12, 4);
@@ -371,7 +385,7 @@ static void TestSettings()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"exact", TestExact}, {"damage", TestDamage}, {"greedy", TestGreedy}, {"files", TestFiles}, {"large", TestLarge}, {"older", TestOlder}, {"rich", TestRich}, {"settings", TestSettings}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"exact", TestExact}, {"choices", TestChoices}, {"damage", TestDamage}, {"greedy", TestGreedy}, {"files", TestFiles}, {"large", TestLarge}, {"older", TestOlder}, {"rich", TestRich}, {"settings", TestSettings}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

@@ -83,12 +83,13 @@ The heights go on for 1,024 m beyond the map. Further out the last ones would re
 
 ## Look at a map without the game
 
-`rv_map FILE.ppm seed=7 size=8 relief=1 climate=0` draws one. `at=X,Y,METRES` shows a part from near by. All words are at the top of `Sim/tools/map_picture.cpp`.
+`rv_map FILE.ppm seed=7 size=8 relief=1 climate=0` draws one. `at=X,Y,METRES` shows a part from near by. `rv_worlds NAME size=8 seeds=8 full=1` measures instead: how far towns lie from each other, how far cargo has to go, and how long the world takes. All words are at the top of `Sim/tools/map_picture.cpp`.
 
 ## Chosen by us
 
 - Sizes: 2 to 32 km for each side. On small maps the highest mountains are lower, because they would not fit.
 - Large cities have 4,000 people or more at the start, hamlets fewer than 200. An 8 km map has about 13 towns and a 32 km map about 90.
+- **Towns in groups** (`MapChoices::spread`, off as standard): one town in about twelve is the middle of a group, the largest ones first and far from each other. The others go round these in turn, within about 4 km and on the same piece of land, and one in eight stays alone. On 32 km half of the towns over 800 people have the next such town within 2.3 km, otherwise 3.8 km. Maps with towns everywhere are made exactly as before, so `rules` stays 9. `town_number` and `site_number` ask for as many as there is room for, up to 400 and 800.
 - Snow and desert are shares of the land. The snow line follows from them. Some of the towns with 300 people or more stand there on purpose (half the share of such land), because only they need food and water. Maps with `rules` below 4 have hardly any.
 - Since `rules` 9 small woods, lines of trees along old borders and groups on river banks stand in open land (`Woods::Chance`): about a quarter more trees. Older saved games keep their trees.
 - Flat worlds have low ridges, larger woods, more small lakes, and mines where the land is highest. The snow on level land has a soft edge. Coasts are smooth, ordinary or ragged, by chance. Towns look for level ground, and villages for land where nobody lives yet. All this since `rules` 7: older saved games keep their land. Measured on 40 worlds of 8 km: 3 of 525 towns with most of their ground steeper than 8% (before: 10 of 538), and flat ones have about 27 industries (before: 23).

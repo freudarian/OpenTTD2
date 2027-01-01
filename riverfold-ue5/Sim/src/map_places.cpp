@@ -290,7 +290,7 @@ void MapMaker::PlaceSites()
 {
 	MapPlan &m = this->plan;
 	const MapChoices &c = m.choices;
-	if (c.empty || (c.industries == Amount::None && c.site_wishes.empty())) return;
+	if (c.empty || (c.industries == Amount::None && !c.site_number && c.site_wishes.empty())) return;
 	double km = std::sqrt(m.half.x * m.half.y * 4 / 1e6), many = c.industries == Amount::Few ? 0.5 : c.industries == Amount::Normal ? 1 : 1.9;
 	int total = std::max(5, int(many * (3 + 2.6 * km + 0.075 * km * km)));
 	if (c.site_number) total = c.site_number;
@@ -307,7 +307,7 @@ void MapMaker::PlaceSites()
 	static const int MILD[] = {20, 6, 6, 20, 0, 16, 14, 7, 7, 4}, NORTH[] = {22, 6, 7, 14, 0, 22, 14, 6, 6, 3}, SOUTH[] = {18, 6, 10, 10, 16, 14, 13, 6, 3, 4};
 	const int *share = c.climate == Climate::North ? NORTH : c.climate == Climate::South ? SOUTH : MILD;
 	double area = m.half.x * m.half.y * 4;
-	if (c.industries == Amount::None) return;
+	if (c.industries == Amount::None && !c.site_number) return;
 	std::vector<double> owed(size_t(Use::COUNT), 0);
 	std::vector<int> placed(size_t(Use::COUNT), 0);
 	/* Always the use that waits longest, so that small maps have a mix as well. */

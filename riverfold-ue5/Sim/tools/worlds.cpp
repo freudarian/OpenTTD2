@@ -18,7 +18,7 @@ int main(int argc, char **argv)
 		else if (key == "cities") c.cities = uint8_t(v); else if (key == "snow") c.snow = uint8_t(v); else if (key == "desert") c.desert = uint8_t(v); else if (key == "spread") c.spread = Spread(v); else if (key == "number") c.town_number = uint16_t(v); else if (key == "works") c.site_number = uint16_t(v);
 	}
 	std::vector<double> nearest, large, ways;
-	int towns = 0, near3 = 0, lone = 0, others = 0, made = 0, producers = 0, reached = 0, none = 0;
+	int towns = 0, near3 = 0, lone = 0, others = 0, made = 0, producers = 0, reached = 0, none = 0, nowhere = 0;
 	std::map<std::string, int> missing;
 	double plan_ms = 0, world_ms = 0;
 	for (int s = first; s < first + seeds; s++) {
@@ -26,11 +26,11 @@ int main(int argc, char **argv)
 		double t = Now();
 		auto m = MapPlan::Make(c, Threads);
 		plan_ms += Now() - t;
-		/* Pieces of land, on a grid of 64 m. */
+		/* Pieces of land, on a grid of 64 m. A river is no border: a bridge crosses it, also where its bed lies below the sea. */
 		const Vec2 half = m->Half();
 		const int w = int(half.x * 2 / 64), h = int(half.y * 2 / 64);
 		std::vector<int> land(size_t(w) * h, -1), todo;
-		for (int k = 0; k < w * h; k++) if (m->Height((k % w + .5) * 64 - half.x, (k / w + .5) * 64 - half.y) >= 0) land[size_t(k)] = -2;
+		for (int k = 0; k < w * h; k++) if (const Vec2 p{(k % w + .5) * 64 - half.x, (k / w + .5) * 64 - half.y}; m->Height(p.x, p.y) >= 0 || m->RiverDistance(p.x, p.y) < 130) land[size_t(k)] = -2;
 		int pieces = 0;
 		for (int from = 0; from < w * h; from++) if (land[size_t(from)] == -2) {
 			land[size_t(from)] = pieces; todo.push_back(from);
@@ -57,13 +57,13 @@ int main(int argc, char **argv)
 			const bool sea = UseOf(i.kind) == Use::Offshore; // By ship.
 			for (auto &[n, o] : all) if (n != id && SlotsOf(o.kind).In(k) >= 0 && (sea || on(p) == on(o.site->Middle()))) best = std::min(best, (o.site->Middle() - p).Length());
 			if (SpecOf(k).town) for (auto &[n, q] : world.Cities()->list) if (sea || on(p) == on(q.Centre())) best = std::min(best, (q.Centre() - p).Length());
-			none += best > 1e8; if (best > 1e8) missing[std::string(SpecOf(i.kind).name) + ":" + SpecOf(k).name]++; producers++; reached += best < 15000; ways.push_back(best);
+			none += best > 1e8; if (best > 1e8) { bool sea_only = false; for (auto &[n, o] : all) sea_only |= n != id && SlotsOf(o.kind).In(k) >= 0; nowhere += !sea_only && !SpecOf(k).town; } if (best > 1e8) missing[std::string(SpecOf(i.kind).name) + ":" + SpecOf(k).name]++; producers++; reached += best < 15000; ways.push_back(best);
 		}
 	}
 	auto part = [](std::vector<double> &v, double q) { if (v.empty()) return 0.0; std::sort(v.begin(), v.end()); return v[std::min(v.size() - 1, size_t(q * double(v.size())))] / 1000; };
 	std::printf("%-22s towns %5.1f  next town km: half %4.1f  9 of 10 %6.1f  within 3 km %3d%%  between towns over 800: %4.1f, %4.1f  lone %4.1f%%  others within 5 km %4.1f  places %5.1f  map %5.0f ms", argv[1], double(towns) / seeds, part(nearest, .5), part(nearest, .9), 100 * near3 / std::max(1, towns), part(large, .5), part(large, .9), 100.0 * lone / std::max(1, towns), double(others) / std::max(1, towns), double(made) / seeds, plan_ms / seeds);
 	if (full) std::printf("  cargo to a buyer km: half %4.1f  9 of 10 %6.1f  within 15 km %3d%%  world %6.0f ms", part(ways, .5), part(ways, .9), 100 * reached / std::max(1, producers), world_ms / seeds);
-	if (full) { std::printf("  without any buyer %2d%%", 100 * none / std::max(1, producers)); for (auto &[what, n] : missing) std::printf(" %s %d", what.c_str(), n); }
+	if (full) { std::printf("  over water only %4.1f%%, nowhere %4.1f%%", 100.0 * (none - nowhere) / std::max(1, producers), 100.0 * nowhere / std::max(1, producers)); for (auto &[what, n] : missing) std::printf(" %s %d", what.c_str(), n); }
 	std::printf("\n");
 	return 0;
 }

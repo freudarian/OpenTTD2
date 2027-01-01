@@ -64,8 +64,9 @@ struct MapChoices {
 	Amount rivers = Amount::Normal, lakes = Amount::Normal, wetlands = Amount::Normal;
 	Amount towns = Amount::Normal, industries = Amount::Normal, trees = Amount::Normal;
 	uint8_t cities = 255;          ///< How many towns are large. 255: what fits the size of the map.
-	Spread spread = Spread::Even;  ///< Proposal, not in saved games yet: see PlaceTowns.
-	uint16_t town_number = 0, site_number = 0; ///< So many, instead of `towns` and `industries`. 0: those decide. Not in saved games yet.
+	Spread spread = Spread::Even;
+	static constexpr int MOST_TOWNS = 400, MOST_SITES = 800; ///< More take too long to find a place for.
+	uint16_t town_number = 0, site_number = 0; ///< As many as there is room for, up to this number, instead of `towns` and `industries`. 0: those decide.
 	Climate climate = Climate::Mild;
 	uint8_t snow = 35;             ///< North: percent of the land with snow.
 	uint8_t desert = 35;           ///< South: percent of the land that is desert.
@@ -85,6 +86,7 @@ struct MapChoices {
 		a(s.seed, s.width, s.depth, s.relief, s.roughness, s.variety, s.sea, s.sea_sides, s.rivers, s.lakes, s.wetlands, s.towns, s.industries, s.trees);
 		a(s.cities, s.climate, s.snow, s.desert, s.names, s.first_year, s.town_wishes, s.site_wishes, s.empty);
 		a.Since(2, s.rules);
+		a.Since(18, s.spread); a.Since(18, s.town_number); a.Since(18, s.site_number);
 	}
 };
 
