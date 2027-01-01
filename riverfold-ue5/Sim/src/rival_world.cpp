@@ -1740,7 +1740,7 @@ void World::LookAfter(Rival &r, RivalLine &l)
 		int64_t has = 0, fits = 0;
 		for (const Hold &h : unit(first)->holds) { has += h.load.Amount(); fits += h.room; }
 		if (has * 2 > fits) this->Tell(r, l.kind, SkipTo{first, 1}); else this->Tell(r, l.kind, SendToDepot{first, true}); // What it waited for so long is still paid.
-		/* A look comes only every few months. One at a time, a long queue would eat up all that the line ever won. So a quarter of it goes too, from the front. */
+		/* One at a time, a long queue would eat up all that the line ever won. So a quarter of it goes too, from the front. */
 		std::sort(behind.begin(), behind.end());
 		if (!BothWays(l.cargo)) for (size_t i = 0; i < behind.size() / 4; i++) this->Tell(r, l.kind, SendToDepot{behind[i].second, true});
 		return;
