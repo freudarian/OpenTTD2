@@ -300,7 +300,7 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 ## Version 44, so far
 
-Open since 2027-01-01, not built in Unreal. **Saves are version 16**; those of 43 and older open (tried with a game of 43 and with full-2020). Games of 43 and 44 can't play together. **All assets again**, materials too: 1576 pieces, 68 of them once more as calm plants, so the last line must be "SAVED all 1705 files". A repair of 43 is made on top of f44050640, never from here.
+Open since 2027-01-01, not built in Unreal. **Saves are version 16**; those of 43 and older open (tried with a game of 43 and with full-2020). Games of 43 and 44 can't play together. **All assets again**, materials too: 1578 pieces, 68 of them once more as calm plants, so the last line must be "SAVED all 1707 files". A repair of 43 is made on top of f44050640, never from here.
 
 | What | Where | How to see it |
 | --- | --- | --- |
@@ -309,6 +309,10 @@ Open since 2027-01-01, not built in Unreal. **Saves are version 16**; those of 4
 | `-RvCardList`: what fills the card before and after the two long flights, in the log (build for tests) | the same | one run at Low: `-RvTest=card -RvQuality=0 -RvOpen=full-2020 -RvCardList` |
 | Shops, flats, offices, homes, towers, stations and factories look like the year in which they were built, in each world in its own way; villages have small shops of their own. Of the new homes about a third has a flat roof | [near.md](near.md), "Houses that show their decade" | `look 43-village`, `look 43-city`; `-RvOpen=rich` and full-2020; off with -RvNoPeriods and -RvNoVillageShops. Look at a station from before 1950, one from 1965 and one from 2005; in an older save all stations look like the year of that save |
 | Homes, shops, stations and factories of the cold, desert and rainforest worlds belong to their region | [look.md](look.md), "Buildings that belong to their region" | a street of each of the three worlds from 30 m, a city from 500 m and 3 km, people who go into a shop, a building site, and the wall between two neighbours of different heights: no holes, no walls without a house behind them. Off with -RvNoRegions. To measure: the cold world first, it has the most triangles |
+| Stations are modernised after 32 to 39 years when many people use them: about half become new, the others keep the old building and get a modern part. The square before them grows with the station and its town, in three sizes, and is paved anew every 25 years | [look.md](look.md), "Stations that become modern"; [stations.md](stations.md) | `-RvOpen=full-2020`, and let it run a month for the first squares: no grass or land through the paving, people walk around the fountain, lamps at night. Off with -RvNoRenewals and -RvNoSquares. To measure: a square of size 3 with and without it |
+| A station with an even number of tracks gets a building, beyond the outer track, with a covered bridge to the platform | [stations.md](stations.md) | build one with two tracks beside a road: the bridge stands on the platform and its stairs reach the building; people of a train use them |
+| Small woods, lines of trees and green river banks on new maps, about a quarter more trees | [maps.md](maps.md) | a new map from 300 m and 1 km. To measure: the same flight on a new map of 43 and of 44 |
+| Towns laid out for each world: closed rows in the desert, loose houses in yards in the cold, winding streets in the toy world. In the heart of a city an office or a tower may take the place of up to seven buildings | [towns.md](towns.md) | a new map of each world, from 300 m; a city after 50 years. Towns of older saves stay as they were |
 | Groups of bushes, ferns and tall grass behind the reeds of rivers and lakes | [near.md](near.md) | a river from 10 to 60 m; off with -RvNoLushBanks |
 | Cities in far fewer pieces: bays that are alike are one large piece | the same, "The rest of the town in large pieces" | the same picture with and without -RvNoPanels, and a flight at 1 to 3 km over the largest city: the order of measuring is in near.md |
 | Lakes keep their real shore from afar, towns end in groves and gardens, quays have goods | [look.md](look.md), "The ten weakest places" | `look 42-whole-line` and `look 42-village`; off with -RvNoLakeShores and -RvNoOutskirts. A river that flows into a lake, from 300 m and 5 km |
@@ -317,9 +321,12 @@ Open since 2027-01-01, not built in Unreal. **Saves are version 16**; those of 4
 | The first truck, the Donkey, costs 20,000 and 4,000 a year and carries 8 tonnes, at 28 km/h as before (rules only) | [balance.md](balance.md), "The first truck" | a new game from 1925: the window where trucks are bought |
 | "Five more" in the window of a vehicle buys five at once with the same orders; the depot opens, and "Start all" sends them off (windows only) | [windows.md](windows.md) | the window of a truck: the button and its words fit, also at 1920 x 1080 |
 | A vehicle long without service goes to any depot; all tracks before a station with eight platforms can be built; a model that is not for sale any more is news once a year; rivals thin out a long queue of trucks (rules only) | [trains.md](trains.md), [rivals.md](rivals.md) | by hand: eight platforms side by side, and a track to each |
+| Trains that stand face to face are news again each year, with how long it lasts and how many wait behind them; "21 trains lost money last year" names the line that loses the most (rules only) | [trains.md](trains.md) | the news of a late world, `-RvOpen=full-2020` |
 | A server too looks which guests could go on as the host; "Let the others find you" asks first and says that the computer listens from then on and that Windows may ask about its firewall (rules and windows only) | [multiplayer.md](multiplayer.md) | the window Play in a game with a guest: the longer question fits |
 
-Not in it yet: stations that become modern, and their squares.
+With the real mouse: `dev.sh checks stocks` clicks on "Real stocks" and then on "Take everything" in the window New game, starts a small game with each, and looks whether the game has that choice. It is also in `dev.sh checks`.
+
+A game that an earlier state of 44 saved (386ef6dd0 to dbaa46de4) does not open here: the number is the same, the parts are more.
 
 ## Version 43
 

@@ -3,6 +3,7 @@
 // A town looks for an empty place that no street reaches yet, and draws a street to it from the nearest one. It goes on
 // until it meets another street, if there is one ahead. So the town fills up like a leaf with veins: blocks where there
 // is room, and few dead ends. The plan itself is the same as for a player, with the same limits.
+#include "rv/station.h"
 #include "rv/town.h"
 
 namespace rv {
@@ -27,6 +28,11 @@ static bool Fine(const TownLand &w, const Plan &plan)
 	if (bridge * plan.length / double(plan.state.size()) > 36) return false;
 	if (plan.radius < 24) return false;
 	for (uint32_t id : plan.fresh) if (!plan.after->GetEdge(id)->crossings.empty() && !w.rules.crossings) return false;
+	/* Not over the square of a station. */
+	if (w.around && w.around->layout) for (uint32_t id : plan.fresh) {
+		const Edge &e = *plan.after->GetEdge(id);
+		for (auto &[n, s] : w.around->layout->slabs) if (s.square && (s.HallAt().XY() - e.path.At(e.Length() / 2)).Length() < e.Length() / 2 + 60) for (Vec2 q : e.line) if (s.OnSquare(q, RulesOf(e).side + 0.3)) return false;
+	}
 	/* Its bank must not bury the house next to it. */
 	for (uint32_t id : plan.fresh) {
 		const Edge &e = *plan.after->GetEdge(id);
@@ -161,6 +167,8 @@ bool PlanStreet(const TownLand &w, TownData &town, double reach, Plan &out)
 		d.straight = regular;
 		/* The kind of street that a player wished for here. */
 		for (const District &wish : w.districts) if (wish.road && wish.Has((a + b) * 0.5)) d.road = SpecOf(RoadKind(wish.road - 1)).from <= w.year ? RoadKind(wish.road - 1) : RoadKind::Street;
+		/* Side streets in the desert are narrow. What goes on from a wider one stays as wide. */
+		if (town.lay == TownLay::Desert && d.road == RoadKind::Street && !(ahead && e.road == RoadKind::Street)) d.road = RoadKind::Lane;
 		if (!regular && !ahead) { Vec2 out_way = Way(Atan2(way.y, way.x) + wobble * (town.lay == TownLay::Toy ? 1.5 : 0.5)); d.has_dir = true; d.dx = Mm(a.x + out_way.x * 40); d.dy = Mm(a.y + out_way.y * 40); }
 		/* In the toy world a street that goes on winds as well. */
 		if (ahead && town.lay == TownLay::Toy) { const Vec2 on = w.net.GetEdge(w.net.GetNode(node)->edges[0])->Away(node) * -1; d.has_dir = true; d.dx = Mm(a.x + on.x * 40); d.dy = Mm(a.y + on.y * 40); }

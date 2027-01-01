@@ -366,9 +366,9 @@ The real pictures of 39 to 42 held beside the chosen ones ("Warm miniature", riv
 | 4 | Dust and dirt too weak, pavements too clean | look-42-worn | in 43 |
 | 5 | Dark blue band at the horizon | look-40-sea-low | in 42 |
 | 6 | Fields without hedges, rows too wide and straight | real-40-03, real-40-07 | in 42 and 43 |
-| 7 | Tracks lie in the land like a ruler: no fence, no shrubs, no poles beside them | real-40-03, real-40-03b | idea, asked |
-| 8 | River banks are bare behind the strip of reeds and stones | real-40-05, real-40-04 | idea, asked |
-| 9 | From 300 m and higher the land is large even green with few trees | real-40-06, look-42-whole-line | idea, asked |
+| 7 | Tracks lie in the land like a ruler: no fence, no shrubs, no poles beside them | real-40-03, real-40-03b | open: a matter of taste, for Joris |
+| 8 | River banks are bare behind the strip of reeds and stones | real-40-05, real-40-04 | built for 44, `-RvNoLushBanks`; the trees by the maps thread |
+| 9 | From 300 m and higher the land is large even green with few trees | real-40-06, look-42-whole-line | for 44: small woods and lines of trees, by the maps thread |
 | 10 | Ribs in steep slopes at an angle to the grid | look-39 | maps thread |
 
 **The lakes** (`BuildWater`, `PullForward(true)` of M_River). Narrow water moves a little towards the camera in the material, 0.6% of the distance, so that coarse land never covers it. The water of a lake is made of whole squares of 32 m that go on below its banks, so the same step lifted their edges above a shore that is only one or two metres high. Lakes now have black points and stay where they are; rivers, canals and floods have white ones and move as before. The materials must be made again, together with the code. To look at: a lake from 300 m, 1 km and 5 km, with and without the switch, and a river that flows into it.
@@ -400,3 +400,16 @@ Sources: Wikipedia, "Loft (building)" (logs, outer galleries); RIBA Journal on t
 **What was needed to switch it on.** `TopOf` measures the real walls (`LocalTop`, 5 microseconds), so a house has windows above a lower neighbour and none behind it. Every building has a door that `IsFrontDoor` knows: many of the cold world had a porch before a closed wall. Upper floors of wood have boards without the low wall of stones. Windows of buildings of more than three floors stand above each other, so closed walls and equal bays become one piece. **1576 pieces in all, all assets again.** The counts are in Docs/near.md, "Cities of the other worlds".
 
 To look at in Unreal: a street of each of the three worlds from 30 m, a city from 500 m and 3 km, people who go into a shop, a building site, a station and a factory, and the walls between two neighbours of different heights.
+
+## Stations that become modern (for 44)
+
+Joris, 2027-01-01: squares grow and become modern, also where there is no free room; stations "hyper modern", but also "keep the old basics and add modern things to it". Picture: project files, `riverfold-art/unreal-life/station-square-through-the-years.png`, drawn with the code in `prototype-station-squares/` beside it.
+
+- The rules keep when a station was built (`Slab.year`), when it was modernised (`renewed`), the size of its square (`square`) and when that was paved (`square_year`). The models only draw what these say.
+- `KeepsOldStation(id)`: about half become all new, the others keep their old building and get a part of concrete (until 1985), of glass (until 2010) or below a roof like a wave. That part takes the place of the lower wing (`RenewedStation`). One number decides the share: the `.5` in `KeepsOldStation`.
+- Since 2010 new town and village stations have the roof like a wave; in the cold, the desert and the rainforest half of them, the other half stays in the way of its region.
+- Squares (`CourtArt::size`, `year`): small stones, trees with round seats and a fountain or statue until 1950; large slabs in two tones, rows of trees and a clock until 1985; then long strips, hills of grass with a rim to sit on, tables, water jets and stands for bicycles.
+- Switches: `-RvNoRenewals` (buildings), `-RvNoSquares` (only the small square of before). `-RvNoCourts` leaves out all squares.
+- The game: `CourtOf` and `AddPlatform` in RvHomes.cpp, people on the squares in `AddLife`, no grass on them in `GrowGrass` and the block of `StationsChanged` in RvWorld.cpp.
+- To look at in Unreal: a station with each size of square on a slope (no grass or land through the paving), a station before and after its renewal, its doors and steps, people who walk around the fountain, lamps at night, and the frame time beside a square of size 3 with and without `-RvNoSquares`.
+- Cost, counted: a square of size 1 is 13 to 20 pieces and 0.1 to 0.2 M triangles, size 2 is 41 to 50 and 0.2 to 0.4 M, size 3 is 58 to 99 and 0.3 to 0.6 M, all before Nanite leaves out what is small. The hall with the roof like a wave has 9,900 triangles.

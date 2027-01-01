@@ -189,8 +189,9 @@ namespace piece {
 		NORTH_GABLE, NORTH_GABLE_GLASS, NORTH_GALLERY, NORTH_PORCH, NORTH_SPIRE, ARCADE, WIND_TOWER, SUN_GRID, CLAUSTRA, LOUVRES, SUN_FINS, GREEN_EDGE, PLAIN_BLOCK, ///< Buildings that belong to their region: see local.h. The last one is 1 m in each direction.
 		NORTH_BOARDS, NORTH_PANE, ///< A bay of the upper floors, without the low wall of stones of WOOD_BLANK. The closed one may be stretched over some floors.
 		BOARDS_PANE_TALL, BOARDS_PANE_HIGH, LOUVRES_SIX, LOUVRES_TALL, CLAUSTRA_SIX, CLAUSTRA_TALL, SUN_GRID_SIX, SUN_GRID_TALL, SUN_FINS_SIX, SUN_FINS_TALL, GREEN_PAIR, ADOBE_WINDOW_TALL, HUT_BLANK_TALL, ///< Bays of those buildings that are alike, in one piece: see PanelKinds.
+		STATION_WAVE, STATION_WAVE_PART, ///< Hall of our time below a roof like a wave, for a whole station and for a third of it. See station.h.
 		BODY_KINDS = 19,
-		BODY_CHEST = HUT_BLANK_TALL + 1, BODY_HEAD = BODY_CHEST + BODY_KINDS, ///< The same people in two, for near the camera. Plus BodyKind().
+		BODY_CHEST = STATION_WAVE_PART + 1, BODY_HEAD = BODY_CHEST + BODY_KINDS, ///< The same people in two, for near the camera. Plus BodyKind().
 		COUNT = BODY_HEAD + BODY_KINDS
 	};
 	/** Foundation for a wall that shows `down` metres above the land. From 1.3 m it is still over two pixels where small things end at Low, 1,750 m away. */

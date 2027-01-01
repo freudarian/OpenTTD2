@@ -384,7 +384,7 @@ std::vector<Noted> Ears::Listen(const World &w, const Listener &l)
 			if (t.caller.total < now_told) now_told = 0;
 			if (t.caller.phase != Caller::Phase::Unloading && t.caller.total > now_told) { add(Sound::Till, p, 0.4 + 0.6 * Clamp01(double(t.caller.total - now_told) / 3000000), t.caller.total - now_told); now_told = t.caller.total; }
 		}
-		if (fresh(t.left) && t.state == TrainState::Driving && leaves != Sound::COUNT) add(leaves, p, 0.6, 0, 0, call);
+		if (fresh(t.left) && (t.state == TrainState::Driving || t.state == TrainState::Turning) && leaves != Sound::COUNT) add(leaves, p, 0.6, 0, 0, call);
 		if (t.state == TrainState::Broken) { still.insert(t.id); if (!this->broken.contains(t.id)) add(Sound::Defect, p, 0.9); }
 	};
 	for (auto &[id, t] : w.Rail()->trains) if (!t.cars.empty() && t.Moves()) unit(t, w.Rail()->HeadOf(t), VoiceOf(TrainModels()[t.cars[0].model]) == Sound::Steam ? Sound::Whistle : Sound::Horn, CallOf(TrainModels()[t.cars[0].model], id));

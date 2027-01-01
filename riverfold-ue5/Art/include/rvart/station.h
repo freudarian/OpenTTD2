@@ -46,7 +46,10 @@ struct StationArt {
 	bool dry = true;            ///< In Clime::Hot: whether it is a desert, and not a jungle.
 	int year = 0;               ///< In which it was built. Since 1950, and again since 1985, halts, village and town stations look like their time. 0: as before. Not in the toy world, and needs `varied`.
 	bool local = false;         ///< As TownArt::local.
+	int renewed = 0;            ///< In which it was last modernised, or 0. See KeepsOldStation. Not in the toy world, and needs `varied`.
 };
+/** Whether a station that is modernised keeps its old building and gets a part of glass or concrete, and does not become all new. */
+bool KeepsOldStation(uint64_t station);
 /** A colour for ironwork and signs that fits a station. Give it to its building and all its platforms. */
 V3 StationAccent(uint64_t station, Clime clime);
 /** The building with its clocks, signs, lamps and flags. The hands of the clocks point up. Safe on any thread. */
@@ -69,9 +72,13 @@ struct CourtArt {
 	V3 accent = Rgb(0x2F6B5E);
 	Clime clime = Clime::Mild;
 	bool dry = true;
+	int size = 0;               ///< 0: the small one above. 1 to 3: 8 x 21, 16 x 32 and 26 x 46 m, which CourtFit() sets.
+	int year = 0;               ///< Of its paving, lamps and plants: as before 1950, before 1985, or after.
+	double Up() const { return this->size > 0 ? .11 : .07; } ///< Its paving above the land. A large one lies over more bends of the land.
 	std::vector<V3> path;       ///< The middle of the path from its edge to the road, seen from `frame`. May be empty.
 	SafeFunction<double(double x, double y)> ground; ///< Height of the land, seen from `frame`.
 };
+void CourtFit(CourtArt &court); ///< Sets x0, x1 and half for its size.
 Shape PaveCourt(const CourtArt &court);
 TownLook BuildCourt(const CourtArt &court);
 

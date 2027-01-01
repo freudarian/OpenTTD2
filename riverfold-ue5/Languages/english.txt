@@ -3280,6 +3280,8 @@ en Footpath
 # to
 en Cycle path
 # to
+en Narrow lane
+# to
 en Plain track
 # to
 en Electric track
@@ -14933,8 +14935,6 @@ en raising and lowering land
 en drawing roads and tracks
 # to
 en back over the region
-# to
-en rhi.DumpResourceMemory 60
 # to
 en Canal   (K: back to roads)
 # to

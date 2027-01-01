@@ -1479,7 +1479,11 @@ const art::CourtArt& FBuilder::CourtOf(const Slab& S, const FRvMoment& Now)
 	};
 	Out.bCourt = true; // Also when there is no room now.
 	double Half = 0;
-	for (const auto& [Deep, Wide] : {std::pair{12.6, 10.5}, std::pair{12.6, 7.4}, std::pair{9.6, 7.4}})
+	/* The rules keep the ground of a larger square free, and say when it was paved. Without one there is a small square where there is room. */
+	static const bool bSquares = RvHas(TEXT("Squares"));
+	if (bSquares) Art.year = S.square_year;
+	if (bSquares && S.square > 0) { Art.size = S.square; art::CourtFit(Art); Half = Art.half; }
+	else for (const auto& [Deep, Wide] : {std::pair{12.6, 10.5}, std::pair{12.6, 7.4}, std::pair{9.6, 7.4}})
 	{
 		bool bFree = true;
 		double Low = 1e9, High = -1e9;
@@ -1570,6 +1574,7 @@ void FBuilder::AddPlatform(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh, u
 	Art.varied = RvVaried(); Art.clime = Site.clime; Art.dry = Site.dry;
 	Art.local = RvRegions();
 	if (RvHas(TEXT("Periods"))) Art.year = S.year; // It looks like the time in which it was built.
+	if (RvHas(TEXT("Renewals"))) Art.renewed = S.renewed; // All new, or the old building with a modern part.
 	if (const int32 Own = RvOwnPiece(Good::Station, Style))
 	{
 		Art.frame.o = Art.frame.At({0, 0, Art.floor});

@@ -526,7 +526,7 @@ Piece PieceAt(int i)
 		"Toy_Buttons", "Toy_Bluebell", "Toy_Thistle", "Toy_Larkspur", "Toy_Heron", "Toy_Buffalo", "Toy_Damselfly", "Toy_Peregrine", "Toy_Moonbeam", "Toy_Whisper", "Toy_Glacier", "Toy_Meteor",
 		"Blank_Trio", "Blank_High", "Blank_Tall", "Pane_Trio", "Pane_High", "Pane_Tall", "Balcony_Trio", "Balcony_High", "Balcony_Tall", "Low_Blank_Trio", "Low_Pane_Trio", "Corner_High", "Corner_Tall", "Foot_Trio", "Foot_Pair", "Roof_Nine", "Roof_Four", "Brick_Six", "Brick_Trio", "Brick_Tall_Pair", "Tall_Foot",
 		"North_Gable", "North_Gable_Glass", "North_Gallery", "North_Porch", "North_Spire", "Arcade", "Wind_Tower", "Sun_Grid", "Claustra", "Louvres", "Sun_Fins", "Green_Edge", "Plain_Block",
-		"North_Boards", "North_Pane", "Boards_Pane_Tall", "Boards_Pane_High", "Louvres_Six", "Louvres_Tall", "Claustra_Six", "Claustra_Tall", "Sun_Grid_Six", "Sun_Grid_Tall", "Sun_Fins_Six", "Sun_Fins_Tall", "Green_Pair", "Adobe_Window_Tall", "Hut_Blank_Tall",
+		"North_Boards", "North_Pane", "Boards_Pane_Tall", "Boards_Pane_High", "Louvres_Six", "Louvres_Tall", "Claustra_Six", "Claustra_Tall", "Sun_Grid_Six", "Sun_Grid_Tall", "Sun_Fins_Six", "Sun_Fins_Tall", "Green_Pair", "Adobe_Window_Tall", "Hut_Blank_Tall", "Station_Wave", "Station_Wave_Part",
 	};
 	static_assert(std::size(OTHER) == piece::BODY_CHEST - piece::WINDOW);
 	if (i >= piece::BODY_CHEST && i < piece::COUNT) return {PieceAt(piece::BodyOf((i - piece::BODY_CHEST) % piece::BODY_KINDS)).name + (i < piece::BODY_HEAD ? "_Chest" : "_Head")};
