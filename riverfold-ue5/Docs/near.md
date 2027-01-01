@@ -182,6 +182,8 @@ How: `ReadPack` reads all bones of all frames once. `PoseAnimals` tells what eac
 
 shortcut: the pack's fawn doesn't lower its head to the grass, and the pack's deer don't turn their heads to what comes. Both need bones moved by hand; do it when somebody misses it.
 
+The underside of a gull's wing is white since 44: in the shade it was a dark blue shape before the snow (look-42-gulls).
+
 Look at this in Unreal: a harbour from 200 m with a ship that arrives and leaves (gulls must not fly through its masts or the cranes); a square of a town with the camera low, until the pigeons fly and come down on chimneys; the same places at dusk; frame time with `-RvAnimals=0` and without.
 
 shortcut: no pigeons on a square where a house within 45 m stands higher than 39 m above it, because they would have to fly between towers. Gulls and deer don't look out for other ships or single trees.
@@ -272,7 +274,7 @@ So 100 towers in one view go from about 48,000 pieces to 23,000. Bays that are a
 
 One thing does change: at night a glass tower lights three bays of a floor together where they are one large piece, because their glass touches (`ShapeOf` counts that as one window). Windows with frames keep a light of their own.
 
-**The rest of the town in large pieces** (`PanelKinds`, the same switch `-RvNoPanels`). Flat houses since 1960 are built of bays as flats are, so they had about 60 pieces from far away where the old ones have 11, and the whole city needed a quarter more than in 42. Now bays that are alike are one piece for flats, shops, flat houses and brick works too: three beside each other, or two or four above each other, with their foundations and flat roofs. Foundations and the edges of flat roofs end at 3,500 m, where they are smaller than three pixels (`-RvFarSmall` brings them back). **Twenty new pieces, 1547 in all, all assets again.** The same picture to the eye: a flat, a villa and brick works rendered with and without differ by 0.03 of 255. Each kind of piece is a component in each square of 256 m, so eight more shapes that seldom fit were left out: they saved 5 pieces for each component. A building takes 0.025 instead of 0.009 ms to put together, on a worker.
+**The rest of the town in large pieces** (`PanelKinds`, the same switch `-RvNoPanels`). Flat houses since 1960 are built of bays as flats are, so they had about 60 pieces from far away where the old ones have 11, and the whole city needed a quarter more than in 42. Now bays that are alike are one piece for flats, shops, flat houses and brick works too: three beside each other, or two or four above each other, with their foundations and flat roofs. Foundations and the edges of flat roofs end at 3,500 m (1,750 m at Low), where they are smaller than three pixels (`-RvFarSmall` brings them back). A foundation that shows more than 1.3 m above the land, on a slope or under the end of a bridge, is a `TALL_FOOT` and never ends. To look at: a town on a slope and the end of a bridge from 2 km at Low, with and without `-RvFarSmall`. **Twenty-one new pieces, 1548 in all, all assets again.** The same picture to the eye: a flat, a villa and brick works rendered with and without differ by 0.03 of 255. Each kind of piece is a component in each square of 256 m, so eight more shapes that seldom fit were left out: they saved 5 pieces for each component. A building takes 0.025 instead of 0.009 ms to put together, on a worker.
 
 Counted in nfull-2020 at Ultra (Game/Check/count.cpp), 42 | 44 before | 44 now. An estimate of what is drawn, not measured on a graphics card:
 

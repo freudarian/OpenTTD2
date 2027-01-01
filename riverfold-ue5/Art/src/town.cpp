@@ -205,7 +205,11 @@ private:
 
 	static constexpr V3 WHITE{1, 1, 1};
 
-	void Add(int piece, const Frame &f, V3 tint = WHITE, V3 stretch = WHITE, double scale = 1) { this->out.still.push_back({piece, f, scale, tint, stretch}); }
+	void Add(int piece, const Frame &f, V3 tint = WHITE, V3 stretch = WHITE, double scale = 1)
+	{
+		if (piece == piece::CITY_FOOT) { const V3 d = f.o - this->art.frame.o; piece = piece::FootOf(d.z - this->Land(Dot(d, this->art.frame.x), Dot(d, this->art.frame.y))); }
+		this->out.still.push_back({piece, f, scale, tint, stretch});
+	}
 	Frame At(V3 p, double yaw = 0) const { return this->art.frame.Moved(p).Turned(yaw); }
 	double Land(double x, double y) const { return this->art.ground ? this->art.ground(x, y) : 0; }
 	/** Something that stands on the land around the building. */

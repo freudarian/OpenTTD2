@@ -185,10 +185,13 @@ namespace piece {
 		GLASS_PANEL, GLASS_PAIR, MODERN_PANEL, MODERN_PAIR, GLASS_CORNER_PANEL, ///< GLASS_WALL and the wide MODERN_WALL, 3 bays of 4 floors or 1 bay of 2 floors in one piece, and GLASS_CORNER of 4 floors. For towers, see TownArt::panels.
 		TOY_BUTTONS, TOY_BLUEBELL, TOY_THISTLE, TOY_LARKSPUR, TOY_HERON, TOY_BUFFALO, TOY_DAMSELFLY, TOY_PEREGRINE, TOY_MOONBEAM, TOY_WHISPER, TOY_GLACIER, TOY_METEOR, ///< What electric trains, monorails and maglevs wear in the toy world, at the place of their body: see CarArt::toy.
 		BLANK_TRIO, BLANK_HIGH, BLANK_TALL, PANE_TRIO, PANE_HIGH, PANE_TALL, BALCONY_TRIO, BALCONY_HIGH, BALCONY_TALL, LOW_BLANK_TRIO, LOW_PANE_TRIO, CORNER_HIGH, CORNER_TALL, FOOT_TRIO, FOOT_PAIR, ROOF_NINE, ROOF_FOUR, BRICK_SIX, BRICK_TRIO, BRICK_TALL_PAIR, ///< Bays of flat houses and works that are alike, in one piece: see PanelKinds in town.h.
+		TALL_FOOT, ///< CITY_FOOT where it is high, on a slope or under the end of a bridge: this one never ends from afar, or there would be a gap. See FootOf.
 		BODY_KINDS = 19,
-		BODY_CHEST = BRICK_TALL_PAIR + 1, BODY_HEAD = BODY_CHEST + BODY_KINDS, ///< The same people in two, for near the camera. Plus BodyKind().
+		BODY_CHEST = TALL_FOOT + 1, BODY_HEAD = BODY_CHEST + BODY_KINDS, ///< The same people in two, for near the camera. Plus BodyKind().
 		COUNT = BODY_HEAD + BODY_KINDS
 	};
+	/** Foundation for a wall that shows `down` metres above the land. From 1.3 m it is still over two pixels where small things end at Low, 1,750 m away. */
+	constexpr int FootOf(double down) { return down > 1.3 ? TALL_FOOT : CITY_FOOT; }
 	constexpr int BodyOf(int kind) { return kind < 10 ? BODY_GENT + kind : kind < 14 ? BODY_SUIT_A + kind - 10 : BODY_LONG + kind - 14; }
 	constexpr int BodyKind(int body) { return body >= BODY_LONG ? body - BODY_LONG + 14 : body >= BODY_SUIT_A ? body - BODY_SUIT_A + 10 : body - BODY_GENT; }
 }

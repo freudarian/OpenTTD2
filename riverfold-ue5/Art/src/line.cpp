@@ -942,7 +942,7 @@ static void AddHeads(const BridgeArt &b, BridgeLook &out)
 			double low = 1e9;
 			for (double y : {-.5, 0.0, .5}) { const V3 q = f.At({.2, y * wide, 0}); low = std::min(low, b.ground(q.x, q.y)); }
 			const double down = f.o.z - low + .5;
-			if (down > .65 && down < 9) out.still.push_back({piece::CITY_FOOT, f, 1, white, {1, wide / CITY_BAY, down / 2}});
+			if (down > .65 && down < 9) out.still.push_back({piece::FootOf(down - .5), f, 1, white, {1, wide / CITY_BAY, down / 2}});
 		};
 		const Frame front = level(s0 + way * run).Moved({0, 0, -UNDER});
 		const int across = std::max(1, static_cast<int>(std::lround(half * 2 / 3.0)));
