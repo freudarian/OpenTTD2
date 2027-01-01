@@ -198,7 +198,7 @@ static bool WriteFile(const fs::path &file, const uint8_t *bytes, size_t size)
 }
 
 /** What the game itself may put there beside the files of an add-on. A scenario among the saved games has a name with a space. */
-static bool MayStandThere(const std::string &path) { return path == "addon.txt" || SafePath(path.rfind("Scenario ", 0) == 0 ? path.substr(9) : path); }
+static bool MayStandThere(const std::string &path) { return path == "addon.txt" || SafePath(path.rfind("Scenario ", 0) == 0 ? rv::Cut(path, 9) : path); }
 
 std::string WriteBelow(const fs::path &folder, const std::string &path, const std::vector<uint8_t> &bytes)
 {

@@ -78,6 +78,15 @@ public:
 	bool Steady() const { return !this->job && !this->closing && this->together.Steady(); } ///< See Together::Steady.
 	bool Still() const;                    ///< No time passes, because of the menu or because something loads.
 
+	/* ---- The show behind the menu: as long as nobody has begun, a second world goes on there from where the saved game stands. The game of the player never moves. */
+	rv::World *Seen() { return this->shown ? this->show->world.get() : this->Now(); } ///< To draw, instead of Now(). Anything else about the game: Now().
+	bool Shows() const { return this->shown; }
+	bool Turns() const { return this->show && (this->shown ? !this->Wants() : this->Wants() && this->show->over); } ///< Seen() is another one after the next Update.
+	/** Called then, with the land that differs. The Number() stays: nearly everything is the same. What Seen() was lives ten seconds longer, for threads that still look at it. */
+	rv::SafeFunction<void(const std::vector<int> &tiles)> turned;
+	bool may_show = true;
+	static constexpr int SHOW_STEPS = 72000; ///< An hour. After that it stands still: nobody looks any more, and the show would only move away from the game.
+
 	enum class Busy : uint8_t { No, Making, Loading, Joining, Leaving, COUNT }; ///< Leaving: the last save is being written.
 	struct State {
 		Busy busy = Busy::No;
@@ -130,8 +139,16 @@ private:
 		bool begun = false;
 		NewWorld fresh;
 		std::unique_ptr<rv::World> world;
+		std::shared_ptr<const rv::Frozen> frozen; ///< For the show.
 		std::vector<uint8_t> book;
 		uint8_t company = 1;
+	};
+	struct Show {
+		std::thread thread;
+		std::atomic<bool> over = false;
+		std::shared_ptr<const rv::Frozen> from;
+		std::unique_ptr<rv::World> world;  ///< Null: it did not work, so there is no show.
+		~Show() { if (this->thread.joinable()) this->thread.join(); }
 	};
 	struct Write {
 		std::shared_ptr<const rv::Frozen> game;
@@ -157,6 +174,12 @@ private:
 	Setup setup;
 	std::vector<SavedGame> saves;
 	std::unique_ptr<Job> job;
+	std::unique_ptr<Show> show;
+	bool shown = false;
+	int shown_steps = 0;
+	double owed = 0;                       ///< Seconds of the show that are not steps yet.
+	std::unique_ptr<Show> last;            ///< What Seen() was, and for how long it stays. Its thread takes it away.
+	double last_for = 0;
 	std::vector<std::unique_ptr<Job>> dropped; ///< Were cancelled, and still have to notice it.
 	std::deque<Write> line;
 	std::unique_ptr<Writing> writing;
@@ -194,6 +217,9 @@ private:
 	bool Has(const std::string &file) const;
 	void Begin(std::unique_ptr<Job> job, bool enter);
 	void Drop();
+	bool Wants() const { return this->menu && !this->begun && !this->job && !this->closing && this->together.Is() == Together::Role::Alone; }
+	void Play(double seconds);             ///< The show.
+	void EndShow() { this->show = nullptr; this->last = nullptr; this->shown = false; } ///< Only when nobody looks at a world any more.
 	void Work();                           ///< Lets the threads begin that can, and takes what they have made.
 	void Arrived();
 	void Newest();

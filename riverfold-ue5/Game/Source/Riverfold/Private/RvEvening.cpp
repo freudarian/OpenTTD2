@@ -92,6 +92,8 @@ void URvEvening::Init()
 	Game = std::make_unique<rvui::GameLoop>(std::move(Setup));
 	Game->together.leaving = [this] { if (Leaving) Leaving(); };
 	Game->together.done = [this](const Command&, const Result& R, bool) { bDone = true; Tiles.insert(Tiles.end(), R.tiles.begin(), R.tiles.end()); };
+	Game->turned = [this](const std::vector<int>& Land) { bTurned = bDone = true; Tiles.insert(Tiles.end(), Land.begin(), Land.end()); if (Turning) Turning(); UE_LOG(LogTemp, Display, TEXT("Riverfold: behind the menu %s, %d pieces of land differ"), Game->Shows() ? TEXT("a copy of the world goes on") : TEXT("the show is over"), int32(Land.size())); };
+	Game->may_show = !FParse::Param(Line, TEXT("RvNoShow"));
 	Game->together.answered = [this](uint32_t Number, const Result& R) { Answers.push_back({Number, R}); };
 	Game->together.said = [this](const online::Chat& C) {
 		if (Heard.size() < 300) Heard.push_back(C);
@@ -137,7 +139,7 @@ void URvEvening::Shutdown()
 	Super::Shutdown();
 }
 
-bool URvEvening::Runs() const { return Game && Game->Now() && Game->Steady() && !Game->Still() && !Game->together.Paused(); }
+bool URvEvening::Runs() const { return Game && Game->Now() && !Game->Turns() && (Game->Shows() || (Game->Steady() && !Game->Still() && !Game->together.Paused())); }
 
 void URvEvening::Look()
 {
@@ -158,7 +160,7 @@ void URvEvening::Look()
 	Now.Done = Is.done;
 	if (Is.busy != Noted) { Noted = Is.busy; RvNote(Noted == rvui::GameLoop::Busy::No ? FString(TEXT("Ready")) : FString(UTF8_TO_TCHAR(Is.text.c_str()))); }
 	if (Is.busy == rvui::GameLoop::Busy::No) Now.Text.Reset(); else Now.Text = UTF8_TO_TCHAR(Is.text.c_str());
-	Now.Pace = Game->together.Paused() ? 0 : Game->together.Speed() / 100.0;
+	Now.Pace = Game->Shows() ? 1 : Game->together.Paused() ? 0 : Game->together.Speed() / 100.0;
 	const rvui::Together& With = Game->together;
 	const rvui::Together::Role Role = With.Is();
 	Now.bGuest = Role == rvui::Together::Role::Guest;

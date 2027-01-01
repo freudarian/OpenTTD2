@@ -198,7 +198,9 @@ public:
 
 private:
 	friend std::unique_ptr<World> Unpack(const std::vector<uint8_t> &, const Parallel &, std::string &, const MapProgress &, std::shared_ptr<const MapPlan>);
-	explicit World(std::shared_ptr<const MapPlan> map);  ///< Empty, to be filled by Unpack().
+	friend std::unique_ptr<World> Thaw(const Frozen &, const Parallel &);
+	explicit World(std::shared_ptr<const MapPlan> map);  ///< Empty, to be filled by Unpack() or Thaw().
+	bool Joined(uint8_t waits, const Parallel &parallel);
 	WorldHere here;                                      ///< The add-ons stay as they are while it exists.
 	struct Past {
 		std::vector<Woods::Change> woods;

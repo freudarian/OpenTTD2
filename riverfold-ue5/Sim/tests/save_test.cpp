@@ -72,8 +72,11 @@ static void TestExact()
 	double freeze = Now() - t;
 	const uint64_t digest = a.Digest();
 	a.Do({1, Settle{}}, Threads);
-	Random ra = r, rb = r;
+	Random ra = r, rb = r, rc = r;
 	Play(a, ra, 40, 300); // Writing later gives the moment of freezing.
+	const std::unique_ptr<World> c = Thaw(*frozen, Threads);
+	Check(c && c->Digest() == digest, "so does a second world from that moment");
+	if (c) { Play(*c, rc, 40, 300); Check(c->Digest() == a.Digest(), "which goes the same way as the first"); }
 	const std::vector<uint8_t> bytes = Pack(*frozen, card, 1, Threads);
 	std::string why;
 	t = Now();

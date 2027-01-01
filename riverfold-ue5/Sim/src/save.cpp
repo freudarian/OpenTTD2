@@ -186,6 +186,40 @@ bool NameSave(std::vector<uint8_t> &bytes, const std::string &name, std::string 
 	return true;
 }
 
+/** What the parts say about each other. The last step of every world that comes out of a file or out of another world. @return They fit together. */
+bool World::Joined(uint8_t waits, const Parallel &parallel)
+{
+	if (!this->Holds(*this->stations->Plan(), *this->net) || !FitsOn(*this->railway->Plan(), *this->net) || !this->railway->Loaded(this->net) || !this->traffic->Loaded(this->net)) return false;
+	if (!this->ships->Loaded(Chart::Make(this->Here(), this->land.Reach(), parallel), this->net.get())) return false;
+	if (!this->planes->Loaded(this->stations->Plan())) return false;
+	this->charted = this->net;
+	this->charted_layout = this->stations->Plan();
+	this->ships->Knows(this->stations->Plan(), waits & 4);
+	this->planes->Knows(this->stations->Plan(), waits & 8);
+	this->railway->Knows(this->stations->Plan(), waits & 1);
+	this->traffic->Knows(this->stations->Plan(), waits & 2);
+	/* For windows that look before the first step. */
+	if (this->economy) for (Dispatch *d : {static_cast<Dispatch *>(this->railway.get()), static_cast<Dispatch *>(this->traffic.get()), static_cast<Dispatch *>(this->ships.get()), static_cast<Dispatch *>(this->planes.get())}) if (d) d->Heed(*this->economy);
+	return true;
+}
+
+std::unique_ptr<World> Thaw(const Frozen &game, const Parallel &parallel)
+{
+	std::unique_ptr<World> w(new World(game.map));
+	w->tick = game.tick; w->town = game.town; w->trains = game.trains; w->spots = game.spots;
+	for (auto [player, train] : game.train_of) w->train_of[player] = train;
+	w->net = game.net; w->lands = game.lands;
+	*w->woods = *game.woods; w->scars = game.scars;
+	*w->economy = game.economy; *w->towns = game.towns; *w->stations = game.stations; *w->railway = game.railway;
+	*w->traffic = std::move(const_cast<Traffic &>(*game.traffic->Copy())); // It can't be copied in another way, and this copy is nobody else's.
+	*w->ships = *game.ships; *w->planes = *game.planes;
+	w->signs = game.signs; w->next_sign = game.next_sign; w->kept = game.kept;
+	w->locks = game.locks; w->leaves = game.leaves; w->flood = game.flood;
+	w->story = game.story; w->disasters = game.disasters; w->rivals = game.rivals; w->scripts = game.scripts;
+	for (const auto &[tile, now] : game.tiles) w->land.Load(tile, now);
+	return w->Joined(game.waits, parallel) ? std::move(w) : nullptr;
+}
+
 std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel &parallel, std::string &problem, const MapProgress &progress, std::shared_ptr<const MapPlan> known)
 {
 	SaveCard card;
@@ -298,16 +332,7 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 
 	if (card.version < 16) w->stations->Date(w->economy->Today().year);
 
-	/* What the parts say about each other. */
-	if (!w->Holds(*w->stations->Plan(), *w->net) || !FitsOn(*w->railway->Plan(), *w->net) || !w->railway->Loaded(w->net) || !w->traffic->Loaded(w->net)) return nullptr;
-	if (!w->ships->Loaded(Chart::Make(w->Here(), w->land.Reach(), parallel), w->net.get())) return nullptr;
-	if (!w->planes->Loaded(w->stations->Plan())) return nullptr;
-	w->charted = w->net;
-	w->charted_layout = w->stations->Plan();
-	w->ships->Knows(w->stations->Plan(), waits & 4);
-	w->planes->Knows(w->stations->Plan(), waits & 8);
-	w->railway->Knows(w->stations->Plan(), waits & 1);
-	w->traffic->Knows(w->stations->Plan(), waits & 2);
+	if (!w->Joined(waits, parallel)) return nullptr;
 	for (auto &[id, k] : w->kept) if (k.id != id || id >= w->next_sign || k.drafts.empty() || !w->economy->companies.contains(k.company)) return nullptr;
 	for (auto &[id, s] : w->signs) if (s.id != id || id >= w->next_sign || !w->economy->companies.contains(s.company)) return nullptr;
 	for (auto &[at, owner] : w->lands->owner) if (!w->economy->companies.contains(owner)) return nullptr;
@@ -323,8 +348,6 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 	for (const Train &t : w->trains) for (const Train::Part &p : t.path) if (!w->net->GetEdge(p.edge)) return nullptr;
 	if (MissedHere() != missed) return nullptr;
 	problem.clear();
-	/* For windows that look before the first step. */
-	if (w->economy) for (Dispatch *d : {static_cast<Dispatch *>(w->railway.get()), static_cast<Dispatch *>(w->traffic.get()), static_cast<Dispatch *>(w->ships.get()), static_cast<Dispatch *>(w->planes.get())}) if (d) d->Heed(*w->economy);
 	return w;
 }
 
