@@ -109,7 +109,7 @@ static void TestPress(int nature, int least)
 	/* These can be found out only by trying: the rules look for a way first. */
 	auto may = [](const std::string &m) { return m.find("has no engine") != std::string::npos || m.find("finds no way") != std::string::npos || m.find("No way leads from them") != std::string::npos || m.find("finds no hangar") != std::string::npos || m.find("cannot go back") != std::string::npos || m.find("name is used") != std::string::npos || m.find("has this name") != std::string::npos || m.find("no room to turn") != std::string::npos; };
 	/* Many at once: those that can't are left out, and the player reads why. */
-	auto some = [](const std::string &m) { for (const char *x : {"old ones go on.", "km at most.", "for this ship."}) if (m.ends_with(x)) return true; return false; };
+	auto some = [](const std::string &m) { for (const char *x : {"old ones go on.", "km at most.", "for this ship."}) if (m.ends_with(x)) return true; return m.find("too large for the stands of") != std::string::npos; };
 	Ask ask = homes[0];
 	const double start = Now();
 	for (int n = 0; n < 6000 && Now() - start < 40000; n++) {

@@ -542,9 +542,12 @@ static void TestWhole()
 			const bool at_once = frame({0, 0}, false);
 			if (far_away < 2) { Check(at_once, name + "it builds at once when something was built far away " + said); far_away++; continue; }
 			Check(!at_once && b.hand->line.on, name + "it looks again when something was built beside it");
-			if (!See(*w, *b.hand).ok) continue;
+			const Preview after = See(*w, *b.hand);
+			if (!after.ok) continue;
+			const int64_t paid = p.cost.value_or(0);
+			const bool dear = last || after.cost.value_or(0) > paid + paid / 20; // The street beside it can need a bridge.
 			const bool then = frame({0, 0}, false);
-			if (last) { Check(!then && b.hand->line.on && said.find("costs more") != std::string::npos, name + "and asks when it became dearer"); dearer++; } else { Check(then, name + "and then it builds without another click " + said); once_more++; }
+			if (dear) { Check(!then && b.hand->line.on && said.find("costs more") != std::string::npos, name + "and asks when it became dearer"); dearer += last; } else { Check(then, name + "and then it builds without another click " + said); once_more++; }
 		}
 		Check(far_away == 2 && once_more == 2 && dearer == 2, name + "clicks in a busy world", far_away * 100 + once_more * 10 + dearer);
 		b.hand->line = {};
