@@ -68,7 +68,8 @@ void Line(Shape &s, const std::vector<V3> &line, double side, double wide, doubl
 	}
 }
 
-double WallOf(Field field) { return field == Field::Town ? 5 : field == Field::City ? 9 : 14; }
+double WallOf(Field field) { return field == Field::Town ? 5 : field == Field::City ? 9 : field == Field::Commuter ? 4 : 14; }
+bool Small(Field field) { return field == Field::Town || field == Field::Commuter; }
 
 /** A curve for something that drives: from one place to another, always forward. */
 Frame Drive(const Frame &a, const Frame &b, double t)
@@ -177,20 +178,20 @@ Shape PaveAirport(const AirportArt &a)
 		p.Rect(-6, l + 6, -h - 3, h + 3, z - .012, Verge);
 		for (int k = 0; k < n; k++) p.Rect(l * k / n, l * (k + 1) / n, -h, h, z, Tarmac.Times(r.In(.96, 1.04)));
 		for (double k : {1.0, -1.0}) p.Rect(0, l, k * (h - 1.5) - .45, k * (h - 1.5) + .45, up, White);
-		const double foot = a.field == Field::Town ? 52 : 60;
+		const double foot = Small(a.field) ? 52 : 60;
 		const int dashes = std::max(1, static_cast<int>((l - 2 * foot + 20) / 50));
 		for (int k = 0; k < dashes; k++) { const double m = foot + (l - 2 * foot) * (k + .5) / dashes; p.Rect(m - 15, m + 15, -.45, .45, up, White); }
 		/* Both ends: bars, a number that tells the direction, and where to touch down. */
 		for (int end = 0; end < 2; end++) {
 			const Strip e(s, end ? w.line.back() : w.line.front(), end ? w.line.front() : w.line.back());
 			const int bars = static_cast<int>((h - 4) / 3.6);
-			for (int k = 0; k < bars; k++) for (double q : {1.0, -1.0}) { const double v = q * (2.7 + k * 3.6); e.Rect(6, a.field == Field::Town ? 26 : 36, v - .9, v + .9, up, White); }
+			for (int k = 0; k < bars; k++) for (double q : {1.0, -1.0}) { const double v = q * (2.7 + k * 3.6); e.Rect(6, Small(a.field) ? 26 : 36, v - .9, v + .9, up, White); }
 			for (double k : {1.0, -1.0}) if (l > 1000) e.Rect(300, 345, k * 8 - 3, k * 8 + 3, up, White);
 			if (l > 1200) for (double k : {1.0, -1.0}) for (int q = 0; q < 3; q++) e.Rect(170, 192, k * (6.2 + q * 2.6) - .8, k * (6.2 + q * 2.6) + .8, up, White);
 			double way = 90 - std::atan2(e.f.x.y, e.f.x.x) * 180 / Pi;
 			int number = static_cast<int>(std::lround((way < 0 ? way + 360 : way) / 10)) % 36;
 			if (number == 0) number = 36;
-			const double u = a.field == Field::Town ? 32 : 43;
+			const double u = Small(a.field) ? 32 : 43;
 			Digit(s, e.f, {u, 3.4, 0}, number / 10, 9, up, White); Digit(s, e.f, {u, -3.4, 0}, number % 10, 9, up, White);
 			/* Dark marks of wheels. */
 			for (int k = 0; k < 26; k++) { const double from = l * .5 * r.In(.12, .5), v = r.Around(5) + (r.Chance(.5) ? 2 : -2), long_ = r.In(12, 40); e.Rect(from, from + long_, v - .16, v + .16, z + .008 + .0008 * k, Tarmac.Times(r.In(.45, .65))); }
@@ -219,7 +220,7 @@ WorksLook BuildAirport(const AirportArt &a)
 	WorksLook out;
 	std::vector<Placement> &s = out.still;
 	Random r(a.seed * 2 + 503);
-	const bool grass = a.field == Field::Grass, large = a.field == Field::Large;
+	const bool grass = a.field == Field::Grass, large = a.field == Field::Large || a.field == Field::Hub;
 	const int world = PortLook(a.clime, a.dry);
 	const bool local = a.local && (a.clime == Clime::Cold || a.clime == Clime::Hot);
 	auto mark = [&](const Frame &f, V3 at, double reach, Mark::Kind kind = Mark::Kind::Lamp) { out.marks.push_back({kind, f.At(at), reach}); };
@@ -245,7 +246,7 @@ WorksLook BuildAirport(const AirportArt &a)
 			const Frame g = end ? f.Moved({l, 0, l * slope}).Turned(Pi) : f;
 			for (int i = 0; i < 8; i++) { const double y = -h + 2 + (w.width - 4) * i / 7; Add(s, piece::STRIP_LAMP_END, g.Moved({-1.5, y, 0})); mark(g, {-1.5, y, .4}, 3); }
 			/* Lamps in front of the runway show the way at night. */
-			if (a.field != Field::Town) for (int i = 1; i <= 5; i++) { Add(s, piece::APPROACH_LAMPS, g.Moved({-6 - i * 30.0, 0, 0})); mark(g, {-6 - i * 30.0, 0, 1.2}, 5); }
+			if (!Small(a.field)) for (int i = 1; i <= 5; i++) { Add(s, piece::APPROACH_LAMPS, g.Moved({-6 - i * 30.0, 0, 0})); mark(g, {-6 - i * 30.0, 0, 1.2}, 5); }
 			/* Four lamps say whether one comes in too high or too low. */
 			for (int i = 0; i < 4; i++) { const V3 at{std::min(300.0, l * .3), h + 9 + i * 4.0, 0}; if (!near_way(g.At(at), 1)) { Add(s, piece::GLIDE_LAMP, g.Moved(at)); mark(g, at + V3{-.3, 0, .5}, 4); } }
 			if (large || a.field == Field::City) Add(s, piece::GLIDE_AERIAL, g.Moved({-190, 0, 0}));
@@ -280,9 +281,9 @@ WorksLook BuildAirport(const AirportArt &a)
 			for (int i = 0; i < 3; i++) Add(s, piece::BICYCLE, f.Moved({-6.9, -1.4 + i * .7, 0}).Turned(.1), Rgb(i == 0 ? 0xD9483B : i == 1 ? 0x2F6FA8 : 0xE0A030));
 			continue; }
 		const int look = static_cast<int>(a.field) - 1, n = std::max(1, static_cast<int>(std::lround(t.length / TERMINAL_BAY)));
-		const int bay = look == 0 ? (world >= 0 ? piece::FIELD_BAY_LOG + world : piece::TERMINAL_TOWN) : look == 1 ? piece::TERMINAL_CITY : piece::TERMINAL_LARGE, end = look == 0 ? (world >= 0 ? piece::FIELD_END_LOG + world : piece::TERMINAL_TOWN_END) : look == 1 ? piece::TERMINAL_CITY_END : piece::TERMINAL_LARGE_END;
+		const int bay = look == 0 ? (world >= 0 ? piece::FIELD_BAY_LOG + world : piece::TERMINAL_TOWN) : look == 1 ? piece::TERMINAL_CITY : look == 2 ? piece::TERMINAL_LARGE : look == 3 ? piece::TERMINAL_FOLD : piece::TERMINAL_WAVE, end = look == 0 ? (world >= 0 ? piece::FIELD_END_LOG + world : piece::TERMINAL_TOWN_END) : look == 1 ? piece::TERMINAL_CITY_END : look == 2 ? piece::TERMINAL_LARGE_END : look == 3 ? piece::TERMINAL_FOLD_END : piece::TERMINAL_WAVE_END;
 		const double wide = t.length / n, half = t.length / 2;
-		const bool region = local && look > 0;
+		const bool region = local && (look == 1 || look == 2); // shortcut: the two later halls are the same in all worlds, until Joris has seen others.
 		LocalBay part; part.large = look == 2; part.clime = a.clime; part.dry = a.dry;
 		for (int i = 0; i < n; i++) {
 			const double y = -half + (i + .5) * wide;
@@ -297,7 +298,7 @@ WorksLook BuildAirport(const AirportArt &a)
 			}
 			/* The way in, on the side of the road, with cars and flowers. */
 			const Frame back = f.Moved({-TERMINAL_DEEP, y, 0}).Turned(Pi);
-			if (n < 3 ? i == 0 : i % 3 == 1) { Add(s, piece::TERMINAL_PORCH, back, a.company, {1, 1, 1}, look == 0 ? .8 : 1); mark(back, {2, 0, 3}, 8); if (r.Chance(.7)) Add(s, piece::LUGGAGE, back.Moved({2.0, 4.6, 0}).Turned(r.Around(1))); }
+			if (n < 3 ? i == 0 : i % 3 == 1) { Add(s, piece::TERMINAL_PORCH, back, a.company, {1, 1, 1}, look == 0 || look == 3 ? .8 : 1); mark(back, {2, 0, 3}, 8); if (r.Chance(.7)) Add(s, piece::LUGGAGE, back.Moved({2.0, 4.6, 0}).Turned(r.Around(1))); }
 			else { Add(s, r.Chance(.5) ? piece::PLANTER : piece::BENCH, back.Moved({1.5, r.Around(2.5), 0})); }
 		}
 		if (a.life) {
@@ -307,17 +308,18 @@ WorksLook BuildAirport(const AirportArt &a)
 		}
 		if (region) { AddLocalEnd(s, part, f.Moved({0, half, 0}), a.seed, a.company); AddLocalEnd(s, part, f.Moved({-TERMINAL_DEEP, -half, 0}).Turned(Pi), a.seed, a.company); }
 		if (!region || look == 1) { Add(s, end, f.Moved({0, half, 0}), a.company); Add(s, end, f.Moved({-TERMINAL_DEEP, -half, 0}).Turned(Pi), a.company); }
-		Add(s, piece::TERMINAL_SIGN, f.Moved({-TERMINAL_DEEP / 2, look == 0 ? (world == 1 && n % 2 ? wide / 2 : 0) : -half + wide * .5, look == 0 ? (world == 1 ? 5.35 : 8.35) : region ? (part.high = false, LocalBayTop(part)) : look == 1 ? 9.35 : 17.3}), a.company, {1, 1, 1}, look == 0 ? .7 : look == 1 ? 1 : 1.5);
+		Add(s, piece::TERMINAL_SIGN, f.Moved({-TERMINAL_DEEP / 2, look == 0 ? (world == 1 && n % 2 ? wide / 2 : 0) : -half + wide * .5, look == 0 ? (world == 1 ? 5.35 : 8.35) : region ? (part.high = false, LocalBayTop(part)) : look == 1 ? 9.35 : look == 2 ? 17.3 : look == 3 ? 5.6 : 13.6}), a.company, {1, 1, 1}, look == 0 ? .7 : look == 3 ? .8 : look == 1 ? 1 : 1.5);
 		mark(f, {-TERMINAL_DEEP / 2, 0, WallOf(a.field) + 5}, 12);
 	}
 	for (const Spot &t : a.towers) {
 		const Frame f = At(t.at, t.turn);
-		/* 10, 18, 30 or 45 m high. */
+		/* 10, 18, 30, 45 or 60 m high. */
 		const int size = t.size > 0 ? t.size : static_cast<int>(a.field);
-		if (size <= 0) { Add(s, piece::TOWER_SMALL, f, a.company); mark(f, {0, 0, 7}, 10); mark(f, {0, 0, 11}, 25); }
+		if (t.size <= 0 && a.field == Field::Commuter) { Add(s, piece::TOWER_ON_ROOF, f, a.company); mark(f, {0, 0, 9.5}, 10); mark(f, {0, 0, 13.4}, 25); }
+		else if (size <= 0) { Add(s, piece::TOWER_SMALL, f, a.company); mark(f, {0, 0, 7}, 10); mark(f, {0, 0, 11}, 25); }
 		else if (size == 1) { Add(s, piece::TOWER_MIDDLE, f, a.company); mark(f, {0, 0, 15.5}, 12); mark(f, {0, 0, 20}, 30); }
 		else {
-			const double high = size == 2 ? 30 : 45, shaft = high - 15;
+			const double high = size == 2 ? 30 : size == 3 ? 45 : 60, shaft = high - 15;
 			const int parts = static_cast<int>(std::lround(shaft / 6));
 			Add(s, piece::TOWER_FOOT, f, a.company);
 			for (int i = 0; i < parts; i++) Add(s, piece::TOWER_SHAFT, f.Moved({0, 0, 5 + i * shaft / parts}), a.company, {1, 1, shaft / parts / 6});
@@ -474,12 +476,13 @@ std::vector<Placement> SampleAirport(int look, Shape &body)
 	AirportArt a;
 	const V3 colors[] = {Rgb(0xC23B2C), Rgb(0x2F6B5E), Rgb(0x2E5E93), Rgb(0xC8662E), Rgb(0x2C8C8C), Rgb(0x2E5E93)};
 	a.company = colors[look % 6]; a.seed = look + 3; a.life = true;
-	const Plane parked[4][6] = {{Plane::Dandelion, Plane::Dandelion, Plane::Lapwing, Plane::Dandelion, Plane::Dandelion, Plane::Dandelion}, {Plane::Curlew, Plane::Goldfinch, Plane::Lapwing, Plane::Curlew, Plane::Goldfinch, Plane::Curlew}, {Plane::Swan, Plane::Wren, Plane::Stork, Plane::Arrowtail, Plane::Curlew, Plane::Goldfinch}, {Plane::Oriole, Plane::Wren, Plane::Mastodon, Plane::Oriole, Plane::Arrowtail, Plane::Swan}};
+	const Plane parked[6][6] = {{Plane::Dandelion, Plane::Dandelion, Plane::Lapwing, Plane::Dandelion, Plane::Dandelion, Plane::Dandelion}, {Plane::Curlew, Plane::Goldfinch, Plane::Lapwing, Plane::Curlew, Plane::Goldfinch, Plane::Curlew}, {Plane::Swan, Plane::Wren, Plane::Stork, Plane::Arrowtail, Plane::Curlew, Plane::Goldfinch}, {Plane::Oriole, Plane::Wren, Plane::Mastodon, Plane::Oriole, Plane::Arrowtail, Plane::Swan},
+		{Plane::Plover, Plane::Siskin, Plane::Jackdaw, Plane::Goldcrest, Plane::Dove, Plane::Plover}, {Plane::Condor, Plane::Tern, Plane::SnowyOwl, Plane::Nightingale, Plane::Bustard, Plane::Falcon}};
 	std::vector<std::pair<Spot, Plane>> planes;
 	auto row = [&](int many, int size, double y0) { const StandSize z = SizeOfStand(size); for (int i = 0; i < many; i++) { a.stands.push_back({{0, y0 + (i + .5) * z.wide, 0}, 0, size}); } return y0 + many * z.wide; };
 	/* The terminal is at x = 12 and looks to -x, where the aircraft are. */
-	const int kind = look >= 4 ? (look == 4 ? 1 : 2) : look;
-	a.field = static_cast<Field>(kind);
+	const int kind = look == 6 ? 1 : look == 7 ? 3 : look >= 4 ? (look == 4 ? 1 : 2) : look;
+	a.field = look >= 6 ? static_cast<Field>(look - 2) : static_cast<Field>(kind);
 	if (look == 4) a.pads = {{{0, 0, 0}, 0, 0}};
 	else if (kind == 0) {
 		a.stands = {{{0, -20, 0}, 0, 0}, {{0, 20, 0}, 0, 0}};
@@ -487,11 +490,12 @@ std::vector<Placement> SampleAirport(int look, Shape &body)
 		a.taxiways = {{Round({{-90, -120, 0}, {-40, -120, 0}, {-40, 66, 0}, {-40, 90, 0}}, 18), 10}, {{{-40, 66, 0}, {4, 66, 0}}, 10}};
 		a.runways = {{{{-90, -225, 0}, {-90, 225, 0}}, 30}};
 	} else {
-		const int size = std::min(kind, 2), many = 3;
+		const int size = look == 6 ? 0 : std::min(kind, 2), many = look >= 6 ? 5 : 3;
 		const StandSize z = SizeOfStand(size); const HangarSize h = SizeOfHangar(size);
 		const double end = row(many, size, -many * z.wide / 2), start = -many * z.wide / 2, taxi = kind == 1 ? 14 : kind == 2 ? 18 : 23, wide = kind == 1 ? 36 : kind == 2 ? 45 : 50, lane = STAND_STOP - z.deep - taxi / 2 - 6, run = lane - (kind == 1 ? 70 : 120), half = kind == 1 ? 260 : 420;
 		a.terminals = {{{STAND_STOP, 0, 0}, Pi, end - start}};
 		a.towers = {{{STAND_STOP + 10, start - 14, 0}, Pi, 0}};
+		if (look == 6) a.towers = {{{STAND_STOP + 10, 0, 0}, Pi, 0}};
 		const double hy = end + 16 + h.wide / 2;
 		a.hangars = {{{STAND_STOP - 8, hy, 0}, Pi, size}};
 		a.ramps = {{{(STAND_STOP - 8 + lane) / 2, hy, 0}, 0, h.wide * .8, STAND_STOP - 8 - lane + taxi * .3}, {{lane + taxi / 2 + 3, (start + end) / 2, 0}, 0, end - start, 6.5}};
@@ -509,7 +513,7 @@ std::vector<Placement> SampleAirport(int look, Shape &body)
 	std::vector<PlaneArt> kept(a.stands.size());
 	const V3 livery[] = {Rgb(0xC23B2C), Rgb(0x2E5E93), Rgb(0xE0A02E), Rgb(0x2F6B5E)};
 	for (size_t i = 0; i < a.stands.size(); i++) {
-		PlaneArt &p = kept[i]; p.plane = parked[kind][i % 6]; p.company = livery[(i + look) % 4]; p.turns = i;
+		PlaneArt &p = kept[i]; p.plane = parked[look >= 6 ? look - 2 : kind][i % 6]; p.company = livery[(i + look) % 4]; p.turns = i;
 		PosePlane(p, At(a.stands[i].at, a.stands[i].turn).Moved({-SizeOf(p.plane).length / 2, 0, 0}), out);
 		StandArt t; t.stand = a.stands[i]; t.bridge = kind >= 2; t.company = a.company; t.plane = &p; t.served = i % 3 == 2 && look != 5 ? .45 : 1; t.seed = i;
 		PoseStand(t, out);

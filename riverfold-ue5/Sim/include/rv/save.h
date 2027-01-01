@@ -16,6 +16,7 @@ struct Frozen {
 	std::map<uint8_t, uint32_t> train_of;
 	std::shared_ptr<const Woods> woods;
 	Scars scars;
+	std::shared_ptr<const Painted> paint;
 	Economy economy;
 	Towns towns;
 	Stations stations;
@@ -70,6 +71,8 @@ bool ReadCard(const std::vector<uint8_t> &bytes, SaveCard &out, std::string &pro
 bool NameSave(std::vector<uint8_t> &bytes, const std::string &name, std::string &problem);
 /** Makes the game again. Null with a sentence for the player. @param known A map that is already in memory. It is used if it is the same one. */
 std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel &parallel, std::string &problem, const MapProgress &progress = {}, std::shared_ptr<const MapPlan> known = nullptr);
+/** A second world that goes on from there as the first one would, on any thread. It shares with the first what neither changes in place: streets, land, woods. Both need the same add-ons. Null: the parts don't fit together. */
+std::unique_ptr<World> Thaw(const Frozen &game, const Parallel &parallel);
 
 /** Where the previous save with this name goes. */
 std::filesystem::path OlderSave(const std::filesystem::path &file);

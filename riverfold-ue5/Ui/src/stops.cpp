@@ -15,7 +15,7 @@ using namespace rv;
 static Sheet ImprovePanel(const World &, const Ask &ask)
 {
 	static const char *const HELP[] = {"Click beside your platforms, on the side where people must come in.", "Click on a yard with bays to put a building over it.", "Click on your headquarters. Helicopters can land on its roof then."};
-	return Panel(ask, {Tab(1, ask, 0, "Entrance", "Entrance", "A second entrance, with a bridge over the tracks"), Tab(2, ask, 1, "Hall", "Building", "A building over the bays of a yard"), Tab(3, ask, 2, "Helipad", "Roof", "A landing for helicopters on your headquarters")}, {}, {HELP[std::clamp(ask.tab, 0, 2)]});
+	return Panel(ask, {Tab(1, ask, 0, "Entrance", "Entrance", "A second entrance, with a bridge over the tracks"), Tab(2, ask, 1, "Hall", "Roof over bays", "A building over the bays of a yard"), Tab(3, ask, 2, "Helipad", "Roof", "A landing for helicopters on your headquarters")}, {}, {HELP[std::clamp(ask.tab, 0, 2)]});
 }
 static StationPlan Planned(const Ground &g, const Terrain &land, const StationDraft &d) { const Vec2 half = land.Reach(); return PlanStation(g.At(land), g.around->layout, g.company, d, {-half.x, -half.y, half.x, half.y}, g.around.get()); }
 static Preview ImproveWork(const Ground &g, const Terrain &land, const Hand &h)

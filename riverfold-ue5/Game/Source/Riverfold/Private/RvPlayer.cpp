@@ -3,6 +3,7 @@
 #include "RvPaper.h"
 #include "RvWorld.h"
 #include "rvui/field.h"
+#include "rvui/opening.h"
 #include "rvui/start.h"
 #include "rvui/ten_lines.h"
 #include "rvui/vehicles.h"
@@ -999,7 +1000,7 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add(Tap(EKeys::K));
 		Steps.Add({0.2, [=] { Key(EKeys::LeftControl, false); }, [=, this] { Check(bChart, TEXT("the new key opens the map")); ShowMap(false); GRvTaste.keys.clear(); }});
 		Steps.Add(Tap(EKeys::F1));
-		Steps.Add({0.3, [] {}, [=, this] { Check(FrontUi() && FrontUi()->window == rvui::Window::Keys, TEXT("F1 opens the window with all keys")); }});
+		Steps.Add({0.3, [] {}, [=, this] { Check(FrontUi() && FrontUi()->window == rvui::Window::Help, TEXT("F1 opens the help")); }});
 		Steps.Add(Tap(EKeys::BackSpace));
 		Steps.Add({0.2, [] {}, [=, this] { Check(!bUi, TEXT("Backspace closes all windows")); }});
 		/* The middle button pulls the land along, and Tab looks straight down. */
@@ -1054,10 +1055,10 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add({0.2, [this] { rvui::Ask Next = Panes.Last().Ask; Next.picked = {0}; OpenUi(Next, Panes.Num() - 1); }, [=, this] { Check(RvAddOnCount() == 1, TEXT("one add-on is chosen for the next game")); }});
 		Steps.Add({0.2, [this] { rvui::Ask Next = Panes.Last().Ask; Next.picked.clear(); OpenUi(Next, Panes.Num() - 1); }, [=, this] { Check(RvAddOnCount() == 0, TEXT("and taken away again")); CloseUi(); }});
 		Steps.Add({0.2, [this] { PressSheet({FBox2D(), ERvAct::Menu, 16}); }, [=, this] { Check(Shows(rvui::Window::Scores), TEXT("a button opens the high scores")); CloseUi(); }});
-		Steps.Add({0.2, [this] { PressSheet({FBox2D(), ERvAct::Menu, 17}); }, [=, this] { Check(Shows(rvui::Window::Finds), TEXT("a button opens what is on the web")); CloseUi(); }});
+		Steps.Add({0.2, [this] { PressSheet({FBox2D(), ERvAct::Menu, 20}); }, [=, this] { Check(Shows(rvui::Window::Finds), TEXT("a button opens what is on the web")); CloseUi(); }});
 		/* A new game: the small map comes by itself, and another land has another one. */
 		Steps.Add({6, [this] { PressSheet({FBox2D(), ERvAct::Menu, 1}); }, [=, this] { Check(Shows(rvui::Window::NewGame) && RvShelf().sketch && RvShelf().sketch->key == rvui::KeyOf(RvShelf().map), TEXT("the window for a new game shows its land")); }});
-		Steps.Add({6, [this] { rvui::Act Act; Act.map = RvShelf().map; Act.map->seed++; DoUi(Act, Panes.Last().Slot); }, [=, this] { Check(RvShelf().sketch && RvShelf().sketch->key == rvui::KeyOf(RvShelf().map), TEXT("and another world has another land")); CloseUi(); }});
+		Steps.Add({6, [this] { rvui::Act Act; Act.map = RvShelf().map; Act.map->seed++; DoUi(Act, Panes.Last().Slot); }, [=, this] { Check(RvShelf().sketch && RvShelf().sketch->key == rvui::KeyOf(RvShelf().map), TEXT("and another world has another land")); Check(RvShelf().lands != nullptr, TEXT("with a picture of each ready-made land")); CloseUi(); }});
 		Steps.Add(Tap(EKeys::N));
 		Steps.Add({0.3, [] {}, [=, this] { Check(!bNames, TEXT("N hides the names")); bNames = true; OpenSheet(RvNoSheet); }});
 		Steps.Add({0.5, [this] { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT(".png"), true, false); }, [] {}});
@@ -1538,7 +1539,7 @@ void ARvPlayer::Tick(float Delta)
 	RvBeat(World && !World->IsGone() && !bLoading && !World->Evening->Now.bCovers);
 	if (!World || World->IsGone()) return; // Another world comes, and with it another player.
 	const FRvEveningNow& Evening = World->Evening->Now;
-	World->bHold = false;
+	World->bHold = bLoading && !Evening.bMenu; // Nobody loses days behind the loading picture. In the menu it is only a copy that goes on.
 	bMenu = Evening.bMenu && !Sheet && !Panes.ContainsByPredicate([](const FPane& P) { return !P.bShelf; }); // Languages open over the menu.
 	WatchSketch();
 	WatchFinds();
@@ -1910,6 +1911,8 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 	}
 	PaperBox(X - 14 * S, Y - 6 * S, W + 28 * S, H + 12 * S, 0, P.MessageTime > 0 && !P.bGoodNews);
 	WriteText(Text, Pale, X, Y, Font, S * 1.1f);
+	/* It was refused: the page about this tool is one click away. */
+	if (float Bx = X + W + 20 * S; P.MessageTime > 0 && !P.bGoodNews && (P.Bench.hand || P.bHand)) Button(const_cast<ARvPlayer&>(P), TEXT("?"), Bx, Y - 2 * S, S, ERvAct::Show, int32(rvui::Window::Help), false, true);
 }
 
 /** The money and the date, at the top. */
@@ -1946,7 +1949,47 @@ void ARvHud::DrawHUD()
 	const FRvSpend Spend(rvui::Cost::Windows);
 	BeginPaper(S); Slow.Part(TEXT("begins"));
 	DrawAll(*P, S); Slow.Part(TEXT("windows"));
+	DrawOpening(*P, S); Slow.Part(TEXT("loading picture"));
 	EndPaper(); Slow.Part(TEXT("ends"));
+}
+
+/** The loading picture, over everything: while a world is made or read, and while it gets ready behind it. Then it fades into the world. See Docs/opening.md. */
+void ARvHud::DrawOpening(const ARvPlayer& P, float S)
+{
+	/* Another world brings another HUD in the middle of the way, so these stay. */
+	static double Seen = 1, Done = 0, Began = FPlatformTime::Seconds(), Was = Began;
+	static uint32 Tip = FPlatformTime::Cycles();
+	const FRvEveningNow& Evening = P.World->Evening->Now;
+	const bool bMakes = P.World->IsGone() || Evening.bCovers, bHere = bMakes || P.bLoading;
+	const double Now = FPlatformTime::Seconds(), Past = FMath::Min(Now - Was, 0.1);
+	Was = Now;
+	if (bHere && Seen <= 0.5) { Done = 0; Began = Now; Tip++; }
+	Seen = FMath::Clamp(Seen + Past * (bHere ? 4.0 : -0.9), 0.0, 1.0);
+	if (!bHere && (P.bTest || P.bKeys || P.World->Evening->IsPosing())) Seen = 0; // Never over a picture of a check, or of a saved game.
+	if (Seen <= 0) return;
+	/* One ride for both halves. The train glides, and never goes back. */
+	const double Aim = bMakes ? FMath::Clamp(Evening.Done, 0.0, 1.0) / 2 : P.bLoading ? 0.5 + P.Loaded / 2 : 1.0;
+	Done += FMath::Max(0.0, Aim - Done) * (1 - FMath::Exp(-3 * Past));
+	const bool bDark = GRvInks.bDark;
+	const float Alpha = float(Seen);
+	FLinearColor Sky = FLinearColor::FromSRGBColor(bDark ? FColor(42, 58, 88) : FColor(185, 219, 216)), Ridden = FLinearColor::FromSRGBColor(FColor(240, 179, 71)); // The sky: until the picture is read.
+	Sky.A = Ridden.A = Alpha;
+	bool bComes = false;
+	for (const rvui::OpeningPiece& Each : rvui::OpeningScene(Canvas->ClipX / S, Done, Now - Began, bDark))
+	{
+		const float X = float(Each.x) * S, Y = float(Each.y) * S, W = float(Each.w) * S, H = float(Each.h) * S;
+		if (!*Each.picture) { DrawRect(Ridden, X, Y, W, H); continue; }
+		UTexture2D* Picture = Choice(Each.picture, bComes, int32(W));
+		if (Picture) DrawTexture(Picture, X, Y, W, H, 0, 0, 1, 1, FLinearColor(1, 1, 1, Alpha * float(Each.alpha)), BLEND_Translucent);
+		else if (Each.w > 2000) DrawRect(Sky, 0, 0, Canvas->ClipX, Canvas->ClipY);
+	}
+	/* What takes long gets its reason. */
+	const char* Doing = "Loading the game";
+	if (!bMakes && P.Loaded >= 1 && GRvTaste.display.choose) Doing = "Looking which quality your computer can show. You can change it in the settings.";
+	else if (!bMakes && P.ProgramsWait > 2 && P.ProgramsLeft) Doing = "Your graphics card gets ready. This takes longer the first time, and after an update.";
+	const std::vector<rvui::OpeningTip>& Tips = rvui::OpeningTips();
+	const rvui::Page Card = rvui::OpeningCard(Tips[(Tip + uint32((Now - Began) / 10)) % Tips.size()], bMakes && !Evening.Text.IsEmpty() ? std::string(TCHAR_TO_UTF8(*Evening.Text)) : std::string(Doing), Evening.bCovers && !P.World->IsGone() ? "(Escape: stop)" : "", Done, PaperLook(), Look->Atlas);
+	DrawSmall(Card, float(Canvas->ClipX - Card.wide * Look->Unit) / 2, float(Canvas->ClipY - 42 * S - Card.high * Look->Unit), FLinearColor(1, 1, 1, Alpha));
 }
 
 void ARvHud::DrawAll(ARvPlayer& Player, float S)
@@ -1956,28 +1999,13 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	const bool bGone = P->World->IsGone() || Evening.bCovers;
 	if (bGone || P->bLoading)
 	{
-		const float W = 420 * S, X = (Canvas->ClipX - W) / 2, Y = Canvas->ClipY * 0.74f, Done = bGone ? float(FMath::Clamp(Evening.Done, 0.0, 1.0)) : P->Loaded;
-		/* Below the picture, so nobody sees it: thick lines and whole pictures. The engine makes nothing early for flat drawing. */
+		/* Below the loading picture, so nobody sees it: thick lines and whole pictures. The engine makes nothing early for flat drawing. */
 		if (P->bLoading)
 		{
 			AHUD::DrawLine(10, 10, 60, 40, Gold, 3 * S);
 			AHUD::DrawLine(10, 10, 60, 40, Gold, 0);
 			if (UTexture2D* Any = IconTexture[0]) for (const EBlendMode Mode : {BLEND_Translucent, BLEND_Opaque}) DrawTexture(Any, 10, 10, 40, 40, 0, 0, 1, 1, FLinearColor::White, Mode);
 		}
-		DrawRect(GRvInks.Paper, 0, 0, Canvas->ClipX, Canvas->ClipY);
-		bool bComes = false;
-		const float LogoWide = FMath::Min(900 * S, Canvas->ClipX * 0.7f);
-		if (UTexture2D* Logo = Choice("riverfold-logo", bComes, int32(LogoWide)))
-		{
-			const float High = LogoWide * Logo->GetSizeY() / Logo->GetSizeX();
-			DrawTexture(Logo, (Canvas->ClipX - LogoWide) / 2, Y - 50 * S - High, LogoWide, High, 0, 0, 1, 1, FLinearColor::White, BLEND_Translucent);
-		}
-		else if (!bComes) WriteText(TEXT("Riverfold"), Pale, X, Y - 74 * S, nullptr, 3.2f * S); // Without the file.
-		DrawRect(GRvInks.Line, X, Y, W, 6 * S);
-		DrawRect(Gold, X, Y, W * Done, 6 * S);
-		if (!bGone && P->Loaded >= 1 && GRvTaste.display.choose) WriteText(RvSay(TEXT("Looking which quality your computer can show. You can change it in the settings.")), Soft, X, Y + 16 * S, nullptr, S);
-		else if (!bGone && P->ProgramsWait > 2 && P->ProgramsLeft) WriteText(RvSay(TEXT("Your graphics card gets ready. This takes longer the first time, and after an update.")) + FString::Printf(TEXT("   %d"), P->ProgramsLeft), Soft, X, Y + 16 * S, nullptr, S);
-		if (bGone) WriteText(RvSay(Evening.Text) + TEXT("   ") + (P->World->IsGone() ? FString() : RvSay(TEXT("(Escape: stop)"))), Soft, X, Y + 16 * S, nullptr, S);
 		return;
 	}
 	if (P->World->Evening->IsPosing()) return; // This frame is a picture for the list of saved games.
@@ -2063,7 +2091,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 		const int32 Tunes = int32(Songs().size());
 		float Longest = 0, Tall = 0; // As wide as the longest line, so that every name is there as a whole.
 		for (const TCHAR* Name : Names) { float W = 0; GetTextSize(Name, W, Tall, Font, S); Longest = FMath::Max(Longest, W); }
-		const float Wide = FMath::Max(1010 * S, Longest + 28 * S), High = (74 + UE_ARRAY_COUNT(Names) * 20 + 42 + Tunes * 20 + 48) * S, X = FMath::Max(0.f, (Canvas->ClipX - Wide) / 2), Y = (Canvas->ClipY - High) / 2;
+		const float Wide = FMath::Max(1010 * S, Longest + 28 * S), High = (74 + UE_ARRAY_COUNT(Names) * 20 + 42 + Tunes * 20 + 68) * S, X = FMath::Max(0.f, (Canvas->ClipX - Wide) / 2), Y = (Canvas->ClipY - High) / 2;
 		PaperBox(X, Y, Wide, High);
 		P->Buttons.Add({FBox2D(FVector2D(X, Y), FVector2D(X + Wide, Y + High)), ERvAct::Ui, -1000000 - RV_PANES}); // A click here is not for what lies below.
 		float Shut = X + Wide - 32 * S;
@@ -2080,6 +2108,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 		}
 		WriteText(TEXT("Letters: Nunito by The Nunito Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts/nunito"), Pale, X + 14 * S, My + (36 + Tunes * 20) * S, Font, S);
 		WriteText(TEXT("Encryption between players: Monocypher by Loup Vaillant, Michael Savage and Fabio Scotoni, in the public domain (CC0 1.0), https://monocypher.org"), Pale, X + 14 * S, My + (56 + Tunes * 20) * S, Font, S);
+		WriteText(TEXT("Names of towns: a selection from GeoNames, https://www.geonames.org, CC BY 4.0, https://creativecommons.org/licenses/by/4.0"), Pale, X + 14 * S, My + (76 + Tunes * 20) * S, Font, S);
 		return;
 	}
 	if (!P->bHelp || P->Window.bIsValid) return;

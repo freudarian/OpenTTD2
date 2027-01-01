@@ -26,12 +26,14 @@ V3 Step(const Gait &g, int k, double gone)
 	return {-reach * std::cos(Pi * t), 0, g.lift * std::sin(Pi * t)};
 }
 
-enum class Beast : uint8_t { Horse, Donkey, Ox };
+/** How much of its speed is a walk, and then how much of that is a trot. */
+double Goes(double speed) { return Soft(speed / .5); }
+double Trots(Beast beast, double speed) { return beast == Beast::Ox ? 0 : Soft((speed - 1.7) / .6); }
 
 /** `f`: on the ground below the middle of its body. */
 void PoseBeast(Beast beast, const Frame &f, V3 coat, double speed, double travelled, double seconds, std::vector<Placement> &out)
 {
-	const double size = beast == Beast::Donkey ? .80 : 1, gone = travelled / size, goes = Soft(speed / .5), trots = beast == Beast::Ox ? 0 : Soft((speed - 1.7) / .6);
+	const double size = beast == Beast::Donkey ? .80 : 1, gone = travelled / size, goes = Goes(speed), trots = Trots(beast, speed);
 	const double beat = 2 * Pi * gone / WALK.stride, hop = 2 * Pi * gone / TROT.stride;
 	const double bob = goes * ((1 - trots) * .012 * std::cos(2 * beat) + trots * .030 * std::cos(2 * hop + .6)) - .01 * goes;
 	const auto add = [&](int piece, const Frame &at, V3 stretch = PLAIN) { out.push_back({piece, at, size, coat, stretch}); };
@@ -63,7 +65,7 @@ void PoseBeast(Beast beast, const Frame &f, V3 coat, double speed, double travel
 
 } // namespace
 
-void PoseCart(uint8_t look, std::span<const V3> holds, double speed, double travelled, Clime clime, bool dry, const LifeView &view, std::vector<Placement> &out, bool alone)
+void PoseCart(uint8_t look, std::span<const V3> holds, double speed, double travelled, Clime clime, bool dry, const LifeView &view, std::vector<Placement> &out, bool alone, std::vector<Deer> *pack)
 {
 	/* Horses in the mild and the cold world, donkeys in the desert and oxen in the rainforest. */
 	const bool toy = clime == Clime::Toy, sand = clime == Clime::Hot && dry, wet = clime == Clime::Hot && !dry;
@@ -118,8 +120,20 @@ void PoseCart(uint8_t look, std::span<const V3> holds, double speed, double trav
 			for (const double x : {-.65, .65}) for (const double k : {1.0, -1.0}) add(piece::TOY_WHEEL, f.Moved({x, k * .34, .20}).Tipped(std::fmod(travelled / .20, 2 * Pi)), Rgb(0xF0B030), PLAIN, .40);
 		} else {
 			const Frame f = stand(wet ? 1.66 : 1.50);
+			const Beast beast = sand ? Beast::Donkey : wet ? Beast::Ox : Beast::Horse;
+			if (pack) {
+				Deer d;
+				d.beast = beast; d.coat = hide; d.at = f; d.size = PACK_BEASTS[int(beast)].size; d.walked = travelled / d.size; d.seconds = view.seconds + look;
+				d.runs = Trots(beast, speed); d.walks = Goes(speed) * (1 - d.runs);
+				pack->push_back(d);
+				const PackBeast &q = PACK_BEASTS[int(beast)];
+				const double lift = q.size * (d.walks * q.walk_lift * std::cos(4 * Pi * d.walked / q.walk + q.walk_late) + d.runs * q.run_lift * std::cos(2 * Pi * d.walked / q.run + q.run_late));
+				reins(f.At(V3{wet ? .66 : .18, 0, (wet ? 1.415 : sand ? 1.25 : 1.455) + lift}));
+				add(sand ? piece::HARNESS_SMALL : wet ? piece::YOKE : piece::HARNESS, f.Moved({0, 0, lift}));
+				return;
+			}
 			reins(f.At(wet ? V3{.70, 0, 1.52} : V3{.22, 0, 1.49} * (sand ? .80 : 1)));
-			PoseBeast(sand ? Beast::Donkey : wet ? Beast::Ox : Beast::Horse, f, coat, speed, travelled, view.seconds + look, out);
+			PoseBeast(beast, f, coat, speed, travelled, view.seconds + look, out);
 		}
 	}
 }

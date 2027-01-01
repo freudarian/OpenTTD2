@@ -5,7 +5,7 @@
 namespace rv::art {
 
 namespace ship {
-	inline const Paint Livery = Made(Surface::Metal, 0xFFFFFF, .42, true), White = Made(Surface::Metal, 0xF8F3E6, .42), Below = Made(Surface::Metal, 0xB0432F, .6), Black = Made(Surface::Metal, 0x2B2C31, .5), Teak = Made(Surface::Wood, 0xC99A63, .75), Rust = Made(Surface::Metal, 0xA85F48, .75), Sea = Made(Surface::Metal, 0x5E8F78, .7), Buff = Made(Surface::Metal, 0xE9B65A, .45), Orange = Made(Surface::Plain, 0xF07A2C, .5), Dark = Made(Surface::Plain, 0x1B1A1C, .95), Grey = Made(Surface::Metal, 0x8E979C, .5), Rope = Made(Surface::Cloth, 0xCDB183, .9);
+	inline const Paint Livery = Made(Surface::Metal, 0xFFFFFF, .42, true), White = Made(Surface::Metal, 0xF8F3E6, .42), Trim = Second(White), Below = Made(Surface::Metal, 0xB0432F, .6), Black = Made(Surface::Metal, 0x2B2C31, .5), Teak = Made(Surface::Wood, 0xC99A63, .75), Rust = Made(Surface::Metal, 0xA85F48, .75), Sea = Made(Surface::Metal, 0x5E8F78, .7), Buff = Made(Surface::Metal, 0xE9B65A, .45), Orange = Made(Surface::Plain, 0xF07A2C, .5), Dark = Made(Surface::Plain, 0x1B1A1C, .95), Grey = Made(Surface::Metal, 0x8E979C, .5), Rope = Made(Surface::Cloth, 0xCDB183, .9);
 }
 
 /** The body of a ship. z = 0 is the water, x points to the bow and y to the left. All in metres. */
@@ -75,5 +75,23 @@ void Tyres(Shape &s, const Keel &keel, double x0, double x1, double step, double
 /** Four long bars with thin ones between them. `side` is the way of its width. */
 void Lattice(Shape &s, V3 a, V3 b, V3 side, double w0, double w1, double bar, const Paint &paint);
 void Pots(Shape &s, V3 at, int many, double step, Random &r); ///< Flowers in a row along x.
+
+/* Parts of ship_models.cpp that ship_new.cpp uses too. */
+struct ShipPlan;
+namespace shipyard {
+	void Funnels(Shape &s, const ShipPlan &p);
+	void RadarFoot(Shape &s, V3 top, double low);
+	void Bows(Shape &s, const Keel &k, double x, double size, double up);
+	void SunDeck(Shape &s, double x0, double x1, double half, double z, Random &r);
+	void HouseRails(Shape &s, double x0, double x1, double half, double z, bool front, bool back, double high);
+	Painting OnHull(const Keel &k, double step);
+	void DepthMarks(Shape &s, const Painting &side, double x, double z0, double z1);
+	void PilotDoor(Shape &s, const Painting &side, double x, double z);
+	void Derrick(Shape &s, double x, double z, double high, double reach, double half, bool both);
+	void SternHouse(Shape &s, double x0, double x1, double half, double z, int floors, double high, double wing, const Paint &roof, bool holes);
+	void DeckPipes(Shape &s, double x0, double x1, double z, double half, double q, int many);
+	void TankLids(Shape &s, double x0, double x1, double y, double z, double r, int many);
+	void Catwalk(Shape &s, double x0, double x1, double y, double z, double foot);
+}
 
 } // namespace rv::art

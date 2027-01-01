@@ -266,6 +266,7 @@ void ARvHud::DrawMesh(ARvPlayer& P, FRvDrawn& Drawn, const FVector2D& Place)
 		switch (Piece.kind)
 		{
 			case rvui::Element::Kind::Face: if (Piece.face) Show(FacePicture(*Piece.face, Each.w < 60)); break;
+			case rvui::Element::Kind::Ride: if (Piece.ride) Show(RidePicture(*P.World, *Piece.ride, FMath::RoundToInt32(Each.w))); break;
 			case rvui::Element::Kind::Picture:
 				/* Without a file of that name: the icon of the button, large. */
 				if (bool bComes = false; !Show(Choice(Piece.name, bComes)) && !bComes) if (const int32 Which = RvIconNumber(Piece.text.c_str()); Which >= 0 && Each.vh > 0.99f) { const float Side = FMath::Min(Each.h * 0.8f, 64 * float(Look->Unit)); Icon(Which, X + (Each.w - Side) / 2, Y + (Each.h - Side) / 2, Side, Piece.alpha); }
@@ -273,7 +274,7 @@ void ARvHud::DrawMesh(ARvPlayer& P, FRvDrawn& Drawn, const FVector2D& Place)
 			case rvui::Element::Kind::Story:
 			{
 				/* The windows of saved games and of the web have pictures of their own. */
-				UTexture2D* Shown = Drawn.Of == rvui::Window::Saves ? SavePicture(*P.World, Piece.key) : Drawn.Of == rvui::Window::Finds ? FindPicture(Piece.key) : StoryPicture(*P.World, uint32(Piece.key));
+				UTexture2D* Shown = Drawn.Of == rvui::Window::Saves || Drawn.Of == rvui::Window::Tales ? SavePicture(*P.World, Piece.key) : Drawn.Of == rvui::Window::Finds ? FindPicture(Piece.key) : StoryPicture(*P.World, uint32(Piece.key));
 				if (!Shown) break;
 				/* As large as it can be without another shape. What the body cuts off is cut here too. */
 				const double Pw = FMath::Max(1.f, Shown->GetSurfaceWidth()), Ph = FMath::Max(1.f, Shown->GetSurfaceHeight()), Whole = Each.h / FMath::Max(Each.vh, 0.001f), Scale = FMath::Min(Each.w / Pw, Whole / Ph);
@@ -404,6 +405,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 			{
 				case rvui::Hit::What::Close: { rvui::Act Shut; Shut.close = true; Does = ARvPlayer::FUiAct{Shut, Slot, false}; break; }
 				case rvui::Hit::What::Back: if (Sheet.back) Does = ARvPlayer::FUiAct{rvui::Go(*Sheet.back), Slot, true}; break;
+				case rvui::Hit::What::Help: if (Sheet.help) Does = ARvPlayer::FUiAct{rvui::Go(*Sheet.help), Slot, false}; break;
 				case rvui::Hit::What::Act: if (Hit.act) Does = ARvPlayer::FUiAct{*Hit.act, Slot, false}; break;
 				case rvui::Hit::What::Button:
 					if (!Hit.button || !Hit.enabled) break;

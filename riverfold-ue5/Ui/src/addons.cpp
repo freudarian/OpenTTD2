@@ -3,6 +3,7 @@
 #include "rvui/finds.h"
 #include "rvui/start.h"
 #include "rvui/game.h"
+#include "rvui/help.h"
 #include "rvui/style.h"
 #include "rvui/keys.h"
 #include "rvui/music.h"
@@ -302,14 +303,13 @@ Sheet Make(const Shelf &shelf, const Ask &ask)
 		case Window::Languages: s = MakeLanguages(shelf, ask); break;
 		case Window::Music: s = MakeMusic(ask); break;
 		case Window::Keys: s = MakeKeys(ask); break;
+		case Window::Help: s = MakeHelp(nullptr, ask); break;
 		case Window::NewGame: s = MakeNewGame(shelf, ask); break;
 		case Window::Reports: s = MakeReports(shelf, ask); break;
 		case Window::Scores: s = MakeScores(shelf, ask); break;
 		default: s.gone = true;
 	}
-	if (ask.taste) Dress(ask.taste->style, s);
-	s.stamp = DigestOf(s);
-	return s;
+	return Finish(std::move(s), ask);
 }
 
 const std::vector<Maker> &GameWindows()

@@ -76,7 +76,7 @@ Write `rvui::` before the names, and no `using namespace rvui`: the rules have o
 | `GoalMaker` 214, `PageMaker` 215 | `about` | One goal or one page in the editor. |
 | `AddOns` 216 | `picked`, `filter` | In a game: which are used, and what they changed. In the main menu: choose, sort, options, lists. |
 | `Languages` 217 | `about`: 0 English, or one more than its place in the list | Only from a `Shelf`. |
-| `Creative` 218 | `about` an industry | Money, year, disasters, production. |
+| `Creative` 218 | `about` an industry | Money, year, disasters, production, new rivers, painted ground, more towns and industries. |
 | `View` 219, `Photo` 220, `SeeThrough` 221 | see `camera.h` | An extra view, taking pictures, and what is see-through or hidden. See `cameras.md`. |
 | `Finds` 223 | `tab`: 0 all, or one more than a `FindKind`; `picked`: the one that is looked at | Add-ons, scenarios, land, music and stories from the web. Only from `Finds::Make`. See [finds.md](finds.md). |
 
@@ -135,6 +135,8 @@ An `Act` can have `with_new`: when all commands went well, call it with the id o
 - Files: `Ui/include/rvui/game.h`, `Ui/src/{settings,here,story,scenario,rivals,addons}.cpp`, each with a wrapper. `knobs.h` is only for them.
 - Good widths: Settings and Creative 860, AddOns, PageMaker and Rivals 760, the others 700.
 - Orders, mouse, money, units, dates and places of windows: [likes.md](likes.md).
+- To begin a lesson (351, [lessons.md](lessons.md)) or a scenario (352, [scenarios.md](scenarios.md)): from `GameLoop::Make`, as the saved games.
+- The help, and the question mark in the titles: [help.md](help.md). A new window gets its page in `TopicOf`.
 - **Taste** is what the player likes: volume of music and of each `rv::SoundGroup`, songs, light or dark. The game keeps it in its own settings, never in a saved game. Set `ask.taste` before each `Make` of `Settings`, with `song` from `Jukebox::Now`. When an act has a `taste`, keep it and use it at once, also while a slider moves. `next_song` is `Jukebox::Skip()`. Light paper is the standard (Joris, 2026-12-29). A volume of 10 is `MusicWish::volume` 1, and `own` goes to `MusicWish::own`.
 - `ask.host` is false for guests in multiplayer (`Together::Make` does this). Then all that only the host may do is grey, with the reason.
 - `Need::File`: let the player choose a file, `txt` or `png`, and give all its bytes in `Given::text`.
@@ -144,8 +146,12 @@ An `Act` can have `with_new`: when all commands went well, call it with the id o
 - Look at `Tale().careers` of the own company some times in a second: when `open` is not empty, open `Page` with `about` 0. A multiplayer guest gets the same.
 - A click with the "What is here" tool opens `Make(world, HereAt(ask, p))`.
 - After "Begin" with "Empty land" there are no companies: ask the player to found one, as in a new game.
-- **A new game** (334, `rvui/start.h`): a small map of the land, "Another world", a world by its number, and four pages of choices. It needs a `Shelf` and no world.
+- **A new game** (334, `rvui/start.h`): a map of the land with the names of its towns, "Another world", a world by its number, and five pages of choices. It needs a `Shelf` and no world. The first page has what matters most: ten ready-made lands (`Lands()`, one click sets all of the land and the names, never the size or the rules), seven choices that turn, the climate, the names, the prices. The other four pages have every choice.
+- **A world as a text** (buttons 8 and 9, `TextOfWorld`, `ReadWorld`): "Share" puts about 70 letters on the clipboard, and "From a friend" makes the same land from them. The text holds the version of the saves, all of `MapChoices` and a sum, so a wrong letter is noticed. Not the rules, and not a picture or a list of towns.
+- **Side by side** (`Part::side`): in a window of 860 units or more the parts for the left and the right stand beside each other. In a smaller one they stand below each other.
+- **Pictures in a window** (`Part::image`): a `View` shows one, with names on it (`Part::marks`, which are not translated). `Buttons` take one piece each of a wide one (`Element::piece` of `pieces`). In Unreal both are `DrawImage`, which keeps three.
 - **From a picture of heights** (button 6 of that window, `rvui/heights.h`): a PNG in which light is high. Any PNG of 16 to 8,192 points on a side works, except an interlaced one; real places can be found as such pictures. `ReadHeights` trusts nothing in the file, keeps at most 1,024 points (the picture goes into each saved game), stretches it from the darkest to the lightest, makes slopes again of a picture with only 256 greys, and takes a large black part as the sea. The map gets the shape of the picture. The player then chooses the highest place, the water, and which side is north. The rules had this land already: `MapChoices::picture`.
+- **Real towns** (button 8, only with a picture): a text with a town on each line, `Utrecht, 48, 41, 360000`: name, percent from the left and from the top of the picture, people. A line `size, 4096, 2048` with the size of the picture makes the places points of it. The towns stay at their places when the map gets another size or the picture is turned, and the window names those that stand in water. `UseTowns` in `rvui/heights.h`.
 - **A file** (`Need::File`, `rvui/files.h`): the player puts it in the folder `Files` beside the game and picks it by its name, the newest first. READY means "Open the folder".
 - **The inspector for makers** (338, `rvui/makers.h`) and the console: [makers.md](makers.md). `Act::copy` is text for the clipboard. `Sheet::is`: the window found what it is about, so put this in the place of your `Ask`.
 - **Reports** (335): [reports.md](reports.md).

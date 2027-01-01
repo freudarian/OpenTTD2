@@ -48,11 +48,12 @@ public:
 
 /* ---------------------------------------------------------------- Rivers */
 
-/** Makes a stretch of a river deeper and wider, from the place nearest to a to the place nearest to b. */
+/** Makes a stretch of a river deeper and wider, from the place nearest to a to the place nearest to b. Or a new river between them, that finds its own way down. */
 struct RiverDraft {
 	int32_t ax = 0, ay = 0, bx = 0, by = 0;   ///< Millimetres.
 	int32_t width = 30, depth = 40;           ///< Metres, and decimetres. A river that is wider already stays so.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.ax, s.ay, s.bx, s.by, s.width, s.depth); }
+	bool fresh = false;                       ///< A new river. One end lies in water. Only in Creative.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.ax, s.ay, s.bx, s.by, s.width, s.depth, s.fresh); }
 };
 constexpr int RIVER_WIDEST = 80, RIVER_DEEPEST = 90, RIVER_LEAST = 12; ///< Metres, decimetres, metres.
 struct RiverPlan {

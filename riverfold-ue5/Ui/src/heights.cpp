@@ -363,7 +363,49 @@ void UseHeights(MapChoices &map, HeightPicture picture)
 	map.width = shape >= 1 ? longest : shorter;
 	map.depth = shape >= 1 ? shorter : longest;
 	map.empty = false;
+	map.town_wishes.clear();
 	map.picture = std::make_shared<const HeightPicture>(std::move(picture));
+}
+
+/** From a part of the picture to a part of the map, both from the left and from the top: as MapMaker::PictureLand does it, the other way round. */
+static Vec2 TurnedBy(Vec2 p, int quarters)
+{
+	for (int t = 0; t < (quarters & 3); t++) p = {p.y, 1 - p.x};
+	return p;
+}
+
+static void PutAt(TownWish &t, Vec2 part, const MapChoices &map) { t.x = int32_t(std::lround((0.5 - part.x) * 1000 * map.width)); t.y = int32_t(std::lround((0.5 - part.y) * 1000 * map.depth)); }
+
+std::string UseTowns(MapChoices &map, std::string text)
+{
+	if (!map.picture) return "First choose a picture.";
+	if (text.starts_with("\xEF\xBB\xBF")) text.erase(0, 3);
+	if (text.size() > 1u << 20) return "This text is too long for a list of towns.";
+	std::vector<TownWish> towns;
+	int wrong = 0;
+	if (!ReadTowns(text, towns, wrong)) return wrong > 2000 ? "A map can have 2,000 towns at most." : "Line " + std::to_string(wrong) + " cannot be read. Write for each town: name, percent from the left, percent from the top, people.";
+	Vec2 size{100, 100};
+	for (const TownWish &t : towns) if (t.name == "size") {
+		if (t.x < 2 || t.y < 2) return "The size of the picture is too small.";
+		size = {double(t.x), double(t.y)};
+	}
+	std::erase_if(towns, [](const TownWish &t) { return t.name == "size"; });
+	if (towns.empty()) return "There are no towns in this text.";
+	for (TownWish &t : towns) {
+		if (!IsText(t.name)) return "The names must be saved as UTF-8.";
+		if (t.x < 0 || t.y < 0 || t.x > size.x || t.y > size.y) return t.name + " lies outside the picture.";
+		if (t.people < 20) return t.name + " needs at least 20 people.";
+		PutAt(t, TurnedBy({t.x / size.x, t.y / size.y}, map.picture->turns), map);
+	}
+	map.town_wishes = std::move(towns);
+	map.towns = Amount::None;
+	return "";
+}
+
+void KeepTowns(MapChoices &map, const MapChoices &was)
+{
+	if (!map.picture || !was.picture) { map.town_wishes.clear(); return; }
+	for (TownWish &t : map.town_wishes) PutAt(t, TurnedBy({0.5 - t.x / 1000.0 / was.width, 0.5 - t.y / 1000.0 / was.depth}, map.picture->turns - was.picture->turns), map);
 }
 
 } // namespace rvui

@@ -146,7 +146,7 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 		case ERvAct::Sheet: OpenSheet(Sheet == B.Value ? int32(RvNoSheet) : B.Value); break;
 		case ERvAct::Town: ShowUi(rvui::Window::Town, B.Value); break;
 		case ERvAct::Station: ShowUi(rvui::Window::Station, B.Value); break;
-		case ERvAct::Show: if (B.Value == int32(rvui::Window::Here)) AskHere(); else ShowUi(rvui::Window(B.Value), 0, 0, true); break;
+		case ERvAct::Show: if (B.Value == int32(rvui::Window::Here)) AskHere(); else if (B.Value == int32(rvui::Window::Help)) DoDeed(rvui::Deed::Help); else ShowUi(rvui::Window(B.Value), 0, 0, true); break;
 		case ERvAct::Pace: World->SetPace(B.Value); break;
 		case ERvAct::Menu:
 			switch (B.Value)
@@ -169,7 +169,10 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 				case 14: OpenSheet(RvNoSheet); ShowConsole(); break;
 				case 15: OpenSheet(RvNoSheet); { rvui::Ask From; From.company = RvMe(); From.player = RvSeat(); From.taste = std::make_shared<const rvui::Taste>(GRvTaste); OpenUi(rvui::InspectOf(From, rvui::Sort::Nothing, 0)); } break;
 				case 16: ShowShelf(rvui::Window::Scores); break;
-				case 17: ShowShelf(rvui::Window::Finds); break;
+				case 17: ShowShelf(rvui::Window::Help); break;
+				case 18: OpenSheet(RvNoSheet); ShowUi(rvui::Window::Tales); break;
+				case 19: OpenSheet(RvNoSheet); ShowUi(rvui::Window::Lessons); break;
+				case 20: ShowShelf(rvui::Window::Finds); break;
 				default: break;
 			}
 			break;
@@ -246,7 +249,7 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 	if (P.bMenu)
 	{
 		/* The main menu, over the world that goes on behind it. */
-		const float Mw = 360 * S, Mh = 542 * S, Mx = (Canvas->ClipX - Mw) / 2, My = (Canvas->ClipY - Mh) / 2;
+		const float Mw = 360 * S, Mh = 618 * S, Mx = (Canvas->ClipX - Mw) / 2, My = (Canvas->ClipY - Mh) / 2;
 		DrawRect(FLinearColor(0, 0, 0, 0.35f), 0, 0, Canvas->ClipX, Canvas->ClipY);
 		PaperBox(Mx, My, Mw, Mh);
 		WriteText(TEXT("Riverfold"), Gold, Mx + 28 * S, My + 22 * S, GEngine->GetMediumFont(), 2.6f * S);
@@ -257,10 +260,12 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 			{Last.IsEmpty() ? FString(TEXT("Play")) : RvSay(TEXT("Continue")) + TEXT(": ") + RvAsIs(Last), 0, Can.can_continue},
 			{TEXT("Back to the game"), 4, Can.can_go_back},
 			{TEXT("New game"), 1, true},
+			{TEXT("Scenarios"), 18, true},
+			{TEXT("Lessons"), 19, true},
 			{TEXT("Saved games"), 6, true},
 			{TEXT("Play together"), 7, true},
 			{TEXT("High scores"), 16, true},
-			{TEXT("Find more"), 17, true},
+			{TEXT("Find more"), 20, true},
 			{TEXT("Sound, music and choices"), 2, true},
 			{Can.guest ? TEXT("Leave this game") : TEXT("Save and quit"), Can.guest ? 8 : 3, true},
 			{Can.guest ? TEXT("Quit") : TEXT("Quit without saving"), Can.guest ? 3 : 5, true},
@@ -268,10 +273,12 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 		for (int32 i = 0; i < int32(UE_ARRAY_COUNT(Lines)); i++)
 		{
 			float Bx = Mx + 28 * S;
-			const float By = My + (88 + i * 38 + (i >= 8 ? 12 : 0) + (i >= 10 ? 8 : 0)) * S;
+			const float By = My + (88 + i * 38 + (i >= 10 ? 12 : 0) + (i >= 12 ? 8 : 0)) * S;
 			if (Lines[i].Value == 10) { Icon(int32(art::Icon::Language), Bx, By + 2 * S, 26 * S); Bx += 32 * S; } // Also for who cannot read the word.
-			Button(P, Lines[i].Text, Bx, By, S * 1.25f, ERvAct::Menu, Lines[i].Value, (Lines[i].Value == 10 && P.Shows(rvui::Window::Languages)) || (Lines[i].Value == 16 && P.Shows(rvui::Window::Scores)) || (Lines[i].Value == 17 && P.Shows(rvui::Window::Finds)), Lines[i].bCan);
-			if (Lines[i].Value == 10) Button(P, TEXT("Credits"), Bx, By, S * 1.25f, ERvAct::Menu, 13, P.bCredits, true);
+			Button(P, Lines[i].Text, Bx, By, S * 1.25f, ERvAct::Menu, Lines[i].Value, (Lines[i].Value == 10 && P.Shows(rvui::Window::Languages)) || (Lines[i].Value == 16 && P.Shows(rvui::Window::Scores)) || (Lines[i].Value == 20 && P.Shows(rvui::Window::Finds)) || (Lines[i].Value == 18 && P.Shows(rvui::Window::Tales)) || (Lines[i].Value == 19 && P.Shows(rvui::Window::Lessons)), Lines[i].bCan);
+			if (Lines[i].Value != 10) continue;
+			Button(P, TEXT("Help"), Bx, By, S * 1.25f, ERvAct::Menu, 17, P.Shows(rvui::Window::Help), true);
+			Button(P, TEXT("Credits"), Bx, By, S * 1.25f, ERvAct::Menu, 13, P.bCredits, true);
 		}
 		return;
 	}
@@ -288,12 +295,13 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 		{art::Scene::Desk, art::Icon::News, TEXT("News"), rvui::Deed::News, News},
 		{art::Scene::Town, art::Icon::Companies, TEXT("All companies"), rvui::Deed::League, League},
 		{art::Scene::Land, art::Icon::Info, TEXT("What is here?"), rvui::Deed::Here, Here}};
-	const int32 Count = 2 + UE_ARRAY_COUNT(Tops);
+	const int32 Count = 3 + UE_ARRAY_COUNT(Tops);
 	float X = Canvas->ClipX / 2 - FMath::Max(MoneyHalf + 22 * S, 204 * S) - (Count * 41 - 3) * S; // Its right end stays beside the money.
 	Ledge(X, 14 * S, (Count * 41 - 3) * S, S, 0.62f);
 	TopButton(P, int32(art::Scene::Land), int32(art::Icon::Map), RvWithKey(TEXT("Map"), rvui::Deed::Map), X, 14 * S, S, ERvAct::Sheet, 1001, P.bChart, true);
 	for (const FTop& T : Tops) TopButton(P, int32(T.Land), int32(T.Sign), RvWithKey(T.Name, T.Deed), X, 14 * S, S, ERvAct::Show, int32(T.Which), T.Which == Here ? P.bUiAsked && P.UiAskedSlot < 0 : P.Shows(T.Which), true);
 	TopButton(P, int32(art::Scene::Desk), int32(art::Icon::Game), TEXT("Game: sound, music, settings and saved games"), X, 14 * S, S, ERvAct::Sheet, RvGame, P.Sheet == RvGame, true);
+	TopButton(P, int32(art::Scene::Desk), int32(art::Icon::Help), RvWithKey(TEXT("Help: short pages about everything"), rvui::Deed::Help), X, 14 * S, S, ERvAct::Show, int32(rvui::Window::Help), P.Shows(rvui::Window::Help), true);
 }
 
 /** Names of towns and stations. A click opens their window. */
@@ -379,7 +387,7 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 			Say(TEXT("As you like it"), Gold, 0, 1.05f);
 			{
 				float Bx = X + 170 * S;
-				Button(P, RvWithKey(TEXT("Keys"), rvui::Deed::Help), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Keys), false, true);
+				Button(P, RvWithKey(TEXT("Keys"), rvui::Deed::KeyList), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Keys), false, true);
 				Button(P, RvWithKey(TEXT("Mouse, money, units and rules"), rvui::Deed::Settings), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Settings), false, true);
 				Button(P, TEXT("Language"), Bx, Y - 3 * S, S, ERvAct::Menu, 10, false, true);
 				if (GRvTaste.makers)

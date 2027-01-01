@@ -5,7 +5,7 @@
 ## The travelling camera
 
 - `Tour tour(seed, company)`, and in each picture `tour.Step(seconds, world, part)`. It gives a `Shot`, the name of what is to be seen, and where the next scene is, so that the game can load that place in time. `part` is how far the picture is between two steps, as for drawing vehicles.
-- Vehicles of `company` come first. In the main menu 0. Behind the menu runs a real world: a small one with companies of the computer that was saved with the game.
+- Vehicles of `company` come first. Behind the main menu 0, and `calm`: scenes a quarter longer, flights only up to 700 m and at most about 50 m/s, for the rest darkness. What lives there is the newest saved game, as a copy: [loop.md](loop.md), "The show behind the menu".
 - In a game: after some minutes without a hand on the mouse (a setting), or on request. `tour.From(shot)` first, so that it leaves from where the player is. Any click or key ends it, and the camera of the player stays where it was.
 - Scenes less than 1,800 m apart are joined by a flight, others by darkness: draw `shot.dark` as a black layer over the picture, below the windows.
 - It costs about 0.01 ms in a picture.

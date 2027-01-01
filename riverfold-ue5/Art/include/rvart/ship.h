@@ -24,6 +24,17 @@ enum class Boat : uint8_t { ///< In the order of rv::ShipModels(), so that a num
 	Bathtub,   ///< For cargo on rivers and canals.
 	ToyCrate,  ///< Cargo ship with cranes.
 	Bottle,    ///< Tanker.
+	Porpoise,  ///< Motor coaster with two masts.
+	Pilchard,  ///< Coastal tanker.
+	Swordfish, ///< Very large tanker.
+	Manatee,   ///< Long river boat.
+	FinWhale,  ///< For containers.
+	Petrel,    ///< Fast ferry on two hulls.
+	Kittiwake, ///< Electric ferry, the same at both ends.
+	Beluga,    ///< Cargo ship without a crew.
+	FlyingFish, ///< Small ferry on foils.
+	Bowhead,   ///< Cargo ship with stiff sails.
+	Marlin,    ///< Tanker with turning cylinders.
 	End
 };
 struct BoatSize { double length, beam, draught, high; }; ///< Never more than in the rules. `high`: above the water.
@@ -39,8 +50,8 @@ struct BoatArt {
 	V3 goods = Rgb(0x2A2B2E);    ///< Its colour.
 	double fill = 0;             ///< 0 empty to 1 full.
 	double travelled = 0;        ///< Metres, less when it went back. It turns the paddles.
-	double time = 0;             ///< Seconds. It turns the radar, and the propellers of the Skimmer.
-	bool running = true;         ///< Whether the propellers of the Skimmer turn, and its cushion is full of air.
+	double time = 0;             ///< Seconds. It turns the radar, sails, and the propellers of the Skimmer.
+	bool running = true;         ///< Whether the propellers of the Skimmer turn, and its cushion is full of air. The Flying fish stands on its foils.
 	double side = 1;             ///< Where the quay is: 1 left, -1 right.
 	double cranes = 0;           ///< Seconds since it began to load or unload. 0 when it does not: then its cranes lie down.
 };

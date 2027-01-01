@@ -410,7 +410,7 @@ static TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> MakeSheet(URvEvening& 
 	}
 	const FRvSpend Spend(rvui::Cost::Sheets, true);
 	auto Made = MakeShared<rvui::Sheet, ESPMode::ThreadSafe>(Evening.Loop().Make(Ask));
-	if (Ask.window == rvui::Window::Saves) Evening.KeepPictures(*Made);
+	if (Ask.window == rvui::Window::Saves || Ask.window == rvui::Window::Tales) Evening.KeepPictures(*Made);
 	RvAddToSheet(W, Ask, *Made);
 	return Made;
 }
@@ -758,10 +758,11 @@ void ARvWorld::MakeWorld()
 	while (!Game.Now()) { Game.Update(0); FPlatformProcess::Sleep(0.002f); }
 	WaitedForWorld = FPlatformTime::Seconds() - Start;
 	RvSlowSay(TEXT("start: world made or loaded, ") + URvEvening::Shared());
-	Shared->World = Game.Now();
+	Shared->World = Game.Seen();
 	RvForgetLines();
 	Evening->Leaving = [Shared = Shared] { Shared->LetGo(); };
-	Evening->TakeTiles(); Evening->TakeDone();
+	Evening->Turning = [Shared = Shared, &Game] { if (!Shared->bStop) Shared->World = Game.Seen(); };
+	Evening->TakeTiles(); Evening->TakeDone(); Evening->TakeTurned();
 	for (int32 Slot = 0; Slot < RV_PANES; Slot++) GUiOpen[Slot] = false; // The windows of the last world.
 	if (static bool bFirst = true; bFirst) { bFirst = false; if (FParse::Param(FCommandLine::Get(), TEXT("RvMenu"))) Game.ToMenu(); }
 	Evening->Look();
@@ -805,7 +806,7 @@ void ARvWorld::EndPlay(const EEndPlayReason::Type Reason)
 	EndOwn();
 	/* The world belongs to the GameLoop, which goes on without this level: so wait for all who still look at it. */
 	if (Shared) Shared->LetGo();
-	if (Evening) Evening->Leaving = nullptr;
+	if (Evening) Evening->Leaving = Evening->Turning = nullptr;
 	Nodes.Empty();
 	RvEndMark("nobody looks at its world any more");
 	Super::EndPlay(Reason);
@@ -2440,7 +2441,8 @@ void ARvWorld::ShowSluices()
 void ARvWorld::Adopt(const FRvStepped& Step)
 {
 	ShowWaters(Step.Waters);
-	if (Step.Now->Tick != Moment->Tick) Earlier = Moment;
+	if (Step.bTurned) { Earlier.Reset(); Boarding = nullptr; CarDoors.Reset(); for (auto& Tick : UiNowTick) Tick = 0; } // Nothing moves from where it was in the other copy.
+	else if (Step.Now->Tick != Moment->Tick) Earlier = Moment;
 	Moment = Step.Now;
 	if (Step.Heard) Hear(*Step.Heard);
 	ShowSluices();
@@ -2459,11 +2461,12 @@ FRvStepped ARvWorld::TakeStep(FRvShared& Shared, URvEvening& Evening, const FRvM
 	Out.Tiles.insert(Out.Tiles.end(), W.changed.begin(), W.changed.end());
 	W.changed.clear();
 	const bool bDone = Evening.TakeDone();
+	Out.bTurned = Evening.TakeTurned();
 	if (W.tick == Before.Tick && !bDone && Out.Tiles.empty()) return Out;
 	TakeWaters(W, Out);
-	Out.Now = Take(Evening, W, &Before, bDone);
+	Out.Now = Take(Evening, W, Out.bTurned ? nullptr : &Before, bDone); // In the other copy it may be a year later or earlier.
 	const double T2 = FPlatformTime::Seconds();
-	if (W.tick / 10 != Before.Tick / 10) Shared.ReadNews();
+	if (W.tick / 10 != Before.Tick / 10 && !Evening.Loop().Shows() && !Out.bTurned) Shared.ReadNews(); // What happens behind the menu is no news.
 	Listener Ear;
 	bool bEars;
 	{ FScopeLock Hold(&Shared.EarLock); Ear = Shared.Ear; bEars = Shared.bEars; }
@@ -2543,7 +2546,7 @@ bool ARvWorld::Breathe(float Delta)
 	if ((SinceSheets += Delta) > 0.3f && !IsGone())
 	{
 		SinceSheets = 0;
-		for (int32 Slot = 0; Slot < RV_PANES; Slot++) if (GUiOpen[Slot] && (GUiAsk[Slot].window == rvui::Window::Saves || (GUiAsk[Slot].window >= rvui::Window::Play && GUiAsk[Slot].window <= rvui::Window::HouseRules)))
+		for (int32 Slot = 0; Slot < RV_PANES; Slot++) if (GUiOpen[Slot] && (GUiAsk[Slot].window == rvui::Window::Saves || GUiAsk[Slot].window == rvui::Window::Tales || GUiAsk[Slot].window == rvui::Window::Lessons || (GUiAsk[Slot].window >= rvui::Window::Play && GUiAsk[Slot].window <= rvui::Window::HouseRules)))
 			UiNow[Slot] = MakeSheet(*Evening, *Shared->World, GUiAsk[Slot]);
 	}
 	Evening->Look();
@@ -2597,7 +2600,7 @@ FRvDone ARvWorld::Do(const decltype(Command::what)& What)
 	TakeWaters(*Shared->World, Stepped); Slow.Part(TEXT("water"));
 	Adopt(Stepped); Slow.Part(TEXT("shows"));
 	BrushMs += (FPlatformTime::Seconds() - Start) * 1000;
-	if (!(GRvTaste.style == rvui::Style())) R.message = rvui::Written(GRvTaste.style, R.message); // As the windows write it.
+	if (!(GRvTaste.style == rvui::Style())) R.message = rvui::Written(GRvTaste, R.message); // As the windows write it.
 	return R;
 }
 

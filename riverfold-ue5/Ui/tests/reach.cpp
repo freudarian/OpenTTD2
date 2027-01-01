@@ -13,7 +13,7 @@ namespace rvui {
 static std::vector<Window> InSight()
 {
 	using enum Window;
-	std::vector<Window> out = {Fleet, Company, Books, Towns, Industries, Stations, News, League, Here, Map, Keys, Settings, Story, Rivals, Creative, Scenario, Scripts, AddOns, Languages, Scores, Photo, SeeThrough, Music, NewGame, Saves, Play, Tools};
+	std::vector<Window> out = {Fleet, Company, Books, Towns, Industries, Stations, News, League, Here, Map, Keys, Settings, Story, Rivals, Creative, Scenario, Scripts, AddOns, Languages, Scores, Photo, SeeThrough, Music, NewGame, Saves, Play, Tools, Help};
 	for (const BarLook &b : Bars()) out.push_back(b.bar);
 	return out;
 }

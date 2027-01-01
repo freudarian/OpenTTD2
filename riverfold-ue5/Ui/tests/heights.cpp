@@ -104,7 +104,7 @@ static void TestWorld()
 	if (!act.map) return;
 	shelf.map = *act.map;
 	const uint64_t before = KeyOf(shelf.map);
-	auto row = [&](uint64_t key) { const Sheet s = Make(shelf, ask); for (const Row &r : s.parts.back().rows) if (r.key == key) return r; return Row(); };
+	auto row = [&](uint64_t key) { Ask at = ask; for (at.tab = 1; at.tab < 5; at.tab++) { const Sheet s = Make(shelf, at); for (const Part &p : s.parts) for (const Row &r : p.rows) if (r.key == key && !r.buttons.empty()) return r; } return Row(); };
 	Check(row(230).key == 230 && row(232).key == 232 && !row(202).buttons.empty() && !row(202).buttons[0].enabled && row(206).key, "its choices are there, and those of the made land wait");
 	Given one;
 	one.number = 1;
@@ -120,6 +120,34 @@ static void TestWorld()
 	const auto plan = MapPlan::Make(shelf.map, Parts);
 	/* Light is at the right and below: the east and the south. East is where x is small. */
 	Check(plan && plan->Height(-1700, -850) > plan->Height(1000, 850) + 150 && plan->Height(1950, 0) < 0, "east is at the right, and the south below", plan ? plan->Height(-1700, -850) : 0);
+	/* Real towns beside it. */
+	auto list = [&](const std::string &text) { Given g; g.text = text; return button(15).Do(g); };
+	auto refused = [&](const std::string &text) { const Act a = list(text); return !a.map && a.run ? a.run() : std::string(); };
+	Check(refused("One, 10, 10, 200\nTwo, 5\n").starts_with("Line 2 ") && refused("# nothing").starts_with("There are no") && refused("Far, 120, 5").starts_with("Far lies outside") && refused("Ja\xE9n, 5, 5").find("UTF-8") != std::string::npos, "a list that is wrong: " + refused("One, 10, 10, 200\nTwo, 5\n"));
+	const Act real = list("\xEF\xBB\xBFsize, 400, 200\r\n# Towns\r\nRight, 300, 60, 3000\r\nLow, 320, 160\r\nWet, 1, 100, 200\r\n");
+	Check(real.map && real.map->town_wishes.size() == 3 && real.map->towns == Amount::None, "real towns");
+	if (real.map) {
+		shelf.map = *real.map;
+		const TownWish right = shelf.map.town_wishes[0], low = shelf.map.town_wishes[1];
+		Check(right.x == -1000 && right.y == 400 && low.people == 500, "at their places", right.x);
+		const auto drawn = DrawSketch(shelf.map, Parts);
+		Check(drawn && drawn->towns + drawn->missed == 3 && drawn->towns >= 1, "on the map: " + (drawn ? drawn->missing : ""), drawn ? drawn->towns : 0);
+		/* Under the same ground after each quarter, and on a larger map. */
+		const double lies = plan->Height(right.x, right.y);
+		double worst = 0;
+		for (int i = 1; i <= 4; i++) {
+			one.number = i % 4;
+			shelf.map = *row(232).buttons[0].Do(one).map;
+			const TownWish &t = shelf.map.town_wishes[0];
+			const auto other = MapPlan::Make(shelf.map, Parts);
+			worst = std::max(worst, std::abs(other->Height(t.x, t.y) - lies));
+		}
+		Check(worst < 12 && shelf.map.town_wishes[0].x == right.x && shelf.map.town_wishes[0].y == right.y, "they turn with the picture", worst);
+		one.number = 2; shelf.map = *row(200).buttons[0].Do(one).map;
+		Check(shelf.map.width == 8 && shelf.map.town_wishes[0].x == 2 * right.x && shelf.map.town_wishes[0].y == right.y, "and grow with the map");
+		const Act without = button(16).Do({});
+		Check(without.map && without.map->town_wishes.empty() && without.map->towns == MapChoices().towns && without.map->picture, "without the list again");
+	}
 	const Act back = button(7).Do({});
 	Check(back.map && !back.map->picture, "and without the picture again");
 }

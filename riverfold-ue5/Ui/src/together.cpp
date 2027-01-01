@@ -577,7 +577,7 @@ Sheet Together::Make(const Ask &from)
 			s.stamp = DigestOf(s);
 			return s;
 	}
-	if (ask.taste) Dress(ask.taste->style, s);
+	if (ask.taste) Dress(*ask.taste, s);
 	s.stamp = DigestOf(s);
 	return s;
 }
