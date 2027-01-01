@@ -123,6 +123,7 @@ void ARvPlayer::OpenUi(const rvui::Ask& Wanted, int32 From, bool bInPlace, bool 
 	const bool bSame = Panes.IsValidIndex(From) && Panes[From].bShelf && Panes[From].Ask.window == Ask.window;
 	bShelf |= Ask.window == rvui::Window::Languages || Ask.window == rvui::Window::Reports || Ask.window == rvui::Window::Scores || Ask.window == rvui::Window::Finds || (Panes.IsValidIndex(From) && Panes[From].bShelf);
 	RvNote(FString::Printf(TEXT("Opens window %d, about %u"), int32(Ask.window), uint32(Ask.about)));
+	if (Ask.window == rvui::Window::Lessons || Ask.window == rvui::Window::Tales) bShelf = false; // The GameLoop makes these, also when a page of the help in the main menu opens them.
 	if (bShelf) ShelfChoice(Ask, bSame);
 	if (Ask.window == rvui::Window::News) KeepNews(&Ask, !Panes.IsValidIndex(From) || Panes[From].Ask.window != Ask.window);
 	if (From == -1) { ChooseTool(RvLook); Sheet = RvNoSheet; } // The map stays open beside it.

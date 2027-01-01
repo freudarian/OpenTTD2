@@ -968,14 +968,21 @@ Page StripPage(const NextStep &step, const PageLook &look, Kit &kit)
 	const std::vector<std::string> lines = pen.Wrap(pen.Say(step.text), 640, 17);
 	double wide = 0;
 	for (const std::string &l : lines) wide = std::max(wide, pen.Wide(l, 17));
-	page.wide = 56 + wide + 52; page.high = std::max(50.0, 24 + double(lines.size()) * 23); page.bottom = page.high;
+	/* To the light on the land, which can be far away, or to the next lesson. */
+	const bool more = step.at || (step.done && step.lesson != Lesson::None);
+	page.wide = 56 + wide + (more ? 88 : 52); page.high = std::max(50.0, 24 + double(lines.size()) * 23); page.bottom = page.high;
 	pen.Listen(W::Window, 0, 0, page.wide, page.high);
 	pen.Skin(Skin::Window, 0, 0, page.wide, page.high);
 	pen.Icon(step.icon, 14, page.high / 2 - 15, 30);
 	double y = page.high / 2 - double(lines.size() - 1) * 11.5;
 	for (const std::string &l : lines) { pen.Text(l, 56, y, 17); y += 23; }
 	const double x = page.wide - 40, top = page.high / 2 - 15;
-	pen.Listen(W::Close, x, top, 30, 30).tip = pen.Say("Without this help. Your choices has a switch that brings it back");
+	if (more) {
+		pen.Listen(W::Act, x - 36, top, 30, 30).tip = pen.Say(step.at ? "Look there" : "All lessons");
+		if (pen.Hovers()) pen.Skin(Skin::ButtonOver, x - 36, top, 30, 30);
+		pen.Icon(step.at ? "Place" : "Next", x - 34, top + 2, 26);
+	}
+	pen.Listen(W::Close, x, top, 30, 30).tip = pen.Say(step.lesson != Lesson::None ? "End this lesson. You can go on playing here" : "Without this help. Your choices has a switch that brings it back");
 	if (pen.Hovers()) pen.Skin(Skin::ButtonOver, x, top, 30, 30);
 	pen.Icon("Close", x + 2, top + 2, 26);
 	Sort(page);

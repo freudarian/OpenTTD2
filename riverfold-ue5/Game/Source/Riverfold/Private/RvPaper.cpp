@@ -273,7 +273,7 @@ void ARvHud::DrawMesh(ARvPlayer& P, FRvDrawn& Drawn, const FVector2D& Place)
 			case rvui::Element::Kind::Story:
 			{
 				/* The windows of saved games and of the web have pictures of their own. */
-				UTexture2D* Shown = Drawn.Of == rvui::Window::Saves ? SavePicture(*P.World, Piece.key) : Drawn.Of == rvui::Window::Finds ? FindPicture(Piece.key) : StoryPicture(*P.World, uint32(Piece.key));
+				UTexture2D* Shown = Drawn.Of == rvui::Window::Saves || Drawn.Of == rvui::Window::Tales ? SavePicture(*P.World, Piece.key) : Drawn.Of == rvui::Window::Finds ? FindPicture(Piece.key) : StoryPicture(*P.World, uint32(Piece.key));
 				if (!Shown) break;
 				/* As large as it can be without another shape. What the body cuts off is cut here too. */
 				const double Pw = FMath::Max(1.f, Shown->GetSurfaceWidth()), Ph = FMath::Max(1.f, Shown->GetSurfaceHeight()), Whole = Each.h / FMath::Max(Each.vh, 0.001f), Scale = FMath::Min(Each.w / Pw, Whole / Ph);

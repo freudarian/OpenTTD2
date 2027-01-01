@@ -5,6 +5,7 @@
 #include "rvui/game.h"
 #include "rvui/help.h"
 #include "rvui/keys.h"
+#include "rvui/lessons.h"
 #include "rvui/vehicles.h"
 #include "rv/airfield.h"
 #include "rv/traffic.h"
@@ -35,7 +36,7 @@ static void TestPages(const World &w)
 		AllButtons(s, [&](const Button &b) {
 			if (*b.picture) pictures.insert(b.picture);
 			if (i && b.act.go && b.act.go->window == Window::Help) led.insert(b.act.go->about);
-			if (!world && (b.act.show || (b.act.go && b.act.go->window != Window::Help && b.act.go->window != Window::Keys))) wrong[where + "a button that the main menu does not have: " + b.text]++;
+			if (!world && (b.act.show || (b.act.go && b.act.go->window != Window::Help && b.act.go->window != Window::Lessons && b.act.go->window != Window::Keys))) wrong[where + "a button that the main menu does not have: " + b.text]++;
 		});
 		if (!i) continue;
 		if (!s.back || s.back->about) wrong[where + "no way back"]++;
@@ -76,7 +77,10 @@ static void TestShow(const World &w)
 	Check(bad.empty() && shown > 25, "each Show me finds its button." + bad, shown);
 	/* What opens a window opens one. */
 	std::string gone;
-	for (int i = 1; i < int(Topic::COUNT); i++) AllButtons(Make(w, HelpOn(Me(), Topic(i))), [&](const Button &b) { if (b.act.go && Make(w, *b.act.go).gone) gone += " " + b.text; });
+	for (int i = 1; i < int(Topic::COUNT); i++) AllButtons(Make(w, HelpOn(Me(), Topic(i))), [&](const Button &b) {
+		if (b.act.go && b.act.go->window == Window::Lessons) { if (CourseOf(Lesson(b.act.go->about)).name == std::string()) gone += " " + b.text; } // The GameLoop makes that window: see ui_evening_begin.
+		else if (b.act.go && Make(w, *b.act.go).gone) gone += " " + b.text;
+	});
 	Check(gone.empty(), "every other button opens something." + gone);
 }
 

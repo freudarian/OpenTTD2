@@ -37,6 +37,7 @@ For the small windows of the bars: every kind of depot, station, stop, dock, air
 | A bridge that opens for ships | `BridgeOpening` |
 | `Bed::Tunnel` | `Tunnel` |
 | Pages of the help (`Docs/help.md`) that have no fitting one above | `HelpSignals`, `HelpOrders`, `HelpIndustry`, `HelpTown`, `HelpTime`, `HelpTogether`, `HelpKeys` |
+| The scenarios of the game: `Tale` and the key of `rv/tales.h` | `TaleRiver`, `TaleIslands`, `TaleWinter`, `TalePass`, `TaleDesert` |
 
 `BridgeKind::Auto`: the picture of what `BestBridge` gives, with `Badge::Star` on it. A point in the air has no model: use the icon `WaypointAir`.
 

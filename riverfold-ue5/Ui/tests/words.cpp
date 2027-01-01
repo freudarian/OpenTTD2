@@ -3,6 +3,7 @@
 #include "rvui/game.h"
 #include "rvui/help.h"
 #include "rvui/keys.h"
+#include "rvui/lessons.h"
 #include "rvui/style.h"
 #include "rvui/tongue.h"
 #include "rvui/vehicles.h"
@@ -73,6 +74,7 @@ static std::vector<TextAt> AllTexts(const World &w, int part, int parts, std::ve
 		Sheet menu = Make(EMPTY, a);
 		if (!part) Texts(menu, [&](std::string &t, const char *place) { if (std::strcmp(place, "width") && seen.insert(t + "\t" + place).second) out.push_back({t, place, int(a.window)}); });
 	}
+	if (!part) for (int l = 1; l < int(Lesson::COUNT); l++) { const Course &c = CourseOf(Lesson(l)); for (const char *text : {c.name, c.about, c.begin, c.learned}) if (seen.insert(std::string(text) + "\ttext").second) out.push_back({text, "text", int(Window::Lessons)}); }
 	for (Kind k : {Kind::Train, Kind::Road, Kind::Ship, Kind::Plane}) for (uint8_t c = 1; c < 9; c++) {
 		Ask a = ask;
 		a.kind = uint8_t(k); a.company = c;

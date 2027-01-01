@@ -8794,6 +8794,36 @@ en Click on a street where many people live. The words beside the mouse say how 
 # to
 en Bring people from one place to another, and earn money with it. A bus line is the easiest beginning: click on Roads.
 # to
+en And now where it ends, beside the mill.
+# to
+en Click where the track begins, beside the farm.
+# to
+en Click where the road begins, beside the farm.
+# to
+en Click on Track.
+# to
+en Click on Road.
+# to
+en The road needs a stop at both ends. Click on Truck stop.
+# to
+en Click on the road, beside the farm.
+# to
+en Click on Passing loop. That is a second track, which leaves yours and comes back.
+# to
+en And now where it comes back to your track.
+# to
+en Click on your track, where the loop begins.
+# to
+en Signals divide the track into pieces, and a train only goes on when the next piece is free. Click on Signals.
+# to
+en Click on the switch. A train that waits must stand before it, and never on it.
+# to
+en Click on Around a junction. Then one click puts all the signals that a switch needs.
+# to
+en Join
+# to
+en Now look: the second train leaves the depot. Each waits at a signal until its way is free, and they pass each other in the loop. Wait until both have brought grain to the mill.
+# to
 en Well done, this line earns money. Now a railway: a train can bring {1} from the {2} to the {3}. Click on Railway.
 # to
 en And now where it ends: beside the {1}.
@@ -8846,11 +8876,15 @@ en Buses and trucks are bought in a depot. Click on Depot.
 # to
 en Click beside a road. The depot turns to it by itself.
 # to
+en Not every truck carries grain. Click on All cargo, and choose Grain.
+# to
 en Not every model carries people. Click on All cargo, and choose Passengers.
 # to
 en People
 # to
 en A train begins with an engine. Click on one, and then on Add.
+# to
+en Now wagons for grain: click on one, and then on Add, some times. After that click on Buy.
 # to
 en Now wagons for the goods: click on one, and then on Add, some times. After that click on Buy.
 # to
@@ -9658,8 +9692,6 @@ en A station serves the houses and industries around it. While you build, the la
 # to
 en More comes to a station where vehicles stop often, are fast and are not old.
 # to
-en Join
-# to
 en A new part close to your station joins it. So people can change from a bus to a train.
 # to
 en Platforms need land that is nearly level.
@@ -9937,6 +9969,10 @@ en The whole list, where you can change them
 en a word
 # to
 en No page has these letters. Try another word.
+# to
+en Lesson
+# to
+en Learn it by doing it, in a world of its own
 # to
 en Show me
 # to
@@ -11745,6 +11781,68 @@ en Put things in the landscape
 en Place a building of a chosen kind, in Creative
 # to
 
+# Ui lessons
+en Lessons
+# to
+en Two stops, a depot and a bus. This is the easiest beginning.
+# to
+en Bring people from one end of this town to the other, and earn money with it. Click on Roads.
+# to
+en Well done, your first bus line earns money. Longer ways pay more, and a stop where buses come often gets more people.
+# to
+en Your first freight
+# to
+en A road from a farm to a mill, and a truck that brings the grain.
+# to
+en This farm grows grain, and the mill behind the town needs it. A truck can bring it there. Click on Roads.
+# to
+en Well done, your truck earns money. The mill makes food of the grain. Bring that to a town, and it pays once more.
+# to
+en A track with two stations, and a train with an engine and wagons.
+# to
+en This farm grows grain, and the mill behind the town needs it. A train brings more of it than many trucks. Click on Railway.
+# to
+en Well done, your railway earns money. When there is more grain than one train can take, it needs a second one. The lesson about signals shows how.
+# to
+en Two trains on one track
+# to
+en The second train never gets out of the depot. Give it a place to pass, and signals.
+# to
+en One train drives here. A second one waits in the depot until the whole track is free, and that is never. They need a place to pass. Click on Railway.
+# to
+en Well done, the trains passed each other, and both earn money. With more places to pass, more trains can use the same track.
+# to
+en Your first ship
+# to
+en Two docks, a shipyard and a ship. The water needs no road.
+# to
+en Ships carry much and need no road, only a dock on each side. Click on Water.
+# to
+en Well done, your ship is on its way. People only come to a dock after a ship was there, so the first money takes a while. The buttons beside the date let the time go faster.
+# to
+en Your first aircraft
+# to
+en Two airports and an aircraft that flies between them.
+# to
+en Aircraft are fast and dear. They earn most with many people and long ways. Click on Air.
+# to
+en Well done, your aircraft is on its way. The first flights are nearly empty, because people only come to an airport after an aircraft was there. The buttons beside the date let the time go faster.
+# to
+en No trains are sold in this year.
+# to
+en In a world of its own
+# to
+en Leave this game? It is saved first.
+# to
+en Leave this game? It goes on without you.
+# to
+en Learn by doing: a light shows each step. A lesson has a world of its own, with as much money as you need.
+# to
+en You have finished this lesson
+# to
+en Begin this lesson
+# to
+
 # Ui likes
 en Dollar
 # to
@@ -12949,6 +13047,12 @@ en Press the key, alone or with Ctrl, Shift or Alt
 en There is no such file in the folder yet
 # to
 en Click on the map, or choose:
+# to
+en Look there
+# to
+en All lessons
+# to
+en End this lesson. You can go on playing here
 # to
 en Without this help. Your choices has a switch that brings it back
 # to
@@ -15655,6 +15759,22 @@ en Pays
 en Why
 # to
 en So many times the normal rate
+# to
+
+# Ui tales
+en Tale{1}
+# to
+en Begins in
+# to
+en Difficulty
+# to
+en Begin this scenario
+# to
+en Your own, and those from others
+# to
+en None yet. In a game, Goals has an editor that makes a scenario of it.
+# to
+en It opens as it was made. Your game gets a name of its own when you save it
 # to
 
 # Ui ticker

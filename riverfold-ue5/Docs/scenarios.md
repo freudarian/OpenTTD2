@@ -19,7 +19,7 @@ Each can be taken back within the time of every undo. A game with painted ground
 - `PutPage`: a page (`StoryPage`; `Page` in paper.h is one of the newspaper) with a title, paragraphs, a PNG of at most 300 kB, a place for the camera, and up to six buttons. It comes at the start, on a day, when a goal is done or failed, when the scenario is won or lost, or only by a button. A button can open another page, bring a goal, and give or take money.
 - `BeginStory`: the world as it is now becomes the start. It sets the year, and also rules that cannot change in a game (not the climate). `clean` closes all companies: vehicles, stations and tracks go, roads and canals stay for everybody. Without it each company keeps what it has, with new books and the money of a new company.
 
-After `BeginStory` the game is saved with `Pack`. That file is the scenario, and opening it is loading it. Put it in a folder of its own, so that the menu can show a list. Any running game can become one: load it, add goals, begin.
+After `BeginStory` the game is saved with `Pack`. That file is the scenario, and opening it is loading it. Any running game can become one: load it, add goals, begin.
 
 Nothing is counted before `BeginStory`, so a maker can take their time.
 
@@ -39,7 +39,16 @@ Each was played by a test player with the clicks of a player, normal money and n
 | `Pass` | 400 t of iron ore through the mountains | 6.7 years: 6 km of track for 6.4 million, borrowed, and one train that waits until it is full | 8 years |
 | `Desert` | water, then food, then a quarter more people | 1.4, 3.8 and 12.3 years: three truck lines and 4 buses | 3, 6 and 15 years |
 
-A new one: a line in `Scenarios()`, its land in `GameOf`, its goals in `StoryOf`. Play it before you give it a last day.
+A new one: a line in `Scenarios()`, its land in `GameOf`, its goals in `StoryOf`. Play it before you give it a last day. Its picture: `Art/CHOICES.md`.
+
+## The list in the main menu
+
+"Scenarios" in the main menu is window 352, `Ui/src/tales.cpp`. Two sorts stand there:
+
+- **Those of the game**, each a card with its picture (`Tale` and its key, in `Art/pictures/choices`), its text, goal, year, land and difficulty. `NewWorld::then` in `loop.h` carries out the commands of `StoryOf` before anybody sees the world, and tells the first one that is refused. Then the window with the goals opens.
+- **Those of the player and from others** are the saved games whose file is called "Scenario ...". A file from somewhere else only has to lie in the folder of saved games.
+
+Test: `ui_evening_begin` starts every scenario of the game.
 
 ## Playing one
 

@@ -410,7 +410,7 @@ static TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> MakeSheet(URvEvening& 
 	}
 	const FRvSpend Spend(rvui::Cost::Sheets, true);
 	auto Made = MakeShared<rvui::Sheet, ESPMode::ThreadSafe>(Evening.Loop().Make(Ask));
-	if (Ask.window == rvui::Window::Saves) Evening.KeepPictures(*Made);
+	if (Ask.window == rvui::Window::Saves || Ask.window == rvui::Window::Tales) Evening.KeepPictures(*Made);
 	RvAddToSheet(W, Ask, *Made);
 	return Made;
 }
@@ -2546,7 +2546,7 @@ bool ARvWorld::Breathe(float Delta)
 	if ((SinceSheets += Delta) > 0.3f && !IsGone())
 	{
 		SinceSheets = 0;
-		for (int32 Slot = 0; Slot < RV_PANES; Slot++) if (GUiOpen[Slot] && (GUiAsk[Slot].window == rvui::Window::Saves || (GUiAsk[Slot].window >= rvui::Window::Play && GUiAsk[Slot].window <= rvui::Window::HouseRules)))
+		for (int32 Slot = 0; Slot < RV_PANES; Slot++) if (GUiOpen[Slot] && (GUiAsk[Slot].window == rvui::Window::Saves || GUiAsk[Slot].window == rvui::Window::Tales || GUiAsk[Slot].window == rvui::Window::Lessons || (GUiAsk[Slot].window >= rvui::Window::Play && GUiAsk[Slot].window <= rvui::Window::HouseRules)))
 			UiNow[Slot] = MakeSheet(*Evening, *Shared->World, GUiAsk[Slot]);
 	}
 	Evening->Look();

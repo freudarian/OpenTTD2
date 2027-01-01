@@ -421,6 +421,20 @@ NextStep Pointer(const Act::Show &show, Window open)
 	return s;
 }
 
+/** The lesson that teaches what a page tells. */
+static Lesson LessonOn(Topic topic)
+{
+	switch (topic) {
+		case Topic::Bus: return Lesson::Bus;
+		case Topic::Truck: return Lesson::Freight;
+		case Topic::Railway: return Lesson::Railway;
+		case Topic::Signals: return Lesson::Signals;
+		case Topic::Ships: return Lesson::Ship;
+		case Topic::Aircraft: return Lesson::Aircraft;
+		default: return Lesson::None;
+	}
+}
+
 Sheet MakeHelp(const World *w, const Ask &ask)
 {
 	Sheet s;
@@ -458,6 +472,13 @@ Sheet MakeHelp(const World *w, const Ask &ask)
 	Part say, show, facts, more;
 	say.picture = leaf.picture; say.rows = std::move(p.lines);
 	s.parts.push_back(std::move(say));
+	if (const Lesson l = LessonOn(topic); l != Lesson::None) {
+		Ask a;
+		a.window = Window::Lessons; a.company = ask.company; a.player = ask.player; a.about = uint32_t(l);
+		Button b = Press(190, "Start", "Lesson", "Learn it by doing it, in a world of its own", Go(a));
+		b.shape = Shape::Main;
+		p.shows.insert(p.shows.begin(), std::move(b));
+	}
 	if (!p.shows.empty()) { show.kind = Part::Kind::Buttons; show.title = "Show me"; show.buttons = std::move(p.shows); s.parts.push_back(std::move(show)); }
 	if (!p.facts.empty()) { facts.kind = Part::Kind::Facts; facts.title = topic == Topic::Cargo ? "Ten units over five kilometres, in time" : topic == Topic::Keys ? "Keys" : w ? "In this game" : "Good to know"; facts.rows = std::move(p.facts); s.parts.push_back(std::move(facts)); }
 	more.kind = Part::Kind::Buttons; more.title = "See also";
