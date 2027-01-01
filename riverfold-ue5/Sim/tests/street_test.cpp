@@ -107,6 +107,7 @@ static uint64_t Undone(const World &w) { return w.land.Digest() * 31 + w.Trees()
 static void TestLine()
 {
 	World w = NewWorld(29, 4);
+	w.Do({1, EconomyCommand{ChangeSetting{Setting::Rivals, 0}}}, Threads); // At the end the roads must be empty.
 	std::string why;
 	const uint64_t before = Undone(w);
 	Bus b = Connect(w);
