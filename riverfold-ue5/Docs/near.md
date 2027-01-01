@@ -291,12 +291,14 @@ One thing does change: at night a glass tower lights three bays of a floor toget
 
 | World, height | M triangles drawn | pieces in view | components in view | pieces around the camera |
 |---|---|---|---|---|
-| cold, 500 m | 14.2, 19.8 | 45,900, 39,600 | 1,370, 570 | 1.11, 1.19 M |
-| cold, 3 km | 5.6, 8.2 | 273,600, 307,200 | 8,160, 4,160 | 1.03, 1.23 M |
-| desert, 500 m | 6.4, 5.4 | 38,900, 34,400 | 780, 420 | 1.43, 1.36 M |
-| desert, 3 km | 4.6, 4.8 | 355,700, 337,400 | 5,290, 2,840 | 1.48, 1.49 M |
-| rainforest, 500 m | 10.2, 8.8 | 50,500, 38,300 | 870, 560 | 1.15, 1.07 M |
-| rainforest, 3 km | 4.4, 3.7 | 277,500, 244,700 | 4,950, 3,350 | 1.04, 1.05 M |
+| cold, 500 m | 12.9, 13.5 | 45,900, 39,600 | 1,370, 570 | 1.11, 1.19 M |
+| cold, 3 km | 5.0, 5.1 | 273,600, 307,200 | 8,160, 4,160 | 1.03, 1.23 M |
+| desert, 500 m | 5.9, 5.2 | 38,900, 34,400 | 780, 420 | 1.43, 1.36 M |
+| desert, 3 km | 3.7, 3.7 | 355,700, 337,400 | 5,290, 2,840 | 1.48, 1.49 M |
+| rainforest, 500 m | 9.3, 7.9 | 50,500, 38,300 | 870, 560 | 1.15, 1.07 M |
+| rainforest, 3 km | 3.8, 3.3 | 277,500, 244,700 | 4,950, 3,350 | 1.04, 1.05 M |
+
+The first count said 40% more for the cold world. That was the count: it took a roof that is stretched in one direction as stretched in all (`Wide` in Game/Check/count.cpp now looks at each axis), so numbers of stretched pieces in older tables are too high. Slates have lost their sides, which stand 8 mm from the next slate: a slate roof has a quarter fewer triangles, in all worlds.
 
 The cold world is the heaviest, because its steep roofs are large and made of slates: still below a wood of beeches (7.5 M at 100 m) and not far above the mild city (14.8 M at 500 m).
 

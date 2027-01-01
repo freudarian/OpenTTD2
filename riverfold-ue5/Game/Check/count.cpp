@@ -15,14 +15,14 @@ using namespace rv;
 #define SMALL(k) art::SmallFromAfar(k)
 #define FLAT(k) art::LiesFlat(k)
 #endif
-struct FPieceFacts { double Radius = 0, Middle[3] = {}, Area = 0; int Triangles = 0; bool bLeaf = false; };
+struct FPieceFacts { double Radius = 0, Middle[3] = {}, Area = 0, Faces[3] = {}; /* The share of its surface that looks along each axis. */ int Triangles = 0; bool bLeaf = false; };
 static const FPieceFacts& PieceFacts(int32 k, int Simple = 0)
 {
 	static std::vector<std::unique_ptr<FPieceFacts>> All(art::piece::COUNT * 3);
 	auto& F = All[k + Simple * art::piece::COUNT]; if (F) return *F;
 	F = std::make_unique<FPieceFacts>(); const art::Shape S = Simple && art::PieceAt(k).leaves ? Simple == 2 ? art::CalmTree(k) : art::LightTree(k) : art::MakePiece(k); art::V3 Lo{1e9, 1e9, 1e9}, Hi{-1e9, -1e9, -1e9};
-	for (auto& t : S.triangles) { for (auto& p : t.p) { Lo = {std::min(Lo.x, p.x), std::min(Lo.y, p.y), std::min(Lo.z, p.z)}; Hi = {std::max(Hi.x, p.x), std::max(Hi.y, p.y), std::max(Hi.z, p.z)}; } F->Area += art::Len(art::Cross(t.p[1] - t.p[0], t.p[2] - t.p[0])) / 2; F->bLeaf |= t.paint.surface == art::Surface::Leaf; }
-	F->Triangles = int(S.triangles.size()); if (!S.triangles.empty()) { const art::V3 m = (Lo + Hi) * .5; F->Middle[0] = m.x; F->Middle[1] = m.y; F->Middle[2] = m.z; F->Radius = art::Len(Hi - Lo) / 2; }
+	for (auto& t : S.triangles) { for (auto& p : t.p) { Lo = {std::min(Lo.x, p.x), std::min(Lo.y, p.y), std::min(Lo.z, p.z)}; Hi = {std::max(Hi.x, p.x), std::max(Hi.y, p.y), std::max(Hi.z, p.z)}; } const art::V3 N = art::Cross(t.p[1] - t.p[0], t.p[2] - t.p[0]); F->Area += art::Len(N) / 2; F->Faces[0] += std::abs(N.x); F->Faces[1] += std::abs(N.y); F->Faces[2] += std::abs(N.z); F->bLeaf |= t.paint.surface == art::Surface::Leaf; }
+	F->Triangles = int(S.triangles.size()); if (const double All = F->Faces[0] + F->Faces[1] + F->Faces[2]; All > 0) for (double& Face : F->Faces) Face /= All; if (!S.triangles.empty()) { const art::V3 m = (Lo + Hi) * .5; F->Middle[0] = m.x; F->Middle[1] = m.y; F->Middle[2] = m.z; F->Radius = art::Len(Hi - Lo) / 2; }
 	return *F;
 }
 struct FSum { double Parts = 0, Pieces = 0, Tiny = 0, Triangles = 0, Drawn = 0, Shadows = 0, All = 0, AllParts = 0; };
@@ -60,7 +60,7 @@ void CountScene(const World& W, const TSharedPtr<FRvMoment>& M, const char* Plac
 				if (k >= art::piece::COUNT || Where.IsEmpty()) return; const FPieceFacts& F = PieceFacts(k, Simple); int Seen = 0; S.All += Where.Num(); S.AllParts++; auto& g = Around[k]; g[0] += Where.Num(); g[1]++;
 				for (int32 i = 0; i < Where.Num(); i++) {
 					const FTransform& T = Where[i]; const double Big = std::max({std::abs(T.S.X), std::abs(T.S.Y), std::abs(T.S.Z)}), R = F.Radius * Big; const FVector P = T.T / 100 + FVector(T.Q.X) * (F.Middle[0] * T.S.X) + FVector(T.Q.Y) * (F.Middle[1] * T.S.Y) + FVector(T.Q.Z) * (F.Middle[2] * T.S.Z);
-					if (!Inside(L, P, R)) continue; Seen++; const double Dot = L.Dots / std::max(1., FVector::Dist(P, L.Eye)); S.Triangles += F.Triangles; const double Drawn = std::min(double(F.Triangles), 4 + F.Area * Big * Big * Dot * Dot / 4); S.Drawn += Drawn; if (R * Dot < 4) S.Tiny++;
+					if (!Inside(L, P, R)) continue; Seen++; const double Wide = std::abs(F.Faces[0] * T.S.Y * T.S.Z) + std::abs(F.Faces[1] * T.S.X * T.S.Z) + std::abs(F.Faces[2] * T.S.X * T.S.Y); const double Dot = L.Dots / std::max(1., FVector::Dist(P, L.Eye)); S.Triangles += F.Triangles; const double Drawn = std::min(double(F.Triangles), 4 + F.Area * Wide * Dot * Dot / 4); S.Drawn += Drawn; if (R * Dot < 4) S.Tiny++;
 					if (bShade && F.Radius >= ShadowFrom && (bFlat || !FLAT(k))) S.Shadows++; auto& w = Who[k]; w[0]++; w[1] += F.Triangles; w[2] += Drawn;
 				}
 				S.Pieces += Seen; S.Parts += Seen > 0; if (Seen && F.bLeaf) Leaves.insert(k);

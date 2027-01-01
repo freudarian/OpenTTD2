@@ -366,7 +366,7 @@ The real pictures of 39 to 42 held beside the chosen ones ("Warm miniature", riv
 | 4 | Dust and dirt too weak, pavements too clean | look-42-worn | in 43 |
 | 5 | Dark blue band at the horizon | look-40-sea-low | in 42 |
 | 6 | Fields without hedges, rows too wide and straight | real-40-03, real-40-07 | in 42 and 43 |
-| 7 | Tracks lie in the land like a ruler: no fence, no shrubs, no poles beside them | real-40-03, real-40-03b | idea, asked |
+| 7 | Tracks lie in the land like a ruler: no fence, no shrubs, no poles beside them | real-40-03, real-40-03b | open: a matter of taste, for Joris |
 | 8 | River banks are bare behind the strip of reeds and stones | real-40-05, real-40-04 | built for 44, `-RvNoLushBanks`; the trees by the maps thread |
 | 9 | From 300 m and higher the land is large even green with few trees | real-40-06, look-42-whole-line | for 44: small woods and lines of trees, by the maps thread |
 | 10 | Ribs in steep slopes at an angle to the grid | look-39 | maps thread |

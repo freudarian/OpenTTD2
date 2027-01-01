@@ -400,8 +400,9 @@ void TilePlane(Shape &s, V3 a, V3 b, V3 c, V3 d, Cover cover, Random &r)
 				const double e = (y1 - y0) * .27, g = .004, q = z0 + slip;
 				const V3 top[] = {{lift, y0 + g, q + e * .7}, {lift + .004, y0 + e, q}, {lift + .004, y1 - e, q}, {lift, y1 - g, q + e * .7}, {base, y1 - g, z1}, {base, y0 + g, z1}};
 				for (int k = 1; k < 5; k++) s.Tri(top[0], top[k], top[k + 1], p);
-				for (int k = 5; k != 4; k = (k + 1) % 6) {
-					const V3 u = top[k], v = top[(k + 1) % 6], down{-.022, 0, 0};
+				/* Only the lower edges: the sides stand 8 mm from the next slate. */
+				for (int k = 0; k < 3; k++) {
+					const V3 u = top[k], v = top[k + 1], down{-.022, 0, 0};
 					s.Quad(u + down, v + down, v, u, p.Times(.8));
 				}
 				continue;
