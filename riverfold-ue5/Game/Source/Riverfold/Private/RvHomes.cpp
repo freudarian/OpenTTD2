@@ -1763,6 +1763,7 @@ void FBuilder::AddBridges(const Edge& E, const FRvMoment& Now)
 		Art.to = FMath::Min(E.Length() - E.cut_b, (End + 1.0) * E.Spacing());
 		Art.ground = [this](double X, double Y) { return Land.Height(X, Y); };
 		Art.free = [this, &E](double S) { return IsFreeBelow(Net, E, S); };
+		if (!Art.road) Art.open = [this, &E](double S, bool bLeft) { return SharedSide(Net, E, S, bLeft); }; // A switch or a crossing on the deck. Junctions of roads bring their own walls.
 		/* Parts that open for ships: the bridge leaves room, and they bring their piers, house and lamps. */
 		for (const Leaf& L : E.leaves)
 		{

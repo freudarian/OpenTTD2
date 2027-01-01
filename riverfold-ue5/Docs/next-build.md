@@ -311,7 +311,8 @@ Open since 2027-01-01 on top of 45 (4fcff504a), not built in Unreal. Saves stay 
 | The newspaper tells a little more: a second sentence on most pages, and a page about a smaller event after 8 minutes without one | [news.md](news.md) | play ten minutes: the sentences fit on the page, and the page is not in the way |
 | People and goods wait in yards with bays; people get on beside trains that are longer than their platform; doors of two toy coaches; people on oil rigs | [near.md](near.md), "What moves (version 41)", at its end | -RvNoBayWaits, -RvNoBoarding, -RvNoCoachDoors |
 | Footbridges and statues of each world | [look.md](look.md), "Footbridges and statues of each world" | -RvNoVaried |
-| `BridgeArt::open`: no railing where another track lies on the same deck. Nothing sets it yet: the rules for junctions on bridges are still to come | line.h | nothing may look different |
+| Roads and tracks join, split and cross on a bridge. No railing stands where a second track lies on the same deck (`BridgeArt::open`, from `SharedSide` of the rules, set in `AddBridges`) | [roads.md](roads.md), "Junctions on a bridge" | `look 46-deck`: a street from above and below, a switch, two tracks that cross |
+| Repaired: the game stopped when a whole line was proposed whose last piece was refused at once. Also in 45: `riverfold-repairs/45-crash-of-a-whole-line.patch` in the project files, on top of 4fcff504a | `Crosses` in `Sim/src/route.cpp` | nothing to see |
 
 ## Version 45
 

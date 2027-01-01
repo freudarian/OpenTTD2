@@ -554,6 +554,34 @@ static void Worlds(Climate climate, const std::string &word)
 	Keep(save, w);
 }
 
+/** Junctions on bridges. */
+static void OnDecks()
+{
+	World w = Begin(6, Climate::Mild, 1990);
+	const std::string save = "look-decks", walls = ". Railings on both sides, but none across a way, and nothing flickers where two decks meet";
+	const Vec2 reach = w.Map()->Half() - Vec2{800, 800};
+	int k = 0;
+	/* A bridge of 400 m, 10 m above land without houses, and a second line that starts on it or lies across it. */
+	const auto pair = [&](const std::string &name, Kind kind, Vec2 a, Vec2 b, double up) {
+		for (; k < 20000; k++) {
+			const Vec2 p{(Hash01(k, 1, 46) * 2 - 1) * reach.x, (Hash01(k, 2, 46) * 2 - 1) * reach.y}, far{420, 420};
+			if (!w.Homes()->Near(p - far, p + far).empty() || !w.Net()->Near(p.x - 420, p.y - 420, p.x + 420, p.y + 420).empty() || w.Trees()->Count(p, 60) > 3) continue;
+			const auto line = [&](Vec2 from, Vec2 to, double high) { Draft d; d.kind = kind; d.steady = true; d.a_up = 10000; d.b_up = Mm(high); d.ax = Mm(p.x + from.x); d.ay = Mm(p.y + from.y); d.bx = Mm(p.x + to.x); d.by = Mm(p.y + to.y); return w.Do({1, Build{d}}, Threads).ok; };
+			if (!line({-200, 0}, {200, 0}, 10)) continue;
+			if (line(a, b, up)) return p;
+			w.Do({1, Undo{}}, Threads);
+		}
+		Check(false, "decks: a place for " + name);
+		return Vec2{};
+	};
+	const Vec2 street = pair("a street", Kind::Road, {0, 0}, {60, -190}, 10), rail = pair("a switch", Kind::Track, {-150, 0}, {190, -60}, 10), cross = pair("a crossing", Kind::Track, {60, -190}, {-60, 190}, 10);
+	Shot(save, "46-deck-street", street, 60, 75, -32, "clean", "a street that splits on a bridge, from above: one surface with its lines and pavements" + walls);
+	Shot(save, "46-deck-street-below", street, 35, 26, 20, "clean", "the same junction from below: walls and an underside without holes, and the three bridges begin right behind it");
+	Shot(save, "46-deck-switch", rail + Vec2{-90, 0}, 30, 60, -30, "clean", "a track that splits on a bridge: one wide deck that becomes two" + walls);
+	Shot(save, "46-deck-cross", cross, 50, 50, -34, "clean", "two tracks that cross on a bridge: both go through" + walls);
+	Keep(save, w);
+}
+
 /** What the add-on Toy box brings: a station, a track, a bridge and a tower. It must be the last one, because the add-on stays for the whole program. */
 static void ToyBox()
 {
@@ -780,6 +808,7 @@ int main(int count, char **args)
 		{{"38-dock-toy", "38-airport-toy", "40-shipyard-toy", "40-stop-toy", "40-head-toy", "38-toy", "39-toy-bridge"}, [] { Worlds(Climate::Toy, "toy"); }},
 		{{"44-square-1", "44-square-2", "44-square-3", "44-station-1900", "44-station-1970", "44-station-1998", "44-station-2012", "44-renewed-part", "44-renewed-whole", "44-river"}, StationsOfTimes},
 		{{"44-street-north"}, [] { Regions(Climate::North); }}, {{"44-street-desert", "44-street-rainforest", "45-lane"}, [] { Regions(Climate::South); }},
+		{{"46-deck-street", "46-deck-switch", "46-deck-cross"}, OnDecks},
 		{{"39-edge-small"}, [] { Coast(8); }}, {{"39-edge-large"}, [] { Coast(32); }},
 		{{"39-beach-low", "39-airport", "40-sea-low", "40-mist"}, Free}, {{"37-box"}, ToyBox}};
 	for (const auto &s : all) if (std::any_of(s.names.begin(), s.names.end(), [](const std::string &n) { return n.find(wanted) != std::string::npos || wanted.find(n) != std::string::npos; })) { const double began = Now(); s.make(); std::printf("  %s: %.1f s\n", s.names[0], (Now() - began) / 1000); }
