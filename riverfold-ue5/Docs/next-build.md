@@ -300,9 +300,9 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
-## Version 43, so far
+## Version 43
 
-Not built in Unreal yet. Join it only after 42. **All assets again** (`dev.sh assets`). Its last line must be "SAVED all 1639 files": 1510 pieces, 68 of them once more as calm plants, 11 without leaves in two kinds, and 39 materials, trees and others. With "COULD NOT SAVE" something is old or missing, and the program ends with 1. The sounds stay as they are; when they are made again, "SAVED 117 of 117 sounds and 12 of 12 songs". A world of 42 need not open (Joris, 2026-12-31: "we can start fresh").
+Closed on 2027-01-01, only repairs still go in. An early state (89699277c) was compiled on the PC; nothing of it was played there yet. **Saves are version 15**; those of 42 and older open and play by the new standard, in which works always take their cargo. Games of 42 and 43 can't play together. **All assets again** (`dev.sh assets`). Its last line must be "SAVED all 1639 files": 1510 pieces, 68 of them once more as calm plants, 11 without leaves in two kinds, and 39 materials, trees and others. With "COULD NOT SAVE" something is old or missing, and the program ends with 1. The sounds stay as they are; when they are made again, "SAVED 117 of 117 sounds and 12 of 12 songs".
 
 | What | Where | How to see it |
 | --- | --- | --- |
@@ -318,6 +318,7 @@ Not built in Unreal yet. Join it only after 42. **All assets again** (`dev.sh as
 | Each town in the desert with 200 people has a water tower, and it never closes; the window of the town says that water goes there (rules only) | [economy.md](economy.md) | `look 43-water-tower` |
 | The first railway that the game advises goes to a works that goes on taking the cargo (windows only) | [first-minutes.md](first-minutes.md) | the second lesson in a new world |
 | In a queue without gaps somebody lets a vehicle out of a depot or a bay (rules only) | [roads.md](roads.md) | a depot beside a full street |
+| A works always takes its cargo and pays, and each supply makes something by itself; "Real stocks" in the window New game is the harder choice, where a full store slowly empties. Saves are version 15; older ones open and play by the new standard (rules and windows only) | [economy.md](economy.md), "How a works takes and makes" | the window New game, part "Industries"; the window of a steelworks in both kinds of game |
 | Late in the game on the largest map the slowest steps take less than half of the time (rules only) | [economy.md](economy.md) | a full world of 2020 at four times the speed: no jerks. In the cloud the slowest hundredth took 16 to 23 ms, on slow cores |
 | Undo takes a whole line back or nothing, and leaves the land under a new road beside a building as it is. An airport no longer moves the land under a track beside it (rules only) | [borders.md](borders.md) | "Whole line", then undo; an airport close beside a track |
 | While the host is still there, it tries whether each guest who agreed can be reached as the next host, and the window Play says so to both (rules and windows only) | [multiplayer.md](multiplayer.md), "Who can go on is tried before the host stops" | two computers: the guest presses "Let the others find you", and the line about this computer appears. A firewall may ask once at the guest |
@@ -339,8 +340,8 @@ What the PC should look at, from the review of 43 (people and hedges are repaire
 - Midnight: `look 40-sea-low -RvHour=0` and `look 39-edge-large-low -RvHour=0` without a dark band at the horizon, and dark enough for a night; once at 21 and at 5 o'clock, where the mist changes its colour; and a street by night under a grey sky, not too dark ([look.md](look.md), "Midnight in 42").
 - `look 43`, and `look 42-village` with and without `-RvNoon=0`.
 - A town that passes 1,000 people: no long frame.
-
-Still coming: industries that always take cargo.
+- "Industries" in the window New game: "Take everything" is chosen in an easy and a normal game, "Real stocks" in a hard one. All words fit on the buttons, also at 1920 x 1080, and a click changes the choice. Then in one game of each kind a steelworks with only iron ore: with the standard it pays, makes steel and smokes, and its window says what comes of 100 units; with real stocks it waits for coal, and its window says so.
+- An old save (`-RvOpen=full-2020`): it opens, and its works take everything.
 
 ## Version 42
 

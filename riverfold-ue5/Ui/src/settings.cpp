@@ -43,6 +43,7 @@ static const std::vector<Form> &Forms()
 		{Setting::Inflation, T::Money, Shown::Switch}, {Setting::Recessions, T::Money, Shown::Switch}, {Setting::NetworkCosts, T::Money, Shown::Switch},
 		{Setting::Subsidies, T::Money, Shown::Switch}, {Setting::SubsidyFactor, T::Money, Shown::Percent, 50}, {Setting::SubsidyYears, T::Money, Shown::Count}, {Setting::BuyHealthy, T::Money, Shown::Switch}, {Setting::FirstShare, T::Money, Shown::Percent, 5},
 		{Setting::Industries, T::Land, Shown::Percent, 10}, {Setting::Production, T::Land, Shown::Words, 1, {"Frozen", "Smooth", "Lively"}}, {Setting::Founding, T::Land, Shown::Words, 1, {"No", "Choose a place", "Search for mines", "Both"}},
+		{Setting::RealStocks, T::Land, Shown::Switch},
 		{Setting::Disasters, T::Land, Shown::Switch}, {Setting::Flooding, T::Land, Shown::Switch},
 		{Setting::Councils, T::Towns, Shown::Words, 1, {"Friendly", "Normal", "Strict"}}, {Setting::AirportRule, T::Towns, Shown::Words, 1, {"No limit", "By noise", "A number"}}, {Setting::AirportsPerTown, T::Towns, Shown::Count},
 		{Setting::LevelCrossings, T::Roads, Shown::Switch}, {Setting::StopsForAll, T::Roads, Shown::Switch}, {Setting::Walking, T::Roads, Shown::Words, 1, {"Straight ahead", "Not over water", "Not over tracks"}}, {Setting::SharedLoading, T::Roads, Shown::Switch}, {Setting::MostRoadVehicles, T::Roads, Shown::Count, 50},

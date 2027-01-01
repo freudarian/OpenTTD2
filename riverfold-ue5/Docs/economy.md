@@ -60,6 +60,17 @@ People pay up to 30% more for a ride with a beautiful view (`scenic.h`, `scenic.
 - The player sees it while drawing a road or track, as a colour on the land ("Beautiful land"), in the window of a vehicle, and once in the news.
 - Computer companies don't look for it.
 
+## How a works takes and makes
+
+`Setting::RealStocks`, chosen in the window New game and fixed for that game. Easy and normal games begin without it, hard ones with it.
+
+- **Without real stocks** (the standard, chosen by Joris on 2026-12-31 for version 43): a works that takes something always takes it, all of it, and pays. Two days later at most each supply has become products by itself: no supply waits for another. What the stations do not get of the products is lost. So nothing ever stands still because something else is missing or full.
+- How much: a recipe of 3 iron ore and 2 coal for 3 steel makes 3 steel of any 5 units, ore or coal. So both together give what the recipe says, and one alone its part. This follows from the recipe, also for add-ons. When several recipes use the same supply, each gets its part by its rounds.
+- `rounds` counts only for what a works makes of nothing, such as the valuables of a bank. There is no greatest speed.
+- Mines, farms and the like are the same in both.
+- **With real stocks**: all supplies of a recipe are needed together, a works works at its own speed, and a full store takes no more (`MostIn`, `MostOut`). See "Chosen by us".
+- Ask `Economy::RoomFor(industry, slot)` how much it takes now, and `Crowded` whether vehicles hardly get rid of anything. Both know the choice.
+
 ## Industries that grow
 
 Who does well gets another building, up to three times (`GrowthOf`, `Economy::GrowSites`, `GROW_...` in `tuning.h`). It changes nothing that the industry makes or takes: one only sees it.
@@ -86,8 +97,9 @@ Who does well gets another building, up to three times (`GrowthOf`, `Economy::Gr
 - Since version 39 a stop costs 300 a month for each part and not 600 (`STATION_MONTH`): balance.md, "Can a beginner live?".
 - Why: with the old prices a good railway needed eight years to earn its price back, and most of the start of a game was waiting. Bridges and tunnels were 38 per cent of that price, more than the track.
 - Three paces for a new game, in the window New game: Normal (100, also when nothing is chosen), Slow (165) and Very slow (300). They are only values of the setting `Setting::BuildingCosts`, which raises everything that is bought, vehicles too. Easy and hard games do not change it.
-- What a poor station leaves behind stays in the store of the industry. When the store is full, a mine stops. So a bad rating means less production, not heaps of lost coal.
-- A works with two products, such as a refinery with fuel and chemicals, goes on while there is room for one of them. What no longer fits of the other is lost, and the window says so. Before, one product that nobody collected stopped the works, the ships with oil and the trucks with fuel for ever.
+- With real stocks, and at mines and farms: what a poor station leaves behind stays in the store of the industry. When the store is full, a mine stops. So a bad rating means less production, not heaps of lost coal.
+- With real stocks: a works with two products, such as a refinery with fuel and chemicals, goes on while there is room for one of them. What no longer fits of the other is lost, and the window says so. Before, one product that nobody collected stopped the works, the ships with oil and the trucks with fuel for ever.
+- With real stocks: a works that can make nothing, because all its products are full or because one of two supplies is missing, uses up what it has at a quarter of its speed, down to three quarters of the store (`WASTE`). Nothing comes of it, and it does not count as work: no smoke, no growth. So a line to it earns a part and does not stand still for years. `Economy::Crowded` says when vehicles hardly get rid of anything; the news tells the owner once, until it works again. Measured: balance.md, "A works that takes nothing more".
 - A mine without transport shrinks and closes after 20 to 30 years or later, always a year after a warning. With at least half of its cargo carried away it never closes.
 - New factories close after about eight years without supplies, but never the last one of its kind, and never a water tower.
 - A company is for sale after 12 months in debt and closes after 15. Warnings come after 3, 6 and 9.

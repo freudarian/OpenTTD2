@@ -334,10 +334,10 @@ int main(int argc, char **argv)
 		Check(next.find("bring grain from the farm to the mill") != std::string::npos, "the lesson is about the farm and the mill: " + next);
 		Play(screen, Trial::Line::Train, wait, &help);
 		Check(FirstLine().Look(*w, screen.me, nullptr, {}).text.empty(), "whoever has a railway gets no lesson");
-		/* In the toy world most works need two things, and with one of them they stop after a year. */
+		/* In the toy world most works need two things. With real stocks they stop after a year with only one of them. */
 		NewGame toys;
 		MapChoices c; c.seed = 3; c.width = c.depth = 8; c.climate = Climate::Toy; c.first_year = 1950;
-		toys.map = MapPlan::Make(c, Threads); toys.settings[Setting::Rivals] = 0;
+		toys.map = MapPlan::Make(c, Threads); toys.settings[Setting::Rivals] = 0; toys.settings[Setting::RealStocks] = 1;
 		w = std::make_unique<World>(toys, Threads);
 		FirstLine other;
 		Screen there{*w, {}, {}, {}, {}, {}, {}, {}, {}};
