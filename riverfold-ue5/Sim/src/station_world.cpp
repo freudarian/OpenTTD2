@@ -192,7 +192,8 @@ void World::MonthOfSquare(const Station &station)
 		if (!(now == old)) this->SetSlab(now);
 		if (!now.square) continue;
 		const Vec2 middle = now.HallAt().XY(), far{60, 60};
-		if (this->woods->Clear(middle - far, middle + far, [&](Vec2 p) { return now.OnSquare(p, 1); })) this->woods_copy = nullptr;
+		this->woods->Clear(middle - far, middle + far, [&](Vec2 p) { return now.OnSquare(p, 1); });
+		this->woods_copy = nullptr; // Also when no tree fell: the empty spots are noted, and a save needs them.
 	}
 }
 
