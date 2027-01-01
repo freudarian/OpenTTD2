@@ -27,6 +27,7 @@ public:
 		const double part = 22;
 		for (double s = this->r.In(2, part); s < this->art.length - 2; s += part * this->r.In(.7, 1.3)) this->Large(s);
 		for (double s = this->r.In(1, 4); s < this->art.length - 1;) s += this->Wild(s);
+		if (this->art.lush > 0 && this->art.water != Water::Sea) this->Lush();
 		return std::move(this->out);
 	}
 
@@ -171,6 +172,22 @@ private:
 		if (this->r.Chance(.32 + .55 * group)) this->Flat(piece::BANK_STONES, s + this->r.Around(1), this->r.In(-.5, .5), .75, 1.35, Pi);
 		if (this->r.Chance(.30 + .45 * group)) this->Flat(piece::PEBBLES, s + this->r.Around(1.5), this->r.In(-1.1, .1), .8, 1.3, Pi);
 		if (group > .7 && this->r.Chance(.28)) this->Flat(piece::BANK_BOULDERS, s + this->r.Around(1), this->r.In(-.4, .7), .6, 1.15, Pi);
+	}
+	/** Nobody mows along the water: bushes with tall grass around them, in groups, with open meadow between them for who wants to see the river. */
+	void Lush()
+	{
+		const LifeLand land = this->art.land;
+		const bool south = land == LifeLand::South, toy = land == LifeLand::Toy;
+		for (double s = .6; s < this->art.length; s += 1.25) for (double back = 1.5; back < 14; back += 1.5) {
+			const double q = s + this->r.Around(.7), x = -back - this->r.Around(.7), pick = this->r.Unit(), luck = this->r.Unit();
+			const V3 p = this->At(q, x, 0).o;
+			const double group = LandNoise(p.x / 17, p.y / 17) - .018 * back, high = this->Height(q, x);
+			if (q < 0 || q > this->art.length || high < .15 || high > 6 || std::abs(this->Height(q, x - 1) - this->Height(q, x + 1)) > 1.6 || luck > this->art.lush) continue;
+			if (this->art.sandy && this->art.sandy(p.x, p.y) > .4) continue;
+			if (std::any_of(this->used.begin(), this->used.end(), [q](const auto &u) { return q > u.first - 1.5 && q < u.second + 1.5; })) continue; // A way to jetties, huts and anglers.
+			if (group > .52 && pick < .10) this->Plant(toy ? piece::MEADOW : south ? piece::GORSE : pick < .065 ? piece::HAZEL : piece::BRAMBLE, q, x, high, .45, .95);
+			else if (group > .42 && pick < .55) this->Plant(pick < .38 || south ? piece::SEDGE : toy || pick < .48 ? piece::MEADOW : piece::FERN, q, x, high, 1.0, 1.7);
+		}
 	}
 	/** Lies on the ground, and leans with it. */
 	void Flat(int kind, double s, double x, double small, double large, double turn)
@@ -423,7 +440,7 @@ std::vector<Placement> SampleShore(int which, double seconds, Shape &body)
 			const Paint &p = XS[i] < (sea ? -14 : -1.6) ? grass : XS[i] < 0 ? sea ? sand : mud : sand;
 			if (side > 0) body.Quad(b, a, d, c, p); else body.Quad(a, b, c, d, p);
 		}
-		BankArt b; b.length = 110; b.water = sea ? Water::Sea : river ? Water::River : Water::Lake; b.houses = river ? .05 : which == 0 ? .8 : .6; b.seed = 40 + which * 7 + (side > 0 ? 3 : 0); b.land = which == 3 ? LifeLand::Toy : LifeLand::Mild;
+		BankArt b; b.length = 110; b.water = sea ? Water::Sea : river ? Water::River : Water::Lake; b.houses = river ? .05 : which == 0 ? .8 : .6; b.lush = 1; b.seed = 40 + which * 7 + (side > 0 ? 3 : 0); b.land = which == 3 ? LifeLand::Toy : LifeLand::Mild;
 		b.height = [=](double, double x) { return height(x); };
 		b.along = [=](double s) { const double y = side > 0 ? 55 - s : s - 55, e = .01; const double slope = river && side > 0 ? (line(y + 40 + e) - line(y + 40 - e)) / (2 * e) : (line(y + e) - line(y - e)) / (2 * e); Frame f; f.o = {river && side > 0 ? 26 + line(y + 40) : line(y), y, 0}; return f.Turned((side > 0 ? Pi : 0) - std::atan(slope)); };
 		const List more = BuildBank(b); out.insert(out.end(), more.begin(), more.end());

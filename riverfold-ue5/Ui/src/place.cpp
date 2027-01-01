@@ -71,9 +71,9 @@ static Vec2 Mirrored(const Network &net, rv::Kind kind, Vec2 p, double reach)
 static StationPlan Planned(const Ground &g, const Terrain &land, const StationDraft &d) { const Vec2 half = land.Reach(); return PlanStation(g.At(land), g.around->layout, g.company, d, {-half.x, -half.y, half.x, half.y}, g.around.get()); }
 
 /** Who comes to a new station, and what it brings and takes: the two lines that go along with the mouse. */
-static void AddServed(const Ground &g, const Terrain &land, const StationPlan &plan, Preview &p, bool area)
+static Catchment AddServed(const Ground &g, const Terrain &land, const StationPlan &plan, Preview &p, bool area)
 {
-	if (!plan.layout) return;
+	if (!plan.layout) return {};
 	Neighbours near{g.around->sites, {}, g.walking, g.day};
 	for (auto &[id, at] : g.heads) near.heads.push_back({id, at});
 	const auto only = plan.fresh_station ? g.only.end() : g.only.find(plan.station);
@@ -86,10 +86,11 @@ static void AddServed(const Ground &g, const Terrain &land, const StationPlan &p
 	p.facts.push_back(Fact("Brings", list(c.brings)));
 	p.facts.push_back(Fact("Takes", list(c.takes)));
 	if (c.brings >> int(Cargo::People) & 1) p.facts.push_back(Fact("People close by", Number(c.people, Measure::Count)));
-	if (!area) return;
+	if (!area) return c;
 	Vec2 last{1e18, 1e18};
 	for (const Vec3 &q : plan.area) if ((q.XY() - last).Length() > plan.reach / 3) { p.marks.push_back(Round(q.XY(), plan.reach, Tone::Normal)); last = q.XY(); }
 	for (uint32_t id : c.industries) for (const SitePtr &s : *g.around->sites) if (s->id == id) { const Vec2 m = s->Middle(); p.marks.push_back(Spot({m.x, m.y, 0}, "Industries", Tone::Good)); }
+	return c;
 }
 /** The buttons that all these windows have at the end. @param sides It has two sides, and not all directions. */
 static Part Turning(const Ask &ask, bool sides, bool possible = true, const char *why = "")
@@ -148,6 +149,44 @@ static void AddShips(const Ground &g, const Layout &layout, uint32_t station, Ve
 	if (!small.empty()) p.facts.push_back(Fact("Too small or shallow for", Say(small, Tone::Warning)));
 	if (other && !some) p.facts.push_back(Fact(station ? "To your other docks" : "To your docks", Say("There is no way by water", Tone::Bad)));
 	else if (!cut.empty()) p.facts.push_back(Fact(station ? "No way to your other docks for" : "No way to your docks for", Say(cut, Tone::Warning)));
+}
+/** Where ships from this dock could go. Many bays and lakes of a map are not joined, and without this only the second dock told it, when the first one was paid. */
+static void AddShores(const Ground &g, const Layout &layout, uint32_t station, Vec2 from, const Catchment &served, Preview &p)
+{
+	const Sea *sea = nullptr;
+	std::vector<int> here;
+	for (const ShipModel &m : ShipModels()) if (const auto s = g.seas.find(m.size); here.empty() && s != g.seas.end() && s->second && OnSale(m, g.year, g.climate)) { sea = s->second.get(); here = PortsOf(*sea, layout, station, m.length / 10.0); }
+	if (here.empty()) return;
+	const double reach = DockOf(1).reach * 0.7; // So that a dock there serves more than its edge.
+	auto shore = [&](Vec2 middle, double radius) {
+		if ((middle - from).Length() < radius + reach) return false; // This dock serves it already.
+		// shortcut: only water, not whether a dock fits there; 1 of 61 towns on eight maps was named in vain. Look for a dock there when players miss it.
+		std::set<int> parts;
+		for (int k = 0; k < 24; k++) for (double r = 0; r < radius + reach; r += 40) if (const int part = sea->PartAt(middle + WayOf(k) * r); part >= 0 && parts.insert(part).second && Joined(*sea, g.canals.get(), here, {part})) return true;
+		return false;
+	};
+	auto add = [&](const char *what, std::vector<std::pair<double, std::string>> all) {
+		std::sort(all.begin(), all.end());
+		std::string out;
+		for (size_t i = 0; i < std::min<size_t>(all.size(), 3); i++) out += (i ? ", " : "") + all[i].second;
+		p.facts.push_back(Fact(what, out.empty() ? Say("none", Tone::Warning) : all.size() > 3 ? Say(out + " and " + std::to_string(all.size() - 3) + " more") : Say(out)));
+	};
+	std::vector<std::pair<double, std::string>> towns;
+	for (const TownSpot &t : g.towns) if (shore(t.centre, t.radius)) towns.push_back({(t.centre - from).Length(), t.name + " (" + Long((t.centre - from).Length()) + ")"});
+	add("Towns on this water", std::move(towns));
+	auto works = [&](const char *what, uint64_t cargo, auto &&list) {
+		std::vector<std::pair<double, std::string>> all;
+		bool some = false; // Food and goods go to towns.
+		for (const SitePtr &s : *g.around->sites) for (Cargo c : list(s->kind)) if (cargo >> int(c) & 1) {
+			const double far = (s->Middle() - from).Length();
+			some = true;
+			if (shore(s->Middle(), 0)) all.push_back({far, std::string(SpecOf(s->kind).name) + " (" + Long(far) + ")"});
+			break;
+		}
+		if (some) add(what, std::move(all));
+	};
+	works("Works on this water that take it", served.brings, [&](Works kind) { return NeedsOf(kind, Climate(g.climate)); });
+	works("Works on this water that send what it takes", served.takes, [](Works kind) { return SlotsOf(kind).out; });
 }
 enum { D_TURN, D_RAIL, D_ROAD };
 static int NowRail(int32_t year) { const int32_t from = SpecOf(Rail::Electric).from; return from && from <= year ? int(Rail::Electric) : int(Rail::Plain); }
@@ -582,7 +621,7 @@ static Preview DockWork(const Ground &g, const Terrain &land, const Hand &h)
 	if (!plan.area.empty()) p.marks.push_back(Spot(plan.area[plan.area.size() / 2], "Dock", Tone::Good));
 	if (plan.depth) p.facts.push_back(Fact("Water", Say(std::to_string(plan.depth / 10) + "." + std::to_string(plan.depth % 10) + " m deep")));
 	AddShips(g, *plan.layout, plan.station, {}, p);
-	AddServed(g, land, plan, p, Yes(h.ask, K_AREA, true));
+	AddShores(g, *plan.layout, plan.station, h.at, AddServed(g, land, plan, p, Yes(h.ask, K_AREA, true)), p);
 	Finish(g, p, plan.cost);
 	p.commands = {By(h.ask, BuildStation{d})};
 	return p;
@@ -603,6 +642,12 @@ static int FieldNow(const Ask &ask, int32_t year)
 	const int v = Or(ask, A_SIZE, UsualField(ask, year));
 	return ask.tab == 1 ? (v == 6 ? 6 : 5) : v >= 1 && v <= 4 ? v : UsualField(ask, year);
 }
+const PlaneModel *Farthest(const World &w, bool rises)
+{
+	const PlaneModel *best = nullptr;
+	if (w.Money()->settings[Setting::AirRange]) for (const PlaneModel &m : PlaneModels()) if (m.Rises() == rises && OnSale(m, w.Money()->Today().year, w.Money()->settings[Setting::Climate]) && (!best || m.range > best->range)) best = &m;
+	return best;
+}
 static Sheet AirportPanel(const World &w, const Ask &ask)
 {
 	const int32_t year = w.Money()->Today().year;
@@ -622,6 +667,7 @@ static Sheet AirportPanel(const World &w, const Ask &ask)
 	facts.rows.push_back(Fact("Stands", Say(std::to_string(f.stands) + ", later up to " + std::to_string(f.most_stands))));
 	facts.rows.push_back(Fact("Hangars", f.hangars ? Say(std::to_string(f.hangars)) : Say("none: buy helicopters elsewhere", Tone::Warning)));
 	facts.rows.push_back(Fact("Noise for the town", Number(f.noise, Measure::Count)));
+	if (const PlaneModel *m = Farthest(w, ask.tab == 1)) facts.rows.push_back(Fact("The longest flight now", Say(Long(m->range) + ", " + m->name)));
 	for (size_t i = 0; i < facts.rows.size(); i++) facts.rows[i].key = i + 1;
 	Sheet s = Panel(ask, {}, {Toggle(40, ask, A_MIRROR, false, "Mirror", "Other side", "The building on the other side of the runway"), Joins(ask, A_JOIN), Area(ask, A_AREA)}, {"Click on level land. Towns do not like the noise.", "The hangar is the depot for aircraft."});
 	auto tab = [&](int id, int t, const char *icon, const char *text, const char *tip) { Ask to = ask.With(A_SIZE, 0); to.tab = t; Button b = Press(id, icon, text, tip, Go(to)); b.pressed = (ask.tab == 1) == (t == 1); b.shape = Shape::Tab; return b; };
@@ -666,6 +712,10 @@ static Preview AirportWork(const Ground &g, const Terrain &land, const Hand &h)
 	for (const Corridor &pad : plan.pads) p.marks.push_back(OfPad(pad, Tone::Good));
 	p.marks.push_back(Spot({h.at.x, h.at.y, 0}, size > 4 ? "Helipad" : "Airport", Tone::Good));
 	AddServed(g, land, plan, p, Yes(h.ask, A_AREA, true));
+	/* Before it is paid: an aircraft of this year may not come as far as the airport that is there. */
+	double near = 1e18;
+	for (auto &[id, b] : g.around->layout->berths) if (const auto o = g.around->layout->owners.find(b.station); b.kind == StopKind::Air && b.station != plan.station && !b.line.empty() && o != g.around->layout->owners.end() && o->second == g.company) near = std::min(near, (b.line.front() - h.at).Length());
+	if (near < 1e18) p.facts.push_back(Fact("To your nearest airport", g.flight && near > g.flight ? Say(Long(near) + ". Too far: aircraft fly " + Long(g.flight) + " now", Tone::Bad) : Say(Long(near))));
 	Finish(g, p, plan.cost);
 	p.commands = {By(h.ask, BuildStation{d})};
 	return p;

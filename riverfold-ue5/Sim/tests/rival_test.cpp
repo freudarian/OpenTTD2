@@ -586,15 +586,46 @@ static void TestCopies(uint32_t seed, int nature)
 }
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0x6cc6e15b6dc1957d;
+	static constexpr uint64_t EXPECTED = 0x8fe38775ec8b4493;
 	const uint64_t now = Contest(5, 3, 4, false);
 	std::printf("  0x%016llx\n", (unsigned long long)now);
 	Check(now == EXPECTED, "a game with rivals is the same as on other computers");
 }
 
+/** A company with buses carries the letters too, as a line of its own at the same stops, and that pays. */
+static void TestMail()
+{
+	World w = NewWorld(11, 8, 1, 2);
+	std::set<uint32_t> lines;
+	int64_t earned = 0;
+	int wrong = 0;
+	for (int month = 0; month < 72; month++) {
+		Run(w, World::MONTH);
+		earned = 0;
+		for (const RivalLine &l : w.Others().all.begin()->second.lines) if (l.cargo == Cargo::Mail) {
+			lines.insert(l.id);
+			for (uint32_t id : l.vehicles) if (auto v = w.Roads()->vehicles.find(id); v != w.Roads()->vehicles.end()) { earned += v->second.earned + v->second.earned_before; wrong += v->second.kind != Cargo::Mail; }
+		}
+	}
+	Check(!lines.empty() && !wrong, "lines with mail vans", double(lines.size()));
+	Check(earned > 0, "and letters are paid", double(earned) / 100);
+	/* The bus line closes, and its stops and depot stay for the van. */
+	Rival &r = const_cast<Rival &>(w.Others().all.begin()->second);
+	const auto van = std::find_if(r.lines.begin(), r.lines.end(), [](const RivalLine &l) { return l.cargo == Cargo::Mail && !l.closing && !l.vehicles.empty(); });
+	const auto bus = van == r.lines.end() ? van : std::find_if(r.lines.begin(), r.lines.end(), [&](const RivalLine &l) { return l.cargo == Cargo::People && l.stops[0] == van->stops[0] && l.stops[1] == van->stops[1] && l.kind == van->kind; });
+	Check(bus != r.lines.end(), "a van at the stops of a bus");
+	if (bus == r.lines.end()) return;
+	const uint32_t mail = van->id, people = bus->id, yard = van->yard, stops[2] = {van->stops[0], van->stops[1]};
+	bus->closing = true;
+	auto has = [&](uint32_t id) { return std::any_of(r.lines.begin(), r.lines.end(), [&](const RivalLine &l) { return l.id == id; }); };
+	for (int month = 0; month < 12 && has(people); month++) Run(w, World::MONTH);
+	Run(w, World::MONTH);
+	Check(!has(people) && has(mail) && w.Roads()->Plan()->yards.contains(yard) && w.Stops()->all.contains(stops[0]) && w.Stops()->all.contains(stops[1]), "the buses go, and the van keeps the stops and the depot");
+}
+
 int main(int count, char **args)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"great", TestGreat}, {"keeps", TestKeeps}, {"search", TestSearch}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"shops", TestShops}, {"late", TestLate}, {"rich", TestRich}, {"pieces", TestPieces}, {"rails", TestRails}, {"shares", TestShares}, {"half", TestHalf}, {"kinds", TestKinds}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"great", TestGreat}, {"keeps", TestKeeps}, {"search", TestSearch}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"shops", TestShops}, {"late", TestLate}, {"rich", TestRich}, {"pieces", TestPieces}, {"rails", TestRails}, {"shares", TestShares}, {"half", TestHalf}, {"kinds", TestKinds}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"mail", TestMail}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(args[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

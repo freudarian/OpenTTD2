@@ -196,6 +196,7 @@ For after version 37, looked at in pictures and tested without Unreal. Not built
 - Trains: Teapot, Tick-Tock (`TOY_KEY` on its roof turns while it drives), Nutcracker, Zipper; Biscuit coach, Button tub, Toy chest, Tray, Paint pots; Cream coach, Big button tub, Treasure chest, Long tray, Paint barrels.
 - Road: Boot, Quack, Roller skate, Envelope, Parcel, Blocks, Crayon, Centipede, Cotton reel. The two trams have no back, so they may be `turned`.
 - For version 40, not built in Unreal: the trucks Drum (1942, a drum on its side with a rope around it) and Domino (1985, tiles that fall over on its roof), at the end of `Road`. Two new pieces, `DRUM_TRUCK` and `DOMINO_TRUCK`: all assets again. The rules come from the vehicles thread and must be joined with or after these models. Picture: riverfold-art/unreal-toy-vehicles/drum-and-domino.png.
+- For version 44, not built in Unreal: electric trains, monorails and maglevs are the same 25 in all worlds, so the toy world dresses them as what they are called (`CarArt::toy`, `MakeToyDress`): Heron, Peregrine and Whisper are birds with a beak and folded wings, Buffalo has wool and a ring in its nose, Damselfly has wings, Moonbeam sleeps below a nightcap, Glacier carries penguins, Meteor pulls a rainbow, and flowers grow on Bluebell, Thistle and Larkspur. Their coaches and wagons get large buttons. The rules don't change. Switch: `-RvNoToyTrains`. Twelve new pieces (`TOY_BUTTONS` to `TOY_METEOR`), 1527 in all: **all assets again**. To look at: whether eyes and beaks stay in place in a bend and at night. Picture: riverfold-art/unreal-toy-vehicles/electric-monorail-maglev.png.
 - Ships: Paper boat, Teacup, Bathtub, Toy crate, Bottle. People step on board of the first two (`BoardAt`).
 - Aircraft: Paper dart, Rubber band, Pencil jet, Piggy bank, Whirligig.
 - `BodyPiece(boat)` and `BodyPiece(plane)` give the piece of a body, because the new ones do not follow the old ones in the list of pieces.
@@ -210,7 +211,20 @@ For after version 37. Not built in Unreal; tried in a saved game with Game/Check
 - Stores: `HARBOUR_SIDE` and `HARBOUR_SIDE_HIGH` on both free sides of a row, with windows, a painted sign, a climbing plant, a bench and a barrel. The corner stones flickered with the side walls: they stand 1.5 cm out now.
 - Airports: `WALL_GEAR` between the bays, `HANGAR_WORK` along both walls of a hangar, `TERMINAL_CLOCK` on the roof of a town airport of four bays or more. The concrete has slabs that were made again, cracks, marks of wheels and oil (`PaveAirport`), each kind 2 mm above the other and below the painted lines.
 - To check: whether the wear on the concrete flickers from far; whether people on an airfield walk through the vehicles that wait at the wall; how a hangar looks inside, since the pictures made here are dark there.
-- Not done: people on oil rigs.
+- People on oil rigs: since version 46, see [near.md](near.md), "What moves (version 41)".
+
+## Footbridges and statues of each world
+
+For version 46, not built in Unreal. 16 pieces; `OfWorld` of street.h chooses them, in the order of `PortLook`. Switch: `-RvNoVaried`. Picture: project file riverfold-art/unreal-worlds/footbridges-and-statues-by-world.png.
+
+| World | Stairs and footbridge | Statue on a square | Statue of a company |
+|---|---|---|---|
+| cold | boards below a roof of shingles | reindeer on a rock | fur hat and fur coat |
+| desert | clay walls with blue tiles | camel on steps of clay | wide hat against the sun |
+| rainforest | poles of bamboo below a roof of straw | large bird on a stump, ferns | straw hat |
+| toy | sticks with balls, steps in all colours | rocking horse on blocks | painted wood, with a key in its back |
+
+To see: two platforms with a footbridge, and a second entrance; whether the roof of the bridge goes through a canopy; the lamp below the roof at night.
 
 ## Harbours and airports of each world
 
@@ -294,7 +308,7 @@ Fourteen pictures of 39 (project files, `look-39-*`). Right now: rows on the fie
 
 What to look for: `edge-small-low` and `edge-large-low` show sea up to the sky, without a line at 40 km; far land in `beach-low` a little hazier but not white; a misty morning and rain are paler, not glaring, and a night is as before (`-RvMist=1`). The colours of the mist were calculated from the pictures, not seen in the game.
 
-Not repaired here: at Low the spire of the church and some slate roofs still have streaks of shadow, less than in 38 (speed thread, `r.Shadow.Virtual.NormalBias`). No strip of light between house and shadow any more. Ribs in steep slopes that run at an angle to the grid (`beach-low` beside the airport, the right bank of `toy-bridge`). That is the shape of the land, for the maps thread.
+Not repaired here: at Low the spire of the church and some slate roofs still have streaks of shadow, less than in 38 (speed thread, `r.Shadow.Virtual.NormalBias`). No strip of light between house and shadow any more. The ribs in steep slopes (`beach-low`, the right bank of `toy-bridge`) are gone since 40, see "Banks" in [maps.md](maps.md). What is left beside a line that climbs 6%: ripples of at most 9 cm.
 
 ## Version 40 beside the chosen pictures (repairs for version 42)
 
@@ -352,3 +366,110 @@ In the first real pictures of 42 the pavement in the sun reads 204 to 220 of 255
 Scenes of `dev.sh look` now also wait 8 seconds for the eye when an hour is asked for.
 
 People far off looked pale in `look-42-village`, but they are solid: three of them are old men with white hair seen from behind, and one has a light coat on light stone. Thin legs also get soft there, because the picture is smoothed over several frames.
+
+## The ten weakest places that a player sees often (after version 42)
+
+The real pictures of 39 to 42 held beside the chosen ones ("Warm miniature", riverfold-art/miniature-street.png). In the chosen picture nothing is empty: every house stands between trees and gardens, and no large surface has one pale colour.
+
+| | What | Where seen | State |
+|---|---|---|---|
+| 1 | Lakes have straight, square shores from a few hundred metres on, and farms beside them seem to stand in the water | look-42-whole-line | repaired for 44, -RvNoLakeShores |
+| 2 | Villages and towns end at once in an empty meadow, also at the end of a street | look-42-village, look-41-shops | repaired for 44, -RvNoOutskirts |
+| 3 | A quay is one large pale empty floor | real-40-04 | repaired for 44 |
+| 4 | Dust and dirt too weak, pavements too clean | look-42-worn | in 43 |
+| 5 | Dark blue band at the horizon | look-40-sea-low | in 42 |
+| 6 | Fields without hedges, rows too wide and straight | real-40-03, real-40-07 | in 42 and 43 |
+| 7 | Tracks lie in the land like a ruler: no fence, no shrubs, no poles beside them | real-40-03, real-40-03b | open: a matter of taste, for Joris |
+| 8 | River banks are bare behind the strip of reeds and stones | real-40-05, real-40-04 | built for 44, `-RvNoLushBanks`; the trees by the maps thread |
+| 9 | From 300 m and higher the land is large even green with few trees | real-40-06, look-42-whole-line | for 44: small woods and lines of trees, by the maps thread |
+| 10 | Ribs in steep slopes at an angle to the grid | look-39 | maps thread |
+
+**The lakes** (`BuildWater`, `PullForward(true)` of M_River). Narrow water moves a little towards the camera in the material, 0.6% of the distance, so that coarse land never covers it. The water of a lake is made of whole squares of 32 m that go on below its banks, so the same step lifted their edges above a shore that is only one or two metres high. Lakes now have black points and stay where they are; rivers, canals and floods have white ones and move as before. The materials must be made again, together with the code. To look at: a lake from 300 m, 1 km and 5 km, with and without the switch, and a river that flows into it.
+
+**The edge of towns** (`AddGreens`, `Green::Grove`). Squares of 32 m up to 160 m from a building get a grove, an orchard, a vegetable garden, a paddock, a pond or wild flowers, fewer with each step away from the last house, and never on painted fields, in woods, on sand, rock or marsh. They follow the rules of the lawns in towns: nothing where something is built, and made again when a road or a building comes. Counted in the full world of 2020: 36,000 parts and 738,000 pieces around a village become 37,000 and 778,000; from 3 km the largest city takes 3% more triangles. Not measured.
+
+**A large station** (project files riverfold-measure/large-station, made with `LARGE=FILE scene full-2020.riverfold 0`, see `LargeStation` in Game/Check/cases.cpp). Full world of 2020, twelve tracks of 320 m with twelve trains beside Kinghaven, at 5760 -9642. Counted without the trains: from 100 m 1,400 pieces and 1.6 M triangles, from 500 m 4,500 pieces and 0.3 M; so a small part of what a street of houses costs. Most pieces are edges of platforms (3,700 from 500 m). Not measured on a graphics card.
+
+Seen there: **a station that is built with an even number of tracks gets no building.** All its platforms then lie between two tracks, and `AddHall` in the rules (Sim/src/layout.cpp) wants a platform with a free side. Two tracks is what the station tool begins with. This belongs to the maps thread.
+
+## Buildings that belong to their region (for 44, off with -RvNoRegions)
+
+Joris, 1 January 2027: buildings may be "a little bit more characteristic for the climate area", "all of it, what really distinguishes the architecture for the area". Pictures: project files riverfold-art/unreal-worlds/streets-by-region-1930.png, -1965, -2005 and -grey. The test: in grey, without trees, one must still know the world. Joris, 02:39 UTC the same day: "Yes to all".
+
+Code: `Art/src/local.cpp` (rules), `Art/src/local_models.cpp` (15 pieces, and 13 large ones in `PanelKinds`), on with `local` in `TownArt`, `StationArt`, `PlantArt` and `WorksArt`, which `RvRegions()` sets. The mild and the toy world do not change.
+
+| | Cold | Desert | Rainforest |
+|---|---|---|---|
+| 1 | steep gables to the street, the roof is a third to half of the height | thick closed walls, few small openings | wide hipped roofs above each other, air between them |
+| 2 | wood above a ground floor or plinth of stone | arches with shade along the street | raised on posts, or the upper floors on posts above a covered way |
+| 3 | carved galleries below the eaves | flat roofs with parapets, vaults, domes | galleries on every floor |
+| 4 | small windows in groups | towers that catch the wind | shutters and slats over the full width |
+| 5 | porches with steps, chimneys, pointed towers | wall to wall, terraces on stepped blocks, courts | open and planted |
+| 1965 | one large roof down to the ground, glass gables | white rows of vaults, boxes of concrete against the sun | blades and blocks with holes, a thin roof that floats |
+| 2005 | rows of slim gables, wood and glass | blocks of clay with patterned screens | slats of wood, planted edges, floating roofs |
+
+Sources: Wikipedia, "Loft (building)" (logs, outer galleries); RIBA Journal on the hotel in Borgafjall, 1950 (long roofs that become part of the land); arXiv 2507.09365 on passive cooling in dry cities (thick walls, courts, wind towers, screens, arcades); parametric-architecture.com on Hassan Fathy (vaults, domes, lattices); festival.si.edu on houses of the Emirates; V&A, "What is Tropical Modernism?" (sun breakers, wide eaves, slats); tatlerasia.com on shophouses (covered way, shutters); geographyworlds.com and MDPI Sustainability 6/9/6278 on houses of the tropics. For windows, porches and plinths of the cold world no good source was found: that is general knowledge. No real building was copied.
+
+**What was needed to switch it on.** `TopOf` measures the real walls (`LocalTop`, 5 microseconds), so a house has windows above a lower neighbour and none behind it. Every building has a door that `IsFrontDoor` knows: many of the cold world had a porch before a closed wall. Upper floors of wood have boards without the low wall of stones. Windows of buildings of more than three floors stand above each other, so closed walls and equal bays become one piece. **1576 pieces in all, all assets again.** The counts are in Docs/near.md, "Cities of the other worlds".
+
+To look at in Unreal: a street of each of the three worlds from 30 m, a city from 500 m and 3 km, people who go into a shop, a building site, a station and a factory, and the walls between two neighbours of different heights.
+
+## Depots, hangars and terminals of a region (for 45, not switched on)
+
+All other buildings were set beside each other in grey for the three worlds (depots, garages, docks, shipyards, airports, headquarters, great works, industries). Docks, shipyards, headquarters, great works, industries and small airports already differ. The same everywhere were: depots and garages of steel (since about 1985), hangars, and the terminals of city and large airports. Picture: project files riverfold-art/unreal-worlds/depots-and-airports-by-region.png.
+
+- Code: local.h, by the table above for 2005. Depots and garages (`BuildLocalHall`) stand in the pieces of the houses. Hangars, bays and ends of terminals are 22 pieces of their own, `LOCAL_HANGAR` to `LOCAL_LAST`, put together from those same pieces by `PartsOfLocal`: **1600 pieces in all, all assets again.**
+- On with `local` in `DepotArt`, `RoadDepotArt` and `AirportArt`. Nothing sets it. To switch on: `Art.local = RvRegions();` in `AddDepot`, `AddYard` and `AddAirport` (RvHomes.cpp).
+- Cost, counted: a depot with two tracks 87 to 102 pieces and 55,000 to 69,000 triangles, before 69 and 70,000. A city or large airport with three stands 77 to 117 pieces, before 77 to 98, and 0.34 to 0.69 M triangles, before 0.25 to 0.35 M. The desert has the most, because of its screens.
+- Left as they are: bus yards (their house already differs, the small roofs over the bays don't), control towers and cranes.
+
+## Stations that become modern (for 44)
+
+Joris, 2027-01-01: squares grow and become modern, also where there is no free room; stations "hyper modern", but also "keep the old basics and add modern things to it". Picture: project files, `riverfold-art/unreal-life/station-square-through-the-years.png`, drawn with the code in `prototype-station-squares/` beside it.
+
+- The rules keep when a station was built (`Slab.year`), when it was modernised (`renewed`), the size of its square (`square`) and when that was paved (`square_year`). The models only draw what these say.
+- `KeepsOldStation(id)`: about half become all new, the others keep their old building and get a part of concrete (until 1985), of glass (until 2010) or below a roof like a wave. That part takes the place of the lower wing (`RenewedStation`). One number decides the share: the `.5` in `KeepsOldStation`.
+- Since 2010 new town and village stations have the roof like a wave; in the cold, the desert and the rainforest half of them, the other half stays in the way of its region.
+- Squares (`CourtArt::size`, `year`): small stones, trees with round seats and a fountain or statue until 1950; large slabs in two tones, rows of trees and a clock until 1985; then long strips, hills of grass with a rim to sit on, tables, water jets and stands for bicycles.
+- Switches: `-RvNoRenewals` (buildings), `-RvNoSquares` (only the small square of before). `-RvNoCourts` leaves out all squares.
+- The game: `CourtOf` and `AddPlatform` in RvHomes.cpp, people on the squares in `AddLife`, no grass on them in `GrowGrass` and the block of `StationsChanged` in RvWorld.cpp.
+- To look at in Unreal: a station with each size of square on a slope (no grass or land through the paving), a station before and after its renewal, its doors and steps, people who walk around the fountain, lamps at night, and the frame time beside a square of size 3 with and without `-RvNoSquares`.
+- Cost, counted: a square of size 1 is 13 to 20 pieces and 0.1 to 0.2 M triangles, size 2 is 41 to 50 and 0.2 to 0.4 M, size 3 is 58 to 99 and 0.3 to 0.6 M, all before Nanite leaves out what is small. The hall with the roof like a wave has 9,900 triangles.
+
+## Narrow lanes in the desert (version 45)
+
+Side streets of desert towns are lanes: `RoadKind::Lane`, by the maps thread. 6 m to drive on, 1 m on each side, and the walls 0.3 m behind that. Not built in Unreal when this was written. **All assets again**: 1602 pieces, two of them new, one icon (`Lane`) and one picture (`RoadLane`). Materials again.
+
+| What | How | Switch |
+|---|---|---|
+| One surface of sand-coloured stones from wall to wall, two rows of long stones as a gutter in the middle, sand at the walls. No kerb, no lines, no repairs | `RvLaneStones` in `M_Road` and `M_Pavement`. `RvLines.cpp` marks a lane: 120 in the green of the asphalt, 255 in the blue of the pavement. A crossing of lanes only has stones too; where a lane meets a street there is asphalt | none |
+| Cloth for shade on four poles, in groups; in half of the lanes above 30 m one arch in the colour of a house; lamps on the walls, left and right in turn; jars | `art::BuildLane` (yard.h), `FBuilder::AddLanes` (RvHomes.cpp), pieces `LANE_CLOTH` and `LANE_ARCH` | `-RvNoLaneLife` |
+| People walk along the walls | `RvTraffic.cpp` | as on pavements |
+
+- 4.5 m stay free over the 6 m where buses and trucks drive, and no pole or pier stands before a door (`Lanes()` in the tests).
+- The stones cost nine cells of noise for each pixel, only on lanes and below 60 m. Not measured: compare a lane from 5 m with a street at Low and Medium.
+- shortcut: the houses at a lane are put together once more to find their doors. When making squares takes too long there, keep the doors of `AddBuilding` instead.
+
+Look at this in Unreal: a lane from 2 m and from 60 m at noon and at night, in rain, a bus below a cloth, the place where a lane meets a street, and the lamps on the walls, which must not hang in the air. Picture: project file riverfold-art/unreal-worlds/desert-lanes.png.
+
+## What the pictures of 44 showed (repairs for 45)
+
+Not built in Unreal when this was written. Assets again: `ADOBE_BLANK` and `ADOBE_SCREEN`, and the materials `M_Land` and `M_Road`. No new pieces.
+
+| In 44 | Cause | Now |
+|---|---|---|
+| Thin stepped lines on blank desert walls, like the height lines of a map (v44-south4-street, v44-south13-city-street) | The blank wall was modelled 3 cm wavy with bent normals, stretched over large walls. No other wall is. Which part of the light shows the steps was not found out: shadow maps, distance fields and the 10 bits of a normal all can | The wall is flat. **Look at it first**: when lines are still there, the cause is another one |
+| Green lawn between the houses of desert towns | `M_Land` painted every town as lawn | Trodden sand, gravel and a little scrub where `town` is high and there is no rainforest; green within about 40 m of a river. No blades of grass there (`UpdateGrass`), more dune grass, gorse, pebbles and cactus, clay walls instead of hedges around allotments |
+| Oaks and beeches on the squares and in the gardens of the cold, desert and rainforest worlds | `Square`, `Park` and `Gardener` asked for trees of the mild world | `PlantOf` (roadside.h): one table with what grows there instead |
+| Repairs in city asphalt with an outline as from a pen | The seam was 5 cm wide and half as dark as the road | 3 cm, and a quarter darker |
+
+Look at these in Unreal: v44-south4-street and v44-south13-city-street from the same place, the edge where the sand of a town meets the land around it, a desert town at a river, and a square in each world. Picture: project file riverfold-art/unreal-worlds/desert-town-ground.png.
+
+### After the pictures of 45
+
+Code and two materials only: `M_Land` and `M_Art` (with its sisters `M_ArtOwn` and `M_ArtGlass`, made by the same code). No pieces. Not built in Unreal when this was written.
+
+- **Lawn in desert towns near a river.** The river was not the cause: the map only knows a town as large as it began, so the newer parts of a grown town had no sand. `ARvWorld::PaintTowns` keeps middle and radius of each town in the south, `MakeLand` paints sand that far, and the land is made again when a town grew by a tenth. Green stays in a strip of about 25 m along the water. Grass blades and hedges of painted fields follow the same circle. The rainforest keeps its lawn.
+- **Grey streaks on white walls.** In the desert the dirt is a tenth to a third as strong and yellow: `dirt` in `M_Art` is the one number to change. `RvDustAt` gives 3 more for a building in the desert.
+- Look at: v45-south4-street and v45-south3-town from the same places, the edge of a town against its fields from 300 m, and a white wall from 20 m. Measure: a year in a late world of the south with `-RvSlow`, because land is made again there.
+- **The green in v45b-south3-town was the picture, not the game.** With `-RvShots` the sky is fixed, `UpdateSky` returned before it told the materials which world it is, and they drew the ground of the mild world. Calculated for `-RvMap=7 -RvClimate=2`: in that town (8512, -12672) town is 1, jungle 0 and the river far away, so `M_Land` gives sand as soon as `World` is 2; look-44-street-desert, which asks for an hour, always had sand. `World` is now set before that return. Older pictures of `-RvShots` from the cold, desert, rainforest and toy worlds show wrong colours of ground, grass and woods: do not compare with them.

@@ -1,15 +1,49 @@
 #include "kit.h"
+#include "rvart/local.h"
 
 namespace rv::art {
 
+/** The same piece again and again, as it would stand in a wall. */
+static void MakePanel(Shape &s, const PanelKind &kind)
+{
+	const Shape one = MakePiece(kind.one);
+	for (int a = 0; a < kind.na; a++) for (int b = 0; b < kind.nb; b++) for (Triangle t : one.triangles) {
+		for (V3 &p : t.p) p = p + kind.a * a + kind.b * b;
+		s.triangles.push_back(t);
+	}
+}
+
+/** Many pieces in one, with their colours. */
+static void MakeWhole(Shape &s, const std::vector<Placement> &parts)
+{
+	for (const Placement &p : parts) {
+		const V3 by = p.stretch * p.scale;
+		for (Triangle t : MakePiece(p.piece).triangles) {
+			for (V3 &v : t.p) v = p.frame.At({v.x * by.x, v.y * by.y, v.z * by.z});
+			for (V3 &n : t.n) n = Norm(p.frame.Way({n.x / by.x, n.y / by.y, n.z / by.z}));
+			if (t.paint.tinted) { t.paint.tinted = p.tint.x < 0; const V3 c = t.paint.tinted ? -p.tint : p.tint; t.paint.rgb = {t.paint.rgb.x * c.x, t.paint.rgb.y * c.y, t.paint.rgb.z * c.z}; }
+			s.triangles.push_back(t);
+		}
+	}
+}
+
 Shape MakePiece(int i)
 {
+	if (i == piece::TALL_FOOT) i = piece::CITY_FOOT;
 	Shape s;
+	for (const PanelKind &kind : PanelKinds()) if (kind.piece == i) { MakePanel(s, kind); return s; }
+	if (i >= piece::LOCAL_HANGAR && i <= piece::LOCAL_LAST) { MakeWhole(s, PartsOfLocal(i)); return s; }
 	if (i < piece::ROOFS) { for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) MakeWalls(s, static_cast<Body>(b), static_cast<Finish>(f)); }
 	else if (i < piece::FEET) MakeRoof(s, static_cast<Body>((i - piece::ROOFS) / COVERS), static_cast<Cover>((i - piece::ROOFS) % COVERS));
 	else if (i < piece::WINDOW) MakeFoot(s, static_cast<Body>(i - piece::FEET));
 	else if (i == piece::DEPOT_FRONT || i == piece::DEPOT_DOOR) MakeWorksWall(s, i);
+	else if (i == piece::STATION_WAVE || i == piece::STATION_WAVE_PART) MakeStationLook(s, i);
+	else if ((i >= piece::NORTH_GABLE && i <= piece::NORTH_PANE) || i == piece::LANE_CLOTH || i == piece::LANE_ARCH) MakeLocal(s, i);
+	else if (i >= piece::STAIRS_COLD && i <= piece::FOOTBRIDGE_TOY) MakeStation(s, i);
+	else if (i >= piece::STATUE_COLD && i <= piece::STATUE_TOY) MakeLocal(s, i);
+	else if (i >= piece::OWNER_STATUE_COLD && i <= piece::OWNER_STATUE_TOY) MakeBuild(s, i);
 	else if (i >= piece::ADOBE_GATE && i <= piece::VAULT_END) MakeAdobe(s, i);
+	else if (i >= piece::TOY_BUTTONS && i <= piece::TOY_METEOR) MakeToyDress(s, i);
 	else if (i >= piece::BODY_LONG) MakeLife(s, i);
 	else if (i >= piece::STREET_CLOCK) MakeYard(s, i);
 	else if (i >= piece::WALL_GRASS) MakeNature(s, i);

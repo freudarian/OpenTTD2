@@ -147,7 +147,7 @@ TownLook BuildRingIsland(const RingArt &a)
 		put(piece::FOUNTAIN, 0, 0, turn); busy = 4.4;
 		Frame f = at(0, 0, 0); out.moving.push_back({Mover::Way::Lift, {piece::SPOUT, f.Moved({0, 0, 2.55}), 1, PLAIN, PLAIN}, .35, .12, 0, 0});
 	} else if (what <= 1) put(piece::RING_WHEEL, 0, 0, turn + Pi / 2, a.accent, lawn > 11 ? 1.25 : 1);
-	else put(piece::STATUE, 0, 0, turn, PLAIN, lawn > 11 ? 1.3 : 1);
+	else put(OfWorld(piece::STATUE, a.clime, a.dry), 0, 0, turn, PLAIN, lawn > 11 ? 1.3 : 1);
 	bed(busy + .5, .85, .9);
 	if (lawn > 6) bed(busy + 1.35, 1.0, .75);
 	/* Trees. They stand back from the road, so that people see who comes. */
@@ -194,7 +194,7 @@ WorksLook BuildDoor(const PlatformSite &site, double at, double way, const SafeF
 	for (int i = 0; i < parts; i++) {
 		Frame f; f.y = go; f.x = Norm(Cross(go, {0, 0, 1})); f.z = Cross(f.x, f.y);
 		f.o = landing + go * (from + (to - from) * (i + .5) / parts) + V3{0, 0, i % 2 * .004};
-		Add(out.still, piece::FOOTBRIDGE, f, site.accent, {1, (to - from) / parts / 2, 1});
+		Add(out.still, site.varied ? OfWorld(piece::FOOTBRIDGE, site.clime, site.dry) : piece::FOOTBRIDGE, f, site.accent, {1, (to - from) / parts / 2, 1});
 	}
 	Add(out.still, piece::DOOR_SHAFT, tower, site.accent, {1, 1, std::max(3.2, landing.z - land) / SHAFT});
 	Frame top = tower; top.o.z = std::max(landing.z, land + 3.2);
@@ -341,6 +341,7 @@ std::vector<Placement> SamplePlace(int which, Shape &body)
 		auto line = [](double x) { return [x](double s) { Frame f; f.o = {x, s - 40, .96}; return f; }; };
 		PlatformSite a, b; a.length = b.length = 80; a.width = 4; a.left = false; a.right = true; a.along = line(-2); a.seed = 3; a.accent = b.accent = green;
 		b.width = 7; b.left = b.right = true; b.along = line(2 * edge + 3.5); b.seed = 4; b.canopy = .3;
+		if (const char *clime = std::getenv("CLIME")) { b.varied = true; b.clime = static_cast<Clime>(std::atoi(clime)); b.dry = std::getenv("WET") == nullptr; }
 		AddDoorStairs(b, 26);
 		for (const PlatformSite &p : {a, b}) { join(PlatformBody(p)); const auto l = BuildPlatform(p); out.insert(out.end(), l.begin(), l.end()); }
 		const double far = 3.5 + 2 * edge + gap;

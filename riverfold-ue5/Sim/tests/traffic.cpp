@@ -289,6 +289,13 @@ static void TestStops()
 	t.Run(9000);
 	for (uint32_t id : ids) inside += t.V(id).state == TrainState::InDepot;
 	Check(inside == 8, "all of them find the depot", inside);
+	{
+		const uint32_t van = t.Buy(yard, "Magpie", {t.To(sa), t.To(sb)});
+		int halts = 0;
+		TrainState was = TrainState::InDepot;
+		Check(t.Run(6000, [&] { const RoadVehicle &v = t.V(van); halts += v.state == TrainState::AtStation && was != v.state; was = v.state; }) && halts >= 3, "a mail van halts where the houses bring their letters: at the stops of the buses", halts);
+		t.Do(SendToDepot{van, true}); t.Run(3000);
+	}
 
 	t.Add(Works::CoalMine, 180, 70); t.Add(Works::PowerStation, 1050, -70);
 	const uint32_t mine = t.Stop(a, 110, StopKind::Truck), power = t.Stop(d, 100, StopKind::Truck);
@@ -652,6 +659,8 @@ static void TestChange()
 	Random r{99};
 	bool fine = t.Run(4000);
 	size_t inside = 0;
+	double moved = 0;
+	int gone = 0;
 	for (int k = 0; k < 40 && fine; k++) {
 		std::vector<uint32_t> can;
 		for (auto &e : t.net->edges) if (e && e->kind == Kind::Road && e->Length() > 85 && !HoldsStreets(*t.tr.Plan(), e->id)) { bool stop = false; for (auto &[id, b] : t.st.Plan()->berths) stop |= b.edge == e->id; if (!stop) can.push_back(e->id); }
@@ -662,10 +671,25 @@ static void TestChange()
 		now->Split(can[pick], {45}, made, parts);
 		for (uint32_t n : made) UpdateCuts(*now, n);
 		t.tr.SetStreets(now, t.tr.Plan(), {{can[pick], parts}});
+		const auto whole = t.net;
 		t.net = std::make_shared<Network>(*now);
 		fine = t.Safe() && t.Run(150, {}, 2);
+		if (k % 2 || !fine) continue;
+		/* And become one again, as undo does it. */
+		std::map<uint32_t, Vec3> was;
+		for (auto &[id, v] : t.tr.vehicles) if (!v.way.empty()) was[id] = t.tr.HeadOf(v);
+		const size_t cars = t.tr.cars.size();
+		std::map<uint32_t, MovedTo> joined;
+		double at = 0;
+		for (uint32_t p : parts) { const double length = now->GetEdge(p)->Length(); joined[p] = {can[pick], at, length, false}; at += length; }
+		t.tr.SetStreets(whole, t.tr.Plan(), {}, joined);
+		t.net = whole;
+		for (auto &[id, p] : was) moved = std::max(moved, t.V(id).way.empty() ? 1e6 : (t.tr.HeadOf(t.V(id)).XY() - p.XY()).Length());
+		gone += int(cars) - int(t.tr.cars.size());
+		fine = t.Safe() && t.Run(150, {}, 2);
 	}
-	Check(fine, "roads are divided while traffic is on them");
+	Check(fine, "roads are divided and joined again while traffic is on them");
+	Check(moved < 8 && gone < 20, "and nobody jumps or is gone", moved);
 	for (uint32_t id : ids) inside += t.V(id).state == TrainState::InDepot;
 	Check(inside < 4, "and nobody is thrown off the road", double(inside));
 	/* A street becomes an avenue below the wheels. */
@@ -812,7 +836,7 @@ static void TestSame()
 	}
 	Check(a.tr.Digest() == b.tr.Digest() && a.e.Digest() == b.e.Digest(), "and everybody goes on in the same way");
 	std::printf("      digest 0x%016llx\n", (unsigned long long)a.tr.Digest());
-	constexpr uint64_t EXPECTED = 0x71894fa088366c3e;
+	constexpr uint64_t EXPECTED = 0xf4e3c1e30d22db30;
 	Check(a.tr.Digest() == EXPECTED, "the same as on every other computer");
 }
 

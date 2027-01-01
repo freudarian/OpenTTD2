@@ -76,6 +76,7 @@ void MakeWorksWarm(Shape &s, int index);  ///< Water, gold and gems, fruit and r
 
 void MakeWorksToy(Shape &s, int index);   ///< The toy world.
 void MakeToyVehicle(Shape &s, int index);
+void MakeToyDress(Shape &s, int index);   ///< What other trains wear in the toy world.
 Paint ToyPaint(int i, double rough = .35); ///< One of eight colours of toys.
 /** Round button with a rim and four holes, flat around z. */
 void ToyButton(Shape &s, const Frame &at, double radius, const Paint &p, int sides);
@@ -104,6 +105,8 @@ void MakeHead(Shape &s, int index);  ///< Headquarters.
 void MakeTrouble(Shape &s, int index); ///< Rare events.
 void MakeBuild(Shape &s, int index); ///< Building sites, road works, feasts and waypoints.
 void MakeAdobe(Shape &s, int index); ///< Houses of the south.
+void MakeLocal(Shape &s, int index); ///< Parts of buildings that belong to their region.
+void WorldPlinth(Shape &s, int world); ///< Below a statue: 2.10 m high, in the order of PortLook().
 void MakeShore(Shape &s, int index); ///< Small boats, jetties and beaches.
 void MakeFence(Shape &s, int index); ///< Fences beside tracks: fence_models.cpp.
 void MakeGreat(Shape &s, int index); ///< The great works of towns: great_models.cpp.

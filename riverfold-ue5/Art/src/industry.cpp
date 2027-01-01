@@ -218,19 +218,7 @@ public:
 						const double z = kind == piece::BRICK_GATE ? 5.35 * lift.z : kind == piece::WOOD_GATE ? 3.05 * lift.z : 2.75 * lift.z, y = kind == piece::BRICK_DOOR ? -.45 : 0;
 						this->Add(piece::WALL_LAMP, bay.Moved({brick ? .10 : .12, (y + (kind == piece::BRICK_DOOR ? .9 : 0)) * wide / BAY_WIDE, kind == piece::BRICK_DOOR ? 2.0 : z}), {1, 1, 1}, {1, 1, 1}, kind == piece::BRICK_DOOR ? 1 : 1.3);
 						/* Worn stones before it. */
-						if (kind != piece::BRICK_DOOR) for (int a = 0; a < 2; a++) for (int b = 0; b < 2; b++) if (this->Free(bay.At({1.2 + a * 2, b * 2 - 1.0, 0}), 1, &p)) {
-							this->Add(piece::PAVING, bay.Moved({1.15 + a * 2, b * 2 - 1.0, .02}));
-							if (!this->works.settled || !this->works.ground) continue;
-							/* On a slope they are a place to load, with walls down to the land. */
-							const auto foot = [&](V3 at, double yaw) {
-								const Frame f = bay.Moved(at).Turned(yaw);
-								double low = 0;
-								for (double y : {-1.0, 1.0}) { const V3 q = f.At({.1, y, 0}); low = std::max(low, f.o.z - this->works.ground(q.x, q.y)); }
-								if (low > .1 && low < 4) this->Add(piece::WORKS_FOOT, f.Moved({-.14, 0, -.03}), {1, 1, 1}, {1, 2.0 / BAY_WIDE, (low + .3) / 1.8}); // Only drawn up to 1,300 m: there is one below each gate of the world.
-							};
-							if (a == 1) foot({4.08, b * 2 - 1.0, 0}, 0);
-							foot({1.15 + a * 2, (b * 2 - 1) * 1.95, 0}, (b * 2 - 1) * Pi / 2);
-						}
+						if (kind != piece::BRICK_DOOR) this->Stones(p, bay);
 						this->Lamp(bay, {.8, y, kind == piece::BRICK_DOOR ? 2.0 : z}, 9);
 					}
 					floor += kind == piece::BRICK_TALL || kind == piece::BRICK_GATE ? 2 : 1;
@@ -279,6 +267,57 @@ public:
 		this->Yardside(p, f, front);
 	}
 
+	/** Before a gate, in the middle of a bay that looks along x. */
+	void Stones(const WorksPart &p, const Frame &bay)
+	{
+		for (int a = 0; a < 2; a++) for (int b = 0; b < 2; b++) if (this->Free(bay.At({1.2 + a * 2, b * 2 - 1.0, 0}), 1, &p)) {
+			this->Add(piece::PAVING, bay.Moved({1.15 + a * 2, b * 2 - 1.0, .02}));
+			if (!this->works.settled || !this->works.ground) continue;
+			/* On a slope they are a place to load, with walls down to the land. */
+			const auto foot = [&](V3 at, double yaw) {
+				const Frame f = bay.Moved(at).Turned(yaw);
+				double low = 0;
+				for (double y : {-1.0, 1.0}) { const V3 q = f.At({.1, y, 0}); low = std::max(low, f.o.z - this->works.ground(q.x, q.y)); }
+				if (low > .1 && low < 4) this->Add(piece::WORKS_FOOT, f.Moved({-.14, 0, -.03}), {1, 1, 1}, {1, 2.0 / BAY_WIDE, (low + .3) / 1.8}); // Only drawn up to 1,300 m: there is one below each gate of the world.
+			};
+			if (a == 1) foot({4.08, b * 2 - 1.0, 0}, 0);
+			foot({1.15 + a * 2, (b * 2 - 1) * 1.95, 0}, (b * 2 - 1) * Pi / 2);
+		}
+	}
+
+	/** A belt ends at it, so it needs the plain old shape. */
+	bool HasBelt(const WorksPart &p) const { return std::any_of(this->works.parts.begin(), this->works.parts.end(), [&](const WorksPart &q) { return q.kind == Part::Belt && this->Nearest(q, Part::Hall) == &p; }); }
+
+	/** Whether a part follows the year in which it was built. */
+	bool Modern(const WorksPart &p) const
+	{
+		if (!this->Varied() || (ModernOf(p.year) == 0 && !(this->works.local && p.year > 0 && (this->works.clime == Clime::Cold || this->works.clime == Clime::Hot))) || this->works.clime == Clime::Toy || p.width < 6 || p.depth < 5 || p.height < 3.5) return false;
+		switch (this->works.style) {
+			case Style::Factory: case Style::Food: case Style::Paper: case Style::Port: return (p.kind == Part::Hall || p.kind == Part::Shed || p.kind == Part::Office) && !this->HasBelt(p);
+			case Style::Steel: case Style::Power: case Style::Oil: return p.kind == Part::Office;
+			default: return false;
+		}
+	}
+
+	void Plant(const WorksPart &p)
+	{
+		const Frame f = FrameOf(p);
+		const bool front = this->FacesY(f);
+		PlantArt a;
+		a.frame = f.Turned(front ? Pi / 2 : -Pi / 2);
+		a.width = p.width; a.depth = p.depth; a.height = p.height;
+		a.office = p.kind == Part::Office; a.late = ModernOf(p.year) == 2;
+		a.works = this->works.seed; a.seed = this->works.seed * 64 + static_cast<uint64_t>(&p - this->works.parts.data());
+		a.accent = this->c.steel; a.clime = this->works.clime; a.dry = this->works.dry; a.local = this->works.local; a.year = p.year;
+		if (this->works.ground) a.ground = [this, g = a.frame](double x, double y) { const V3 q = g.At({x, y, 0}); return this->works.ground(q.x, q.y) - g.o.z; };
+		const TownLook look = BuildPlant(a);
+		this->out.still.insert(this->out.still.end(), look.still.begin(), look.still.end());
+		this->out.moving.insert(this->out.moving.end(), look.moving.begin(), look.moving.end());
+		this->out.marks.insert(this->out.marks.end(), look.marks.begin(), look.marks.end());
+		for (const Placement &q : look.still) if (q.piece == piece::MODERN_BASE + 4) { this->Stones(p, q.frame); this->Lamp(q.frame, {.8, 0, 3.4}, 9); }
+		this->Yardside(p, f, front);
+	}
+
 	/** Sacks go up along a wall, which looks along x. */
 	void Hoist(const Frame &wall, double high)
 	{
@@ -305,7 +344,7 @@ public:
 		if (monitor && this->r.Chance(.4)) monitor = false;
 		/* Belts, rollers and hoists need the plain shape. */
 		bool belt = style == Style::Sawmill && main;
-		for (const WorksPart &q : this->works.parts) if (q.kind == Part::Belt && this->Nearest(q, Part::Hall) == &p) belt = true;
+		belt = belt || this->HasBelt(p);
 		const double pick = this->r.Unit();
 		const bool can_teeth = this->works.clime != Clime::Toy && main && brick && !tall && !belt && p.height > 8 && (style == Style::Factory || style == Style::Paper || style == Style::Food || style == Style::Port);
 		if (can_teeth && pick < (style == Style::Factory ? .45 : .22)) { Make make; make.teeth = true; this->Hall(p, walls, paint, cover, monitor, tall, make); return; }
@@ -530,7 +569,7 @@ public:
 		for (double k : {-1.0, 1.0}) {
 			const Frame corner = f.Moved({k * (w - 2.4), line + .4, .06});
 			if (pick == 0) this->Put(p, piece::ROUND_BENCH, corner, 1.3);
-			else if (pick == 1 && k > 0) this->Put(p, piece::STATUE, corner.Turned(-Pi / 2), 1.6, {1, 1, 1}, .85);
+			else if (pick == 1 && k > 0) this->Put(p, this->works.varied ? OfWorld(piece::STATUE, this->works.clime, this->works.dry) : piece::STATUE, corner.Turned(-Pi / 2), 1.6, {1, 1, 1}, .85);
 			else if (pick == 2 && k > 0) this->Put(p, piece::AD_COLUMN, corner, .9);
 			else if (pick == 3) this->Put(p, piece::FLOWER_RING, corner, .9, {1, 1, 1}, 1.35);
 			else this->Put(p, this->Dry() ? piece::SHADE_SEAT : piece::ROUND_BENCH, corner, 1.5, this->Dry() ? this->cloth : V3{1, 1, 1}, this->Dry() ? .9 : 1);
@@ -826,8 +865,8 @@ public:
 		if (again) for (V3 q : *again) ends.push_back({q, {1, 0, 0}, false, Part::End});
 		for (const Placement &p : this->out.still) {
 			if (again && (last.built < 1 || !Covers(last, p.frame.o, 1))) continue;
-			const bool gate = p.piece == piece::BRICK_GATE || p.piece == piece::WOOD_GATE || p.piece == piece::LOG_BLANK + piece::WOOD_GATE - piece::WOOD_BLANK;
-			if (gate || p.piece == piece::ADOBE_GATE || p.piece == piece::ADOBE_DOOR || p.piece == piece::HUT_DOOR || p.piece == piece::BRICK_DOOR || p.piece == piece::WOOD_DOOR || p.piece == piece::LOG_BLANK + piece::WOOD_DOOR - piece::WOOD_BLANK) ends.push_back({p.frame.At({gate ? 4.4 : 1.4, 0, 0}), p.frame.x * -1.0, true, Part::Hall});
+			const bool gate = p.piece == piece::BRICK_GATE || p.piece == piece::WOOD_GATE || p.piece == piece::LOG_BLANK + piece::WOOD_GATE - piece::WOOD_BLANK || p.piece == piece::MODERN_BASE + 4;
+			if (gate || p.piece == piece::ADOBE_GATE || p.piece == piece::ADOBE_DOOR || p.piece == piece::HUT_DOOR || p.piece == piece::BRICK_DOOR || p.piece == piece::WOOD_DOOR || p.piece == piece::MODERN_BASE + 2 || p.piece == piece::GLASS_DOOR || p.piece == piece::LOG_BLANK + piece::WOOD_DOOR - piece::WOOD_BLANK) ends.push_back({p.frame.At({gate ? 4.4 : 1.4, 0, 0}), p.frame.x * -1.0, true, Part::Hall});
 		}
 		for (const WorksPart &p : this->works.parts) {
 			if (again && (&p != &last || p.built < 1)) continue;
@@ -1533,6 +1572,7 @@ public:
 		const V3 dark = this->c.wall * .93;
 		const Style style = this->works.style;
 		if (p.kind == Part::Headframe || p.kind == Part::Heap || p.kind == Part::Crane || p.kind == Part::Pump || p.kind == Part::Tank || p.kind == Part::Tower || p.kind == Part::Pond || p.kind == Part::Windmill || (p.kind == Part::Yard && (this->Wood() || style == Style::Quarry || style == Style::Fishing || style == Style::Site || style == Style::Fruit || style == Style::Rubber || style == Style::Berries))) this->Ground(p);
+		if (this->Modern(p)) { this->Plant(p); return; }
 		switch (p.kind) {
 			case Part::Hall: this->Shaped(p, this->c.hall, this->c.wall, this->c.cover, style != Style::Mill, style == Style::Power || style == Style::Mine || style == Style::Ore || style == Style::Steel); if (style == Style::Sawmill) this->Rollers(p); if (style == Style::Plush && !this->bear) { this->bear = true; this->Bear(p); } break;
 			case Part::Barn: this->Shaped(p, this->c.hall == Walls::Log ? Walls::Log : Walls::Wood, this->c.wall, this->c.cover, false, false); break;

@@ -12,6 +12,7 @@
 #include "rvart/head.h"
 #include "rvart/town.h"
 #include "rvart/adobe.h"
+#include "rvart/local.h"
 #include "rvart/yard.h"
 #include "rvart/far.h"
 #include "rvart/canal.h"
@@ -59,7 +60,7 @@ static void Pieces()
 		const Shape s = MakePiece(i);
 		const std::string name = PieceAt(i).name;
 		CHECK(names.insert(name).second, "%s is there twice", name.c_str());
-		CHECK(s.triangles.size() > (i >= piece::DRESS_BLIND ? 5 : 20) && s.triangles.size() < 300000, "%s has %zu triangles", name.c_str(), s.triangles.size());
+		CHECK(s.triangles.size() > (i == piece::ADOBE_BLANK ? 1 : i >= piece::DRESS_BLIND ? 5 : 20) && s.triangles.size() < 300000, "%s has %zu triangles", name.c_str(), s.triangles.size());
 		int bad = 0, away = 0, colour = 0;
 		double paints = 0;
 		V3 low{1e9, 1e9, 1e9}, high{-1e9, -1e9, -1e9};
@@ -80,7 +81,7 @@ static void Pieces()
 		CHECK(colour == 0, "%s has %d wrong colours", name.c_str(), colour);
 		CHECK(i < piece::WINDOW || i == piece::COOLER || i == piece::HEADFRAME || i == piece::HEAP || i == piece::FURNACE || i == piece::TOWER_JIB || i == piece::BANK_FRONT || i == piece::TOWN_TANK || i == piece::BREEZE_BODY || i == piece::TOY_MILL || i == piece::TOWN_SPIRE || i == piece::LIGHT_MAST || i == piece::MARKET_FRONT || i == piece::MARKET_ROOF || i == piece::TOY_TOWER || i == piece::COACH || i == piece::LANTERN || i == piece::GRANITE || i == piece::COMET || i == piece::TUNDRA || i == piece::BREEZE || i == piece::THISTLE || i == piece::LARKSPUR || i == piece::LONG_FLAT || i == piece::SLIDING_VAN || i == piece::STRAW_CAR || i == piece::PANORAMA || i == piece::SWIFT_COACH || i == piece::BADGER || i >= piece::AQUEDUCT_ARCH || (high.z - low.z < 16 && high.x - low.x < 16), "%s is too large", name.c_str());
 		const auto [same, fresh] = shapes.insert({{static_cast<double>(s.triangles.size()), low.x + high.x, low.y + high.y, high.z, paints}, name});
-		CHECK(fresh || name.ends_with("_Coupling") || name.ends_with("_Left"), "%s is the same as %s", name.c_str(), same->second.c_str());
+		CHECK(fresh || name.ends_with("_Coupling") || name.ends_with("_Left") || i == piece::TALL_FOOT, "%s is the same as %s", name.c_str(), same->second.c_str());
 		std::printf("%-24s %7zu triangles\n", name.c_str(), s.triangles.size());
 		sizes.push_back(s.triangles.size());
 		all += s.triangles.size();
@@ -188,8 +189,8 @@ static void Platforms()
 			bays += cover;
 			if (cover) covers.insert(p.piece);
 			ends += p.piece == piece::CANOPY_END || p.piece == piece::CANOPY_SLIM_END;
-			if (p.piece > piece::CANOPY_SLIM_POSTS && !cover && p.piece != piece::HAND_HOUR && p.piece != piece::HAND_MINUTE && p.piece != piece::STAIRS) stands.push_back({s, p.piece});
-			for (double from : site.stairs) CHECK(p.piece <= piece::CANOPY_SLIM_POSTS || cover || p.piece == piece::STAIRS || s < from - .5 || s > from + STAIRS_LENGTH, "%s stands in the stairs", PieceAt(p.piece).name.c_str());
+			if (p.piece > piece::CANOPY_SLIM_POSTS && !cover && p.piece != piece::HAND_HOUR && p.piece != piece::HAND_MINUTE && !IsStairs(p.piece)) stands.push_back({s, p.piece});
+			for (double from : site.stairs) CHECK(p.piece <= piece::CANOPY_SLIM_POSTS || cover || IsStairs(p.piece) || s < from - .5 || s > from + STAIRS_LENGTH, "%s stands in the stairs", PieceAt(p.piece).name.c_str());
 		}
 		CHECK(ends % 2 == 0 && posts == bays + ends / 2, "a roof is not closed, or has no posts");
 		std::sort(stands.begin(), stands.end());
@@ -255,7 +256,7 @@ static void Industries()
 		double x = 0;
 		for (const Size &q : all[style]) for (int n = 0; n < q.count; n++) {
 			const double more = r.In(.9, 1.1), z = r.Around(1), turn = r.In(0, 6);
-			w.parts.push_back({q.kind, {x, 0, z}, turn, q.width, q.depth, q.height * more});
+			w.parts.push_back({q.kind, {x, 0, z}, turn, q.width, q.depth, q.height * more}); if (seed >= 10) w.parts.back().year = 1910 + seed * 5;
 			x += 60;
 		}
 		const WorksLook a = BuildWorks(w), b = BuildWorks(w);
@@ -271,7 +272,7 @@ static void Industries()
 		std::vector<int> found(w.parts.size());
 		auto check = [&](const Placement &p) {
 			triangles += sizes[p.piece];
-			CHECK(p.scale > (c > 0 ? .35 : .5) && p.scale < 1.6 && ((p.piece >= piece::ADOBE_BLANK && p.piece <= piece::ADOBE_POST) || p.piece == piece::ADOBE_GATE || p.piece == piece::MUD_WALL || p.piece == piece::VAULT || (std::min({p.stretch.x, p.stretch.y, p.stretch.z}) > .45 && std::max({p.stretch.x, p.stretch.y, p.stretch.z}) < (c > 0 ? 2.1 : 1.7))), "%s has the wrong size: %.2f, %.2f %.2f %.2f", PieceAt(p.piece).name.c_str(), p.scale, p.stretch.x, p.stretch.y, p.stretch.z);
+			CHECK(p.scale > (c > 0 ? .35 : .5) && p.scale < 1.6 && ((p.piece >= piece::ADOBE_BLANK && p.piece <= piece::ADOBE_POST) || p.piece == piece::ADOBE_GATE || p.piece == piece::MUD_WALL || p.piece == piece::VAULT || p.piece == piece::MODERN_CORNER || p.piece == piece::MODERN_EDGE || (std::min({p.stretch.x, p.stretch.y, p.stretch.z}) > .45 && std::max({p.stretch.x, p.stretch.y, p.stretch.z}) < (c > 0 ? 2.1 : 1.7))), "%s has the wrong size: %.2f, %.2f %.2f %.2f", PieceAt(p.piece).name.c_str(), p.scale, p.stretch.x, p.stretch.y, p.stretch.z);
 			CHECK(std::abs(Dot(p.frame.x, p.frame.y)) + std::abs(Dot(p.frame.x, p.frame.z)) < 1e-9 && Dot(Cross(p.frame.x, p.frame.y), p.frame.z) > .999, "axes are not square");
 			/* Everything stays close to its own part, and on its height. */
 			const size_t i = static_cast<size_t>(std::clamp(std::lround(p.frame.o.x / 60), 0L, static_cast<long>(w.parts.size()) - 1));
@@ -320,7 +321,7 @@ static void GrowingWorks()
 		w.parts = {{Part::Hall, {-20, 14, 0}, 0, 26, 14, 10}, {Part::Shed, {14, 16, 0}, Pi / 2, 10, 7, 5}, {Part::Yard, {-4, -14, 0}, 0, 18, 14, 0}};
 		const WorksLook old = BuildWorks(w);
 		WorksPart part{q.kind, {70, 0, .4}, kind * .7, q.width * scale[0], q.depth * (round ? scale[0] : scale[1]), q.height * (kind % 2 ? 1.15 : .85)};
-		part.later = true;
+		part.later = true; part.year = 1940 + (style + static_cast<int>(kind)) % 3 * 30;
 		w.parts.push_back(part);
 		for (double built : {0.0, .2, .3, .4, .5, .6, .7, .8, .95, 1.0}) {
 			w.parts.back().built = built;
@@ -364,6 +365,7 @@ static void Trains()
 			CarArt car;
 			car.car = static_cast<Car>(kind);
 			car.fill = k % 5 * .25;
+			car.toy = true; // Only adds to what is there in other worlds.
 			car.turned = k % 2 != 0;
 			const double radius = k <= 1 ? 1e7 : 150, travelled = k * .173 - 4;
 			auto track = [=](double s) { const double a = s / radius; Frame f; f.o = {radius * std::sin(a), radius - radius * std::cos(a), 0}; return f.Turned(a); };
@@ -435,7 +437,7 @@ static void Ways()
 			CHECK((static_cast<int>(car) == 28 + i), "the order is not that of the rules");
 			for (double r : {1e7, 90.0}) {
 				auto on = [&](double s) { const double a = s / r; Frame f; f.o = {r * std::sin(a), r - r * std::cos(a), 0}; return OnWay(way, f.Turned(a), r < 1000 ? most : 0); };
-				CarArt art; art.car = car; art.fill = 1; art.look = Goods::Containers;
+				CarArt art; art.car = car; art.fill = 1; art.look = Goods::Containers; art.toy = true;
 				std::vector<Placement> all;
 				PoseCar(art, on(size.pivot), on(-size.pivot), .7, all);
 				double side = 0, low = 1e9, inside = 1e9; bool wheels = false;
@@ -650,6 +652,18 @@ static void Line()
 			CHECK(style >= 6 || wide < BridgeHalf(road) + (style == 1 ? .8 : 0) + (std::abs(radius) < 50 ? .9 : .7), "a bridge is %.2f m wide (road %d, style %d, radius %.0f)", wide, road, style, radius);
 		}
 	}
+	/* Where another track joins, nothing stands on that side of the deck, and all else is as before. */
+	for (BridgeArt::Style style : {BridgeArt::Style::Timber, BridgeArt::Style::Stone, BridgeArt::Style::Iron, BridgeArt::Style::Concrete}) {
+		BridgeArt b; b.style = style; b.to = 90;
+		b.along = [](double s) { Frame f; f.o = {s, 0, 12}; return f; };
+		b.ground = [](double, double) { return 0.0; };
+		const size_t all = BuildBridge(b).still.size();
+		b.open = [](double, bool) { return false; }; CHECK(BuildBridge(b).still.size() == all, "a bridge without a junction lacks something");
+		b.open = [](double s, bool left) { return left && s > 30 && s < 60; };
+		int before = 0, there = 0, other = 0;
+		for (const Placement &p : BuildBridge(b).still) Corners(p, [&](V3 q) { if (q.z > 12.15 && std::abs(q.y) > 2) (q.x < 28 && q.y > 0 ? before : q.x > 30.1 && q.x < 59.9 && q.y > 0 ? there : other)++; });
+		CHECK(before > 0 && other > 0 && there == 0, "a junction on a bridge of kind %d: %d, %d and %d corners", static_cast<int>(style), before, there, other);
+	}
 	/* Sides of an add-on: as many as fit, not where they are too long for a bend, and deep ones only above free land. */
 	for (double radius : {1e6, 90.0}) for (double deep : {-1.0, -6.0}) for (bool busy : {false, true}) {
 		BridgeArt b;
@@ -749,7 +763,8 @@ static void Towns()
 		art.front = which % 4;
 		art.left = which % 2 == 1;
 		art.right = which % 4 == 1;
-		art.year = 1880 + which * 12;
+		art.year = 1880 + which * 18;
+		art.periods = which != 3;
 		if (slope != 0) art.ground = [slope](double x, double y) { return -.2 + x * slope * .5 + y * slope; };
 		const TownLook look = BuildTown(art), again = BuildTown(art);
 		CHECK(look.still.size() > 5, "town building %d is empty", kind);
@@ -1056,6 +1071,14 @@ static void Rigs()
 		const WorksLook a = BuildRig(rig, f), b = BuildRig(rig, f);
 		CHECK(a.still.size() == b.still.size() && a.still.size() > 120 && a.still.size() < 500, "A rig has %zu pieces", a.still.size());
 		CHECK(a.moving.size() == 3, "A rig has %zu moving parts", a.moving.size());
+		CHECK(a.ways.size() >= 2 && a.crew.size() == 5, "On a rig are %zu ways and %zu people", a.ways.size(), a.crew.size());
+		std::vector<V3> feet; for (const Crew &c : a.crew) feet.push_back(c.at.o);
+		for (const WorksWay &w : a.ways) { CHECK(Len(w.line.back() - w.line.front()) > 9, "A way on a rig is short"); for (size_t i = 0; i + 1 < w.line.size(); i++) for (double t : {0.0, .5, 1.0}) feet.push_back(Mix(w.line[i], w.line[i + 1], t)); }
+		for (const V3 &q : feet) {
+			CHECK(std::abs(q.z - f.o.z) < .01 && std::abs(Dot(q - f.o, f.x)) < RIG_HALF_WIDE - .9 && std::abs(Dot(q - f.o, f.y)) < RIG_HALF_DEEP - .9, "Somebody on a rig is over the water");
+			for (const WorksPart &p : rig.parts) { const V3 d = q - p.at; Frame g = Frame{}.Turned(p.turn); CHECK(std::abs(Dot(d, g.x)) > p.width / 2 + .3 || std::abs(Dot(d, g.y)) > p.depth / 2 + .3, "Somebody on a rig is in a building"); }
+			for (const Placement &p : a.still) if (p.piece == piece::CONTAINER || p.piece == piece::RIG_LAMP) CHECK(Len(q - p.frame.o) > (p.piece == piece::CONTAINER ? 1.9 : 1), "Somebody on a rig is in %s", PieceAt(p.piece).name.c_str());
+		}
 		const Frame pad = RigPad(rig, f);
 		for (const Placement &p : a.still) {
 			const V3 q = p.frame.o - f.o;
@@ -1182,7 +1205,6 @@ static void Errands()
 		CHECK(std::abs(d.x) < SizeOf(static_cast<Car>(c)).length / 2 - 1, "a door beside car %d", c);
 		CarArt a; a.car = static_cast<Car>(c); std::vector<Placement> out;
 		PoseCarDoors(a, {}, true, 0, out); CHECK(out.empty(), "a shut door is there twice");
-		if (d.wide <= 0) continue;
 		for (bool left : {true, false}) { out.clear(); PoseCarDoors(a, {}, left, 1, out); CHECK(!out.empty(), "car %d has no doors", c); for (const Placement &q : out) Corners(q, [&](V3 p) { const double y = left ? p.y : -p.y; CHECK(y > 1.4 && y < 2.55 && p.z > 1 && p.z < 3.3, "a door of car %d is at %.2f, %.2f", c, y, p.z); }); }
 	}
 	/* Who waits stays where they are, and far away nothing moves. */
@@ -1544,8 +1566,9 @@ static void Stations()
 {
 	std::set<int> roofs;
 	std::set<double> sums;
-	for (int c = 0; c < 6; c++) for (int look = 0; look < static_cast<int>(StationLook::End); look++) for (uint64_t seed = 0; seed < 12; seed++) for (double slope : {0.0, .05, -.06}) {
-		StationArt a; a.look = static_cast<StationLook>(look); a.seed = seed; a.floor = .9; Vary(a, c);
+	int kept = 0, renewals = 0;
+	for (const auto &[year, renewed] : {std::pair{0, 0}, {1960, 0}, {2005, 0}, {2015, 0}, {1930, 1965}, {1930, 1995}, {1965, 2030}}) for (int c = 0; c < 6; c++) for (int look = 0; look < static_cast<int>(StationLook::End); look++) for (uint64_t seed = 0; seed < (renewed ? 8 : 12); seed++) for (double slope : {0.0, .05, -.06}) {
+		StationArt a; a.year = year; a.renewed = renewed; a.local = renewed && seed % 2; a.look = static_cast<StationLook>(look); a.seed = seed; a.floor = .9; Vary(a, c);
 		a.ground = [slope](double x, double y) { return slope * (y + x * .5); };
 		const TownLook got = BuildStation(a), again = BuildStation(a);
 		CHECK(got.still.size() == again.still.size() && !got.marks.empty(), "a station differs, or has no lamps (%d)", look);
@@ -1560,12 +1583,30 @@ static void Stations()
 			Corners(p, [&](V3 q) { low = std::min(low, q.x); high = std::max(high, std::abs(q.y)); door += q.x < -4.35 && std::abs(q.y) < 1 && q.z > a.floor + .4 && q.z < a.floor + 2.3; });
 		}
 		CHECK(hands >= 2 && hands % 2 == 0, "a station has %d hands", hands);
-		CHECK(signs == 101, "a station has other names than one on each side (%d, %d)", look, signs);
-		CHECK(low > -6.1 && high < 12.4, "a station is too large: %.2f and %.2f (%d)", low, high, look);
+		const bool both = renewed && a.varied && a.clime != Clime::Toy && KeepsOldStation(seed); // The new part has its own names.
+		if (renewed) { renewals++; kept += both; }
+		CHECK(signs == 101 || (both && signs % 100 >= 1 && signs % 100 <= 2 && signs / 100 >= 1 && signs / 100 <= 2), "a station has other names than one on each side (%d, %d)", look, signs);
+		CHECK(low > -6.1 && high < (a.local ? 12.8 : 12.4), "a station is too large: %.2f and %.2f (%d)", low, high, look);
 		CHECK(SumOf(got.still) == SumOf(again.still), "a station is not the same the second time");
-		if (c == 1 && slope == 0) sums.insert(SumOf(got.still));
+		if (year == 0 && c == 1 && slope == 0) sums.insert(SumOf(got.still));
 		CHECK(all.size() < 420, "a station has %zu pieces (%d)", all.size(), look);
 		CHECK(door == 0, "%d corners stand before the door to the platform (%d)", door, look);
+	}
+	CHECK(kept > renewals / 5 && kept < renewals * 3 / 5, "%d of %d stations keep their old building", kept, renewals);
+	/* Squares: all stands on them or on the strip of plants around them, the way to the door is free, and the paving looks up. */
+	for (int size = 0; size < 4; size++) for (int year : {1930, 1965, 1995}) for (int c = 0; c < 6; c++) for (uint64_t seed = 1; seed < 9; seed++) {
+		StationArt v; Vary(v, c);
+		CourtArt a; a.size = size; a.year = year; a.seed = seed; a.clime = v.clime; a.dry = v.dry; CourtFit(a); if (size == 0 && seed % 2) { a.x1 = 9.6; a.half = 7.4; } // Where there is little room.
+		const TownLook got = BuildCourt(a);
+		CHECK(got.marks.size() >= 2 && got.still.size() < 260, "a square of size %d has %zu lamps and %zu things", size, got.marks.size(), got.still.size());
+		for (const Placement &p : got.still) {
+			const V3 q = p.frame.o;
+			CHECK(q.x > a.x0 && q.x < a.x1 + .2 && std::abs(q.y) < a.half + 1, "%s stands beside a square of size %d at %.1f, %.1f", PieceAt(p.piece).name.c_str(), size, q.x, q.y);
+			CHECK(std::abs(q.y) > 1.9 || p.piece == piece::SPOUT || p.piece == piece::FOUNTAIN || p.piece == piece::STATUE || (p.piece >= piece::STATUE_COLD && p.piece <= piece::STATUE_TOY), "%s stands in the way to the door (%d, %d)", PieceAt(p.piece).name.c_str(), size, year);
+		}
+		const Shape floor = PaveCourt(a);
+		int down = 0; for (const Triangle &t : floor.triangles) down += Cross(t.p[1] - t.p[0], t.p[2] - t.p[0]).z < -1e-9;
+		CHECK(down == 0 && floor.triangles.size() < 9000, "a square of size %d in %d has %d triangles that look down, of %zu", size, year, down, floor.triangles.size());
 	}
 	/* A truck stop is calm: two kinds that take turns change nothing, and a clear leader changes it once. */
 	{
@@ -1900,11 +1941,32 @@ void Places()
 		const WorksLook door = BuildDoor(p, at, way, [](double, double) { return .3; });
 		CHECK(door.still.size() == BuildDoor(before, at, way, [](double, double) { return .3; }).still.size(), "an entrance is not the same before its stairs are added");
 		V3 landing, first{1e9, 0, 0};
-		for (const Placement &q : BuildPlatform(p)) if (q.piece == piece::STAIRS) landing = q.frame.At({0, STAIRS_LENGTH - .9, BRIDGE_HEIGHT});
-		for (const Placement &q : door.still) if (q.piece == piece::FOOTBRIDGE && Len(q.frame.o - landing) < Len(first - landing)) first = q.frame.o;
+		for (const Placement &q : BuildPlatform(p)) if (IsStairs(q.piece)) landing = q.frame.At({0, STAIRS_LENGTH - .9, BRIDGE_HEIGHT});
+		for (const Placement &q : door.still) if ((q.piece == piece::FOOTBRIDGE || (q.piece >= piece::FOOTBRIDGE_COLD && q.piece <= piece::FOOTBRIDGE_TOY)) && Len(q.frame.o - landing) < Len(first - landing)) first = q.frame.o;
 		CHECK(std::abs(Len(first - landing) - 1.9) < .3, "the bridge begins %.2f m from the stairs", Len(first - landing));
 		const V3 out = p.along(at).At({-way, 0, 0});
 		for (const Placement &q : door.still) if (q.piece == piece::DOOR_SHAFT) CHECK(std::hypot(q.frame.o.x - out.x, q.frame.o.y - out.y) < .01 && q.frame.o.z == .3 && Dot(q.frame.x, out - landing) > 0, "the tower stands in the wrong place");
+	}
+	/* Who waits in a yard with bays stands on an island, not in a bench or a post, and leaves the way along the bus free. */
+	for (int k = 0; k < 24; k++) {
+		BayYardArt y; y.seed = k; y.bays = 2 + k % 9; y.truck = k % 3 == 0; y.tram = k % 3 == 1; y.hall = k % 2; y.corner.o = {300, 200, 5};
+		y.corner = y.corner.Turned(k * .7); if (k % 4 > 1) y.corner.y = y.corner.y * -1;
+		const std::vector<WaitArt> rooms = WaitOnBays(y); const WorksLook yard = BuildBayYard(y);
+		CHECK(static_cast<int>(rooms.size()) == y.bays, "%zu places to wait for %d bays", rooms.size(), y.bays);
+		size_t all = 0;
+		for (const WaitArt &w : rooms) for (const Placement &q : BuildWaiting(w, std::vector<Waiting>{{y.truck ? Goods::Crates : Goods::People, {1, 1, 1}, 5}})) {
+			all++;
+			double island = 1e9, near = 1e9;
+			for (const Placement &o : yard.still) {
+				const V3 d = q.frame.o - o.frame.o; const double s = std::abs(Dot(d, o.frame.x)), x = std::abs(Dot(d, o.frame.y));
+				if (o.piece == piece::BAY_ISLAND) island = std::min(island, std::max(s / 7.2, x / .35));
+				else if (o.piece == piece::BAY_ROOF) for (double at : {-4.2, 0.0, 4.2}) near = std::min(near, std::hypot(Dot(d, o.frame.x) - at, x));
+				else if (o.piece != piece::CRATES || !y.truck) near = std::min(near, std::hypot(d.x, d.y));
+			}
+			CHECK(island < 1 && near > .3, "somebody in yard %d waits %.2f from the island, %.2f from something", k, island, near);
+			CHECK(std::abs(q.frame.o.z - 5.165) < (y.truck ? 1.5 : .01), "somebody waits at a height of %.2f", q.frame.o.z);
+		}
+		CHECK(all >= rooms.size() * 2, "only %zu wait in yard %d", all, k);
 	}
 	HallArt h; h.bays = 7; h.length = 35;
 	int columns = 0;
@@ -2097,7 +2159,7 @@ void South()
 		WorksArt w; w.style = static_cast<Style>(style); w.seed = seed; w.varied = w.ways = true; w.clime = static_cast<Clime>(seed);
 		w.ground = [](double x, double y) { return 5 + .8 * std::sin(x / 23) + .6 * std::cos(y / 17); };
 		const auto add = [&](Part kind, double x, double y, double turn, double wide, double deep, double high) { w.parts.push_back({kind, {x, y, w.ground(x, y)}, turn, wide, deep, high}); };
-		add(Part::Hall, 0, 0, .2, 32, 14, 9); add(Part::Shed, 34, 12, .2 + Pi / 2, 14, 8, 5); add(Part::Yard, 4, 30, .2, 20, 14, 0); add(Part::Heap, -30, 24, 0, 14, 13, 6); add(Part::Office, -34, -8, .2, 12, 9, 6);
+		add(Part::Hall, 0, 0, .2, 32, 14, 9); add(Part::Shed, 34, 12, .2 + Pi / 2, 14, 8, 5); add(Part::Yard, 4, 30, .2, 20, 14, 0); add(Part::Heap, -30, 24, 0, 14, 13, 6); add(Part::Office, -34, -8, .2, 12, 9, 6); for (WorksPart &p : w.parts) p.year = 1900 + seed * 35;
 		const WorksLook look = BuildWorks(w), again = BuildWorks(w);
 		CHECK(look.body.triangles.size() == again.body.triangles.size() && look.ways.size() == again.ways.size() && look.still.size() == again.still.size(), "an industry is not the same twice");
 		places++; joined += look.ways.size() >= 2;
@@ -2149,6 +2211,27 @@ void South()
 /** Free lawns: every kind comes, stays in its circle and never stands in a tree. */
 static void Greens()
 {
+	/* Large buildings follow their world: no slate roofs in the south, no birches in the desert, and other colours everywhere. */
+	for (Town kind : {Town::Offices, Town::GlassTower, Town::DepartmentStore}) for (int seed = 0; seed < 8; seed++) {
+		std::vector<V3> first;
+		for (int world = -1; world < 4; world++) {
+			TownArt a; a.kind = kind; a.seed = seed; a.width = 16; a.depth = 14; a.floors = 6; a.year = std::array{1900, 1940, 1985, 2001}[seed % 4]; a.varied = a.tones = a.periods = true;
+			a.clime = std::array{Clime::Mild, Clime::Cold, Clime::Hot, Clime::Hot, Clime::Toy}[world + 1]; a.dry = world == 1;
+			V3 sum{};
+			for (const Placement &p : BuildTown(a).still) { CHECK((world != 1 && world != 2) || p.piece < piece::MANSARD || p.piece > piece::MANSARD_HIGH, "a steep roof of slate in the south"); CHECK(world < 1 || p.piece != piece::BIRCH, "a birch in world %d", world); sum = sum + p.tint; }
+			for (const V3 &other : first) CHECK(kind == Town::GlassTower || Len(sum - other) > .5, "kind %d has the same colours in world %d", static_cast<int>(kind), world);
+			first.push_back(sum);
+		}
+	}
+	/* Squares, parks and gardens have the plants of their world. */
+	for (int world = 0; world < 3; world++) for (int seed = 0; seed < 24; seed++) {
+		const Clime clime = world == 0 ? Clime::Cold : Clime::Hot;
+		std::vector<Placement> all;
+		for (Town kind : {Town::Square, Town::Park}) { TownArt a; a.kind = kind; a.seed = seed; a.width = a.depth = 30; a.year = 1950; a.varied = a.periods = true; a.clime = clime; a.dry = world == 1; const auto one = BuildTown(a).still; all.insert(all.end(), one.begin(), one.end()); }
+		GreenArt g; g.radius = 12; g.seed = seed; g.clime = clime; g.dry = world == 1; for (const Placement &p : BuildGreen(g)) all.push_back(p);
+		YardArt y; y.use = seed % 2 ? YardUse::Court : YardUse::Garden; y.x0 = -14; y.x1 = 0; y.y0 = -7; y.y1 = 7; y.seed = seed; y.clime = clime; y.dry = world == 1; for (const Placement &p : BuildYard(y)) all.push_back(p);
+		for (const Placement &p : all) { CHECK(p.piece != piece::BEECH && (world == 0 || (p.piece != piece::OAK && p.piece != piece::WILLOW && p.piece != piece::BIRCH)), "%s in world %d", PieceAt(p.piece).name.c_str(), world); CHECK(world != 1 || (p.piece != piece::HEDGE && p.piece != piece::BUSH && p.piece != piece::FERN), "%s in the desert", PieceAt(p.piece).name.c_str()); }
+	}
 	/* What stands on chimneys follows the year, and a house keeps its choice. */
 	const auto roofs = [](int now, Clime clime, int wanted) {
 		int many = 0;
@@ -2159,10 +2242,132 @@ static void Greens()
 	const int few = roofs(1960, Clime::Mild, piece::ROOF_AERIAL), peak = roofs(1985, Clime::Mild, piece::ROOF_AERIAL), later = roofs(2020, Clime::Mild, piece::ROOF_AERIAL);
 	CHECK(few > 0 && peak > few && later > 0 && later < peak, "aerials: %d, %d, %d", few, peak, later);
 	CHECK(roofs(1980, Clime::Mild, piece::ROOF_DISH) == 0 && roofs(2010, Clime::Mild, piece::ROOF_DISH) > 0, "dishes in the wrong years");
+	/* Shops, flats and offices show when they were built. What was built until 1920 stays as it was. */
+	/* All designs of towers stay on their plot, with a door in the front, at every height. */
+	for (int i = 0; i < 80; i++) {
+		TownArt a; a.kind = Town::GlassTower; a.seed = i; a.width = a.depth = 22; a.floors = 10 + i % 11; a.year = i % 2 ? 1975 : 2005; a.periods = true;
+		int doors = 0;
+		for (const Placement &p : BuildTown(a).still) {
+			doors += IsFrontDoor(p.piece) && p.frame.x.x > .9;
+			CHECK(std::abs(p.frame.o.y) < 11.6 && std::abs(p.frame.o.x) < 11.6 && p.stretch.y > .3 && p.stretch.y < 3, "%s of tower %d stands at %.1f, %.1f, stretched %.2f", PieceAt(p.piece).name.c_str(), i, p.frame.o.x, p.frame.o.y, p.stretch.y);
+		}
+		CHECK(doors == 1, "tower %d has %d doors in the front", i, doors);
+	}
+	/* Large pieces show the same bays in the same places. */
+	const auto panels = PanelKinds();
+	const auto large = [&](int i) { return std::find_if(panels.begin(), panels.end(), [i](const PanelKind &k) { return k.piece == i; }); };
+	size_t loose = 0, joined = 0;
+	for (int kind = 0; kind < static_cast<int>(Town::Square); kind++) for (int i = 0; i < 24; i++) {
+		const bool tower = kind == static_cast<int>(Town::GlassTower);
+		TownArt a; a.kind = static_cast<Town>(kind); a.seed = i; a.width = a.depth = tower ? 22 : 11 + i % 7; a.floors = tower ? 10 + i % 11 : 1 + i % 6; a.year = 2005; a.periods = a.tones = a.dressed = a.varied = true; a.left = i % 3 == 0; a.frame = Frame{{40, -70, 3}}.Turned(i);
+		std::map<int, std::vector<Placement>> small;
+		size_t before = 0, after = 0;
+		for (const Placement &p : BuildTown(a).still) { small[p.piece].push_back(p); before++; }
+		a.panels = true;
+		int wrong = 0;
+		for (const Placement &p : BuildTown(a).still) {
+			after++;
+			const auto k = large(p.piece);
+			if (k == panels.end()) continue;
+			for (int n = 0; n < k->na * k->nb; n++) {
+				const V3 to = k->a * (n / k->nb) + k->b * (n % k->nb), at = p.frame.At({to.x * p.stretch.x, to.y * p.stretch.y, to.z * p.stretch.z});
+				auto &all = small[k->one];
+				const auto it = std::find_if(all.begin(), all.end(), [&](const Placement &q) { return Len(q.frame.o - at) < .01 && Len(q.frame.x - p.frame.x) < .01 && Len(q.tint - p.tint) < .01; });
+				if (it != all.end()) all.erase(it); else if (k->one != piece::FLAT_ROOF || !tower) wrong++; // Roofs of towers lie in larger slabs.
+			}
+		}
+		CHECK(wrong == 0 && after <= before && (!tower || after < before * .7), "kind %d number %d in large pieces: %d bays differ, %zu pieces instead of %zu", kind, i, wrong, after, before);
+		loose += before; joined += after;
+	}
+	CHECK(joined < loose * .8, "only %zu of %zu pieces are left out", loose - joined, loose);
+	std::printf("buildings of 2005 in large pieces: %zu instead of %zu\n", joined, loose);
+	for (const PanelKind &k : panels) CHECK(MakePiece(k.piece).triangles.size() == k.na * k.nb * MakePiece(k.one).triangles.size(), "%s is not whole", PieceAt(k.piece).name.c_str());
+	/* Homes since 1960 stand on the plot of the old ones, with a front door for each family, and nothing but the house itself stands on their drive. */
+	int flat = 0, drives = 0;
+	for (Town kind : {Town::GableHouse, Town::Cottage, Town::WingHouse, Town::WorkersRow, Town::Villa, Town::GardenHouse}) for (int i = 0; i < 60; i++) {
+		TownArt a; a.kind = kind; a.seed = i; a.width = kind == Town::WorkersRow ? 16 : kind == Town::GableHouse ? 9 : 13.5; a.depth = 12; a.front = 3; a.year = 1990; a.varied = a.periods = true;
+		const Lot lot = LotOf(a);
+		const auto all = BuildTown(a).still;
+		int doors = 0;
+		bool modern = false;
+		for (const Placement &p : all) { doors += IsFrontDoor(p.piece) && p.frame.x.x > .9; modern = modern || (p.piece >= piece::MODERN_BASE && p.piece <= piece::MODERN_EDGE_CORNER); }
+		CHECK(doors == (kind == Town::WorkersRow ? 3 : kind == Town::GardenHouse ? 2 : 1), "home %d of kind %d has %d doors in the front", i, static_cast<int>(kind), doors);
+		CHECK(kind != Town::Villa || modern, "villa %d of 1990 has a tower", i);
+		flat += modern;
+		for (const Placement &p : all) {
+			if (p.piece >= piece::MODERN_BASE && p.piece <= piece::MODERN_EDGE_CORNER) {
+				const V3 d = p.frame.o - lot.frame.o;
+				CHECK(std::abs(d.x) < lot.depth / 2 + .1 && std::abs(d.y) < lot.width / 2 + .1 && p.stretch.y > .3 && p.stretch.y < 3, "%s of home %d stands at %.1f, %.1f, stretched %.2f", PieceAt(p.piece).name.c_str(), i, d.x, d.y, p.stretch.y);
+			}
+			if (p.piece != piece::MODERN_BASE + 4) continue;
+			drives++;
+			for (const Placement &q : all) if (q.frame.o.x > p.frame.o.x + .3 && std::abs(q.frame.o.y - p.frame.o.y) < 1.2) CHECK(q.piece == piece::PATIO, "%s stands on a drive", PieceAt(q.piece).name.c_str());
+		}
+	}
+	CHECK(flat > 120 && flat < 210 && drives > 40, "%d of 360 homes have a flat roof, %d a garage", flat, drives);
+	/* Homes of the other worlds since 1950: one door, on their plot, under TopOf, and nothing but a wall at a neighbour. */
+	int fresh = 0, asked = 0;
+	for (int world = 0; world < 3; world++) for (Town kind : {Town::GableHouse, Town::Cottage, Town::WingHouse, Town::Villa, Town::GardenHouse}) for (int i = 0; i < 80; i++) {
+		TownArt a; a.kind = kind; a.seed = i * 7919; a.clime = world ? Clime::Hot : Clime::Cold; a.dry = world == 1; a.varied = a.periods = a.panels = true; a.year = i % 2 ? 1965 : 2010; a.floors = kind == Town::Cottage ? 1 : 2; a.front = i % 5;
+		a.width = kind == Town::GableHouse ? 6.2 : kind == Town::WingHouse ? 9 : kind == Town::Cottage ? 10 : 13; a.depth = kind == Town::Cottage ? 7 : 9 + i % 3; a.left = i % 3 == 0; a.right = i % 4 == 0;
+		const auto all = BuildTown(a).still;
+		a.year = 1940;
+		const bool own = BuildTown(a).still.size() != all.size();
+		a.year = i % 2 ? 1965 : 2010;
+		asked++; fresh += own;
+		if (!own) continue;
+		const Lot lot = LotOf(a);
+		int doors = 0;
+		for (const Placement &p : all) {
+			doors += IsFrontDoor(p.piece) && p.frame.x.x > .9;
+			const V3 d = p.frame.o - lot.frame.o;
+			if (p.piece != piece::HUT_POST && p.piece >= piece::MODERN_BASE && p.piece <= piece::MODERN_EDGE_CORNER) CHECK(std::abs(d.x) < lot.depth / 2 + .1 && std::abs(d.y) < lot.width / 2 + .1 && p.stretch.y > .3 && p.stretch.y < 3, "%s of home %d in world %d leaves its plot: %.1f, %.1f, stretched %.2f", PieceAt(p.piece).name.c_str(), i, world, d.x, d.y, p.stretch.y);
+			if (p.piece == piece::MODERN_EDGE || p.piece == piece::WORKS_ROOF || p.piece == piece::HUT_TIN) CHECK(p.frame.o.z < TopOf(a) + .6, "the roof of home %d in world %d is at %.1f, not below %.1f", i, world, p.frame.o.z, TopOf(a));
+			const bool glass = p.piece == piece::MODERN_BASE + 1 || p.piece == piece::MODERN_WALL + 1 || p.piece == piece::MODERN_WALL + 2 || p.piece == piece::WOOD_WINDOW;
+			CHECK(!glass || !((a.right && p.frame.x.y > .9 && d.y > lot.width / 2 - .5) || (a.left && p.frame.x.y < -.9 && d.y < .5 - lot.width / 2)), "home %d in world %d has a window behind its neighbour", i, world);
+		}
+		CHECK(doors == 1, "home %d of kind %d in world %d has %d doors in the front", i, static_cast<int>(kind), world, doors);
+	}
+	CHECK(fresh > asked * .6 && fresh < asked * .8, "%d of %d homes of the other worlds look like their time", fresh, asked);
+	/* Shops of villages: one door in the front, everything on the plot and the pavement, blank walls to a neighbour, pumps only since 1925. */
+	int rural = 0, pumps = 0, big_shops = 0;
+	for (int i = 0; i < 240; i++) {
+		TownArt a; a.kind = Town::Shop; a.seed = i; a.width = 9; a.depth = 8; a.floors = 2; a.year = 1880 + i % 6 * 24; a.varied = a.periods = a.village = true; a.clime = static_cast<Clime>(i / 6 % 4); a.left = i % 3 == 0; a.right = i % 5 == 0;
+		const auto all = BuildTown(a).still;
+		a.village = false;
+		const bool own = BuildTown(a).still.size() != all.size() || TopOf(a) > 7.4;
+		a.village = true;
+		const bool kit = TopOf(a) < 6.5;
+		big_shops += !kit; rural += kit;
+		CHECK(!kit || (own && a.clime != Clime::Hot && a.clime != Clime::Toy), "shop %d of a village", i);
+		if (!kit) continue;
+		int doors = 0;
+		for (const Placement &p : all) {
+			doors += IsFrontDoor(p.piece) && p.frame.x.x > .9;
+			pumps += p.piece == piece::FUEL_PUMP;
+			CHECK(p.piece != piece::FUEL_PUMP || a.year >= 1925, "a pump in %d", a.year);
+			CHECK(p.frame.o.x < 6 && p.frame.o.x > -4.6 && std::abs(p.frame.o.y) < 4.6, "%s of shop %d stands at %.1f, %.1f", PieceAt(p.piece).name.c_str(), i, p.frame.o.x, p.frame.o.y);
+			CHECK(!a.right || p.frame.x.y < .9 || (p.piece != piece::WOOD_WINDOW && p.piece != piece::BRICK_WINDOW && p.piece != piece::LOG_WINDOW), "shop %d has a window behind its neighbour", i);
+		}
+		CHECK(doors == 1, "shop %d of a village has %d doors in the front", i, doors);
+	}
+	CHECK(rural > 60 && rural < 110 && pumps > 5 && big_shops > 120, "%d shops of villages, %d pumps", rural, pumps);
+	for (Town kind : {Town::Shop, Town::TownFlats, Town::Offices, Town::Villa}) for (Clime clime : {Clime::Mild, Clime::Toy}) {
+		int changed[3] = {};
+		for (int i = 0; i < 60; i++) for (int k = 0; k < 3; k++) {
+			TownArt a; a.kind = kind; a.seed = i; a.clime = clime; a.width = kind == Town::Shop ? 9 : 16; a.depth = kind == Town::Shop ? 8 : 12; a.floors = kind == Town::Shop ? 2 : 5; a.year = 1900 + k * 45;
+			const auto sum = [&] { double all = 0; for (const Placement &p : BuildTown(a).still) all += p.piece * (p.frame.o.z + 1.7); return all; };
+			const double before = sum();
+			a.periods = true;
+			changed[k] += sum() != before;
+		}
+		const bool shows = clime == Clime::Mild || kind == Town::TownFlats || kind == Town::Offices; // Homes and shops of the toy world keep their sweets.
+		CHECK(changed[0] == 0 && (shows ? changed[1] > 25 && changed[2] > 30 : changed[1] + changed[2] == 0), "kind %d built in 1900, 1945 and 1990: %d, %d and %d of 60 differ", static_cast<int>(kind), changed[0], changed[1], changed[2]);
+	}
 	int kinds[static_cast<int>(Green::End)] = {};
 	size_t most = 0;
 	for (int i = 0; i < 6000; i++) {
-		GreenArt a; a.seed = i; a.radius = 2 + i % 131 * .1; a.clime = static_cast<Clime>(i % 4); a.year = 1880 + i % 7 * 20; a.city = i % 3 == 0; a.folk = static_cast<Folk>(i / 7 % 3);
+		GreenArt a; a.seed = i; a.radius = 2 + i % 131 * .1; a.clime = static_cast<Clime>(i % 4); a.year = 1880 + i % 7 * 20; a.city = i % 3 == 0; a.folk = static_cast<Folk>(i / 7 % 3); a.edge = i % 5 == 4; a.street = i % 11 * .5;
 		if (i % 5 == 0) a.ground = [](double x, double) { return x * .06; };
 		if (i % 4 == 0) a.taken = [](double x, double y) { return std::hypot(x - 3, y - 2) < 1; };
 		const auto out = BuildGreen(a);
@@ -2170,15 +2375,50 @@ static void Greens()
 		if (out.empty()) continue;
 		const Green kind = GreenOf(a);
 		kinds[static_cast<int>(kind)]++;
-		CHECK(kind != Green::Plaza || a.folk == Folk::Office, "a paved square away from the offices");
+		CHECK(kind != Green::Plaza || (a.folk == Folk::Office && a.street < PLAZA_NEAR), "a paved square away from the offices or the street");
 		CHECK(kind != Green::Pump || a.folk == Folk::Country, "a village pump in a city");
 		most = std::max(most, out.size());
-		for (const Placement &q : out) CHECK(std::hypot(q.frame.o.x, q.frame.o.y) < a.radius && q.scale > 0 && (!a.taken || !a.taken(q.frame.o.x, q.frame.o.y)), "%s stands wrong on a lawn of %.1f m", PieceAt(q.piece).name.c_str(), a.radius);
+		for (const Placement &q : out) CHECK((std::hypot(q.frame.o.x, q.frame.o.y) < a.radius || (kind == Green::Plaza && std::abs(q.frame.o.y) < .01 && q.frame.o.x < a.radius + a.street)) && q.scale > 0 && (!a.taken || !a.taken(q.frame.o.x, q.frame.o.y)), "%s stands wrong on a lawn of %.1f m", PieceAt(q.piece).name.c_str(), a.radius);
 		CHECK(BuildGreen(a).size() == out.size(), "a lawn differs the second time");
 	}
 	for (int k = 0; k < static_cast<int>(Green::End); k++) CHECK(kinds[k] > 20, "lawns of kind %d came %d times", k, kinds[k]);
 	CHECK(most < 110, "a lawn has %zu pieces", most);
 	std::printf("Lawns: at most %zu pieces\n", most);
+}
+
+/** Narrow lanes: buses and trucks fit below everything, and no pole stands before a door. */
+static void Lanes()
+{
+	/* Footbridges and statues of the other worlds fit where those of the mild world stand, and take about as many triangles. */
+	for (const auto &[clime, dry] : {std::pair{Clime::Cold, true}, {Clime::Hot, true}, {Clime::Hot, false}, {Clime::Toy, true}}) for (int was : {piece::STAIRS, piece::FOOTBRIDGE, piece::STATUE, piece::OWNER_STATUE}) {
+		const int i = OfWorld(was, clime, dry);
+		const Shape s = MakePiece(i), plain = MakePiece(was);
+		CHECK(i != was && OfWorld(was, Clime::Mild, true) == was, "%s has no form of its own", PieceAt(was).name.c_str());
+		CHECK(s.triangles.size() < plain.triangles.size() * 2, "%s has %zu triangles", PieceAt(i).name.c_str(), s.triangles.size());
+		for (const Triangle &t : s.triangles) for (const V3 &v : t.p) {
+			if (was == piece::FOOTBRIDGE) CHECK(v.z > -.225 && std::abs(v.y) < 1.1 && std::abs(v.x) < 1.5 && (v.z < .02 || v.z > 1.9 || std::abs(v.x) > .5), "%s at %.2f %.2f %.2f", PieceAt(i).name.c_str(), v.x, v.y, v.z);
+			if (was == piece::STAIRS) CHECK(v.z > -.5 && v.y > -.5 && v.y < STAIRS_LENGTH + .5 && std::abs(v.x) < 1.4 && !(std::abs(v.x) < .5 && v.y > STAIRS_LENGTH - 2.2 && v.y < STAIRS_LENGTH - .3 && v.z > BRIDGE_HEIGHT + .01 && v.z < BRIDGE_HEIGHT + 1.7), "%s at %.2f %.2f %.2f", PieceAt(i).name.c_str(), v.x, v.y, v.z);
+			if (was == piece::STATUE || was == piece::OWNER_STATUE) CHECK(std::hypot(v.x, v.y) < 2.05 && v.z < 5.3, "%s at %.2f %.2f %.2f", PieceAt(i).name.c_str(), v.x, v.y, v.z);
+		}
+	}
+	for (int piece : {piece::LANE_CLOTH, piece::LANE_ARCH}) for (const Triangle &t : MakePiece(piece).triangles) for (const V3 &v : t.p) {
+		CHECK(std::abs(v.y) > 3.01 || v.z >= LANE_FREE, "%s hangs at %.2f, %.2f m", PieceAt(piece).name.c_str(), v.y, v.z);
+		CHECK(std::abs(v.y) < 4.31, "%s reaches %.2f m to the side", PieceAt(piece).name.c_str(), v.y);
+	}
+	int cloths = 0, arches = 0, lamps = 0;
+	for (int i = 0; i < 300; i++) {
+		LaneArt a; a.seed = i; a.length = 10 + i % 90;
+		a.along = [](double s) { Frame f; f.o = {s, 0, 0}; return f; };
+		const auto door = [i](double s, int side) { return std::abs(std::fmod(s + i % 5 + (side > 0 ? 3 : 0), 9) - 4.5); };
+		a.wall = [&](double s, int side) { LaneWall w; if (side > 0 && i % 4 == 0 && s > 20) return w; w.away = 4.3; w.edge = std::fmod(s, 9); w.door = door(s, side); return w; };
+		for (const Placement &p : BuildLane(a)) {
+			CHECK(p.frame.o.x > 0 && p.frame.o.x < a.length, "%s stands beyond the lane", PieceAt(p.piece).name.c_str());
+			lamps += p.piece == piece::WALL_LAMP; cloths += p.piece == piece::LANE_CLOTH; arches += p.piece == piece::LANE_ARCH;
+			if (p.piece == piece::LANE_CLOTH) for (double e : {-1.65, 1.65}) for (int side : {-1, 1}) CHECK(door(p.frame.o.x + e, side) >= .55, "a pole before a door");
+			if (p.piece == piece::LANE_CLOTH || p.piece == piece::LANE_ARCH) CHECK(i % 4 || p.frame.o.x < 20, "nothing to hang it on");
+		}
+	}
+	CHECK(cloths > 300 && arches > 50 && lamps > 800, "%d cloths, %d arches and %d lamps", cloths, arches, lamps);
 }
 
 /** Towns from far away: one shape in place of many pieces, about as large, and never much lost. */
@@ -2213,6 +2453,13 @@ static void Shores()
 		std::vector<Placement> none; PoseBoats(all, far, 1, none); CHECK(none.empty(), "Boats far away");
 	}
 	CHECK(boats > 40, "Only %d boats", boats);
+	/* Bushes and tall grass stand on the land behind the line, and change nothing else. */
+	for (uint64_t seed = 1; seed <= 20; seed++) {
+		BankArt b; b.length = 90; b.water = seed % 2 ? Water::River : Water::Lake; b.land = static_cast<LifeLand>(seed % 4); b.seed = seed; b.along = [](double s) { Frame f; f.o = {0, s, 0}; return f; }; b.taken = [](double x, double) { return x < -11; };
+		const std::vector<Placement> bare = BuildBank(b); b.lush = 1; const std::vector<Placement> lush = BuildBank(b);
+		CHECK(lush.size() > bare.size() + 15 && lush.size() < bare.size() + 400, "bank %d: %zu things instead of %zu", static_cast<int>(seed), lush.size(), bare.size());
+		for (size_t i = 0; i < lush.size(); i++) if (i < bare.size()) CHECK(lush[i].piece == bare[i].piece && Len(lush[i].frame.o - bare[i].frame.o) < 1e-9, "the reeds moved"); else CHECK(lush[i].frame.o.x < -.7 && lush[i].frame.o.x > -11.01 && lush[i].frame.o.z > .05, "a bush at %.1f, %.1f high", lush[i].frame.o.x, lush[i].frame.o.z);
+	}
 	/* No boat where there is no room. */
 	Pond dry; dry.free = [](double, double) { return false; }; CHECK(PlanBoats(dry).empty(), "A boat on land");
 	for (uint64_t seed = 1; seed <= 40; seed++) {
@@ -2311,8 +2558,9 @@ static void AgainstWalls()
 {
 	const auto plant = [](const Placement &q) { return q.piece >= piece::WALL_GRASS && q.piece <= piece::VINE; };
 	int grass = 0, vines = 0, houses = 0;
-	for (int kind = 0; kind < static_cast<int>(Town::Square); kind++) for (int seed = 0; seed < 12; seed++) {
+	for (int hot = 0; hot < 2; hot++) for (int kind = 0; kind < static_cast<int>(Town::Square); kind++) for (int seed = 0; seed < 12; seed++) {
 		TownArt a;
+		if (hot == 1) a.clime = Clime::Hot; // Houses on posts.
 		a.kind = static_cast<Town>(kind); a.seed = 77 + seed * 131; a.width = 16; a.depth = 13; a.floors = 3; a.year = 1900; a.varied = true; a.left = seed % 3 == 0;
 		a.ground = [](double x, double y) { return .03 * y - .02 * x - .2; };
 		const std::vector<Placement> none = BuildTown(a).still;
@@ -2836,8 +3084,89 @@ static void Callers()
 	for (const Caller &c : farm) CHECK(Len(c.at - V3{100, 100, 3}) < 40, "an animal is not at its farm");
 }
 
+/* Buildings that belong to their region: every kind, size and time works, stays on its plot and looks the same each time. Neighbours get no windows in the wall between them. */
+static void LocalBuildings()
+{
+	int built = 0;
+	for (int world = 0; world < 3; world++) for (int kind = 0; kind < static_cast<int>(Town::End); kind++) for (int i = 0; i < 24; i++) {
+		TownArt a; a.kind = static_cast<Town>(kind); a.local = a.varied = a.periods = true; a.clime = world ? Clime::Hot : Clime::Cold; a.dry = world == 1; a.seed = i * 7919 + kind;
+		a.year = std::array{1900, 1965, 2005}[i % 3]; a.width = 5 + i * 1.3; a.depth = 7 + i % 7 * 2; a.floors = 1 + i % 8; a.left = i % 4 == 1 || i % 4 == 3; a.right = i % 4 > 1; a.front = i % 5; a.base = 1 + i % 3;
+		if (!HasLocal(a)) continue;
+		built++;
+		const auto all = BuildTown(a).still, again = BuildTown(a).still;
+		CHECK(all.size() > 8 && all.size() == again.size(), "building %d of kind %d in world %d has %d parts", i, kind, world, static_cast<int>(all.size()));
+		for (const Placement &p : all) {
+			const V3 o = p.frame.o, t = p.stretch;
+			CHECK(std::isfinite(o.x + o.y + o.z + t.x + t.y + t.z) && t.x > 0 && t.y > 0 && t.z > 0, "%s of building %d of kind %d in world %d is broken", PieceAt(p.piece).name.c_str(), i, kind, world);
+			CHECK(std::abs(o.y) < a.width / 2 + .7 && o.x > -a.depth / 2 - 1 && o.x < a.depth / 2 + 3.6, "%s of building %d of kind %d in world %d stands at %.1f, %.1f of %.1f x %.1f", PieceAt(p.piece).name.c_str(), i, kind, world, o.x, o.y, a.depth, a.width);
+			const bool window = p.piece == piece::NORTH_PANE || p.piece == piece::WOOD_WINDOW || p.piece == piece::LOG_WINDOW || p.piece == piece::ADOBE_WINDOW || p.piece == piece::LOUVRES || p.piece == piece::SUN_GRID || p.piece == piece::CLAUSTRA;
+			CHECK(!window || !((a.right && p.frame.x.y > .9 && o.y > a.width / 2 - .2) || (a.left && p.frame.x.y < -.9 && o.y < .2 - a.width / 2)), "%s of building %d of kind %d in world %d looks into its neighbour", PieceAt(p.piece).name.c_str(), i, kind, world);
+		}
+	}
+	CHECK(built > 1000, "only %d buildings", built);
+	/* A neighbour that is lower gets windows above it, and none below its roof. Everybody finds a door. */
+	for (int world = 0; world < 3; world++) { int seen = 0; for (int i = 0; i < 24; i++) {
+		TownArt a; a.kind = i % 2 ? Town::TownFlats : Town::Offices; a.local = a.varied = a.periods = a.panels = true; a.clime = world ? Clime::Hot : Clime::Cold; a.dry = world == 1; a.seed = i; a.year = std::array{1900, 1965, 2005}[i % 3];
+		a.width = 14; a.depth = 11; a.floors = 6; a.left = a.right = true;
+		const double top = TopOf(a);
+		CHECK(top > 10 && top < 30, "flats of 6 floors in world %d are %.1f m high", world, top);
+		a.right_high = 6.5;
+		int open = 0, low = 0, doors = 0;
+		for (const Placement &p : BuildLocal(a).still) {
+			const bool side = p.frame.x.y > .9 && p.frame.o.y > a.width / 2 - .2, pane = p.piece == piece::NORTH_PANE || p.piece == piece::WOOD_WINDOW || p.piece == piece::LOG_WINDOW || p.piece == piece::ADOBE_WINDOW || p.piece == piece::LOUVRES || p.piece == piece::SUN_GRID || p.piece == piece::CLAUSTRA || p.piece == piece::MODERN_WALL + 1;
+			if (side && pane) (p.frame.o.z < 6 ? low : open)++;
+			doors += IsFrontDoor(p.piece) && p.frame.x.x > .9;
+		}
+		CHECK(low == 0 && doors > 0, "building %d in world %d has %d windows behind its neighbour and %d doors", i, world, low, doors);
+		seen += open > 0;
+	} CHECK(seen > 16, "only %d of 24 buildings in world %d have windows above a neighbour", seen, world); }
+	for (int world = 0; world < 3; world++) for (int i = 0; i < 24; i++) {
+		const Clime clime = world ? Clime::Hot : Clime::Cold; const int year = std::array{1900, 1965, 2005}[i % 3];
+		StationArt s; s.look = StationLook::Town; s.local = s.varied = true; s.seed = i; s.clime = clime; s.dry = world == 1; s.year = year; s.floor = .5;
+		for (const Placement &p : BuildStation(s).still) CHECK(p.frame.o.x > -6.1 && p.frame.o.x < 5 && std::abs(p.frame.o.y) < 12.4, "%s of a station in world %d, %d, stands at %.1f, %.1f", PieceAt(p.piece).name.c_str(), world, year, p.frame.o.x, p.frame.o.y);
+		PlantArt h; h.local = true; h.width = 10 + i * 2; h.depth = 8 + i % 6 * 3; h.height = 5 + i % 5 * 3; h.seed = i; h.works = i; h.year = year; h.clime = clime; h.dry = world == 1; h.office = i % 4 == 0;
+		for (const Placement &p : BuildPlant(h).still) CHECK(std::isfinite(p.frame.o.z) && std::abs(p.frame.o.x) < h.depth / 2 + 2 && std::abs(p.frame.o.y) < h.width / 2 + .7, "%s of a hall in world %d, %d, stands at %.1f, %.1f", PieceAt(p.piece).name.c_str(), world, year, p.frame.o.x, p.frame.o.y);
+	}
+}
+
+/* Depots, hangars and terminals of a region: nothing stands in a door or in the way of aircraft, and no part is broken. */
+static void LocalHalls()
+{
+	std::map<int, Shape> made;
+	const auto corners = [&](const std::vector<Placement> &all, auto &&look) { for (const Placement &p : all) {
+		CHECK(std::isfinite(Len(p.frame.o)) && p.stretch.x > 0 && p.stretch.y > 0 && p.stretch.z > 0, "%s of a hall is broken", PieceAt(p.piece).name.c_str());
+		if (!made.contains(p.piece)) made[p.piece] = MakePiece(p.piece);
+		for (const Triangle &t : made[p.piece].triangles) for (const V3 &v : t.p) look(p, p.frame.At({v.x * p.stretch.x * p.scale, v.y * p.stretch.y * p.scale, v.z * p.stretch.z * p.scale}));
+	} };
+	for (int world = 0; world < 3; world++) for (int i = 0; i < 9; i++) {
+		LocalHall h; h.clime = world ? Clime::Hot : Clime::Cold; h.dry = world == 1; h.seed = i;
+		if (i < 6) { h.width = 6.5 * (i + 1); h.depth = 24; h.wall = 6; h.half = 2.05; h.high = 4.42; h.span = 6.5; h.doors.clear(); for (int k = 0; k <= i; k++) h.doors.push_back((k - i / 2.0) * 6.5); }
+		else { const HangarSize z = SizeOfHangar(i - 6); h.width = z.wide; h.depth = z.deep; h.wall = z.door + 1.5; h.half = z.wide / 2 - 1.55; h.high = z.door; h.span = 12; }
+		int closed = 0;
+		corners(BuildLocalHall(h).still, [&](const Placement &, V3 v) { for (double d : h.doors) closed += std::abs(v.y - d) < h.half - .1 && v.x > -h.depth + 1 && v.z > .6 && v.z < h.high - .05; CHECK(v.x < 2.6 && v.x > -h.depth - 2 && std::abs(v.y) < h.width / 2 + 1.3 && v.z < h.wall * 1.4 + 9, "a hall in world %d reaches %.1f, %.1f, %.1f", world, v.x, v.y, v.z); });
+		CHECK(closed == 0, "%d corners stand in the doors of hall %d in world %d", closed, i, world);
+	}
+	/* Whole bays, hangars and ends. */
+	for (int i = piece::LOCAL_HANGAR; i <= piece::LOCAL_LAST; i++) {
+		const Shape shape = MakePiece(i);
+		const bool hangar = i < piece::LOCAL_BAYS, end = i >= piece::LOCAL_ENDS;
+		CHECK(shape.triangles.size() > 500 && shape.triangles.size() < 120000, "%s has %d triangles", PieceAt(i).name.c_str(), static_cast<int>(shape.triangles.size()));
+		for (const Triangle &t : shape.triangles) for (const V3 &v : t.p) {
+			CHECK(t.paint.rgb.x >= 0 && t.paint.rgb.y >= 0 && t.paint.rgb.z >= 0, "%s has a colour below black", PieceAt(i).name.c_str());
+			CHECK(hangar || (end ? v.y < .8 && v.y > -1 : v.x < (v.z < 8 ? 3.6 : 4.8) && v.x > -26 && std::abs(v.y) < 7.1 && v.z < 32), "%s reaches %.1f, %.1f, %.1f", PieceAt(i).name.c_str(), v.x, v.y, v.z);
+		}
+	}
+	/* The depots of before don't change, and only the late ones of steel belong to their region. */
+	DepotArt d; d.varied = d.local = true; d.clime = Clime::Cold; d.year = 1930; DepotArt e = d; e.local = false;
+	CHECK(BuildDepot(d, {}).still.size() == BuildDepot(e, {}).still.size(), "an old depot changed");
+	d.year = e.year = 2010; const auto now = BuildDepot(d, {}).still; CHECK(std::none_of(now.begin(), now.end(), [](const Placement &p) { return p.piece == piece::SHED_WALL || p.piece == piece::DEPOT_STEEL; }), "a late depot has walls of steel in the cold");
+}
+
 int main()
 {
+	Lanes();
+	LocalHalls();
+	LocalBuildings();
 	Callers();
 	Choices();
 	Shores();

@@ -80,6 +80,20 @@ int main()
 	Check(pages <= 2 && lines <= 5 && most > 100, "300 messages become a few: " + joined, pages + lines);
 	Check(desk.Find("works 17 ").size() == 1 && desk.Find("changes", NewsGroup::Industries).size() == 300 && desk.Find("changes", NewsGroup::Towns).empty(), "all of them are in the list, and can be found");
 
+	/* A quiet day: a small story fills the page, but not an old one and not soon after another page. */
+	NewsDesk calm(1, "Oakford", 77);
+	calm.Read(e);
+	auto grows = [&] { e.Tell(NewsKind::TownGrows, 1, 0, {Party::Type::Town, 1}, 5000, 5000, "Brookside now has more than 1000 people.", "Brookside"); calm.Read(e); };
+	grows();
+	Check(!calm.NextPage(0) && !calm.NextPage(470), "small news is no page at first");
+	p = calm.NextPage(490);
+	Check(p && p->has_place && p->text.size() > 50 && p->text.find('@') == std::string::npos && p->text.starts_with("Brookside now"), "on a quiet day it is one, with a story: " + (p ? p->text : ""));
+	grows();
+	Check(!calm.NextPage(900), "not soon after another page");
+	e.clock.calendar += 61;
+	calm.Read(e);
+	Check(!calm.NextPage(2000), "and not when it is old");
+
 	/* Advice. */
 	for (uint32_t i = 1; i <= 12; i++) desk.Advise(AdviceKind::Old, i, "Truck " + std::to_string(i), Fleet::Road, true, 100);
 	desk.Advise(AdviceKind::Lost, 50, "Train 50", Fleet::Trains, false, 101);

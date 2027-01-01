@@ -1,6 +1,7 @@
 // Riverfold: the rules that place things on a platform. Runs in the game.
 #include "rvart/station.h"
 #include <algorithm>
+#include <array>
 #include <tuple>
 
 namespace rv::art {
@@ -111,12 +112,13 @@ std::vector<Placement> BuildPlatform(const PlatformSite &site)
 		if (std::any_of(out.begin(), out.end(), [&](const Placement &p) { return p.piece != piece::EDGE && Len(p.frame.o - at) < 2.6; })) continue;
 		for (double k : {-1.0, 1.0}) put(piece::TUB, s + k * .45, k * (half - .95), 0, white);
 	}
-	for (double s : site.stairs) put(piece::STAIRS, s, 0, 0, site.accent);
-	for (double s : site.stairs_back) put(piece::STAIRS, s, 0, Pi, site.accent);
+	const int stairs = site.varied ? OfWorld(piece::STAIRS, site.clime, site.dry) : piece::STAIRS;
+	for (double s : site.stairs) put(stairs, s, 0, 0, site.accent);
+	for (double s : site.stairs_back) put(stairs, s, 0, Pi, site.accent);
 	return out;
 }
 
-std::vector<Placement> BuildFootbridge(const Frame &a, const Frame &b, V3 accent)
+std::vector<Placement> BuildFootbridge(const Frame &a, const Frame &b, V3 accent, Clime clime, bool dry)
 {
 	/* The landings are 1.8 m square, at the end of the stairs. */
 	constexpr double PART = 2, LANDING = STAIRS_LENGTH - .9;
@@ -126,12 +128,13 @@ std::vector<Placement> BuildFootbridge(const Frame &a, const Frame &b, V3 accent
 	std::vector<Placement> out;
 	for (int i = 0; i < count; i++) {
 		Placement part;
-		part.piece = piece::FOOTBRIDGE;
+		part.piece = OfWorld(piece::FOOTBRIDGE, clime, dry);
 		part.frame.y = way;
 		part.frame.x = Norm(Cross(way, {0, 0, 1}));
 		part.frame.z = Cross(part.frame.x, part.frame.y);
-		/* Parts overlap a little, each second one a hair higher. */
+		/* Each second part is a hair higher. */
 		part.frame.o = p + way * (.9 + length * (i + .5) / count) + V3{0, 0, i % 2 * .004};
+		part.stretch.y = length / count / PART;
 		part.tint = accent;
 		out.push_back(part);
 	}
@@ -239,20 +242,61 @@ std::vector<Placement> PlantPlatform(const PlatformSite &site, const SafeFunctio
 	return out;
 }
 
+void CourtFit(CourtArt &a)
+{
+	constexpr double DEEP[] = {8.2, 8.2, 16, 26}, WIDE[] = {21, 21, 32, 46};
+	const int size = std::clamp(a.size, 0, 3);
+	a.x1 = a.x0 + DEEP[size]; a.half = WIDE[size] / 2;
+}
+
+/** The land below the paving. Where the land bends at the edge of the station, a large square goes over it, or grass would come through. */
+static double CourtLand(const CourtArt &a, double x, double y)
+{
+	if (!a.ground) return 0;
+	const double z = a.ground(x, y);
+	return a.size > 0 ? std::max({z, a.ground(x - .6, y), a.ground(x + .6, y)}) : z;
+}
+
+/** Beds of grass in a square of our time: the middle, and half the length and width of each. In the way of walking there is none. */
+static std::vector<std::array<double, 4>> CourtBeds(const CourtArt &a)
+{
+	if (a.year < 1985) return {};
+	const double deep = a.x1 - a.x0, x = a.x0 + deep * .58, h = (a.seed + a.year / 25) % 2 ? a.half : -a.half; // Mirrored at one of two.
+	if (a.size < 2) return {{x, -h * .58, deep * .22, a.half * .26}, {x, h * .58, deep * .22, a.half * .26}};
+	if (a.size == 2) return {{x - 1, -h * .62, 3.6, 4.4}, {x + 1, h * .62, 3.6, 4.4}};
+	return {{x - 5, -h * .68, 4.2, 5.2}, {x + 5, -h * .44, 3.6, 5.6}, {x + 5, h * .68, 4.2, 5.2}, {x - 5, h * .48, 3.6, 5.6}};
+}
+
 Shape PaveCourt(const CourtArt &a)
 {
 	Shape s;
 	Random r(a.seed * 2 + 821);
 	const bool desert = a.clime == Clime::Hot && a.dry;
 	const Paint slab = Made(Surface::Stone, desert ? 0xD9BE8E : 0xC9BCA6, .92), dark = Made(Surface::Stone, desert ? 0xB99A6C : 0xA2968A, .92), kerb = Made(Surface::Stone, 0xDDD2BC, .9), gravel = Made(Surface::Stone, desert ? 0xCDAF7E : 0xC2B08E, .95);
-	auto on = [&](double x, double y, double up) { return a.frame.At({x, y, (a.ground ? a.ground(x, y) : 0) + up}); };
-	auto quad = [&](double x0, double x1, double y0, double y1, double up, const Paint &p) { s.Quad(on(x0, y0, up), on(x1, y0, up), on(x1, y1, up), on(x0, y1, up), p); };
-	constexpr double UP = .07;
-	const int nx = std::max(2, static_cast<int>(std::lround((a.x1 - a.x0) / 1.05))), ny = std::max(4, static_cast<int>(std::lround(a.half * 2 / 1.05)));
+	auto on = [&](double x, double y, double up) { return a.frame.At({x, y, CourtLand(a, x, y) + up}); };
+	/* In parts of a metre, so that it follows the land and no grass comes through. */
+	auto quad = [&](double x0, double x1, double y0, double y1, double up, const Paint &p) {
+		const int n = std::max(1, static_cast<int>(std::ceil((x1 - x0) / 1.2))), m = std::max(1, static_cast<int>(std::ceil((y1 - y0) / 1.2)));
+		for (int i = 0; i < n; i++) for (int j = 0; j < m; j++) {
+			const double xa = x0 + (x1 - x0) * i / n, xb = x0 + (x1 - x0) * (i + 1) / n, ya = y0 + (y1 - y0) * j / m, yb = y0 + (y1 - y0) * (j + 1) / m;
+			s.Quad(on(xa, ya, up), on(xb, ya, up), on(xb, yb, up), on(xa, yb, up), p);
+		}
+	};
+	const double UP = a.Up();
+	/* Until 1950 small stones with a lozenge, then large slabs in two tones, and since 1985 long strips that run to the door. */
+	const int period = a.year < 1950 ? 0 : a.year < 1985 ? 1 : 2;
+	const double stone_x = period == 0 ? 1.05 : period == 1 ? 2 : 3.2, stone_y = period == 0 ? 1.05 : period == 1 ? 2 : .8;
+	const int nx = std::max(2, static_cast<int>(std::lround((a.x1 - a.x0) / stone_x))), ny = std::max(4, static_cast<int>(std::lround(a.half * 2 / stone_y)));
+	const Paint pale = Made(Surface::Stone, desert ? 0xE6D2AC : period == 1 ? 0xD3CCBE : 0xD9D6CE, .85), grey = Made(Surface::Stone, desert ? 0xCBA877 : period == 1 ? 0xAFA497 : 0xB4B4B0, .85), line = Made(Surface::Stone, desert ? 0x9C7B52 : 0x77787A, .7);
 	const double dx = (a.x1 - a.x0) / nx, dy = a.half * 2 / ny;
 	for (int i = 0; i < nx; i++) for (int j = 0; j < ny; j++) {
 		const double x0 = a.x0 + i * dx, y0 = -a.half + j * dy, cut = .012;
 		quad(x0, x0 + dx, y0, y0 + dy, UP - .012, slab.Times(.6));
+		if (period > 0) {
+			const Paint p = period == 1 ? ((i + j) % 2 ? pale : grey) : j % 7 == 3 ? line : r.Chance(.28) ? grey : pale;
+			quad(x0 + cut, x0 + dx - cut, y0 + cut, y0 + dy - cut, UP, p.Times(r.In(.95, 1.04)));
+			continue;
+		}
 		/* A lozenge of darker stones in the middle, and a border. */
 		const double at = std::abs(i + .5 - nx / 2.0) / (nx / 2.0) + std::abs(j + .5 - ny / 2.0) / (ny / 4.0);
 		const bool rim = i == 0 || j == 0 || i == nx - 1 || j == ny - 1;
@@ -269,6 +313,17 @@ Shape PaveCourt(const CourtArt &a)
 		}
 	};
 	edge(a.x0, -a.half, a.x1, -a.half); edge(a.x1, -a.half, a.x1, a.half); edge(a.x1, a.half, a.x0, a.half);
+	/* Beds: a low rim of pale stone to sit on, with a gentle hill of grass in it. */
+	for (const auto &[bx, by, rx, ry] : CourtBeds(a)) {
+		constexpr int N = 28, M = 3;
+		const Paint grass = Made(Surface::Leaf, desert ? 0xC7A873 : a.clime == Clime::Hot ? 0x6FA544 : 0x86AE55, .95), rim = Made(Surface::Stone, 0xF1EDE4, .8);
+		auto round = [&](int i, double f, double up) { const double t = 2 * Pi * i / N, c = std::cos(t), q = std::sin(t); return on(bx + rx * f * std::copysign(std::pow(std::abs(c), .7), c), by + ry * f * std::copysign(std::pow(std::abs(q), .7), q), up); };
+		for (int i = 0; i < N; i++) {
+			s.Quad(round(i, 1, 0), round(i + 1, 1, 0), round(i + 1, 1, .46), round(i, 1, .46), rim.Times(.94));
+			s.Quad(round(i, 1, .46), round(i + 1, 1, .46), round(i + 1, .89, .46), round(i, .89, .46), rim);
+			for (int m = 0; m < M; m++) { const double f0 = .89 * (M - m) / M, f1 = .89 * (M - m - 1) / M, z0 = .40 + .45 * m / M, z1 = .40 + .45 * (m + 1) / M; if (m < M - 1) s.Quad(round(i, f0, z0), round(i + 1, f0, z0), round(i + 1, f1, z1), round(i, f1, z1), grass); else s.Tri(round(i, f0, z0), round(i + 1, f0, z0), round(i, 0, z1), grass); }
+		}
+	}
 	/* The path: gravel, with an uneven edge. */
 	double gone = 0;
 	for (size_t i = 0; i + 1 < a.path.size(); i++) {
@@ -293,22 +348,71 @@ TownLook BuildCourt(const CourtArt &a)
 	Random r(a.seed * 2 + 823);
 	const bool desert = a.clime == Clime::Hot && a.dry;
 	const V3 white{1, 1, 1};
-	auto put = [&](int which, double x, double y, double yaw, V3 tint, double scale, double up = .07) { out.still.push_back({which, a.frame.Moved({x, y, (a.ground ? a.ground(x, y) : 0) + up}).Turned(yaw), scale, tint, {1, 1, 1}}); };
+	auto put = [&](int which, double x, double y, double yaw, V3 tint, double scale, double up = -1) { if (up < 0) up = a.Up(); out.still.push_back({which, a.frame.Moved({x, y, CourtLand(a, x, y) + up}).Turned(yaw), scale, tint, {1, 1, 1}}); };
 	const int tree = a.clime == Clime::Toy ? piece::LOLLY : a.clime == Clime::Hot ? piece::PALM : a.clime == Clime::Cold ? piece::BIRCH : r.Chance(.5) ? piece::BEECH : piece::APPLE;
-	const double x = a.x1 - 1.5;
-	/* Two trees with a seat, a lamp at each corner, and the way in the middle stays free. */
-	for (double k : {-1.0, 1.0}) {
-		put(tree, x, k * (a.half - 4.2), r.In(0, 6), white, r.In(.8, .95)); put(piece::ROUND_BENCH, x, k * (a.half - 4.2), 0, white, 1);
-		put(piece::PLATFORM_LAMP, a.x1 - .7, k * (a.half - .8), 0, a.accent, 1);
-		out.marks.push_back({Mark::Kind::Lamp, a.frame.At({a.x1 - .7, k * (a.half - .8), (a.ground ? a.ground(a.x1 - .7, k * (a.half - .8)) : 0) + 3.2}), 11});
-		put(r.Chance(.5) ? piece::PLANTER : piece::TUB, a.x1 - .8, k * 2.3, 0, white, 1);
-		/* A hedge or flowers along the outside. */
-		for (int i = 0; i < 3; i++) { const double at = a.x0 + 1.6 + i * (a.x1 - a.x0 - 3) / 2; put(desert ? piece::CLAY_JARS : i % 2 ? piece::FLOWERS : piece::BUSH, at, k * (a.half + .85), r.In(0, 6), white, r.In(.8, 1.1), 0); }
+	const int period = a.year < 1950 ? 0 : a.year < 1985 ? 1 : 2;
+	const double x = a.x1 - 1.5, deep = a.x1 - a.x0, h = a.half;
+	const bool warm = a.clime != Clime::Cold;
+	auto lamp = [&](int which, double px, double py, double high) { put(which, px, py, 0, a.accent, 1); out.marks.push_back({Mark::Kind::Lamp, a.frame.At({px, py, CourtLand(a, px, py) + high}), 11}); };
+	if (period == 0 && a.size < 2) {
+		/* Two trees with a seat, a lamp at each corner, and the way in the middle stays free. */
+		for (double k : {-1.0, 1.0}) {
+			put(tree, x, k * (a.half - 4.2), r.In(0, 6), white, r.In(.8, .95)); put(piece::ROUND_BENCH, x, k * (a.half - 4.2), 0, white, 1);
+			put(piece::PLATFORM_LAMP, a.x1 - .7, k * (a.half - .8), 0, a.accent, 1);
+			out.marks.push_back({Mark::Kind::Lamp, a.frame.At({a.x1 - .7, k * (a.half - .8), (a.ground ? a.ground(a.x1 - .7, k * (a.half - .8)) : 0) + 3.2}), 11});
+			put(r.Chance(.5) ? piece::PLANTER : piece::TUB, a.x1 - .8, k * 2.3, 0, white, 1);
+			/* A hedge or flowers along the outside. */
+			for (int i = 0; i < 3; i++) { const double at = a.x0 + 1.6 + i * (a.x1 - a.x0 - 3) / 2; put(desert ? piece::CLAY_JARS : i % 2 ? piece::FLOWERS : piece::BUSH, at, k * (a.half + .85), r.In(0, 6), white, r.In(.8, 1.1), 0); }
+		}
+		put(r.Chance(.5) ? piece::BIKE_STAND : piece::CART, a.x0 + 2.6, (r.Chance(.5) ? 1 : -1) * (a.half - 1.7), Pi / 2, white, 1);
+	} else if (period == 0) {
+		/* Something beautiful in the middle, trees with seats around it, and stalls at the sides. */
+		const double mx = a.x0 + deep * .55;
+		put(a.size == 3 ? piece::FOUNTAIN : OfWorld(piece::STATUE, a.clime, a.dry), mx, 0, 0, white, 1);
+		const int rows = a.size == 3 ? 3 : 2;
+		for (double k : {-1.0, 1.0}) {
+			for (int i = 0; i < rows; i++) for (int j = 0; j < 2; j++) {
+				const double px = a.x0 + 3 + (deep - 5.5) * i / (rows - 1), py = k * (h - 3.4 - j * (a.size == 3 ? 7.5 : 6));
+				put(tree, px, py, r.In(0, 6), white, r.In(.85, 1.05)); put(piece::ROUND_BENCH, px, py, 0, white, 1);
+			}
+			for (double px : {a.x0 + 1.2, a.x1 - .8}) for (double py : {h - .8, h * .42}) lamp(piece::STREET_LAMP, px, k * py, 3.4);
+			for (double px = a.x0 + 2; px < a.x1 - 1; px += 2.6) put(desert ? piece::CLAY_JARS : r.Chance(.5) ? piece::FLOWERS : piece::BUSH, px, k * (h + .7), r.In(0, 6), white, r.In(.8, 1.1), 0);
+			for (int i = 0; i < 2; i++) put(piece::TUB, mx + (i ? 3.4 : -3.4), k * 3.6, 0, white, 1);
+		}
+		put(piece::AD_COLUMN, a.x1 - 2, h * .22, 0, white, 1);
+		put(piece::KIOSK, a.x0 + deep * .5, -h * .42, Pi / 2, a.accent * 1.4, 1);
+		if (a.size == 3) put(piece::CART, a.x0 + 4, h * .3, .6, white, 1);
+	} else if (period == 1) {
+		/* Trees in straight rows, long boxes of flowers, a clock, and seats in the sun. */
+		const int n = a.size < 2 ? 2 : a.size == 2 ? 3 : 4;
+		for (double k : {-1.0, 1.0}) {
+			for (int i = 0; i < n; i++) { const double py = k * (h - 2 - i * (a.size < 2 ? std::min(4.5, h - 5) : 4.4)); put(tree, x - .2, py, r.In(0, 6), white, .62); put(piece::TREE_GRATE, x - .2, py, 0, white, 1); if (i + 1 < n) put(piece::BENCH, x - .4, py - k * 2.2, Pi, a.accent, 1); }
+			if (a.size >= 2) for (double px = a.x0 + deep * .3; px < a.x1 - 4; px += 3.6) { put(piece::BOX_PLANTER, px, k * h * .48, Pi / 2, white, 1); put(piece::BOX_PLANTER, px, k * (h - 1), Pi / 2, white, 1); }
+			for (double px = a.x0 + 1.4; px < a.x1; px += 7.2) lamp(piece::LAMP_SLIM, px, k * (h * .74), 5);
+		}
+		put(piece::STREET_CLOCK, a.x0 + deep * .6, 3.4, 0, white, 1);
+		if (a.size >= 2) { put(piece::KIOSK, a.x0 + deep * .5, -h * .74, Pi / 2, a.accent * 1.4, 1); put(piece::AD_COLUMN, a.x0 + deep * .45, h * .3, 0, white, 1); }
+		if (a.size == 3) put(piece::FOUNTAIN, a.x0 + deep * .55, 0, 0, white, 1);
+		if (a.size >= 2 && warm) for (int i = 0; i < a.size * 2; i++) { const double px = a.x0 + 3 + i % 3 * 3.2, py = h * .6 + i / 3 * 3.2; put(piece::TABLE, px, py, r.In(0, 6), white, 1); put(piece::PARASOL, px, py, 0, a.accent * 1.4, 1); }
+	} else {
+		/* Hills of grass with light trees, low water jets that one may walk through, bicycles and tables. */
+		const auto beds = CourtBeds(a);
+		const int slim = a.clime == Clime::Toy ? piece::LOLLY : a.clime == Clime::Hot ? piece::PALM : piece::BIRCH;
+		for (const auto &[bx, by, rx, ry] : beds) {
+			const int trees = a.size < 2 ? 1 : 3;
+			for (int i = 0; i < trees; i++) { const double t = i * 2.1 + by, f = trees == 1 ? 0 : .48; put(slim, bx + rx * f * std::cos(t), by + ry * f * std::sin(t), r.In(0, 6), white, r.In(.7, 1), .6); }
+			for (int i = 0; i < (a.size < 2 ? 6 : 14); i++) { const double t = r.In(0, 2 * Pi), f = r.In(.3, .8); put(desert ? piece::DUNE_GRASS : i % 3 ? piece::MEADOW : piece::FLOWERS, bx + rx * f * std::cos(t), by + ry * f * std::sin(t), r.In(0, 6), white, r.In(.8, 1.2), .46); }
+		}
+		for (double k : {-1.0, 1.0}) {
+			for (double px = a.x0 + 1.5; px < a.x1; px += 8) lamp(piece::LAMP_FLAT, px, k * 3.6, 5);
+			for (int i = 0; i < 1 + a.size; i++) put(piece::BIKE_STAND, a.x0 + 1.2, k * (h - 1.5 - i * 1.6), 0, white, 1);
+			if (a.size >= 2) for (int i = 0; i < 3; i++) { const double px = a.x1 - 2.6 - i * 2.9, py = k * (a.size == 3 ? 6.4 : 5.6); if (k > 0 && warm) { put(piece::TABLE, px, py, r.In(0, 6), white, 1); put(piece::PARASOL, px, py, 0, i % 2 ? white : a.accent * 1.4, 1); } }
+		}
+		if (a.size == 3) for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) put(piece::SPOUT, a.x0 + deep * .5 + (i - 1) * 2.1, (j - 1) * 2.1, 0, white, 1);
 	}
-	put(r.Chance(.5) ? piece::BIKE_STAND : piece::CART, a.x0 + 2.6, (r.Chance(.5) ? 1 : -1) * (a.half - 1.7), Pi / 2, white, 1);
 	/* Lamps along a longer path. */
 	double gone = 0;
-	for (size_t i = 0; i + 1 < a.path.size(); i++) { const V3 p = a.path[i], q = a.path[i + 1]; const double l = std::hypot(q.x - p.x, q.y - p.y); if (l < .05) continue; for (double u = std::max(0.0, 12 - gone); u < l - 3; u += 16) { const double px = p.x + (q.x - p.x) * u / l - (q.y - p.y) / l * 1.7, py = p.y + (q.y - p.y) * u / l + (q.x - p.x) / l * 1.7; put(piece::PLATFORM_LAMP, px, py, std::atan2(q.y - p.y, q.x - p.x), a.accent, 1, 0); out.marks.push_back({Mark::Kind::Lamp, a.frame.At({px, py, (a.ground ? a.ground(px, py) : 0) + 3.1}), 11}); } gone += l; }
+	for (size_t i = 0; i + 1 < a.path.size(); i++) { const V3 p = a.path[i], q = a.path[i + 1]; const double l = std::hypot(q.x - p.x, q.y - p.y); if (l < .05) continue; for (double u = std::max(0.0, 12 - gone); u < l - 3; u += 16) { const double px = p.x + (q.x - p.x) * u / l - (q.y - p.y) / l * 1.7, py = p.y + (q.y - p.y) * u / l + (q.x - p.x) / l * 1.7; put(piece::PLATFORM_LAMP, px, py, std::atan2(q.y - p.y, q.x - p.x), a.accent, 1, 0); out.marks.push_back({Mark::Kind::Lamp, a.frame.At({px, py, CourtLand(a, px, py) + 3.1}), 11}); } gone += l; }
 	return out;
 }
 
@@ -340,7 +444,7 @@ std::vector<Placement> SampleStation(Shape &body, StationLook look, bool varied,
 	for (PlatformSite *p : {&side, &island}) if (varied) { p->varied = true; p->station = seed; p->clime = clime; p->dry = dry; p->accent = StationAccent(seed, clime); p->seed += seed * 16; }
 	std::vector<Placement> all = BuildPlatform(side), more = BuildPlatform(island);
 	all.insert(all.end(), more.begin(), more.end());
-	more = BuildFootbridge(side.along(80), island.along(80), side.accent);
+	more = BuildFootbridge(side.along(80), island.along(80), side.accent, varied ? clime : Clime::Mild, dry);
 	all.insert(all.end(), more.begin(), more.end());
 
 	StationArt site;

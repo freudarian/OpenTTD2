@@ -182,10 +182,24 @@ namespace piece {
 		FLOWER_BASKETS, ROOF_AERIAL, ROOF_DISH, ///< Two baskets on a lamp post, from the height of their bar; and what people put on their chimneys, looking along x.
 		BODY_LONG, BODY_TEE, BODY_SUMMER, BODY_PUFFER, BODY_SCARF, ///< More people, as BODY_GENT: a long dress of before 1920, a T-shirt, a summer dress, a quilted jacket and a winter coat with a scarf.
 		PERSON_CALF, PERSON_SHOE, PERSON_UPPER, PERSON_FORE_A, PERSON_FORE_B, PERSON_FORE_C, PERSON_BARE_A, PERSON_BARE_B, PERSON_BARE_C, PHONE, ///< PERSON_SHIN and the arms in two, for people near the camera. BARE: a forearm without a sleeve.
+		GLASS_PANEL, GLASS_PAIR, MODERN_PANEL, MODERN_PAIR, GLASS_CORNER_PANEL, ///< GLASS_WALL and the wide MODERN_WALL, 3 bays of 4 floors or 1 bay of 2 floors in one piece, and GLASS_CORNER of 4 floors. For towers, see TownArt::panels.
+		TOY_BUTTONS, TOY_BLUEBELL, TOY_THISTLE, TOY_LARKSPUR, TOY_HERON, TOY_BUFFALO, TOY_DAMSELFLY, TOY_PEREGRINE, TOY_MOONBEAM, TOY_WHISPER, TOY_GLACIER, TOY_METEOR, ///< What electric trains, monorails and maglevs wear in the toy world, at the place of their body: see CarArt::toy.
+		BLANK_TRIO, BLANK_HIGH, BLANK_TALL, PANE_TRIO, PANE_HIGH, PANE_TALL, BALCONY_TRIO, BALCONY_HIGH, BALCONY_TALL, LOW_BLANK_TRIO, LOW_PANE_TRIO, CORNER_HIGH, CORNER_TALL, FOOT_TRIO, FOOT_PAIR, ROOF_NINE, ROOF_FOUR, BRICK_SIX, BRICK_TRIO, BRICK_TALL_PAIR, ///< Bays of flat houses and works that are alike, in one piece: see PanelKinds in town.h.
+		TALL_FOOT, ///< CITY_FOOT where it is high, on a slope or under the end of a bridge: this one never ends from afar, or there would be a gap. See FootOf.
+		NORTH_GABLE, NORTH_GABLE_GLASS, NORTH_GALLERY, NORTH_PORCH, NORTH_SPIRE, ARCADE, WIND_TOWER, SUN_GRID, CLAUSTRA, LOUVRES, SUN_FINS, GREEN_EDGE, PLAIN_BLOCK, ///< Buildings that belong to their region: see local.h. The last one is 1 m in each direction.
+		NORTH_BOARDS, NORTH_PANE, ///< A bay of the upper floors, without the low wall of stones of WOOD_BLANK. The closed one may be stretched over some floors.
+		BOARDS_PANE_TALL, BOARDS_PANE_HIGH, LOUVRES_SIX, LOUVRES_TALL, CLAUSTRA_SIX, CLAUSTRA_TALL, SUN_GRID_SIX, SUN_GRID_TALL, SUN_FINS_SIX, SUN_FINS_TALL, GREEN_PAIR, ADOBE_WINDOW_TALL, HUT_BLANK_TALL, ///< Bays of those buildings that are alike, in one piece: see PanelKinds.
+		STATION_WAVE, STATION_WAVE_PART, ///< Hall of our time below a roof like a wave, for a whole station and for a third of it. See station.h.
+		LOCAL_HANGAR, LOCAL_BAYS = LOCAL_HANGAR + 9, LOCAL_ENDS = LOCAL_BAYS + 10, LOCAL_LAST = LOCAL_ENDS + 2, ///< Hangars and bays of terminals that belong to their region, each in one piece. See local.h.
+		LANE_CLOTH = LOCAL_LAST + 1, LANE_ARCH, ///< Across a narrow lane in the desert: see BuildLane in yard.h. x lies along the lane.
+		STAIRS_COLD, STAIRS_DESERT, STAIRS_RAIN, STAIRS_TOY, FOOTBRIDGE_COLD, FOOTBRIDGE_DESERT, FOOTBRIDGE_RAIN, FOOTBRIDGE_TOY, ///< In the order of PortLook(): see OfWorld().
+		STATUE_COLD, STATUE_DESERT, STATUE_RAIN, STATUE_TOY, OWNER_STATUE_COLD, OWNER_STATUE_DESERT, OWNER_STATUE_RAIN, OWNER_STATUE_TOY, ///< The last four have their own ring, so they need no STATUE_BED.
 		BODY_KINDS = 19,
-		BODY_CHEST = PHONE + 1, BODY_HEAD = BODY_CHEST + BODY_KINDS, ///< The same people in two, for near the camera. Plus BodyKind().
+		BODY_CHEST = OWNER_STATUE_TOY + 1, BODY_HEAD = BODY_CHEST + BODY_KINDS, ///< The same people in two, for near the camera. Plus BodyKind().
 		COUNT = BODY_HEAD + BODY_KINDS
 	};
+	/** Foundation for a wall that shows `down` metres above the land. From 1.3 m it is still over two pixels where small things end at Low, 1,750 m away. */
+	constexpr int FootOf(double down) { return down > 1.3 ? TALL_FOOT : CITY_FOOT; }
 	constexpr int BodyOf(int kind) { return kind < 10 ? BODY_GENT + kind : kind < 14 ? BODY_SUIT_A + kind - 10 : BODY_LONG + kind - 14; }
 	constexpr int BodyKind(int body) { return body >= BODY_LONG ? body - BODY_LONG + 14 : body >= BODY_SUIT_A ? body - BODY_SUIT_A + 10 : body - BODY_GENT; }
 }
@@ -228,6 +242,8 @@ Shape CalmTree(int index);
  * 3 yellow as a birch, 4 pale as a willow, 5 with blossom in spring and red in autumn, 6 a bush.
  */
 int SeasonalOf(int index);
+int OfWorld(int piece, Clime clime, bool dry); ///< The stairs, footbridge or statue of this world. All else, and in the mild world, stays as it is.
+inline bool IsStairs(int i) { return i == piece::STAIRS || (i >= piece::STAIRS_COLD && i <= piece::STAIRS_TOY); }
 constexpr int SEASONAL = 8;
 /** Such a tree without its leaves: with fine twigs in their place, and here and there a dry leaf. */
 Shape WinterTree(int index);
@@ -288,7 +304,11 @@ struct Site {
 	bool yard = false;     ///< BuildYard makes the garden behind it, so the washing hangs there.
 	bool varied = false;   ///< Roofs in many colours, other awnings and plants on bare walls.
 	bool toy = false;      ///< The toy world: every house gets the colours of sweets.
+	bool north = false;    ///< The cold world: houses without a shape of their own there get painted boards.
 	double grass = 0, vines = 0; ///< 0 to 1, for Overgrow.
+	int period = 0;        ///< 1: built between 1920 and 1960, plain brick or plaster. 2: after that, light walls without shutters.
+	V3 entry{NAN, 0, 0};   ///< Something else stands in place of the house, with its door here: only its steps and garden are made.
+	double drive = NAN;    ///< With `entry`: the middle of its garage along y. A drive runs from there to the street.
 };
 std::vector<Placement> BuildHouse(const Site &site);
 

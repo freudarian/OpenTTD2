@@ -326,8 +326,107 @@ void GlassHall(Shape &s)
 	}
 }
 
+/**
+ * Hall below a white roof like a wave, with wood below it, on columns that branch like trees. The whole one rises from the ground at one end; the part, which
+ * stands between other buildings or against an old one, rises to both of its ends.
+ */
+void WaveHall(Shape &s, bool part)
+{
+	Random r(part ? 15107 : 15103);
+	const double half = part ? 4.1 : 11.5, turn = 3.6;
+	constexpr double FRONT = 2.3, BACK = -3.7, THICK = .15;
+	const Paint shell = Made(Surface::Metal, 0xF6F4EE, .45), slat = Larch;
+	/* The middle of the roof. `u` goes along it: first the curl from the ground, then the wave. */
+	const double curl = part ? 0 : .24;
+	const auto along = [&](double u) { if (u < curl) { const double a = Pi / 2 * u / curl; return -half + turn * (1 - std::cos(a)); } return (part ? -half - .5 : -half + turn) + (u - curl) / (1 - curl) * (part ? 2 * half + 1 : 2 * half - turn + .8); };
+	const auto high = [&](double y) {
+		if (part) { const double q = y / half; return 7.3 + 1.1 * q * q; }
+		if (y < -half + turn) { const double q = std::min(1.0, (-half + turn - y) / turn); return 5.9 * std::sqrt(std::max(0.0, 1 - q * q)); }
+		return 5.9 + 3.3 * std::pow((y + half - turn) / (2 * half - turn), 1.7);
+	};
+	const auto wide = [&](double u) { if (part || u > curl * 1.5) return 1.0; const double q = u / (curl * 1.5); return q * q * (3 - 2 * q); };
+	const auto at = [&](double u, double v) { // v from the platform (0) to the street (1).
+		const double w = wide(u), x = (-3.9 - .9 * w) + v * (3.5 + 3.9 + 3.2 * w), y = along(u), lift = x > 0 ? 1.1 * (x / 6) * (x / 6) : .5 * (x / 4.5) * (x / 4.5);
+		return V3{x, y, (u < curl ? 5.9 * std::sin(Pi / 2 * u / curl) : high(y)) + lift * w};
+	};
+	const auto out = [&](double u, double v) { return Norm(Cross(at(u, std::min(1.0, v + .01)) - at(u, std::max(0.0, v - .01)), at(std::min(1.0, u + .002), v) - at(std::max(0.0, u - .002), v))); };
+	const int nu = part ? 14 : 44, nv = 12;
+	for (int i = 0; i < nu; i++) for (int k = 0; k < nv; k++) {
+		const double u0 = static_cast<double>(i) / nu, u1 = (i + 1.0) / nu, v0 = static_cast<double>(k) / nv, v1 = (k + 1.0) / nv;
+		const V3 p[4] = {at(u0, v0), at(u0, v1), at(u1, v1), at(u1, v0)}, n[4] = {out(u0, v0), out(u0, v1), out(u1, v1), out(u1, v0)};
+		/* A lens of glass along the crest lets the light in. */
+		const double um = (u0 + u1) / 2, lens = part ? 1 - std::abs(um - .5) * 2.6 : 1 - std::abs(um - .62) * 3.2;
+		const bool pane = lens > 0 && std::abs((v0 + v1) / 2 - .42) < .05 + .20 * lens;
+		s.Quad({p[0] + n[0] * THICK, p[1] + n[1] * THICK, p[2] + n[2] * THICK, p[3] + n[3] * THICK}, n, pane ? Vary(Sky, r, .12) : shell);
+		if (pane) { s.Beam(p[0] + n[0] * THICK, p[1] + n[1] * THICK, p[3] - p[0], .07, .08, shell, 0); s.Beam(p[0] + n[0] * THICK, p[3] + n[3] * THICK, p[1] - p[0], .05, .08, shell, 0); }
+		/* Slats below. */
+		for (int b = 0; b < 2; b++) {
+			const double a = v0 + (v1 - v0) * b / 2 + .004, c = v0 + (v1 - v0) * (b + 1) / 2 - .004;
+			const V3 na = out(u0, a), nb = out(u1, a);
+			s.Quad({at(u0, c) - na * THICK, at(u0, a) - na * THICK, at(u1, a) - nb * THICK, at(u1, c) - nb * THICK}, {-na, -na, -nb, -nb}, Vary(slat, r, .07));
+		}
+	}
+	/* Its rim. */
+	const auto rim = [&](double u0, double v0, double u1, double v1) {
+		const V3 a = at(u0, v0), b = at(u1, v1), na = out(u0, v0) * (THICK + .03), nb = out(u1, v1) * (THICK + .03);
+		s.Quad(a - na, b - nb, b + nb, a + na, shell); s.Quad(a + na, b + nb, b - nb, a - na, shell);
+	};
+	for (int i = 0; i < nu; i++) { rim(static_cast<double>(i) / nu, 1, (i + 1.0) / nu, 1); rim((i + 1.0) / nu, 0, static_cast<double>(i) / nu, 0); }
+	for (int k = 0; k < nv; k++) { rim(1, (k + 1.0) / nv, 1, static_cast<double>(k) / nv); if (part) rim(0, static_cast<double>(k) / nv, 0, (k + 1.0) / nv); }
+	/* Glass up to the roof, between fins of wood. */
+	const auto under = [&](double x, double y) { return high(y) + (x > 0 ? 1.1 * (x / 6) * (x / 6) : .5 * (x / 4.5) * (x / 4.5)); };
+	const double y0 = part ? -half + .1 : -half + .75, y1 = half - (part ? .1 : .5);
+	const int bays = part ? 5 : 15, door = bays / 2;
+	const double bay = (y1 - y0) / bays;
+	for (int side = 0; side < 2; side++) {
+		const double x = side ? BACK : FRONT, k = side ? -1 : 1;
+		for (int i = 0; i < bays; i++) {
+			const double a = y0 + i * bay, b = a + bay, foot = i == door ? FLOOR : .5;
+			const double low = std::min(under(x, a), under(x, b));
+			for (int row = 0; row < 3; row++) {
+				const double z0 = row == 0 ? foot : row == 1 ? 3.0 : 5.2, z1 = row == 0 ? 3.0 : 5.2, t = r.Around(.012);
+				if (row > 0 && low < z0 + .1) break;
+				const bool last = row == 2 || low < z1 + .1;
+				const double ta = last ? under(x, a) : z1, tb = last ? under(x, b) : z1;
+				const V3 q[4] = {{x + t, a, z0}, {x - t, b, z0}, {x - t, b, tb}, {x + t, a, ta}};
+				const Paint g = Vary(i % 4 == 1 && row == 1 ? Sky : Glass, r, .2);
+				if (side) s.Quad(q[1], q[0], q[3], q[2], g); else s.Quad(q[0], q[1], q[2], q[3], g);
+				if (last) break;
+			}
+			if (i != door) s.Box({x - .25, a + .004, -.9}, {x + .25, b - .004, .5}, Vary(Limestone, r, .03), .02);
+			if (i > 0) s.Box({std::min(x - k * .05, x + k * .34), a - .045, i == door || i == door + 1 ? FLOOR : .5}, {std::max(x - k * .05, x + k * .34), a + .045, under(x, a)}, slat, .012);
+		}
+		if (under(x, y0 + bay) > 3.1) s.Box({x - .05, part ? y0 : y0 + bay * .6, 2.95}, {x + .05, y1, 3.05}, Pale, 0);
+	}
+	/* Its ends. The whole one has none where the roof comes down. */
+	for (double k : {-1.0, 1.0}) {
+		if (!part && k < 0) continue;
+		const double y = k > 0 ? y1 : y0;
+		constexpr int N = 4;
+		for (int i = 0; i < N; i++) {
+			const double a = BACK + (FRONT - BACK) * i / N, b = BACK + (FRONT - BACK) * (i + 1) / N;
+			for (int row = 0; row < 2; row++) { const double z0 = row ? 3.0 : .5, ta = row ? under(a, y) : 3.0, tb = row ? under(b, y) : 3.0; const V3 q[4] = {{a, y, z0}, {b, y, z0}, {b, y, tb}, {a, y, ta}}; const Paint g = Vary(Glass, r, .2); if (k > 0) s.Quad(q[1], q[0], q[3], q[2], g); else s.Quad(q[0], q[1], q[2], q[3], g); }
+			s.Box({a - .05, y - .06, .5}, {a + .05, y + .06, under(a, y)}, Pale, .01);
+		}
+		s.Box({BACK, y - .2, -.9}, {FRONT, y + .2, .5}, Limestone, .02);
+	}
+	/* Columns along the street that branch like trees. */
+	for (double y : part ? std::vector<double>{-2.7, 2.7} : std::vector<double>{-4.6, 3.3, 8.3}) {
+		const V3 foot{4.1, y, -.6}, fork{4.1, y, 3.3};
+		s.Bar(foot, fork, .17, .13, 12, slat); s.Bar({4.1, y, -.6}, {4.1, y, .32}, .24, .24, 14, Limestone);
+		for (const auto &[dx, dy] : {std::pair{-1.4, -1.5}, {-1.4, 1.5}, {1.1, -1.5}, {1.1, 1.5}}) { const double ty = std::min(y + dy, half + .2); s.Bar(fork - V3{0, 0, .1}, {4.1 + dx, ty, under(4.1 + dx, ty) - .1}, .10, .06, 9, slat); }
+	}
+	/* The entrance: a frame in the colour of the station. */
+	const double da = y0 + door * bay, db = da + bay;
+	for (double y : {da, db}) s.Box({FRONT - .1, y - .10, -.6}, {FRONT + 1.15, y + .10, 3.0}, Edge, .02);
+	s.Box({FRONT - .1, da - .10, 3.0}, {FRONT + 1.3, db + .10, 3.2}, Edge, .02);
+	s.Box({BACK - .5, da - .2, -.9}, {FRONT + 1.5, db + .2, FLOOR}, Limestone.Times(.95), .02);
+	for (double k : {-1.0, 1.0}) s.Bar({FRONT + .10, (da + db) / 2 + k * .1, .9}, {FRONT + .10, (da + db) / 2 + k * .1, 1.7}, .02, .02, 8, Steel);
+	s.Box({FRONT - .04, (da + db) / 2 - .03, FLOOR}, {FRONT + .06, (da + db) / 2 + .03, 3.0}, Steel, 0);
+}
+
 } // namespace
 
-void MakeStationLook(Shape &s, int i) { if (i == piece::STATION_HALT) Halt(s); else GlassHall(s); }
+void MakeStationLook(Shape &s, int i) { if (i == piece::STATION_HALT) Halt(s); else if (i == piece::STATION_GLASS) GlassHall(s); else WaveHall(s, i == piece::STATION_WAVE_PART); }
 
 } // namespace rv::art

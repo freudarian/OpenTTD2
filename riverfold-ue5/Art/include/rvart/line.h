@@ -61,6 +61,7 @@ struct DepotArt {
 	Clime clime = Clime::Mild;
 	bool dry = true;           ///< Only for Hot: false where jungle grows.
 	bool varied = false;       ///< Follow the year and the world. Otherwise it is of bricks.
+	bool local = false;        ///< The late ones of steel belong to their region: see local.h.
 };
 constexpr double DEPOT_TRACK = 6.5; ///< Between the tracks of a depot.
 /** x points out of the doors, along the track, and x = 0 is the wall with the doors. The first track lies at y = 0 and the others follow along y. z = 0 is the height of the track. */
@@ -99,6 +100,7 @@ struct BridgeArt {
 	double from = 0, to = 100;            ///< The part that is a bridge.
 	SafeFunction<double(double x, double y)> ground;
 	SafeFunction<bool(double s)> free;   ///< Whether a pillar can stand there. Empty when there is nothing below.
+	SafeFunction<bool(double s, bool left)> open; ///< Where another track lies on the same deck on that side: no railing, parapet, post or side of an add-on there. Not for kinds with an arch, a truss or cables above the deck, nor for the lamps and flowers of roads. Empty: nowhere.
 	double half = 0;                      ///< From the middle to the outside, for roads that are wider or narrower than a street. 0: BridgeHalf(road).
 	bool heads = false;                   ///< Both ends rest on a head of stone in the bank, with boulders and plants at its foot. Needs `ground`. False: the beams go into the grass, as until version 35.
 	struct Gap { double s = 0, half = 0; };

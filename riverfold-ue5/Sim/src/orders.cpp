@@ -373,7 +373,7 @@ std::string Dispatch::NameOf(const Order &o, const Scene &scene) const
 		case OrderKind::Station: return station == scene.stations.all.end() ? "a station that is gone" : station->second.name;
 		case OrderKind::Waypoint: return mark.there ? mark.name : "a waypoint that is gone";
 		case OrderKind::Depot: return mark.there ? mark.name : "a depot that is gone";
-		case OrderKind::NearestDepot: return "the nearest depot";
+		case OrderKind::NearestDepot: return std::string("the nearest ") + this->Shed();
 		default: break;
 	}
 	static const char *what[] = {"the load is", "the reliability is", "the top speed is", "the age is", "the years left are", "", "", "the best reliability is"};
@@ -387,7 +387,7 @@ std::string Dispatch::NameOf(const Order &o, const Scene &scene) const
 
 std::string Dispatch::GoalText(const Unit &t, const Scene &scene) const
 {
-	if (t.to_depot) return "the nearest depot";
+	if (t.to_depot) return std::string("the nearest ") + this->Shed();
 	const Order *o = this->OrderOf(t);
 	return o ? this->NameOf(*o, scene) : "its goal";
 }

@@ -107,6 +107,7 @@ static uint64_t Undone(const World &w) { return w.land.Digest() * 31 + w.Trees()
 static void TestLine()
 {
 	World w = NewWorld(29, 4);
+	w.Do({1, EconomyCommand{ChangeSetting{Setting::Rivals, 0}}}, Threads); // At the end the roads must be empty.
 	std::string why;
 	const uint64_t before = Undone(w);
 	Bus b = Connect(w);
@@ -137,6 +138,25 @@ static void TestLine()
 	int blue = 0;
 	for (uint32_t c : DrawMap(w, MapView::Flows, yard.p.XY() - Vec2{800, 800}, yard.p.XY() + Vec2{800, 800}, 400, 400, 1)) blue += c == KeysOf(MapView::Flows)[0].rgb;
 	Check(blue > 20, "the map shows where people go", blue);
+	/* A new road that cuts the road below a bus can be undone. */
+	int undone = 0;
+	for (int i = 0; i < 60 && undone < 5; i++) {
+		if (!Run(w, 60, why)) break;
+		for (uint32_t id : buses) {
+			const RoadVehicle &v = w.Roads()->vehicles.at(id);
+			if (v.way.empty() || v.way.back().type != Strip::Type::Lane) continue;
+			const uint32_t on = v.way.back().lane.edge;
+			const Edge *e = w.Net()->GetEdge(on);
+			const Vec2 p = e->path.At(e->Length() / 2), side = e->path.Direction(e->Length() / 2).Left();
+			if (!w.Do(Line(Kind::Road, p, p + side * 60), Threads).ok && !w.Do(Line(Kind::Road, p, p - side * 60), Threads).ok) continue;
+			const bool cut = !w.Net()->GetEdge(on);
+			const Vec3 was = w.Roads()->HeadOf(v);
+			const Result back = w.Do({1, Undo{}}, Threads);
+			if (!back.ok || !w.Net()->GetEdge(on) || (w.Roads()->HeadOf(v).XY() - was.XY()).Length() > 0.01 || !Healthy(w, why)) { Check(false, "undo of a road that joins the road of a bus " + back.message + why); break; }
+			undone += cut;
+		}
+	}
+	Check(undone >= 5, "a road that joins the road of a bus can be undone at once, and the bus stays where it is", undone);
 	Check(SameCopy(w, why), "saved and loaded " + why);
 	{
 		auto one = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
@@ -406,7 +426,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0xd06d2c674ea86b52;
+	constexpr uint64_t EXPECTED = 0x5069fb6eade35145;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);

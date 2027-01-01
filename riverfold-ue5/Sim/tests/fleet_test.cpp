@@ -1,6 +1,7 @@
 // Riverfold: checks of ships in the whole world: building at the shore, undo, saving, floods and other players.
 // fleet_test PART runs one part. The parts are in main().
 #include "common.h"
+#include "rv/forecast.h"
 #include "rv/save.h"
 #include <set>
 
@@ -170,6 +171,16 @@ static void TestLine()
 	for (int i = 0; i < 2000 && same; i++) { w.Step(&PARALLEL); copy->Step(); if (i % 100 == 0) same = copy->Digest() == w.Digest(); }
 	Check(same, "saved and loaded, it goes on the same " + why);
 	Check(w.Fleet()->ships.size() == 3 && w.Stops()->all.size() >= 2, "all is there");
+	/* They carry coal, and there is none here. */
+	const LineLook look = LookAtLine(w, Kind::Canal, w.Fleet()->ships.at(ids[0]).list);
+	Check(look.ok && look.vehicles == 1 && look.real > 0 && look.advice.find("goes empty") != std::string::npos, "a ship that leaves empty is told so: " + look.advice);
+	/* A coal mine at its first dock: then it can wait there. */
+	std::vector<uint32_t> &works = const_cast<Stations &>(*w.Stops()).all.at(l.from).industries;
+	const std::vector<uint32_t> had = works;
+	for (auto &[id, i] : w.Money()->industries) if (i.kind == Works::CoalMine) { works = {id}; break; }
+	const LineLook mine = LookAtLine(w, Kind::Canal, w.Fleet()->ships.at(ids[0]).list);
+	Check(mine.advice.find("wait until all is full") != std::string::npos, "and where its cargo comes from, to wait: " + mine.advice);
+	works = had;
 	/* Land under a ship. */
 	const Ship *afloat = nullptr;
 	for (auto &[id, s] : w.Fleet()->ships) if (w.Fleet()->Afloat(s) && s.state == TrainState::Driving) afloat = &s;
@@ -358,7 +369,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x79043e3a58870d60;
+	constexpr uint64_t EXPECTED = 0x2922a9a6d999a5cf;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 100, Serial, false); });
 	digest[0] = Wilder(5, 100, Threads, false);

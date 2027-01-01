@@ -80,7 +80,7 @@ struct CarSize {
 	double pivot;  ///< From the middle to each of the two places that follow the track.
 };
 CarSize SizeOf(Car car);
-/** Where people get on and off, on both sides. `wide` 0: only a place, its door is not known to open. */
+/** Where people get on and off, on both sides. */
 struct CarDoor { double x, wide, low, high; bool swings; };
 std::vector<CarDoor> DoorsOf(Car car); ///< Empty for wagons and engines.
 
@@ -92,6 +92,7 @@ struct CarArt {
 	bool turned = false;      ///< It stands with its back to the front of the train.
 	Goods look = Goods::Logs; ///< What lies on a flat wagon: Logs, Stack, Rolls or Containers. Other wagons don't use it.
 	bool wire = true;         ///< An electric locomotive reaches up to the wire. It lies down in a depot.
+	bool toy = false;         ///< In the toy world, trains that are the same in all worlds are dressed as what they are called.
 };
 /**
  * All pieces of a vehicle, always the same number in the same order, so that each one can keep its instance.

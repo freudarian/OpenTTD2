@@ -460,7 +460,8 @@ std::vector<CarDoor> DoorsOf(Car car)
 		case Car::GlideCoach: return {{8.4, 1.16, 1.12, 2.0, false}, {-8.4, 1.16, 1.12, 2.0, false}};
 		case Car::Damselfly: return {{2.2, 1.20, 1.18, 1.98, false}, {-5.55, 1.20, 1.18, 1.98, false}};
 		case Car::Whisper: return {{1.6, 1.24, 1.12, 2.0, false}};
-		case Car::BiscuitCoach: case Car::CreamCoach: { const double x = Of(car).size.length / 2 - 1.7; return {{x, 0, 0, 0, false}, {-x, 0, 0, 0, false}}; }
+		case Car::BiscuitCoach: return {{6.65, .80, 1.40, 1.58, true}, {-6.65, .80, 1.40, 1.58, true}};
+		case Car::CreamCoach: return {{8.3, .80, 1.40, 1.50, true}, {-8.3, .80, 1.40, 1.50, true}};
 		default: return {};
 	}
 }
@@ -472,7 +473,6 @@ void PoseCarDoors(const CarArt &car, const Frame &body, bool left, double open, 
 	constexpr double SKIN = 1.50; // Just outside of every coach.
 	const double k = left ? 1 : -1;
 	for (const CarDoor &d : DoorsOf(car.car)) {
-		if (d.wide <= 0) continue;
 		const auto leaf = [&](const Frame &f, double wide) { out.push_back({piece::BUS_DOOR, f, 1, car.company, {wide, 1, d.high / 2}}); };
 		/* The dark inside, as wide as the leaves have left free: a blind of 1 by 1 m that looks to its x, .153 m behind its frame. */
 		out.push_back({piece::DRESS_BLIND, body.Moved({d.x, k * (SKIN + .153), d.low}).Turned(k * Pi / 2), 1, {.012, .012, .014}, {1, d.wide * (d.swings ? 1 : open), d.high}});
@@ -524,6 +524,12 @@ void PoseCar(const CarArt &car, const Frame &front, const Frame &back, double tr
 		for (double x : t.axles) add(t.axle, f.Moved({x, 0, t.lift + t.radius}).Tipped(std::fmod((t.back ? -gone : gone) / t.radius, 2 * Pi)), car.company, {size, 1, size});
 	}
 	if (p.key.z > 0) add(piece::TOY_KEY, body.Moved(p.key).Turned(std::fmod(gone * .35, 2 * Pi)), car.company);
+	if (car.toy && car.car >= Car::Bluebell && car.car < Car::Teapot) {
+		const auto from = [&](Car engine, int dress, int count) { const int i = static_cast<int>(car.car) - static_cast<int>(engine); return i >= 0 && i < count ? dress + i : -1; };
+		const int dress = std::max({from(Car::Bluebell, piece::TOY_BLUEBELL, 3), from(Car::Heron, piece::TOY_HERON, 4), from(Car::Moonbeam, piece::TOY_MOONBEAM, 4)});
+		if (dress >= 0) add(dress, body, car.company);
+		else for (double x : {p.size.length / 4, -p.size.length / 4}) add(piece::TOY_BUTTONS, body.Moved({x, 0, 0}), car.company);
+	}
 	const double fill = std::clamp(car.fill, 0.0, 1.0);
 	/* A heap grows on top as the wagon fills. */
 	if (p.load.piece >= 0) add(fill > .01 ? p.load.piece : -1, body.Moved({0, 0, p.load.low + (p.load.high - p.load.low) * fill}), car.goods, {p.load.x, p.load.y, .35 + .65 * fill});

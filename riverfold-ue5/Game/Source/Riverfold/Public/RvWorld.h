@@ -66,7 +66,7 @@ struct FRvNode
 	int32 Child[4] = {-1, -1, -1, -1};
 	uint32 Wanted = 1, Asked = 0, Made = 0; ///< Numbers of the state of the land.
 	int32 Seen = 0;
-	double AskedAt = 0;
+	double SeenAt = 0;               ///< The time of Seen, in seconds.
 	bool bDeep = false;              ///< Its four parts were drawn in the last frame, and not the piece itself.
 	TSharedPtr<FRvGpuMesh> Mesh;
 	TObjectPtr<URvPatchComponent> Component;
@@ -443,6 +443,7 @@ protected:
 	void Split(int32 Index);
 	void Ask(int32 Index);
 	void Touch(int32 Index, const rv::LandRect& Rect);
+	void PaintTowns();
 	void UpdatePlants();
 	void UpdateGlass();
 	void See(UInstancedStaticMeshComponent* Part, uint8 How); ///< 0 as it is, 1 with the material that can be looked through, 2 not at all.
@@ -492,6 +493,8 @@ protected:
 	rv::LayoutPtr LaysOf;                    ///< The stations for which Lays was made.
 	TArray<FRvLay> Lays;                     ///< Bays beside a lane.
 	std::shared_ptr<const std::vector<rv::TownSpot>> TownsOf; ///< The towns for which GrownTo was made.
+	std::shared_ptr<const std::vector<rv::TownSpot>> SandsOf; ///< The towns for which Sands was made.
+	TSharedPtr<const TMap<uint32, FVector>, ESPMode::ThreadSafe> Sands; ///< In the south: middle and radius of each town, as large as the land shows it. Else null.
 	TMap<uint32, int32> GrownTo;             ///< The most that each town was: 0 a village, 1 a town, 2 a city.
 	rv::HousesPtr ShownHouses;
 	std::shared_ptr<const rv::Buildings> ShownHomes;

@@ -26,6 +26,7 @@ struct Ground {
 	std::vector<rv::TownSpot> towns;
 	std::map<uint32_t, rv::Sign> signs;    ///< Only near the mouse, and those that this company may see.
 	std::map<uint32_t, rv::AirPoint> air;  ///< Own points for aircraft.
+	int32_t flight = 0;                    ///< For an airport: metres that the best aircraft on sale flies. 0: no limit.
 	Preview ready;                         ///< For a tool that knows its answer at once, without the land.
 	std::map<uint8_t, Vec2> heads;         ///< Where headquarters stand.
 	std::map<uint32_t, uint32_t> only;     ///< Stations of this company that are for one industry.
@@ -75,6 +76,7 @@ std::optional<Vec2> WayNear(const rv::Network &net, Vec2 p, double reach = 120);
 constexpr double SEARCH_AFTER = 0.4;      ///< Seconds that the mouse rests before a tool looks for a better place, because that takes some tenths of a second.
 constexpr double STEP = rv::PI / 12;       ///< What is placed turns by 15 degrees.
 inline Vec2 WayOf(int turn) { return {rv::Cos(turn * STEP), rv::Sin(turn * STEP)}; }
+const rv::PlaneModel *Farthest(const rv::World &w, bool rises); ///< On sale now, without or with a rotor. Null: none, or no limit in this game.
 int TurnOf(Vec2 way);                      ///< The nearest of the 24.
 Button Pictured(int32_t id, const Ask &ask, size_t filter, int value, bool now, const char *picture, const char *icon, std::string text, std::string tip); ///< One choice of a small window.
 void KeyOn(Button &button, const Ask &ask, Deed deed); ///< Writes its key on it. Bench::Key() finds the button by that.

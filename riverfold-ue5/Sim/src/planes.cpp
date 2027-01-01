@@ -177,6 +177,7 @@ int Planes::PlaceFor(const Plane &s, const Base &b, bool hangar) const
 {
 	if (!b.plan) return !hangar && this->SlotFree(s, b.slab, 0) ? 0 : -1;
 	const int hangars = b.plan->field.hangars;
+	if (hangar) for (auto &[id, o] : this->planes) if (o.state == TrainState::InDepot && o.depot == b.slab && o.asked >= 0 && o.place < 0) return -1; // A helicopter inside waits for a door.
 	if (hangar) { for (int h = hangars - 1; h >= 0; h--) if (this->SlotFree(s, b.slab, h)) return h; return -1; }
 	const Order *o = this->OrderOf(s);
 	for (int n = 0; n < int(b.berths.size()); n++) {
@@ -273,8 +274,9 @@ void Planes::Leave(Plane &s, Scene &scene)
 	int slot = inside ? -1 : s.from >= 0 ? s.from : s.place;
 	if (inside) {
 		for (int h = plan.field.hangars - 1; h >= 0 && slot < 0; h--) if (this->SlotFree(s, b->slab, h)) slot = h;
-		/* Somebody comes in through the last door. That one may not have to wait for this one, so it asks again later. */
-		if (slot < 0) { s.asked = -1; s.field = 0; s.place = -1; return; }
+		/* Somebody comes in through the last door. Until that one stands right before it this one can still go out, and who has asked first goes first. A helicopter could rise into one that hovers there. So it waits, and nobody new gets a door before it (PlaceFor). */
+		if (slot < 0 && rises) { if (s.asked < 0) s.asked = tick; s.field = 0; s.place = -1; return; }
+		if (slot < 0) for (slot = plan.field.hangars - 1; slot > 0 && !this->Free(s, plan, PushOf(plan, slot));) slot--;
 	}
 	if (rises && !inside && slot >= plan.field.hangars) { s.phase = Phase::Rising; s.from = slot; s.place = -1; s.asked = -1; return; }
 	/* Not into a long row before the runway: those who landed would have to stand behind it, while the stands that are kept for them are empty. */

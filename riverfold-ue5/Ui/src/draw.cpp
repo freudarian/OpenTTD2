@@ -730,7 +730,7 @@ static Sheet DrawPanel(const World &w, const Ask &given)
 		const int now = Or(ask, L_SORT, 0);
 		for (int i = 0; i < int(Rail::COUNT); i++) { const RailSpec &s = SpecOf(Rail(i)); kinds.push_back(Grey(Pictured(100 + i, ask, L_SORT, i, i == now, PICTURES[i], ICONS[i], s.name, s.kmh ? "Up to " + std::to_string(s.kmh) + " km/h" : "Only bends and slopes hold trains up"), i ? NotYet(s.from, year) : "")); }
 	} else if (tab == 1) {
-		static const char *const PICTURES[] = {"RoadStreet", "RoadCountry", "RoadAvenue", "RoadHighway", "RoadTramway", "RoadFootpath", "RoadCyclepath"}, *const ICONS[] = {"Street", "Country", "Avenue", "Highway", "TramRails", "Footpath", "Cycleway"};
+		static const char *const PICTURES[] = {"RoadStreet", "RoadCountry", "RoadAvenue", "RoadHighway", "RoadTramway", "RoadFootpath", "RoadCyclepath", "RoadLane"}, *const ICONS[] = {"Street", "Country", "Avenue", "Highway", "TramRails", "Footpath", "Cycleway", "Lane"};
 		const int now = std::max(0, Or(ask, L_SORT, 0));
 		for (int i = 0; i < int(RoadKind::COUNT); i++) if (RoadKind(i) != RoadKind::Tramway) {
 			const RoadSpec &s = SpecOf(RoadKind(i));
@@ -742,7 +742,7 @@ static Sheet DrawPanel(const World &w, const Ask &given)
 		kinds.push_back(Grey(Pictured(100, ask, L_SORT, 0, now == 0, "RoadTramway", "TramRails", "Tram track", "Only for trams, on grass"), no));
 		kinds.push_back(Grey(Pictured(101, ask, L_SORT, 1, now == 1, "RoadStreet", "Street", "Street with rails", "Trams and other traffic together"), no));
 	}
-	if (!kinds.empty()) { KeyNext(kinds, ask, Deed::NextKind); if (mode != Mode::Bridge) parts.push_back(Group("Kind", std::move(kinds))); }
+	if (!kinds.empty()) { KeyNext(kinds, ask, Deed::NextKind); if (mode != Mode::Bridge || tab == 1) parts.push_back(Group("Kind", std::move(kinds))); } // The bar has the kind of track.
 	if (mode == Mode::Bridge) parts.push_back(Bridges(ask, year, false, true));
 
 	if (mode == Mode::Whole) {
@@ -793,7 +793,7 @@ static Sheet DrawPanel(const World &w, const Ask &given)
 	std::vector<std::string> help;
 	switch (mode) {
 		case Mode::Free: help = {"Click where it begins, and then for each next point. It joins what is there by itself.", "Hold the button at a point and pull to choose its direction. The right button ends the line."}; if (tab == 3) help.push_back("Locks and aqueducts come by themselves where the land rises or falls."); break;
-		case Mode::Bridge: help = {"Click on one side, and then on the other.", "Bridges also come by themselves while you draw."}; break;
+		case Mode::Bridge: help = {"Click on one side, and then on the other. It goes over the roads and tracks in between.", "Bridges also come by themselves while you draw."}; break;
 		case Mode::Tunnel: help = {"Click at the foot of a slope, or at the end of your road or track in front of a hill.", "The game finds the other side, and shows it before you click."}; break;
 		case Mode::Second: help = {"Click on your track where the second one begins, and then where it ends."}; break;
 		case Mode::Whole: help = {"Click where it begins, and then where it ends. The game finds the way.", "Pull the line to lead it over another place. A click on such a point takes it away again.", "An end on a track or a road joins it. Nothing is built before you choose Build it."}; break;

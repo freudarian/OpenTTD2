@@ -373,18 +373,39 @@ void ConfettiPiece(Shape &s) { constexpr int N = 6; auto p = [](int i, double y,
 
 /* ---- Statue and waypoints. ---- */
 
-/** The owner of a company, who points to where the rails go. It looks along x and is 4.9 m high. */
-void OwnerStatue(Shape &s)
+/** The same person in the toy world: of painted wood, with a key in its back. */
+void ToyOwner(Shape &s)
 {
+	WorldPlinth(s, 3);
+	const Placed up(s, s.at.Moved({0, 0, 2.10}));
+	const Paint wood = Made(Surface::Plain, 0xF4C79A, .45), dark = Made(Surface::Plain, 0x2C3550, .4), white = Made(Surface::Plain, 0xFFF8EA, .4);
+	for (double k : {1.0, -1.0}) { s.Blob({.07, k * .15, .08}, {.22, .12, .10}, 14, dark); s.Bar({0, k * .15, .1}, {0, k * .15, .85}, .115, .125, 16, white); }
+	s.Lathe({0, 0, .80}, {{0, 0}, {.30, 0}, {.33, .06}, {.33, .12}, {.30, .16}, {.29, .80}, {.33, .90}, {.27, 1.02}, {.10, 1.06}, {0, 1.06}}, 26, Flat); s.Lathe({0, 0, 1.18}, {{.303, 0}, {.315, .02}, {.315, .08}, {.300, .10}}, 26, ToyPaint(2));
+	for (int i = 0; i < 3; i++) s.Blob({.29, 0, 1.08 + (i ? .14 + i * .14 : 0)}, {.03, .045, .045}, 10, ToyPaint(2));
+	const V3 point[] = {{0, -.32, 1.72}, {.35, -.42, 1.80}, {.72, -.44, 1.98}}, hold[] = {{0, .32, 1.72}, {.04, .44, 1.45}, {.16, .42, 1.18}};
+	s.Tube(point, .10, .085, 14, Flat); s.Tube(hold, .10, .085, 14, Flat); s.Blob({.80, -.44, 2.02}, {.11, .10, .10}, 14, white); s.Blob({.19, .42, 1.10}, {.10, .10, .11}, 14, white);
+	s.Blob({0, 0, 2.12}, {.27, .27, .28}, 24, wood); s.Blob({.27, 0, 2.11}, {.05, .045, .045}, 10, ToyPaint(0));
+	for (double k : {1.0, -1.0}) { s.Blob({.245, k * .095, 2.17}, {.025, .03, .045}, 10, dark); s.Blob({.225, k * .155, 2.06}, {.03, .05, .04}, 10, Made(Surface::Plain, 0xF08C7C, .5)); }
+	s.Lathe({0, 0, 2.30}, {{0, -.02}, {.36, -.02}, {.37, .02}, {.235, .04}, {.215, .42}, {.235, .46}, {.22, .48}, {0, .48}}, 26, dark); s.Lathe({0, 0, 2.34}, {{.236, 0}, {.245, .02}, {.24, .09}, {.23, .10}}, 26, ToyPaint(2));
+	/* The key. */
+	s.Bar({-.30, 0, 1.42}, {-.58, 0, 1.42}, .035, .035, 10, Gilt);
+	for (double k : {1.0, -1.0}) { V3 ring[13]; for (int i = 0; i < 13; i++) { const double a = i * Pi / 6; ring[i] = {-.60, k * .16 + .13 * std::cos(a), 1.42 + .13 * std::sin(a)}; } s.Tube(ring, .035, .035, 8, Gilt); }
+}
+/** The owner of a company, who points to where the rails go. It looks along x and is 4.9 m high. */
+void OwnerStatue(Shape &s, int world = -1)
+{
+	if (world == 3) { ToyOwner(s); return; }
+	if (world >= 0) WorldPlinth(s, world); else
 	{ const Placed turned(s, s.at.Turned(Pi / 8)); // A flat side to the front.
 	s.Lathe({0, 0, -.4}, {{1.55, 0}, {1.55, .55}, {1.50, .60}, {1.25, .60}, {1.25, .78}, {1.20, .82}, {0, .82}}, 8, Limestone);
 	s.Lathe({0, 0, .42}, {{.95, 0}, {.95, .18}, {.80, .28}, {.76, 1.35}, {.92, 1.48}, {.92, 1.62}, {.70, 1.68}, {0, 1.68}}, 8, Made(Surface::Stone, 0xCFC3B0, .8)); }
-	s.Box({.66, -.30, .80}, {.76, .30, 1.50}, Gilt, .02); s.Box({.755, -.25, .86}, {.77, .25, 1.44}, Flat, .008); { const Placed p(s, FaceForward(s.at.Moved({.77, 0, 1.22}))); s.Lathe({0, 0, 0}, {{.13, 0}, {.13, .012}, {.09, .016}, {.09, .006}, {0, .006}}, 20, Gilt); } for (int i = 0; i < 2; i++) s.Box({.77, -.17 + i * .04, .98 - i * .07}, {.78, .17 - i * .04, 1.01 - i * .07}, Gilt, .003);
+	{ const Placed front(s, s.at.Moved({world == 0 ? .23 : world == 1 ? .06 : world == 2 ? .08 : 0, 0, 0}));
+	s.Box({.66, -.30, .80}, {.76, .30, 1.50}, Gilt, .02); s.Box({.755, -.25, .86}, {.77, .25, 1.44}, Flat, .008); { const Placed p(s, FaceForward(s.at.Moved({.77, 0, 1.22}))); s.Lathe({0, 0, 0}, {{.13, 0}, {.13, .012}, {.09, .016}, {.09, .006}, {0, .006}}, 20, Gilt); } for (int i = 0; i < 2; i++) s.Box({.77, -.17 + i * .04, .98 - i * .07}, {.78, .17 - i * .04, 1.01 - i * .07}, Gilt, .003); }
 	const Placed up(s, s.at.Moved({0, 0, 2.10}));
 	/* Shoes, legs and a long coat that blows back. */
 	for (double k : {1.0, -1.0}) { const double x = k > 0 ? .20 : -.14; s.Blob({x + .07, k * .14, .06}, {.19, .085, .08}, 14, Bronze); const V3 leg[] = {{x, k * .14, .08}, {x * .8 + .03, k * .14, .55}, {0, k * .11, 1.05}}; s.Tube(leg, .085, .13, 14, Bronze); }
 	s.Lathe({0, 0, .72}, {{.36, 0}, {.30, .28}, {.235, .55}, {.27, .85}, {.28, .98}, {.17, 1.10}, {.10, 1.16}, {0, 1.16}}, 24, Bronze);
-	for (int i = 0; i < 5; i++) s.Beam({-.12 - i * .02, -.22 + i * .11, 1.3}, {-.52 - .05 * (i % 2), -.30 + i * .15, .58 + .05 * (i % 2)}, {0, 1, 0}, .15, .05, Bronze, .02);
+	if (world <= 1) for (int i = 0; i < 5; i++) s.Beam({-.12 - i * .02, -.22 + i * .11, 1.3}, {-.52 - .05 * (i % 2), -.30 + i * .15, .58 + .05 * (i % 2)}, {0, 1, 0}, .15, .05, Bronze, .02);
 	for (int i = 0; i < 4; i++) s.Blob({.255 - .01 * i, 0, 1.15 + i * .14}, {.02, .022, .022}, 8, Gilt);
 	const V3 point[] = {{.0, -.27, 1.72}, {.22, -.40, 1.66}, {.55, -.44, 1.80}, {.86, -.42, 1.96}}, hold[] = {{0, .27, 1.72}, {-.02, .42, 1.45}, {.14, .36, 1.22}, {.30, .24, 1.24}};
 	s.Tube(point, .095, .06, 12, Bronze); s.Tube(hold, .095, .06, 12, Bronze); s.Blob({.92, -.42, 1.99}, {.07, .05, .05}, 10, Bronze); s.Bar({.94, -.42, 2.0}, {1.07, -.42, 2.05}, .018, .014, 7, Bronze);
@@ -392,6 +413,18 @@ void OwnerStatue(Shape &s)
 	s.Bar({.10, .10, 1.24}, {.46, .42, 1.28}, .055, .055, 12, Gilt);
 	s.Blob({.02, 0, 2.05}, {.135, .12, .165}, 20, Bronze); s.Blob({.155, 0, 2.04}, {.035, .025, .035}, 10, Bronze); s.Blob({.08, 0, 1.93}, {.075, .07, .05}, 12, Bronze); s.Blob({-.05, 0, 2.02}, {.125, .135, .14}, 16, Bronze.Times(.9));
 	for (double k : {1.0, -1.0}) s.Blob({.135, k * .045, 1.99}, {.03, .05, .02}, 10, Bronze.Times(.9));
+	if (world == 0) {
+		/* A fur hat with flaps, a fur collar and the edge of a fur coat. */
+		s.Lathe({0, 0, 2.10}, {{.17, 0}, {.215, .04}, {.225, .12}, {.20, .22}, {.13, .29}, {0, .31}}, 18, Bronze.Times(.8)); s.Blob({.12, 0, 2.20}, {.10, .15, .08}, 12, Bronze.Times(.9));
+		for (double k : {1.0, -1.0}) s.Blob({-.01, k * .145, 2.02}, {.075, .05, .14}, 10, Bronze.Times(.8));
+		for (int i = 0; i < 10; i++) { const double a = i * Pi / 5; s.Blob({.15 * std::cos(a), .19 * std::sin(a), 1.82}, {.09, .09, .075}, 8, Bronze.Times(.8)); }
+		s.Lathe({0, 0, .70}, {{.34, 0}, {.40, .03}, {.41, .09}, {.37, .14}, {.33, .15}}, 20, Bronze.Times(.8));
+	} else if (world == 1 || world == 2) {
+		/* A wide hat against the sun, of cloth or of straw, and a cloth around the neck. */
+		const Placed p(s, s.at.Moved({0, 0, 2.15}).Tipped(-.08)); const double wide = world == 1 ? .40 : .34;
+		s.Lathe({0, 0, 0}, {{0, -.01}, {wide, world == 1 ? -.05 : .02}, {wide + .01, world == 1 ? -.03 : .04}, {.17, .03}, {.155, .14}, {.12, .20}, {0, .21}}, 26, world == 1 ? Bronze : Gilt); s.Lathe({0, 0, .03}, {{.172, 0}, {.175, .01}, {.168, .05}, {.16, .06}}, 24, Flat);
+		const V3 neck[] = {{.12, 0, -.34}, {.0, .15, -.30}, {-.13, 0, -.27}, {.0, -.15, -.30}, {.12, 0, -.34}}; s.Tube(neck, .05, .05, 8, Flat);
+	} else
 	{ const Placed p(s, s.at.Moved({.0, 0, 2.16}).Tipped(-.10)); s.Lathe({0, 0, 0}, {{0, -.01}, {.24, -.02}, {.25, .01}, {.15, .03}, {.145, .28}, {.16, .33}, {.15, .35}, {0, .35}}, 26, Bronze); s.Lathe({0, 0, .03}, {{.15, 0}, {.158, .01}, {.156, .06}, {.148, .07}}, 26, Gilt); }
 	/* A small engine at the feet. */
 	const Placed e(s, s.at.Moved({.36, .34, 0}).Turned(-.35)); s.Box({-.25, -.08, .06}, {.22, .08, .12}, Gilt, .008); s.Bar({-.08, 0, .19}, {.20, 0, .19}, .068, .068, 14, Gilt); s.Box({-.25, -.085, .11}, {-.08, .085, .33}, Gilt, .01); s.Box({-.28, -.10, .33}, {-.05, .10, .35}, Gilt, .006); s.Bar({.13, 0, .24}, {.13, 0, .36}, .022, .03, 10, Gilt); for (double k : {1.0, -1.0}) for (int i = 0; i < 3; i++) { const Placed w(s, AlongY(s.at.Moved({-.17 + i * .15, k * .085, .055}))); s.Lathe({0, 0, -.012}, {{0, 0}, {.055, 0}, {.055, .024}, {0, .024}}, 14, Gilt); }
@@ -510,6 +543,7 @@ void MakeBuild(Shape &s, int i)
 		case piece::FLOWER_ARCH: FlowerArch(s); break;
 		case piece::CONFETTO: ConfettiPiece(s); break;
 		case piece::OWNER_STATUE: OwnerStatue(s); break;
+		case piece::OWNER_STATUE_COLD: case piece::OWNER_STATUE_DESERT: case piece::OWNER_STATUE_RAIN: case piece::OWNER_STATUE_TOY: OwnerStatue(s, i - piece::OWNER_STATUE_COLD); break;
 		case piece::STATUE_BED: StatueBed(s); break;
 		case piece::WAY_BOARD: WayBoard(s); break;
 		case piece::WAY_HUT: WayHut(s); break;

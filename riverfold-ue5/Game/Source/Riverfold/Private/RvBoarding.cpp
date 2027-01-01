@@ -12,7 +12,6 @@ struct FRvBoarding
 	{
 		float Fill = 0;                       ///< So much of the load is shown already.
 		int32 Count = 0;                      ///< People who came or went since it stands here.
-		double Free[2] = {0, 0};              ///< When the next one can go through each door.
 		double Busy = -1e9;                   ///< When goods were moved last.
 		bool bLoads = false, bSeen = false;
 		art::Errand Work;                     ///< Who carries them.
@@ -20,6 +19,7 @@ struct FRvBoarding
 	struct FWalk { art::Errand Way; uint32 Vehicle = 0; bool bIn = false; };
 	struct FSite { art::PlatformSite Site; art::WaitArt Room; };
 	TMap<uint64, FHold> Holds;                ///< Vehicle << 8 | wagon.
+	TMap<uint64, double> Free;                ///< When the next one can go through a door: the same << 1 | door. Of wagons beyond the platform people come to the doors of others.
 	TArray<FWalk> Walks;
 	double Last = 0;                          ///< Now, one frame ago.
 	LayoutPtr Stops;                          ///< Sites are right for these.
@@ -55,7 +55,7 @@ void ARvWorld::UpdateBoarding(double Now)
 	int32 Porters = 0;
 	for (auto& [Key, H] : Is.Holds) H.bSeen = false;
 
-	/* What changed in one wagon or bus. Way(seed, door, on board): the way of one person through one of so many Doors, and Carry(seed): from the vehicle to the goods. Both are empty when there is none. */
+	/* What changed in one wagon or bus. Way(seed, door, on board): the way of one person through one of so many Doors, where door << 1 | 0 or 1 of a wagon may become that of another wagon, and Carry(seed): from the vehicle to the goods. Both are empty when there is none. */
 	auto Changed = [&](uint32 Id, int32 Car, Cargo Kind, float Fill, const FVector& Top, int32 Doors, auto&& Way, auto&& Carry) {
 		if (Kind == NOTHING) return;
 		const art::Goods Look = art::Goods(SpecOf(Kind).look);
@@ -69,16 +69,19 @@ void ARvWorld::UpdateBoarding(double Now)
 			/* One for the first few, and then one for each part. */
 			if (!bPeople || FMath::Abs(More) < (H->Count ? SHARE : 0.01f)) return;
 			H->Fill = FMath::Abs(More) < SHARE ? Fill : H->Fill + (More > 0 ? SHARE : -SHARE);
-			const int32 Door = H->Count % Doors;
-			const double Begun = FMath::Max(Now + 0.7, H->Free[Door]); // The door opens first.
+			uint64 Gate = Key << 1 | uint64(H->Count % Doors);
 			const uint64 Seed = SeedOf(Id, Car, ++H->Count);
-			if (Is.Walks.Num() >= Most || Begun > Now + 12) return;
+			if (Is.Walks.Num() >= Most) return;
 			FRvBoarding::FWalk W;
-			W.Vehicle = Id; W.bIn = More > 0; W.Way.begun = Begun; W.Way.seed = Seed;
-			W.Way.line = Way(Seed, Door, W.bIn);
+			W.Vehicle = Id; W.bIn = More > 0; W.Way.seed = Seed;
+			W.Way.line = Way(Seed, Gate, W.bIn);
 			if (W.Way.line.size() < 2) return;
-			H->Free[Door] = Begun + 0.9;
-			if (FCarDoor* D = CarDoors.Find(Key))
+			double& Free = Is.Free.FindOrAdd(Gate);
+			const double Begun = FMath::Max(Now + 0.7, Free); // The door opens first.
+			if (Begun > Now + 12) return;
+			W.Way.begun = Begun;
+			Free = Begun + 0.9;
+			if (FCarDoor* D = CarDoors.Find(Gate >> 1))
 			{
 				double Long = 2;
 				if (W.bIn) for (size_t i = 1; i < W.Way.line.size(); i++) Long += art::Len(W.Way.line[i] - W.Way.line[i - 1]);
@@ -119,10 +122,10 @@ void ARvWorld::UpdateBoarding(double Now)
 		for (int32 c = 0; c < T.Cars.Num(); c++)
 		{
 			const FRvCarView& C = T.Cars[c];
-			const FVector Mid = (C.Front + C.Back) / 2, Along = (C.Front - C.Back).GetSafeNormal();
+			const FVector Mid = (C.Front + C.Back) / 2;
 			if (!C.bShown || FVector::DistSquared(Mid, ViewPoint) > FMath::Square(REACH)) continue;
 			/* The platform beside a door, the place along it and the side of the track. With one on both sides everybody takes the one that the number of the wagon says. */
-			auto Beside = [&](const FVector& P, double& S, bool& bRight) -> const Slab* {
+			auto Beside = [&](const FVector& P, int32 Car, double& S, bool& bRight) -> const Slab* {
 				const Slab* Best = nullptr;
 				for (const auto& [Id, L] : Moment->Layout->slabs)
 				{
@@ -135,7 +138,7 @@ void ARvWorld::UpdateBoarding(double Now)
 					const Vec2 Dir = L.Direction(At);
 					const double X = (Q - L.At(At).XY()).Dot({Dir.y, -Dir.x}), Gap = FMath::Abs(X) - L.width / 2;
 					if (On < 3 || On > Long - 3 || Gap < 0.4 || Gap > 3 || !(X > 0 ? L.right : L.left)) continue;
-					if (Best && c % 2) continue;
+					if (Best && Car % 2) continue;
 					Best = &L; S = On; bRight = X > 0;
 				}
 				return Best;
@@ -148,22 +151,36 @@ void ARvWorld::UpdateBoarding(double Now)
 			const int32 Drawn = FMath::Min<int32>(RvDrawn(Good::Train, C.Model), int32(art::Car::End) - 1);
 			const std::vector<art::CarDoor> Doors = art::DoorsOf(art::Car(Drawn));
 			Changed(T.Id, c, Cargo(C.Cargo), C.Fill, Mid + FVector(0, 0, 3), FMath::Clamp(int32(Doors.size()), 1, 2),
-				[&](uint64 Seed, int32 Door, bool bIn) -> std::vector<art::V3> {
+				[&](uint64 Seed, uint64& Gate, bool bIn) -> std::vector<art::V3> {
+					/* A door beyond the end of the platform: people walk through the train to the nearest one beside it. */
 					double S = 0; bool bRight = false;
-					const FVector P = Mid + Along * (Doors.empty() ? 0 : Doors[Door].x * (RvLooksBack(T, c) ? -1 : 1));
-					const Slab* L = Beside(P, S, bRight);
-					if (!L) return {};
-					if (bCarDoors)
+					const Slab* L = nullptr;
+					for (int32 k = 0; k < T.Cars.Num() * 2 && !L; k++)
 					{
-						const Vec3 On = L->At(S);
-						CarDoors.FindOrAdd(uint64(T.Id) << 8 | uint8(c)).bLeft = (On.y - P.Y) * Along.X - (On.x - P.X) * Along.Y > 0;
+						const int32 i = k % 2 ? c - (k + 1) / 2 : c + k / 2;
+						if (!T.Cars.IsValidIndex(i) || !T.Cars[i].bShown || (i != c && T.Cars[i].Cargo != C.Cargo)) continue;
+						const FRvCarView& Other = T.Cars[i];
+						const std::vector<art::CarDoor> Has = i == c ? Doors : art::DoorsOf(art::Car(FMath::Min<int32>(RvDrawn(Good::Train, Other.Model), int32(art::Car::End) - 1)));
+						const FVector Way = (Other.Front - Other.Back).GetSafeNormal();
+						for (int32 d = 0; d < FMath::Clamp(int32(Has.size()), i == c ? 1 : 0, 2) && !L; d++)
+						{
+							const int32 Door = Has.size() > 1 ? (d + int32(Gate & 1)) % 2 : 0;
+							const FVector P = (Other.Front + Other.Back) / 2 + Way * (Has.empty() ? 0 : Has[Door].x * (RvLooksBack(T, i) ? -1 : 1));
+							L = Beside(P, i, S, bRight);
+							if (!L) continue;
+							Gate = (uint64(T.Id) << 8 | uint8(i)) << 1 | uint64(Door);
+							if (!bCarDoors) continue;
+							const Vec3 On = L->At(S);
+							CarDoors.FindOrAdd(Gate >> 1).bLeft = (On.y - P.Y) * Way.X - (On.x - P.X) * Way.Y > 0;
+						}
 					}
+					if (!L) return {};
 					const FRvBoarding::FSite& At = SiteOf(*L);
-					return bIn ? art::WayToTrain(At.Site, S, bRight, Seed) : art::WayOffTrain(At.Site, At.Room, L->hall, S, bRight, Seed);
+					return bIn ? art::WayToTrain(At.Site, S, bRight, Seed) : art::WayOffTrain(At.Site, At.Room, L->hall_way != 0 ? -1 : L->hall, S, bRight, Seed);
 				},
 				[&](uint64 Seed) -> std::vector<art::V3> {
 					double S = 0; bool bRight = false;
-					const Slab* L = Beside(Mid, S, bRight);
+					const Slab* L = Beside(Mid, c, S, bRight);
 					if (!L) return {};
 					const FRvBoarding::FSite& At = SiteOf(*L);
 					return art::WayOfGoods(At.Site, At.Room, S, bRight, Seed);
@@ -196,7 +213,8 @@ void ARvWorld::UpdateBoarding(double Now)
 			return false;
 		};
 		Changed(V.Id, 0, Cargo(V.Cargo), V.Fill, Back + Dir * 2 + FVector(0, 0, 2.4), 2,
-			[&](uint64 Seed, int32 Door, bool bIn) -> std::vector<art::V3> {
+			[&](uint64 Seed, uint64 Gate, bool bIn) -> std::vector<art::V3> {
+				const size_t Door = Gate & 1;
 				art::RoadArt Art;
 				Art.road = art::Road(RvDrawn(Good::Road, V.Model)); Art.turned = V.bTurned;
 				std::vector<art::V3> Holds;
@@ -250,8 +268,8 @@ void ARvWorld::UpdateBoarding(double Now)
 				if (!StopOf(Stop))
 				{
 					if (!InBay()) return {};
-					/* To the island beside the bay. */
-					const FVector Beside = Rear + FVector(Dir.Y, -Dir.X, 0) * 2.2, Far = Beside + Dir * 4;
+					/* To the island beside the bay, along the goods in its middle. */
+					const FVector Beside = Rear + FVector(Dir.Y, -Dir.X, 0) * 1.75, Far = Beside + Dir * 4;
 					return {{Rear.X, Rear.Y, Rear.Z + 0.03}, {Beside.X, Beside.Y, Rear.Z + 0.16}, {Far.X, Far.Y, Rear.Z + 0.16}};
 				}
 				const art::Frame Zero = Stop.along(0);
@@ -269,7 +287,7 @@ void ARvWorld::UpdateBoarding(double Now)
 		if (!V || S == Moment->Layout->slabs.end() || FVector::DistSquared(Deck, ViewPoint) > FMath::Square(REACH)) continue;
 		Stand.Add(G.Ship);
 		Changed(G.Ship, 0, Cargo(V->Cargo), V->Fill, Deck, 1,
-			[&](uint64 Seed, int32, bool bIn) -> std::vector<art::V3> {
+			[&](uint64 Seed, uint64, bool bIn) -> std::vector<art::V3> {
 				const FRvDock D = RvDockOf(S->second, RvPaint(1));
 				return bIn ? art::WayToShip(D.Art, D.Frame, G.Quay, G.Deck, Seed) : art::WayOffShip(D.Art, D.Frame, G.Quay, G.Deck, Seed);
 			},
@@ -291,6 +309,7 @@ void ARvWorld::UpdateBoarding(double Now)
 	}
 
 	for (auto It = Is.Holds.CreateIterator(); It; ++It) if (!It.Value().bSeen) It.RemoveCurrent();
+	for (auto It = Is.Free.CreateIterator(); It; ++It) if (It.Value() < Now) It.RemoveCurrent();
 	for (int32 i = Is.Walks.Num() - 1; i >= 0; i--)
 	{
 		FRvBoarding::FWalk& W = Is.Walks[i];

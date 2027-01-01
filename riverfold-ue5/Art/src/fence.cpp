@@ -56,7 +56,7 @@ int RowTree(Clime clime, bool dry, bool city, int pick)
 		case Clime::Cold: return pick % 3 ? piece::BIRCH : piece::SPRUCE;
 		case Clime::Hot: return dry ? (pick % 2 ? piece::ACACIA : piece::PALM) : piece::PALM;
 		case Clime::Toy: return pick % 2 ? piece::LOLLY : piece::CONE;
-		default: { constexpr int out[] = {piece::POPLAR, piece::OAK, piece::BIRCH, piece::APPLE}, in[] = {piece::OAK, piece::BEECH, piece::POPLAR, piece::BEECH}; return (city ? in : out)[pick % 4]; }
+		default: { constexpr int out[] = {piece::POPLAR, piece::OAK, piece::BIRCH, piece::APPLE}, in[] = {piece::OAK, piece::BEECH, piece::OAK, piece::BEECH}; return (city ? in : out)[pick % 4]; }
 	}
 }
 

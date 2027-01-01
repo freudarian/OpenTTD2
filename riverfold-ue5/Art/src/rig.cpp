@@ -120,6 +120,34 @@ WorksLook BuildRig(const RigArt &rig, const Frame &f)
 		for (double y : {-6.0, 6.0}) Add(s, piece::RIG_ARM, line.Moved({-2.1, y, 0}), rig.company);
 		Add(s, piece::RIG_STAIR, f.Moved({-7.5, k * HY, 0}).Turned(k > 0 ? 0 : Pi), yellow);
 	}
+	/* Who works on the deck: ways along it where nothing stands, and a few people at their places. */
+	auto clear = [&](double x, double y) {
+		if (std::abs(x) > HX - 1 || std::abs(y) > HY - 1 || !free(x, y, .8, .8)) return false;
+		for (const Placement &p : s) {
+			if (p.piece == piece::RIG_DECK || p.piece == piece::RIG_EDGE || p.piece == piece::GULL) continue;
+			const V3 d = f.At({x, y, 0}) - p.frame.o;
+			if (std::abs(d.z) < 2 && std::abs(Dot(d, p.frame.x)) < (p.piece == piece::RIG_PIPES ? 5.8 : p.piece == piece::CONTAINER ? 4.0 : 1.3) && std::abs(Dot(d, p.frame.y)) < (p.piece == piece::CONTAINER ? 2.2 : 1.4)) return false;
+		}
+		return true;
+	};
+	for (bool across : {false, true}) for (double side = -(across ? HX : HY) + 2.6; side < (across ? HX : HY) && out.ways.size() < 4; side += .7) {
+		WorksWay way, best;
+		const double end = across ? HY : HX;
+		for (double t = -end; t <= end + 2; t += 2) {
+			if (const double x = across ? side : t, y = across ? t : side; t <= end && clear(x, y)) { way.line.push_back(f.At({x, y, 0})); continue; }
+			if (way.line.size() > best.line.size()) best = way;
+			way.line.clear();
+		}
+		if (best.line.size() < 6) continue;
+		out.ways.push_back(std::move(best));
+		side += 6;
+	}
+	constexpr Doing DOING[] = {Doing::Hammer, Doing::Sweep, Doing::Look, Doing::Point, Doing::Sweep};
+	for (int i = 0; i < 80 && out.crew.size() < std::size(DOING); i++) {
+		const double x = r.Around(HX - 2), y = r.Around(HY - 2), yaw = r.In(0, 2 * Pi);
+		const Frame at = f.Moved({x, y, 0}).Turned(yaw);
+		if (clear(x, y) && std::ranges::none_of(out.crew, [&](const Crew &c) { return Len(c.at.o - at.o) < 6; })) out.crew.push_back({at, DOING[out.crew.size()]});
+	}
 	return out;
 }
 

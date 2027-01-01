@@ -61,6 +61,7 @@ static std::shared_ptr<const Ground> Moment(const World &w, const Hand &h, const
 		bool one = false;
 		for (const rv::ShipModel &m : rv::ShipModels()) if (OnSale(m, g->year, g->climate) && !g->seas.contains(m.size) && (w.Fleet()->HasSea(m.size) || !one)) { one |= !w.Fleet()->HasSea(m.size); g->seas[m.size] = w.Fleet()->SeaFor(m.size); }
 	}
+	if (h.ask.window == Window::PlaceAirport) if (const PlaneModel *m = Farthest(w, h.ask.tab == 1)) g->flight = m->range;
 	if (h.ask.window == Window::Points) for (auto &[id, x] : w.Air()->points) if (x.company == h.ask.company) g->air[id] = x;
 	if (h.ask.window == Window::AddOrders) ClickOrder(w, h, g->ready);
 	const char *asked = h.ask.kind == 1 && kit.window >= Window::Draw ? "demolishing" : kit.council;

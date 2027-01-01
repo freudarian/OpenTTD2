@@ -1,5 +1,6 @@
 // Riverfold: the rules for houses of the dry south: blocks with flat roofs, terraces and shade. Runs in the game.
 #include "rvart/adobe.h"
+#include "rvart/yard.h"
 #include "rvart/safe.h"
 #include "rvart/industry.h"
 #include <algorithm>
@@ -169,6 +170,8 @@ TownLook BuildHut(const TownArt &a)
 	const double bay = wide / bays, k = bay / HUT_BAY;
 	/* Posts under the house. Between them it is open, for the water and the air. */
 	for (int i = 0; i <= bays; i++) for (double x : {x0 + .12, (x0 + x1) / 2, x1 - .12}) add(piece::HUT_POST, {x, std::clamp(y0 + i * bay, y0 + .1, y1 - .1), -down}, 0, Rgb(0xB79A78), {1.3, 1.3, down + lift});
+	/* Grass and vines climb up from the land, past the open space under the house. */
+	std::array<WallFoot, 4> feet;
 	for (int floor = 0; floor < floors; floor++) {
 		const double z = lift + floor * HUT_FLOOR;
 		for (int side = 0; side < 4; side++) {
@@ -177,15 +180,24 @@ TownLook BuildHut(const TownArt &a)
 			const V3 at = side == 0 ? V3{x1, (y0 + y1) / 2, z} : side == 1 ? V3{(x0 + x1) / 2, y1, z} : side == 2 ? V3{x0, (y0 + y1) / 2, z} : V3{(x0 + x1) / 2, y0, z}, along{-std::sin(yaw), std::cos(yaw), 0};
 			const int count = side % 2 == 0 ? bays : std::max(1, static_cast<int>(std::lround(whole / HUT_BAY)));
 			const double w = whole / count;
+			feet[side].at = a.frame.Moved({at.x, at.y, 0}).Turned(yaw); feet[side].half = whole / 2; feet[side].high = z + HUT_FLOOR;
 			for (int i = 0; i < count; i++) {
 				int what = !shut && r.Chance(side == 0 ? .85 : side == 2 ? .55 : .5) ? piece::HUT_WINDOW : piece::HUT_BLANK;
 				if (side == 0 && floor == 0) what = i == door ? piece::HUT_DOOR : shop ? piece::HUT_SHOP : what;
 				else if (side == 0 && i == door && deck > 0) what = piece::HUT_DOOR;
+				if (what != piece::HUT_BLANK) feet[side].gaps.push_back({(i + .5) * w - whole / 2, .8, z + .5, z + 2.6});
 				if (what == piece::HUT_BLANK && i > 0 && Wider(out.still, w)) continue;
 				add(what, at + along * ((i + .5) * w - whole / 2), yaw, wall, {1, w / HUT_BAY, 1});
 			}
 		}
 		if (deck > 0) for (int i = 0; i < bays; i++) add(floor == 0 && (i == door || shop) ? piece::HUT_DECK_OPEN : piece::HUT_DECK, {x1, y0 + (i + .5) * bay, z}, 0, frame, {1, k, 1});
+	}
+	if (a.grass + a.vines > 0) for (int side = 0; side < 4; side++) {
+		WallFoot &foot = feet[side];
+		if ((side == 1 && a.right) || (side == 3 && a.left)) continue;
+		if (side == 0) { foot.at = foot.at.Moved({deck, 0, 0}); foot.gaps = {{(door + .5) * bay - wide / 2, 1, -9, 9}}; } // Below the veranda, beside the steps.
+		foot.ground = [&a, f = foot.at](double y) { const V3 d = f.Moved({.1, y, 0}).o - a.frame.o; return a.ground ? a.ground(Dot(d, a.frame.x), Dot(d, a.frame.y)) : 0.; };
+		Overgrow(out.still, foot, a.grass, side == 0 && deck > 0 ? 0 : a.vines, a.seed * 16 + side);
 	}
 	const double top = lift + floors * HUT_FLOOR;
 	for (double x : {x0, x1}) for (double y : {y0, y1}) add(piece::HUT_POST, {x, y, lift}, 0, frame, {1, 1, top - lift});

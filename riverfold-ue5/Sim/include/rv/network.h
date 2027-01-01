@@ -84,7 +84,7 @@ double TrackSpeed(Rail rail, double curve);
 bool Carries(Rail track, Rail needs);
 
 /** Kinds of roads. Town streets are what towns build. */
-enum class RoadKind : uint8_t { Street, Country, Avenue, Highway, Tramway, Footpath, Cyclepath, COUNT };
+enum class RoadKind : uint8_t { Street, Country, Avenue, Highway, Tramway, Footpath, Cyclepath, Lane, COUNT };
 struct RoadSpec {
 	const char *name;
 	int32_t from;            ///< Year.
@@ -98,10 +98,10 @@ struct RoadSpec {
 	bool cars;               ///< Everybody may drive here. Otherwise only trams.
 	double kerb;             ///< Height of what lies beside the asphalt.
 	bool path;               ///< For people on foot or on a bicycle. No vehicle comes here.
-	bool Paved() const { return this->kerb > 0.1; } ///< With pavements. Otherwise verges of grass or gravel.
+	bool Paved() const { return this->kerb > 0.1 || (this->cars && this->kmh <= 30); } ///< With pavements, or a lane that is paved from wall to wall. Otherwise verges of grass or gravel.
 };
 const RoadSpec &SpecOf(RoadKind road);
-inline bool HasDoors(RoadKind road) { return road < RoadKind::Highway; } ///< Houses, yards and stops can stand beside it.
+inline bool HasDoors(RoadKind road) { return road < RoadKind::Highway || road == RoadKind::Lane; } ///< Houses, yards and stops can stand beside it.
 
 /* Canals. A ship of 11 m wide that lies 3.5 m deep fits, see Docs/canals.md. */
 constexpr double CANAL_HALF = 10, CANAL_DEPTH = 4; ///< Metres: half the width of the water, and its depth.
@@ -314,6 +314,7 @@ inline double ClimbSpeed(double climb) { return std::clamp(26 - climb * 500, 9.0
 
 /** How far a bridge can stand out beyond its deck before it touches what is beside it. Less than 0: the bridge beside it stands out too far. @param half Half the width of its deck, see DeckHalf(). @param self An edge that does not count. */
 double RoomBeside(const Network &net, double half, const std::vector<Vec3> &line, const std::vector<uint8_t> &beds, uint32_t self = 0);
+bool SharedSide(const Network &net, const Edge &bridge, double s, bool left); ///< Another line lies on the same deck on this side, so no wall or railing stands there.
 
 inline double DeckHalf(Kind kind, RoadKind road) { return kind == Kind::Road ? RulesOf(kind, road).side : kind == Kind::Canal ? CANAL_HALF + 1.5 : 2.65; }
 
@@ -350,6 +351,7 @@ std::vector<Plan> MakePlans(const Terrain &land, const Network &net, const std::
 bool UpdateCuts(Network &net, uint32_t node); ///< Makes room for a crossing. False if a road is too short.
 bool SoundCrossing(const Network &net, uint32_t node); ///< Its surface nowhere folds over itself.
 bool OnGround(const Edge &edge, double from, double to); ///< No bridge and no tunnel between two distances.
+bool OneBed(const Network &net, uint32_t node); ///< A crossing of roads lies on the ground with all of them, or on a bridge with all.
 Corridor CorridorOf(const Edge &edge);
 Channel ChannelOf(const Edge &canal); ///< What must be dug for it.
 

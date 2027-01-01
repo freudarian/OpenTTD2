@@ -340,9 +340,279 @@ static void TestWork()
 	Check(l.states.empty(), "then it rests");
 }
 
+/* ---------------------------------------------------------------- Junctions on a bridge */
+
+static World Flat()
+{
+	MapChoices c;
+	c.seed = 5; c.width = c.depth = 4; c.empty = true; c.trees = Amount::None;
+	NewGame g;
+	g.map = MapPlan::Make(c, Threads);
+	g.settings[Setting::FirstYear] = 1960;
+	g.settings[Setting::Unlimited] = 1;
+	g.settings[Setting::Rivals] = 0;
+	g.settings[Setting::Disasters] = 0;
+	return World(g, Threads);
+}
+static Result Draw(World &w, Kind kind, RoadKind road, Vec2 a, Vec2 b, double up_a, double up_b, BridgeKind bridge = BridgeKind::Auto)
+{
+	Command c = Line(kind, a, b, up_a, up_b);
+	Draft &d = std::get<Build>(c.what).draft;
+	if (kind == Kind::Road) d.road = road;
+	d.bridge = bridge;
+	return w.Do(c, Threads);
+}
+/** The places where three or more lines meet on a bridge. */
+static std::vector<uint32_t> Decks(const World &w)
+{
+	std::vector<uint32_t> out;
+	for (const auto &n : w.Net()->nodes) {
+		if (!n || n->edges.size() < 3) continue;
+		bool all = true;
+		for (uint32_t id : n->edges) { const Edge &e = *w.Net()->GetEdge(id); all &= e.OnBridge(e.a == n->id ? 0 : e.Length()); }
+		if (all) out.push_back(n->id);
+	}
+	return out;
+}
+static std::string Shape(const World &w) { std::string s; for (const auto &e : w.Net()->edges) if (e) for (size_t i = 0; i < e->z.size(); i++) { char t[80]; std::snprintf(t, sizeof t, "%.6f %.6f %.6f %d;", e->line[i].x, e->line[i].y, e->z[i], int(e->bridge[i])); s += t; } return s; }
+
+static void TestDeck()
+{
+	const struct { const char *name; Kind kind; RoadKind road; Vec2 a, b; double up_a, up_b; } cases[] = {
+		{"a ramp of a street", Kind::Road, RoadKind::Street, {0, 0}, {60, -300}, 0, 0}, {"a level side street", Kind::Road, RoadKind::Street, {0, 0}, {60, 300}, 0, 10},
+		{"streets that cross", Kind::Road, RoadKind::Street, {60, -400}, {-60, 400}, 10, 10}, {"a street that splits", Kind::Road, RoadKind::Street, {0, 0}, {300, -150}, 0, 0},
+		{"a ramp of a highway", Kind::Road, RoadKind::Highway, {0, 0}, {60, -300}, 0, 0}, {"highways that cross", Kind::Road, RoadKind::Highway, {60, -400}, {-60, 400}, 10, 10},
+		{"a track that splits", Kind::Track, RoadKind::Street, {0, 0}, {700, -120}, 0, 0}, {"a level side track", Kind::Track, RoadKind::Street, {0, 0}, {600, 300}, 0, 10}, {"tracks that cross", Kind::Track, RoadKind::Street, {60, -400}, {-60, 400}, 10, 10}};
+	for (const auto &c : cases) {
+		World w = Flat();
+		const std::string name = c.name;
+		std::string why;
+		Result r = Draw(w, c.kind, c.road, {-400, -80}, {400, 80}, 10, 10);
+		Check(r.ok, name + ": first the bridge " + r.message);
+		const std::string before = Shape(w);
+		r = Draw(w, c.kind, c.road, c.a, c.b, c.up_a, c.up_b);
+		const auto decks = Decks(w);
+		const bool flat = c.kind == Kind::Track && c.a.x != 0; // Tracks that cross have no switch, so no node, as on the ground.
+		Check(r.ok && decks.size() == (flat ? 0 : 1) && Healthy(w, why) && SameCopy(w, why), name + " " + r.message + why, double(decks.size()));
+		if (!r.ok || decks.empty() != flat) continue;
+		if (flat) {
+			int shared = 0;
+			for (const auto &e : w.Net()->edges) if (e) for (double s = 0; s < e->Length(); s += 1) for (bool left : {false, true}) shared += SharedSide(*w.Net(), *e, s, left);
+			Check(shared > 8 && shared < 60, "  no railing stands on the other track", shared);
+			continue;
+		}
+		const Node &n = *w.Net()->GetNode(decks[0]);
+		if (c.kind == Kind::Road) {
+			RoadSurface s;
+			AddCrossing(s, *w.Net(), n.id);
+			double low = 1e9;
+			for (const Vertex &v : s.deck.vertices) low = std::min(low, double(v.p.z));
+			Check(!s.deck.indices.empty() && low < n.p.z - 1, "  it has walls and an underside", n.p.z - low);
+			Check(low < w.land.Height(n.p.x, n.p.y), "  and a pillar down to the ground", low);
+			/* A road that passes below the middle of it: no pillar stands on that. */
+			const double turn = c.b.y < c.a.y ? 1 : -1;
+			if (Draw(w, Kind::Road, RoadKind::Street, n.p.XY() + Vec2{-90, 110 * turn}, n.p.XY() + Vec2{90, -110 * turn}, 0, 0).ok) {
+				RoadSurface t;
+				AddCrossing(t, *w.Net(), n.id);
+				double near = 1e9;
+				for (const Vertex &v : t.deck.vertices) if (v.p.z < n.p.z - 5) for (const auto &e : w.Net()->edges) if (e && !e->OnBridge(0) && !e->OnBridge(e->Length())) near = std::min(near, NearestOf(*e, v.p.XY()).distance);
+				Check(near > 5, "  no pillar on a road below it", near);
+				w.Do({1, Undo{}}, Threads);
+			} else std::printf("      nothing passes below it\n");
+		} else {
+			int shared = 0, far = 0;
+			for (uint32_t id : n.edges) { const Edge &e = *w.Net()->GetEdge(id); const double near = 6, off = 250; for (bool left : {false, true}) { shared += SharedSide(*w.Net(), e, e.a == n.id ? near : e.Length() - near, left); far += e.Length() > off && SharedSide(*w.Net(), e, e.a == n.id ? off : e.Length() - off, left); } }
+			Check(shared >= 2 && far == 0, "  no railing stands between the two tracks, and further on there is one", shared);
+		}
+		/* Another kind for the bridge, but none that leaves no room for the side line. */
+		const Vec2 at = w.Net()->GetEdge(n.edges[0])->At(w.Net()->GetEdge(n.edges[0])->Length() / 2).XY();
+		const Result arch = w.Do({1, NewBridge{Mm(at.x), Mm(at.y), BridgeKind::SteelArch}}, Threads);
+		if (arch.ok) { Check(Healthy(w, why), "  an arch on one arm " + why); w.Do({1, Undo{}}, Threads); } else std::printf("      arch: %s\n", arch.message.c_str());
+		w.Do({1, Undo{}}, Threads);
+		Check(Shape(w) == before && Healthy(w, why), "  Undo mends the bridge " + why);
+		r = w.Do({1, Redo{}}, Threads);
+		Check(r.ok && Decks(w).size() == 1, "  and Redo makes it again " + r.message);
+		/* Without the side line it is a bridge without a junction again. */
+		for (bool more = true; more;) {
+			more = false;
+			for (const auto &e : w.Net()->edges) if (const Vec2 q = e ? e->path.At(e->Length() / 2) : Vec2{}; e && std::abs(q.y - q.x / 5) > 5) { r = w.Do({1, Remove{Mm(q.x), Mm(q.y)}}, Threads); more = r.ok; Check(r.ok, "  it goes away " + r.message); break; }
+		}
+		int ground = 0, meet = 0;
+		double length = 0;
+		for (const auto &e : w.Net()->edges) if (e) { length += e->Length(); for (uint8_t b : e->bridge) ground += b != uint8_t(Bed::Bridge); }
+		for (const auto &k : w.Net()->nodes) meet += k && k->edges.size() > 2;
+		Check(ground == 0 && meet == 0 && std::abs(length - 815.8) < 2 && Healthy(w, why) && SameCopy(w, why), "  and the bridge is whole again " + why, length);
+	}
+	/* What can't be. */
+	auto refused = [](const char *what, Kind first, BridgeKind bridge, Kind second, Vec2 a, Vec2 b, double ua, double ub) {
+		World w = Flat();
+		Result r = Draw(w, first, RoadKind::Street, {-400, -80}, {400, 80}, 10, 10, bridge);
+		Check(r.ok, std::string(what) + ": first the bridge " + r.message);
+		r = Draw(w, second, RoadKind::Street, a, b, ua, ub);
+		Check(!r.ok, std::string("  refused: ") + r.message);
+	};
+	refused("an arch", Kind::Road, BridgeKind::SteelArch, Kind::Road, {0, 0}, {60, -300}, 0, 0);
+	refused("a track across a road", Kind::Road, BridgeKind::Auto, Kind::Track, {60, -400}, {-60, 400}, 10, 10);
+}
+
+/** The tool Bridge asks for a steady line of bridges: it goes over what lies there, or says how. */
+static void TestLeap()
+{
+	auto leap = [](World &w, Kind kind, double before, double behind, double up) {
+		Command c = Line(kind, {0, -before}, {0, behind}, up, up);
+		Draft &d = std::get<Build>(c.what).draft;
+		d.steady = d.straight = true; d.wish = Draft::Wish::Structures;
+		if (kind == Kind::Track) d.straight = false;
+		return w.Do(c, Threads);
+	};
+	for (Kind below : {Kind::Road, Kind::Track}) for (Kind kind : {Kind::Road, Kind::Track}) {
+		World w = Flat();
+		std::string why;
+		Check(Draw(w, below, RoadKind::Highway, {-500, 0}, {500, 0}, 0, 0).ok, "something to cross");
+		Result r = leap(w, kind, 60, 60, 0);
+		double before = 0, behind = 0;
+		int up = 0;
+		const size_t at = r.message.find("Begin the bridge"), more = r.message.find("up to ");
+		Check(!r.ok && at != std::string::npos && more != std::string::npos && std::sscanf(r.message.c_str() + at, "Begin the bridge %lf m before it, and end it %lf", &before, &behind) == 2 && std::sscanf(r.message.c_str() + more, "up to %d", &up) == 1, "  too short: " + r.message);
+		auto over = [&](const char *what) {
+			int roads = 0;
+			for (const auto &e : w.Net()->edges) roads += e != nullptr;
+			Check(r.ok && roads == 2 && Decks(w).empty() && Healthy(w, why), std::string("  it goes over with the ") + what + " that it asks for " + r.message + why, roads);
+			if (r.ok) w.Do({1, Undo{}}, Threads);
+		};
+		r = leap(w, kind, before, behind, 0);
+		over("length");
+		r = leap(w, kind, 60, 60, up);
+		over("height");
+		/* Without that wish a road crosses a road at the same height, as always. */
+		if (below == Kind::Road && kind == Kind::Road) { r = Draw(w, kind, RoadKind::Street, {0, -60}, {0, 60}, 0, 0); Check(r.ok && Healthy(w, why) && w.Net()->nodes.size() > 5, "  and a usual road makes a crossing " + r.message); }
+	}
+}
+
+/** Roads and tracks at random heights over hills that mostly begin or end on a bridge that is there, with removals and other kinds of bridges between them. */
+static void TestWildDeck(uint32_t seed)
+{
+	MapChoices c;
+	c.seed = seed; c.width = c.depth = 4;
+	NewGame g;
+	g.map = MapPlan::Make(c, Threads);
+	g.settings[Setting::FirstYear] = 1960;
+	g.settings[Setting::Unlimited] = 1;
+	g.settings[Setting::Rivals] = 0;
+	World w(g, Threads);
+	Random r{seed};
+	std::string why;
+	int built = 0, most = 0;
+	bool healthy = true, exact = true;
+	auto within = [&](double size) { return double(r.Below(uint32_t(size * 2))) - size; };
+	for (int i = 0; i < 500 && healthy && exact; i++) {
+		std::vector<Vec2> places;
+		for (const auto &e : w.Net()->edges) if (e) for (double s = 0; s < e->Length(); s += 15) if (e->OnBridge(s)) places.push_back(e->At(s).XY());
+		auto any = [&] { const double x = within(700); const double y = within(700); return Vec2{x, y}; };
+		const Vec2 a = !places.empty() && r.Below(4) ? places[r.Below(uint32_t(places.size()))] : any();
+		const double far = 120 + r.Below(450), turn = r.Below(628) / 100.0;
+		const Vec2 b = !places.empty() && !r.Below(5) ? places[r.Below(uint32_t(places.size()))] : a + Vec2{Cos(turn), Sin(turn)} * far;
+		const uint32_t what = r.Below(12);
+		const std::string before = i % 5 ? "" : Shape(w);
+		Result res;
+		if (what == 0) res = w.Do({1, Remove{Mm(a.x), Mm(a.y)}}, Threads);
+		else if (what == 1) { const auto kind = BridgeKind(r.Below(int(BridgeKind::COUNT))); res = w.Do({1, NewBridge{Mm(a.x), Mm(a.y), kind}}, Threads); }
+		else if (what == 2) res = w.Do({1, Undo{}}, Threads);
+		else {
+			const Kind kind = r.Below(3) ? Kind::Road : Kind::Track;
+			const auto road = RoadKind(r.Below(int(RoadKind::COUNT)));
+			const double up_a = r.Below(14); const double up_b = r.Below(3) ? r.Below(14) : 0;
+			res = Draw(w, kind, road, a, b, up_a, up_b);
+		}
+		if (!res.ok && !before.empty()) exact = Shape(w) == before;
+		if (!res.ok) continue;
+		built++;
+		healthy = Healthy(w, why);
+		most = std::max(most, int(Decks(w).size()));
+		if (!healthy) std::printf("      command %d of kind %u from %.1f, %.1f to %.1f, %.1f\n", i, what, a.x, a.y, b.x, b.y);
+		for (uint32_t id : Decks(w)) { RoadSurface s; AddCrossing(s, *w.Net(), id); Vec3 at; if (!s.asphalt.indices.empty() && Folded(s.asphalt, at) < -0.01) { healthy = false; why = "a folded crossing at " + std::to_string(at.x) + ", " + std::to_string(at.y); } }
+	}
+	Check(healthy && built > 60, "wild bridges leave a healthy network " + why, built);
+	Check(exact, "what is refused changes nothing");
+	Check(most >= 5, "many of them meet on a bridge", most);
+	Check(SameCopy(w, why), "saved and loaded " + why);
+}
+
+/** Buses or trains that take a junction on a bridge both ways. */
+static void Decked(Kind kind)
+{
+	World w = Flat();
+	const bool rail = kind == Kind::Track;
+	const double reach = rail ? 1000 : 600;
+	Vec2 west{-reach, 0}, east{reach, 0};
+	const Vec2 south = rail ? Vec2{1000, -250} : Vec2{80, -350};
+	auto must = [&](const Result &r, const char *what) { Check(r.ok, std::string(what) + " " + r.message); return r; };
+	must(Draw(w, kind, RoadKind::Street, {-300, 0}, {300, 0}, 10, 10), "a bridge");
+	must(Draw(w, kind, RoadKind::Street, {-300, 0}, west, 0, 0), "a ramp in the west");
+	if (rail) { must(Draw(w, kind, RoadKind::Street, west, west - Vec2{200, 0}, 0, 0), "level track"); west.x -= 200; }
+	must(Draw(w, kind, RoadKind::Street, {300, 0}, east, 0, 0), "a ramp in the east");
+	if (rail) { must(Draw(w, kind, RoadKind::Street, east, east + Vec2{200, 0}, 0, 0), "level track"); east.x += 200; }
+	must(Draw(w, kind, RoadKind::Street, {0, 0}, south, 0, 0), "a ramp on the side");
+	const auto decks = Decks(w);
+	Check(decks.size() == 1, "a junction on the bridge", double(decks.size()));
+	if (decks.size() != 1) return;
+	const Vec2 middle = w.Net()->GetNode(decks[0])->p.XY();
+	auto stop = [&](Vec2 end, Vec2 out) {
+		StationDraft d;
+		d.join = JOIN_NONE;
+		if (rail) { d.tracks = 1; d.ax = Mm(end.x); d.ay = Mm(end.y); d.bx = Mm(end.x + out.x * 130); d.by = Mm(end.y + out.y * 130); }
+		else { const Vec2 at = end - out * 30 + out.Left() * 5; d.kind = StopKind::Bus; d.ax = Mm(at.x); d.ay = Mm(at.y); }
+		return must(w.Do({1, BuildStation{d}}, Threads), "a stop").id;
+	};
+	/* The way that a line really has at its end. */
+	auto way = [&](Vec2 end) { for (const auto &e : w.Net()->edges) if (e) { if ((e->path.At(0) - end).Length() < 2) return e->path.Direction(0) * -1; if ((e->path.At(e->Length()) - end).Length() < 2) return e->path.Direction(e->Length()); } return Vec2{1, 0}; };
+	const Vec2 out = way(west);
+	const uint32_t a = stop(west, out), b = stop(east, way(east)), c = stop(south, way(south));
+	uint32_t yard = 0;
+	if (rail) { must(Draw(w, kind, RoadKind::Street, west + out * 130, west + out * 220, 0, 0), "a track to the depot"); RailDraft d; d.tool = RailTool::Depot; d.ax = Mm((west + out * 225).x); d.ay = Mm((west + out * 225).y); if (must(w.Do({1, BuildRails{d}}, Threads), "a depot").ok) yard = w.Rail()->Plan()->depots.begin()->first; }
+	else { const Vec2 q = west - out * 75 + out.Left() * 6; yard = must(w.Do({1, BuildRoads{{RoadTool::Yard, Mm(q.x), Mm(q.y), Rule::Auto}}}, Threads), "a depot").id; }
+	if (failures) return;
+	std::vector<uint32_t> ids;
+	for (int n = 0; n < (rail ? 1 : 4); n++) {
+		Order one, two, three;
+		one.target = b; two.target = a; three.target = c;
+		const std::vector<Order> orders{one, two, three, two};
+		Result r;
+		if (rail) {
+			std::vector<uint16_t> models(1);
+			for (size_t i = 0; i < TrainModels().size(); i++) if (TrainModels()[i].power && TrainModels()[i].needs == Rail::Plain && OnSale(TrainModels()[i], w.Money()->Today().year)) models[0] = uint16_t(i);
+			r = w.Do({1, TrainCommand{BuyTrain{yard, models, 0}}}, Threads); w.Do({1, TrainCommand{SetOrders{r.id, orders}}}, Threads); w.Do({1, TrainCommand{RunTrain{r.id, true}}}, Threads);
+		} else { r = w.Do({1, TrafficCommand{BuyRoad{yard, RoadModelNow(w)}}}, Threads); w.Do({1, TrafficCommand{SetOrders{r.id, orders}}}, Threads); w.Do({1, TrafficCommand{RunTrain{r.id, true}}}, Threads); }
+		if (must(r, "it is bought").ok) ids.push_back(r.id);
+	}
+	/* How often somebody comes from the junction onto the two lines behind it, and the height there. */
+	int straight = 0, aside = 0;
+	double low = 1e9;
+	std::map<uint32_t, int> side;
+	for (int i = 0; i < 16000; i++) {
+		w.Step(&PARALLEL);
+		w.changed.clear();
+		for (uint32_t id : ids) {
+			Vec3 p;
+			if (rail) p = w.Rail()->HeadOf(w.Rail()->trains.at(id)); else if (!w.Roads()->Point(w.Roads()->vehicles.at(id), 0, p)) continue;
+			if ((p.XY() - middle).Length() < 60) low = std::min(low, p.z - w.land.Height(p.x, p.y));
+			const int now = p.x < middle.x - 20 ? 1 : p.y > middle.y - 12 && p.x > middle.x + (rail ? 500 : 150) ? 2 : p.y < middle.y - 40 ? 3 : 0;
+			if (!now) continue;
+			if (side[id] == 1 && now == 2) straight++;
+			if (side[id] == 1 && now == 3) aside++;
+			side[id] = now;
+		}
+	}
+	std::string why;
+	Check(straight >= (rail ? 1 : 2) && aside >= (rail ? 1 : 2), "they go straight on and down the side ramp", aside);
+	Check(low > 5, "and stay on the bridge", low);
+	Check(Healthy(w, why) && SameCopy(w, why), "saved and loaded with traffic on it " + why);
+	std::printf("      %d times straight on, %d times aside\n", straight, aside);
+}
+
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"work", TestWork}, {"draw", TestDraw}, {"locked", TestLocked}, {"road", [] { Share(Kind::Road); }}, {"track", [] { Share(Kind::Track); }}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"work", TestWork}, {"draw", TestDraw}, {"locked", TestLocked}, {"road", [] { Share(Kind::Road); }}, {"track", [] { Share(Kind::Track); }}, {"deck", TestDeck}, {"leap", TestLeap}, {"deck_wild1", [] { TestWildDeck(1); }}, {"deck_wild2", [] { TestWildDeck(2); }}, {"deck_wild3", [] { TestWildDeck(3); }}, {"decked_road", [] { Decked(Kind::Road); }}, {"decked_rail", [] { Decked(Kind::Track); }}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

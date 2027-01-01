@@ -27,10 +27,10 @@ TSharedPtr<FRvMoment> Moment(World& W, const FRvMoment* Before)
 {
 	auto M = MakeShared<FRvMoment>(); const Economy* E = W.Money();
 	M->Net = W.Net(); M->Houses = W.Houses(); M->Tick = W.tick; M->Map = W.Map(); M->Homes = W.Homes(); M->Trees = W.Trees(); M->Around = W.Around(); M->Layout = M->Around->layout; M->Sites = E->Sites(); M->Rails = W.Rail()->Plan();
-	M->Lanes = W.Roads()->Map(); M->Harbours = W.Fleet()->Harbour(); M->Towns = std::make_shared<const std::vector<TownSpot>>(W.Here().towns); M->Day = E->clock.day; M->Date = E->Today();
+	M->Lanes = W.Roads()->Map(); M->Harbours = W.Fleet()->Harbour(); M->Towns = std::make_shared<const std::vector<TownSpot>>(W.Here().towns); M->Day = E->clock.day; M->BookShift = RvBookShift(*E); M->Date = E->Today();
 	for (const auto& [Id, S] : W.Fleet()->ships) { FRvShipView& V = M->Ships.AddDefaulted_GetRef(); V.Id = Id; V.P = FVector2D(S.p.x, S.p.y); }
 	auto Infos = MakeShared<FRvInfos>(); for (const auto& [Id, S] : W.Stops()->all) { FRvStationInfo I; I.Id = Id; I.Company = S.company; I.Style = uint8(S.style); Infos->Stations.Add(I); } M->Infos = Infos;
-	auto Life = std::make_shared<std::map<uint32_t, int>>(); for (const auto& [Id, I] : E->industries) (*Life)[Id] = std::getenv("AWAKE") ? atoi(std::getenv("AWAKE")) : E->LifeOf(I); M->Life = Life;
+	auto Life = std::make_shared<std::map<uint32_t, int>>(); for (const auto& [Id, I] : E->industries) (*Life)[Id] = std::getenv("AWAKE") ? atoi(std::getenv("AWAKE")) : E->LifeOf(I); M->Life = Life; M->Opened = RvOpened(*E);
 	{ auto Arms = MakeShared<TArray<FRvLampArm>, ESPMode::ThreadSafe>(); for (uint32 i = 1; i < M->Net->edges.size(); i++) { const Edge* E2 = M->Net->GetEdge(i); const Street* S = M->Lanes->Of(i); if (!E2 || !S || E2->kind != Kind::Road) continue; for (bool f : {false, true}) if (S->lanes[f]) if (int l = int(W.Roads()->LampOf(M->Lanes->EndOf(Way{i, f}), Way{i, f}))) { FRvLampArm A; A.Edge = i; A.bForward = f; const Vec3 q = E2->At(M->Lanes->OnEdge(Way{i, f}, M->Lanes->End(Way{i, f}))); A.Place = FVector(q.x, q.y, q.z); Arms->Add(A); M->Lamps.Add(uint8(l)); if (!Before && Arms->Num() < 4) printf("lights at %.0f %.0f\n", q.x, q.y); } } M->Arms = Arms; }
 	/* TRADE=80: the shops of all towns are full for 80 per cent. GROW=60: every industry got three more buildings, the last one 60 days ago. */
 	auto Trade = std::make_shared<std::map<uint32_t, double>>(); for (const auto& [Id, T] : W.Cities()->list) (*Trade)[Id] = art::TradeOf(std::getenv("TRADE") ? atof(std::getenv("TRADE")) / 100 : W.Cities()->Trade(T) / 1000.0); M->Trade = Trade;
@@ -46,9 +46,11 @@ int main(int argc, char** argv)
 	std::ifstream in(argv[1], std::ios::binary); std::string why;
 	auto W = Unpack(std::vector<uint8_t>((std::istreambuf_iterator<char>(in)), {}), Threads, why);
 	if (!W) { printf("%s\n", why.c_str()); return 1; }
+	if (const char* World = std::getenv("WORLD")) const_cast<MapChoices&>(W->Map()->Choices()).climate = Climate(atoi(World)); // The same towns in the cold (1) or in the south (2), to compare.
 	const Parallel par = Threads;
 	if (std::getenv("STORM")) { extern void Extra(World&, const Parallel&); Extra(*W, par); }
 	if (std::getenv("SIGNALS")) { extern void SignalRow(World&, const Parallel&); SignalRow(*W, par); }
+	if (const char* File = std::getenv("LARGE")) { extern void LargeStation(World&, const Parallel&, const char*); LargeStation(*W, par, File); return 0; }
 	TSharedPtr<FRvMoment> Last = Moment(*W, nullptr); extern void Feast(World&); Feast(*W); extern void Stations_(World&, const Parallel&); Stations_(*W, par);
 	for (int i = 0; i < atoi(argv[2]); i++) { W->Step(&par); if (i % 10 == 0) Last = Moment(*W, Last.Get()); }
 	const TSharedPtr<FRvMoment> M = Moment(*W, Last.Get());
@@ -227,6 +229,7 @@ int main(int argc, char** argv)
 	auto Drive = [&](const Mover& Mv, std::span<const double> Behind, auto&& Pose) { std::vector<art::V3> Holds; for (double b : Behind) { Vec3 p; if (!Road->Point(Mv, b, p) || std::abs(p.x - X) > R || std::abs(p.y - Y) > R) return; Holds.push_back({p.x, p.y, p.z}); } Pose(std::span<const art::V3>(Holds)); };
 	for (const auto& [Id, C] : Road->cars) Drive(C, art::CAR_HOLDS, [&](auto Holds) { art::PoseCar(C.look, M->Date.year, Holds, C.travelled, Wheels); art::LightCar(Holds, Night); });
 	for (const auto& [Id, C] : Road->vehicles) if (C.state != TrainState::InDepot) Drive(C, art::HoldsOf(art::Road(C.model)), [&](auto Holds) { art::RoadArt Art; Art.road = art::Road(C.model); Art.company = CompanyColour; Art.turned = C.flips & 1; art::PoseRoad(Art, Holds, C.travelled, Wheels); art::LightRoad(Art, Holds, Art.turned, Night); });
+	for (const auto& [Id, T] : W->Rail()->trains) for (int c = 0; c < int(T.cars.size()); c++) { Vec3 p, q; if (!W->Rail()->Pose(T, c, 0, p, q) || !Inside(p.XY())) continue; art::CarArt Car; Car.car = art::Car(T.cars[c].model); Car.company = CompanyColour; Car.turned = W->Rail()->Turned(T, c); const Vec2 Way = (p.XY() - q.XY()).Unit(); art::PoseCar(Car, FrameAt(p, Way), FrameAt(q, Way), 0, Wheels); }
 	if (std::getenv("NIGHT")) Wheels.insert(Wheels.end(), Night.parts.begin(), Night.parts.end());
 	for (art::Placement p : Wheels) if (p.piece >= 0) { p.frame.o = p.frame.o - art::V3{X, Y, Z0}; Out.push_back(p); }
 	/* WHERE=name: where a piece stands, and which way its front looks. */

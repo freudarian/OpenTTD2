@@ -74,12 +74,12 @@ A test looks at each vehicle on its real place, all the time, and fails when two
 - A vehicle without a way drives around, so that it does not block a road.
 - After 30 seconds at a crossing somebody goes before the larger road. After 75 seconds it may stand on the crossing, but only when those in front of it wait for each other in a circle. When the first one loads, or is broken down, the crossing stays free for the others. When all in a circle have waited two and a half minutes for each other, one is towed to the nearest own depot, with a message. The same happens to the first of a queue that stands so long although nobody is in its way and no gate is closed (`Jammed`). In such a circle also count: a tram that wants to turn around at the end of its rails, somebody who overtook and can't come back into its lane, and places kept free for others to cross the road. Private cars that stand too long drive into a driveway.
 - Whoever waits for a full load comes at once when it is called to its depot. This holds for trains, ships and aircraft too.
-- A depot lets out one vehicle at a time. One that is waited for too long before its gate is passed, and tried again after going around.
+- A depot lets out one vehicle at a time. Who has just come in goes to the end of the queue. One that is waited for too long before its gate is passed, and tried again after going around.
 - In a queue that creeps along there is never a gap. Who has waited 30 seconds at the gate of a depot or in a bay (`LetIn`) borrows the piece of road in front of it: the next one behind that place stops, and one comes out. Whoever wanted to turn off to the other side then goes along with the queue and turns later. When somebody has waited three months in a depot all the same, the news says it.
 - A truck that waits in the road for a full load holds up everybody behind it. When the goods for its load stand in that queue, it waits for ever: in a played world for 30 years. The rules leave it there, because the player asked for it, but after three months the news names it once for the first vehicle that wants to go on to another place (`Keeper`), as with ships and docks.
 - Private cars: one for 30 people, from 1905 to 1965 more and more, at most 2,500 on the map. They come out of driveways and go into them, do not turn on purpose into jams, and stay off highways when they begin.
 - Trams never turn on the road. With two cabs they go back where the rails end, with one they need a loop. Where the rails behind the last stop are shorter than the tram, it goes back before them. They wait there until all lanes beside them are free, and have them for themselves while they go over to the other side.
-- Service, breakdowns and age as for trains, but a depot must be within three minutes.
+- Service, breakdowns and age as for trains, but a depot must be within three minutes, except after a long time without one.
 
 ## Roundabouts
 
@@ -88,6 +88,21 @@ A test looks at each vehicle on its real place, all the time, and fails when two
 `BuildRing` builds it. In a town there are nearly always houses in the way: then it is refused, `RingPlan::houses` holds them, and with `RingDraft::houses` they are pulled down. Without a chosen size it takes the one that costs the fewest houses. All of it is one step for undo.
 
 Choices: 28 m to the middle of the road if there is room, else 24, 20 or 16 m; the player can choose 16 to 40 m. Small ones cost speed: in a busy town with one at each second crossing, buses drove 5.2 m/s with ordinary crossings, 4.9 to 5.3 with 28 m, 4.3 with 20 m and 2.5 with 16 m. Who is on the ring goes first, there are never lights, and vehicles enter while it is less than half full. No trams, highways, bridges, stops or depots on it.
+
+## Junctions on a bridge
+
+Since version 46 roads and tracks join, split and cross on a bridge, with level decks and with ramps. Code: `CheckDeck` and `ShareDeck` in `src/network.cpp`, the deck in `AddCrossing` (`src/surface.cpp`). Saves did not change: a bridge is still a property of each metre of a line.
+
+- All arms of a road junction begin on a bridge, or all on the ground (`OneBed`), because the picture of a junction is one piece.
+- A new line stays on the bridge until it is clear of the other one (`ShareDeck`), and takes the same kind of bridge where it can.
+- Refused, each with its own sentence: a road and a track that would cross on a bridge; a bridge with an arch, a truss or cables beside the deck (`BridgeSpec::room`); a part that opens for ships; towns, which never join bridges by themselves; canals; and everything in a tunnel. A junction just outside the mouth does the same as one in a tunnel, and can be seen.
+- Two tracks that cross have no node, as on the ground.
+
+**The tool Bridge** goes over the roads and tracks between its two clicks and never makes a crossing (`Planner::Leaps`: steady, and `Wish::Structures`), except from one deck to another of the same height. Where there is no room it says how far before and behind, or how much higher, the bridge must begin and end. Played on hills at 180 places: 22 fitted at once, and of 129 that were given distances 111 fitted with these; in most of the others a house or an industry was in the way. It takes the kind of road that was being drawn, and its window shows that kind.
+
+For the picture: below a road junction the rules make walls, an underside and pillars, not where something runs below (`RoadSurface::deck`), and the bridges of the arms begin behind it. Two tracks beside a switch lie on two decks that overlap: `SharedSide(net, edge, s, left)` tells where no railing may stand. **When a track is built or taken away on a bridge, draw the other bridges near it again too**: a track that is only crossed does not change itself.
+
+Checked with `bridge_test deck`, `leap`, `deck_wild1` to `3`, `decked_road` and `decked_rail`.
 
 ## Yards with bays
 
@@ -116,6 +131,8 @@ Trams leave towards both sides also beside a track that is only for trams. So a 
 For the picture: rails follow the same `BayLine` ways, `In` and `Out` for each bay and `Join` once, also with `far` where `BayFar` says so, with wires above them. The rails of all bays lie on each other in the lane at the back and the lane along the front.
 
 ## Paths and tolls
+
+`RoadKind::Lane` is a street of 8 m in all (6 m and 1 m on each side), for all vehicles in both directions at 30 km/h. Towns in the desert build it as their side streets, and players find it in the road window.
 
 `RoadKind::Footpath` and `RoadKind::Cyclepath` are drawn like every road, but no vehicle comes there (`RoadSpec::path`). They are narrow, cheap and may be steep or bend sharply. They join streets and cross tracks, but not highways: there they need a bridge. No stops, depots or houses stand beside them (`HasDoors`). For vehicles the crossing with a path does not exist, so traffic never waits there. A rule about how far people walk can use them as edges of the network.
 

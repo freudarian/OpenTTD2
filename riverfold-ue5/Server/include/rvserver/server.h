@@ -89,6 +89,8 @@ private:
 	std::list<std::pair<std::thread, std::shared_ptr<std::atomic<bool>>>> works;
 	Keeper keeper;
 	rv::online::Wire wire;
+	uint32_t trying = 0;                   ///< The line on which it looks whether a player could be reached as the next host. 0: none.
+	uint8_t tried = 0;                     ///< Who that is.
 	std::unique_ptr<rv::online::Beacon> beacon;
 	Desk desk;
 	std::unique_ptr<rv::online::Host> host;

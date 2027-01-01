@@ -2,7 +2,7 @@
 #pragma once
 #include "rv/addon.h"
 #include "rv/language.h"
-#include "rvui/sheet.h"
+#include "rvui/company.h"
 
 namespace rvui {
 
@@ -42,6 +42,8 @@ struct Shelf {
 	std::shared_ptr<const struct Sketch> sketch; ///< Its picture, when that is ready: see start.h.
 	std::vector<std::string> reports;      ///< BlackBox::Reports().
 	double memory = 0;                     ///< Gigabytes that this computer has. 0: not known.
+	std::vector<Best> best;                ///< Results of all games that ended on this computer, for Window::Scores.
+	Best last;                             ///< The one of now, when a game ended since the start.
 	bool stopped = false;                  ///< The last time did not end well: open Window::Reports over the menu once.
 };
 /** Settings, AddOns and Languages. In a game too for Languages. */
@@ -55,5 +57,6 @@ rv::Preset PresetOf(const Shelf &shelf, const Ask &ask, std::string name);
 /** Ask::about of the window of languages: 0 English, or one more than the place in Shelf::languages. */
 Sheet MakeLanguages(const Shelf &shelf, const Ask &ask);
 Sheet MakeReports(const Shelf &shelf, const Ask &ask); ///< In black_box.cpp.
+Sheet MakeScores(const Shelf &shelf, const Ask &ask);  ///< In compare.cpp.
 
 } // namespace rvui

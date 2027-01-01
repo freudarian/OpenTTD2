@@ -16,7 +16,7 @@ using Aim = RoadVehicle::Aim;
 
 /* ---------------------------------------------------------------- Where to go */
 
-static StopKind StopFor(const RoadVehicle &v) { return v.Model().load == Cargo::People ? StopKind::Bus : StopKind::Truck; }
+static StopKind StopFor(const RoadVehicle &v) { return KerbFor(v.Model().load); }
 
 /** All places that would do. */
 std::vector<Traffic::Goal> Traffic::GoalsOf(const RoadVehicle &v, const Scene &scene) const
@@ -389,7 +389,7 @@ void Traffic::AtStop(RoadVehicle &v, Scene &scene)
 		Way way = s.lane;
 		if (s.court) if (auto b = scene.stations.Plan()->berths.find(s.bay); b != scene.stations.Plan()->berths.end()) { way = BaySide(*this->lanes, b->second); at = BayExit(*this->lanes, b->second); }
 		const Found f = this->Find(v, way, at, this->GoalsOf(v, scene));
-		v.to_depot = f.found && f.cost < ROAD_DETOUR;
+		v.to_depot = f.found && (f.cost < ROAD_DETOUR || this->Due(v, scene.economy, LONG_DUE));
 	}
 }
 
@@ -438,7 +438,9 @@ void Traffic::LeaveYards(Scene &scene)
 		int64_t first = tick;
 		for (const RoadVehicle *v : list) if (v->waiting >= 0) first = std::min(first, v->waiting);
 		if (this->lanes->streets->yards.contains(yard) && tick - first >= YARD_NEWS && tick - first < YARD_NEWS + ROAD_SEARCH / 3) this->Tell(*list.front(), NewsKind::TrainJam, 1, "Vehicles have been waiting for three months to get out of " + rv::ItemOf(this->lanes->streets->yards, yard).name + ", because the road in front of it is full. Fewer vehicles, or a depot beside a quieter road, would help.", scene);
-		std::stable_sort(list.begin(), list.end(), [](const RoadVehicle *a, const RoadVehicle *b) { return a->searched < b->searched; });
+		/* Who has just come in goes to the end. Otherwise, at a busy gate, those who come for service leave before those who have waited for a quarter of an hour. */
+		auto since = [tick](const RoadVehicle *v) { return v->searched < 0 ? tick : v->searched; };
+		std::stable_sort(list.begin(), list.end(), [&](const RoadVehicle *a, const RoadVehicle *b) { return since(a) < since(b); });
 		for (RoadVehicle *v : list) {
 			const int64_t before = this->searches;
 			if (this->gate_of.contains(yard)) break;
@@ -871,9 +873,15 @@ std::string Traffic::Danger(const RingPlan &plan) const
 	return "";
 }
 
-std::string Traffic::Danger(const Network &next) const
+/** @param joined For undo: pieces that are one road again. Whoever is on another road that goes is in the way. */
+std::string Traffic::Danger(const Network &next, const std::map<uint32_t, MovedTo> *joined) const
 {
 	const Lanes &l = *this->lanes;
+	if (joined) for (auto &[id, v] : this->vehicles) for (const Strip &s : v.way) {
+		for (uint32_t edge : {s.lane.edge, s.to.edge}) if (edge && !next.GetEdge(edge) && !joined->contains(edge)) return v.name + " is on this road, or on its way there. Try again when it has passed.";
+		/* It turns round on the crossing that goes. */
+		if (s.type == Strip::Type::Turn && s.lane.forward != s.to.forward && !next.GetNode(l.EndOf(s.lane))) return v.name + " turns round on this crossing. Try again when it has left.";
+	}
 	/* What a road will be. */
 	auto changed = [&](uint32_t id) -> const Edge * {
 		const Edge *a = l.net->GetEdge(id), *b = next.GetEdge(id);

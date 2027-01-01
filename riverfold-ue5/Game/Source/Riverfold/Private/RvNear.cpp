@@ -225,8 +225,8 @@ struct FFinder
 			const int32 Stage = int32(Step) * 3 + art::StageOf(Part);
 			FRvThingPtr T = Want(ERvNear::Site, B.id, ToV(B.p), Join(Stage, uint32(B.floors)), FMath::Max(B.width, B.depth) / 2);
 			if (!T) continue;
-			art::TownArt House = RvTownArt(Land, *Now.Net, B);
-			House.clime = RvClimeOf(Now.Map.get()); House.halls = true; // So that the walls grow where those of the finished building will stand.
+			art::TownArt House = RvTownArt(Land, *Now.Net, B, Now.Towns.get());
+			House.clime = RvClimeOf(Now.Map.get()); House.halls = true; House.dry = House.clime != art::Clime::Hot || RvDryAt(Land, B.p.XY()); // So that the walls grow where those of the finished building will stand.
 			art::BuildSiteArt Art = art::SiteOf(House);
 			Art.step = art::BuildSiteArt::Step(Step);
 			Art.part = Part;
@@ -265,7 +265,7 @@ struct FFinder
 			if (B.great == GreatStep::Finished)
 			{
 				/* Paving over the lawn, from its steps to the pavement. */
-				const double Room = RvTownArt(Land, *Now.Net, B).front + 0.2;
+				const double Room = RvTownArt(Land, *Now.Net, B, nullptr).front + 0.2;
 				const int32 Many = FMath::CeilToInt32(Room / 3);
 				for (int32 i = 0; i < Many && Room > 0.5; i++)
 				{
@@ -353,7 +353,7 @@ struct FFinder
 			for (art::Frame F : art::StatuePlaces(FrameAt(Best->p, Best->Front()), Room >= 10 ? 7.5 : FMath::Max(3.6, Room - 2.5), All.Num()))
 			{
 				F.o.z = Land.Height(F.o.x, F.o.y);
-				T->Add(art::BuildStatue(F, RvPaint(All[i]), Town * 31 + All[i]));
+				T->Add(art::BuildStatue(F, RvPaint(All[i]), RvVaried() ? RvClimeOf(Now.Map.get()) : art::Clime::Mild, RvDryAt(Land, Best->p.XY())));
 				i++;
 			}
 		}
@@ -403,12 +403,57 @@ struct FFinder
 		for (const auto& [Id, S] : Now.Layout->slabs) if (S.station == Station && !S.bays && !S.dock && !S.rig && !S.field.size && !S.roof && S.Length() > 24) List.Add(&S);
 		return List;
 	}
+	static void Waiting(FRvThing& T, const art::WaitArt& Room, const std::vector<art::Waiting>& All)
+	{
+		for (const art::Placement& P : art::BuildWaiting(Room, All)) if (P.piece >= art::piece::WAITER_A && P.piece <= art::piece::WAITER_D) T.People.push_back(P); else T.Add(P);
+	}
 	void Goods()
 	{
 		if (!Now.Layout) return;
 		for (const auto& [Station, List] : More.Goods)
 		{
 			const TArray<const Slab*> Platforms = PlatformsOf(Station);
+			/* -RvNoBayWaits: nobody and nothing waits in yards with bays, as until version 45. */
+			static const bool bYards = RvHas(TEXT("BayWaits"));
+			TArray<TPair<const Slab*, art::BayYardArt>> Yards;
+			if (bYards) for (const auto& [Id, S] : Now.Layout->slabs)
+			{
+				art::BayYardArt Art;
+				if (S.station == Station && S.bays && !S.dock && !S.field.size && RvBaysOf(Land, Now, S, Art)) Yards.Emplace(&S, MoveTemp(Art));
+			}
+			/* People wait on platforms and at buses, goods on platforms and at trucks: each kind is spread over its places. */
+			auto Places = [&](Cargo Kind) {
+				int32 Count = Platforms.Num();
+				for (const auto& [S, Art] : Yards) Count += Art.truck == (art::Goods(SpecOf(Kind).look) != art::Goods::People);
+				return FMath::Max(1, Count);
+			};
+			for (const auto& [S, Art] : Yards)
+			{
+				const int32 Bays = FMath::Clamp(Art.bays, 2, 10);
+				TArray<std::vector<art::Waiting>> All;
+				All.SetNum(Bays);
+				uint32 State = Join(uint32(Bays), Art.corner.o.x + Art.corner.o.y * 3);
+				for (const TPair<uint8, int32>& P : List)
+				{
+					const Cargo Kind = Cargo(P.Key);
+					const art::Goods Look = art::Goods(SpecOf(Kind).look);
+					if (Art.truck == (Look == art::Goods::People)) continue;
+					const int32 Here = FMath::DivideAndRoundUp(P.Value, Places(Kind));
+					for (int32 i = 0; i < Bays; i++)
+					{
+						const int32 Units = art::UnitsOf((Here + Bays - 1 - i) / Bays); // What is left over waits at the first bays.
+						All[i].push_back({Look, CargoColour(Kind), Units});
+						State = Join(State, uint32(P.Key) * 100 + Units);
+					}
+				}
+				const art::V3 Middle = Art.corner.At({20, art::BayYardLong(Bays, Art.tram) / 2, 0});
+				const art::Folk Folk = RvFolkAt(Now, {Middle.x, Middle.y});
+				FRvThingPtr T = Want(ERvNear::Goods, S->id, ToV({Middle.x, Middle.y, Middle.z}), Join(State, uint32(Folk)), 30);
+				if (!T) continue;
+				T->Folk = Folk;
+				const std::vector<art::WaitArt> Rooms = art::WaitOnBays(Art);
+				for (int32 i = 0; i < Bays; i++) Waiting(*T, Rooms[i], All[i]);
+			}
 			for (const Slab* S : Platforms)
 			{
 				std::vector<art::Waiting> All;
@@ -416,17 +461,15 @@ struct FFinder
 				for (const TPair<uint8, int32>& P : List)
 				{
 					const Cargo Kind = Cargo(P.Key);
-					const int32 Units = art::UnitsOf(FMath::DivideAndRoundUp(P.Value, Platforms.Num()));
+					const int32 Units = art::UnitsOf(FMath::DivideAndRoundUp(P.Value, Places(Kind)));
 					All.push_back({art::Goods(SpecOf(Kind).look), CargoColour(Kind), Units});
 					State = Join(State, uint32(P.Key) * 100 + Units);
 				}
 				const art::Folk Folk = RvFolkAt(Now, S->At(S->Length() / 2).XY());
 				FRvThingPtr T = Want(ERvNear::Goods, S->id, ToV(S->At(S->Length() / 2)), Join(State, uint32(Folk)), S->Length() / 2);
-				if (T) T->Folk = Folk;
-				if (T) for (const art::Placement& P : art::BuildWaiting(art::WaitOn(RvPlatformOf(Land, *S, RvPaint(1), Now.Map.get())), All))
-				{
-					if (P.piece >= art::piece::WAITER_A && P.piece <= art::piece::WAITER_D) T->People.push_back(P); else T->Add(P);
-				}
+				if (!T) continue;
+				T->Folk = Folk;
+				Waiting(*T, art::WaitOn(RvPlatformOf(Land, *S, RvPaint(1), Now.Map.get())), All);
 			}
 		}
 	}
@@ -869,7 +912,7 @@ struct FFinder
 				for (double X = 12; X <= 60; X += 6) { const art::V3 P = F.At({X, 0, 0}); bLand |= !Wet(P.x, P.y); }
 				return bLand ? art::Water::River : FMath::Abs(Level) < 0.05 ? art::Water::Sea : art::Water::Lake;
 			};
-			static const bool bStrips = RvHas(TEXT("Shores"));
+			static const bool bStrips = RvHas(TEXT("Shores")), bLush = RvHas(TEXT("LushBanks"));
 			if (bStrips)
 			{
 				art::BankArt Whole;
@@ -899,7 +942,7 @@ struct FFinder
 				Art.length = FMath::Min(100.0, S.back() - From);
 				Art.along = [OnLine, From](double D) { return OnLine(From + D); };
 				Art.height = [&GroundAt, Along = Art.along](double D, double X) { const art::Frame F = Along(D); const art::V3 P = F.At({X, 0, 0}); return GroundAt(P.x, P.y) - F.o.z; };
-				Art.sandy = Sandy;
+				Art.sandy = Sandy; Art.lush = bLush;
 				Art.taken = [this, At](double X, double Y) { return X < At.x || Y < At.y || X >= At.x + SQUARE || Y >= At.y + SQUARE || Taken(X, Y, 3); };
 				Art.water = WaterOf(Art.along(Art.length / 2));
 				Art.land = Climate; Art.houses = Houses; Art.people = Ask.bPeople; Art.year = Now.Date.year;
@@ -1398,6 +1441,7 @@ struct FFinder
 				Art.free = [&](double X, double Y) {
 					const Vec2 P{X, Y};
 					const Cover C = Land.CoverAt(X, Y, Land.Height(X, Y));
+					if (Clime == art::Clime::Hot && Art.dry && Now.Towns && std::any_of(Now.Towns->begin(), Now.Towns->end(), [&](const TownSpot& S) { return (P - S.centre).Length() < S.radius; })) return false; // Sand: see PaintTowns.
 					if (C.farm < 0.55f || C.town > 0.3f || C.rock > 0.5f || Wet(X, Y) || (Now.Homes && Now.Homes->At(P, 3))) return false;
 					for (const uint32 Id : Lines) if (const Edge* E = Now.Net->GetEdge(Id)) if (NearestOf(*E, P).distance < (E->kind == Kind::Road ? SpecOf(E->road).half + SpecOf(E->road).side : RulesOf(*E).side) + 4) return false;
 					for (const Paved& B : Built) if ((B.p - P).Length() < B.radius + 3) return false;

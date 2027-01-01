@@ -70,3 +70,29 @@ static std::optional<Vec2> Sand(const World &w)
 	}
 	return {};
 }
+/** Goes on until it happens, and saves the world as it was a while before. Where: the place, once it has happened. */
+static void Record(const std::string &name, const char *what, World &w, int most, const std::function<Vec2()> &where, double turn, double far, double slope, const std::string &picture = {}, const std::string &shows = {})
+{
+	constexpr int EVERY = 400; // 20 seconds.
+	const Parallel threads = Threads;
+	std::vector<uint8_t> before, last = Packed(w);
+	int from = 0, tick = 0;
+	Vec2 p;
+	for (; tick < most; tick++) {
+		p = where();
+		if (Happened(w, what, p)) break;
+		if (tick % EVERY == 0 && tick) { before = std::move(last); last = Packed(w); from = tick - EVERY; }
+		w.Step(&threads);
+		w.changed.clear();
+	}
+	if (before.empty()) before = std::move(last);
+	std::string why;
+	const auto again = Unpack(before, Threads, why, {}, w.Map());
+	Check(tick < most && again && !Happened(*again, what, p), name + ": it is saved before it happens " + why, (tick - from) * World::STEP);
+	if (!again) return;
+	for (int i = from; i < tick; i++) again->Step(&threads);
+	Check(Happened(*again, what, p), name + ": and it happens again after that");
+	Write(name, before);
+	dates[name] = TextOf(w.Money()->Today());
+	Picture(name, what, p, turn, far, slope, (tick - from) * World::STEP + 15, picture, picture.empty() ? "" : "clean", shows);
+}

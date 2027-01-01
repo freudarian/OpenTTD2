@@ -144,6 +144,7 @@ Result World::Do(const Command &command, const Parallel &parallel)
 	/* An industry that a company founds changes the land as well. */
 	if (r.ok) { r.tiles.insert(r.tiles.end(), this->changed.begin() + long(old), this->changed.end()); this->changed.resize(old); }
 	this->FollowWater(r.tiles);
+	if (r.ok) this->SquaresNear(r.tiles);
 	return r;
 }
 
@@ -410,6 +411,10 @@ Result World::Run(uint8_t player, const Build &c, const Parallel &parallel)
 			Past &p = list.back();
 			auto both = [](auto &before, auto &after, auto &later_before, auto &later_after) { if (!later_after) return; if (!after) before = later_before; after = later_after; };
 			both(p.net_before, p.net_after, last.net_before, last.net_after);
+			for (auto [id, m] : last.joined) {
+				if (auto whole = p.joined.find(m.edge); whole != p.joined.end()) { m.at += whole->second.at; m.edge = whole->second.edge; }
+				p.joined[id] = m;
+			}
 			both(p.layout_before, p.layout_after, last.layout_before, last.layout_after);
 			both(p.rails_before, p.rails_after, last.rails_before, last.rails_after);
 			both(p.streets_before, p.streets_after, last.streets_before, last.streets_after);
@@ -537,6 +542,7 @@ Result World::Lay(uint8_t player, const Draft &draft, const Parallel &parallel, 
 	p.net_after = plan.after;
 	if (plan.rails && plan.rails != this->railway->Plan()) { p.rails_before = this->railway->Plan(); p.rails_after = plan.rails; }
 	if (plan.streets && plan.streets != this->traffic->Plan()) { p.streets_before = this->traffic->Plan(); p.streets_after = plan.streets; }
+	p.Cut(plan.split, *plan.after);
 	this->SetNet(plan.after, plan.rails, plan.split, plan.streets);
 	if (plan.layout && plan.layout != this->stations->Plan()) { p.layout_before = this->stations->Plan(); p.layout_after = plan.layout; this->Platforms(plan.layout); }
 	this->Pay(plan.cost, p, r);
@@ -925,6 +931,18 @@ Result World::Run(uint8_t player, const Redo &, const Parallel &parallel)
 }
 
 /** Undoes the last thing, with everything that is tied to it. */
+/** Remembers what was cut, so that whoever is on it can stay there when this is undone. After: with all pieces of it. */
+void World::Past::Cut(const std::map<uint32_t, std::vector<uint32_t>> &split, const Network &after)
+{
+	for (auto &[id, parts] : split) {
+		/* A piece of a longer line may cut what an earlier one has cut. */
+		const auto cut = this->joined.find(id);
+		const uint32_t whole = cut == this->joined.end() ? id : cut->second.edge;
+		double at = cut == this->joined.end() ? 0 : cut->second.at;
+		for (uint32_t part : parts) if (const Edge *e = after.GetEdge(part)) { this->joined[part] = {whole, at, e->Length(), false}; at += e->Length(); }
+	}
+}
+
 Result World::TakeBack(uint8_t player)
 {
 	Result r;
@@ -1001,16 +1019,18 @@ Result World::TakeBack(uint8_t player)
 		for (auto &[id, y] : harbours->yards) if (!this->economy->companies.contains(y.company)) { r.message = "This company no longer exists."; return r; }
 		for (auto &[id, y] : harbours->yards) if (!this->ships->Harbour()->yards.contains(id)) if (!this->FreeForShipyard(y)) { r.message = "Something else was built here, so it cannot be undone any more."; return r; }
 	}
+	/* Whoever is on a road or track that was cut stays there: only the new pieces have to be empty. */
+	std::map<uint32_t, MovedTo> joined;
+	if (back) for (auto &[id, m] : p.joined) if (this->net->GetEdge(id) && !back->GetEdge(id) && back->GetEdge(m.edge)) joined[id] = m;
 	if (p.net_after && p.net_after != p.net_before) {
 		if (this->map) for (size_t id = 1; id < p.net_after->edges.size(); id++) if (EdgePtr e = p.net_after->edges[id]; e && id >= p.net_before->edges.size() && e->kind == Kind::Road && this->net->edges[id] != e) { r.message = "Something else was built after this, so it cannot be undone any more."; return r; }
 		for (const Train &t : this->trains) for (Train::Part part : t.path) {
 			if (part.edge >= back->edges.size() || back->edges[part.edge] != this->net->edges[part.edge]) { r.message = "A train is on this track. Try again when it has passed."; return r; }
 		}
 		if (this->ships) if (r.message = this->ships->Danger(*back); !r.message.empty()) return r;
-		if (this->railway) for (size_t id = 1; id < this->net->edges.size(); id++) if (const EdgePtr &e = this->net->edges[id]; e && (id >= back->edges.size() || back->edges[id] != e)) if (r.message = this->InUse(*e, false); !r.message.empty()) return r;
+		if (this->railway) for (size_t id = 1; id < this->net->edges.size(); id++) if (const EdgePtr &e = this->net->edges[id]; e && (id >= back->edges.size() || back->edges[id] != e) && !(e->kind == Kind::Track && joined.contains(uint32_t(id)))) if (r.message = this->InUse(*e, false); !r.message.empty()) return r;
 		if (this->traffic) {
-			for (size_t id = 1; id < this->net->edges.size(); id++) if (const EdgePtr &e = this->net->edges[id]; e && e->kind == Kind::Road && !back->GetEdge(uint32_t(id)) && this->traffic->Holds(e->id)) { r.message = "A vehicle is on this road. Try again when it has passed."; return r; }
-			if (r.message = this->traffic->Danger(*back); !r.message.empty()) return r;
+			if (r.message = this->traffic->Danger(*back, &joined); !r.message.empty()) return r;
 		}
 	}
 	/* A road that was made narrower needs its old room again. */
@@ -1046,7 +1066,7 @@ Result World::TakeBack(uint8_t player)
 		this->land.Refill(r.tiles, fronts);
 		this->LetIn(fronts);
 	}
-	if (p.net_before || p.rails_after || p.streets_after) this->SetNet(p.net_before ? back : this->net, rails, {}, streets);
+	if (p.net_before || p.rails_after || p.streets_after) this->SetNet(p.net_before ? back : this->net, rails, {}, streets, joined);
 	if (p.layout_after) this->Platforms(platforms);
 	if (p.building) {
 		if (same) this->Stand(*p.building); else this->Raise(*p.building);
@@ -1100,6 +1120,7 @@ void World::Step(const Parallel *parallel)
 		this->economy->Step(*this);
 		done(Gauge::Part::Economy);
 		this->stations->Step(*this->economy, this->Here());
+		for (auto &[id, s] : this->stations->all) if (!s.part_of && (this->tick + id * 37) % MONTH == 0) this->MonthOfSquare(s);
 		done(Gauge::Part::Stations);
 		this->StepTrains();
 		done(Gauge::Part::Traffic);

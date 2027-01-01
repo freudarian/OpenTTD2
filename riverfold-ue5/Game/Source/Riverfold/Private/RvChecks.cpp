@@ -1,6 +1,6 @@
 /* What a person would try after a new build, done with the real mouse and keys and with fixed cameras. Each check ends with one line that says ok or FAILED, and most with a picture.
  *     Scripts/dev.sh checks            starts the game twice: the second start looks whether the changed key is still there
- *     Scripts/dev.sh checks shore      only one of them: shore glass photo view map group select wash plan favourite windows language loads keys restart, and tunnel and scenes in lands of their own
+ *     Scripts/dev.sh checks shore      only one of them: shore glass photo view map group select wash plan favourite windows language loads keys stocks restart, and tunnel and scenes in lands of their own
  *     Scripts/dev.sh look 39           pictures of what is new, with a list of what each should show: scenes with the saved games of Ui/tools/looks.cpp
  *     Scripts/dev.sh together          two programs beside each other: "host" and "guest" play together
  *     Scripts/dev.sh server            the game joins the server without a picture: "server"
@@ -24,6 +24,7 @@
 #include "rvui/bars.h"
 #include "rvui/quality.h"
 #include "rvui/select.h"
+#include "rvui/game.h"
 #include "rvui/together.h"
 #include "rvui/vehicles.h"
 #include "rvui/wash.h"
@@ -119,7 +120,7 @@ void ARvPlayer::PressChecks(float Delta)
 		R.bStarted = true;
 		FString Only;
 		FParse::Value(FCommandLine::Get(), TEXT("RvChecks="), Only);
-		if (Only.IsEmpty()) R.Parts = {TEXT("shore"), TEXT("glass"), TEXT("photo"), TEXT("view"), TEXT("map"), TEXT("group"), TEXT("select"), TEXT("wash"), TEXT("plan"), TEXT("favourite"), TEXT("windows"), TEXT("language"), TEXT("loads"), TEXT("keys")};
+		if (Only.IsEmpty()) R.Parts = {TEXT("shore"), TEXT("glass"), TEXT("photo"), TEXT("view"), TEXT("map"), TEXT("group"), TEXT("select"), TEXT("wash"), TEXT("plan"), TEXT("favourite"), TEXT("windows"), TEXT("language"), TEXT("loads"), TEXT("keys"), TEXT("stocks")};
 		else R.Parts = {Only};
 		if (Only != TEXT("restart")) GRvTaste.keys.clear(); // A run that broke may have left one behind.
 	}
@@ -827,6 +828,48 @@ void ARvPlayer::PressChecks(float Delta)
 			Wait(0.3);
 			Do([this, Check] { Check(!bChart, TEXT("its old key does nothing any more")); });
 		}
+		else if (Part == TEXT("stocks"))
+		{
+			/* Both choices for the industries in the window New game, each in a small game of its own. Real stocks first, because the other one is the standard. */
+			if (R.bLoads)
+			{
+				/* This is the new player, in the game that just began. */
+				R.bLoads = false;
+				R.Loads++;
+				Until(30, [this] { return World->IsComplete(); });
+				Do([this, Check, bReal = R.Loads == 1] {
+					bool bIs = !bReal;
+					World->WithWorld([&](const rv::World& W) { bIs = W.Money()->settings[Setting::RealStocks] != 0; });
+					Check(bIs == bReal, bReal ? TEXT("the new game has real stocks") : TEXT("the new game takes everything"));
+				});
+				if (R.Loads == 2) return;
+			}
+			else R.Loads = 0;
+			const int32 Real = R.Loads == 0 ? 1 : 0;
+			const TCHAR* Name = Real ? TEXT("Real stocks") : TEXT("Take everything");
+			Do([this] { CloseUi(); ChooseTool(RvLook); });
+			Click(Button(ERvAct::Sheet, RvGame), TEXT("Game on the bar"));
+			Click(Button(ERvAct::Menu, 1), TEXT("New game"));
+			Until(5, [this] { return Shows(rvui::Window::NewGame); });
+			Do([this, Check] {
+				Check(Shows(rvui::Window::NewGame), TEXT("the button opens the window for a new game"));
+				if (!Shows(rvui::Window::NewGame)) return;
+				rvui::Act Small; // So that it begins soon.
+				Small.map = RvShelf().map; Small.map->width = Small.map->depth = 8;
+				DoUi(Small, Panes.Last().Slot);
+			});
+			Wait(0.5);
+			Roll(rvui::Window::NewGame, InPane(rvui::Window::NewGame, 24 + Real));
+			Click(InPane(rvui::Window::NewGame, 24 + Real), Name);
+			Do([Check, Real, Name] { Check(RvShelf().settings[Setting::RealStocks] == Real, FString(TEXT("a click chooses: ")) + Name); });
+			Wait(0.3);
+			Snap(Real ? TEXT("stocks-real") : TEXT("stocks-all"));
+			Roll(rvui::Window::NewGame, InPane(rvui::Window::NewGame, 1));
+			Do([] { Run().bLoads = true; });
+			Click(InPane(rvui::Window::NewGame, 1), TEXT("Start"));
+			Until(120, [] { return false; }); // The level goes, and with it these steps.
+			Do([Check] { Run().bLoads = false; Check(false, TEXT("Start begins the game")); });
+		}
 		else if (Part == TEXT("scenes"))
 		{
 			/* Saved games of what seldom happens, each some seconds before it does: Sim/tools/scenes.cpp makes them and scenes.txt beside them, and dev.sh starts it. For dev.sh look it is Ui/tools/looks.cpp. No mouse, no keys. */
@@ -968,8 +1011,48 @@ void ARvPlayer::PressChecks(float Delta)
 					Tap(EKeys::LeftMouseButton);
 					Wait(0.3);
 					Do([this, B] { HeldAt = B; });
-					Until(20, [this] { return Seen.shown && Seen.end.has_value(); });
-					return [this, Stands] { return Seen.shown && Seen.end.has_value() && Stands(rvui::Window::Draw); };
+					/* The new line lies on the land, and a row that the scene asks for stands beside its end. */
+					auto Lies = [this, Row = std::string(Scene.IsValidIndex(15) ? TCHAR_TO_UTF8(*Scene[15]) : "")] {
+						return Seen.shown && Seen.end.has_value() && World->HasFresh() && (Row.empty() || std::any_of(Seen.facts.begin(), Seen.facts.end(), [&](const rvui::Row& R) { return R.cells[0].text == Row; }));
+					};
+					Until(20, Lies);
+					return [Lies, Stands] { return Lies() && Stands(rvui::Window::Draw); };
+				}
+				/* A tool from its bar, as a player uses it: number of the bar, button in it, button in its window or 0, "built" or "refused", and the places of the clicks. What comes of it is what the scene waits for. */
+				else if (Act == TEXT("try"))
+				{
+					const bool bBuilds = Scene.IsValidIndex(13) && Scene[13] == TEXT("built");
+					auto PressOne = [this, Check, Name, Until](std::function<rvui::Window()> Where, int32 Id) {
+						auto Find = [this, Where, Id] {
+							const int32 Pane = Panes.IndexOfByPredicate([&](const FPane& P) { return P.Ask.window == Where(); });
+							if (Pane >= 0) for (const FUiSpot& S : UiSpots) if (S.Slot == Panes[Pane].Slot && S.bButton && S.Spot.row == rvui::NO_ROW && S.Spot.button == Id) return ButtonAt(S.Box.GetCenter());
+							return -1;
+						};
+						Until(8, [Find] { return Find() >= 0; });
+						Run().Steps.push_back({0, [this, Find, Check, Name, Id] { const int32 i = Find(); Check(i >= 0, Name + FString::Printf(TEXT(": button %d can be pressed"), Id)); if (i >= 0) { const FRvButton Copy = Buttons[i]; Press(Copy); } }, nullptr, nullptr});
+					};
+					const int32 Bar = FMath::Clamp(int32(Number(10)), 0, int32(rvui::Bars().size()) - 1);
+					Do([this, Bar] { OpenBar(Bar); Run().Before = BenchDone; });
+					PressOne([Bar] { return rvui::Bars()[Bar].bar; }, int32(Number(11)));
+					if (const int32 Option = int32(Number(12))) PressOne([this] { return Bench.hand ? Bench.hand->ask.window : rvui::Window::None; }, Option);
+					Wait(0.3);
+					for (int32 i = 14; Scene.IsValidIndex(i + 1); i += 2)
+					{
+						Do([this, At = FVector2D(Number(i), Number(i + 1))] { HeldAt = At; });
+						Wait(0.5);
+						if (bBuilds && !Scene.IsValidIndex(i + 3)) Until(20, [this] { return Seen.shown && Seen.ok; }); // The last click builds.
+						Tap(EKeys::LeftMouseButton);
+						Wait(0.3);
+					}
+					if (bBuilds)
+					{
+						Until(10, [this] { return BenchDone > Run().Before; });
+						Do([this, Check, Name] { Check(BenchDone == Run().Before + 1, Name + TEXT(": its tool built it. ") + Message); });
+						return [] { return true; };
+					}
+					auto Refused = [this] { return Seen.shown && !Seen.ok && !Seen.problem.empty() && BenchDone == Run().Before; };
+					Until(30, Refused);
+					return Refused;
 				}
 				else if (Act == TEXT("whole")) // Both ends are chosen, and nothing is built yet.
 				{

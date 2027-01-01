@@ -3,6 +3,7 @@
 // A town looks for an empty place that no street reaches yet, and draws a street to it from the nearest one. It goes on
 // until it meets another street, if there is one ahead. So the town fills up like a leaf with veins: blocks where there
 // is room, and few dead ends. The plan itself is the same as for a player, with the same limits.
+#include "rv/station.h"
 #include "rv/town.h"
 
 namespace rv {
@@ -15,7 +16,7 @@ static Vec2 Way(double turn) { return {Cos(turn), Sin(turn)}; }
 static double GapOf(const TownData &t, Vec2 p)
 {
 	double base = t.pattern == Pattern::LargeBlocks ? 76 : t.pattern == Pattern::SmallBlocks ? 50 : 46;
-	return base + (ZoneAt(t, p) >= Zone::Edge ? 8 : 0);
+	return base + RulesOf(t.lay, t.roomy).gap + (ZoneAt(t, p) >= Zone::Edge ? 8 : 0);
 }
 
 /** Small bridges and gentle slopes only. */
@@ -27,6 +28,11 @@ static bool Fine(const TownLand &w, const Plan &plan)
 	if (bridge * plan.length / double(plan.state.size()) > 36) return false;
 	if (plan.radius < 24) return false;
 	for (uint32_t id : plan.fresh) if (!plan.after->GetEdge(id)->crossings.empty() && !w.rules.crossings) return false;
+	/* Not over the square of a station. */
+	if (w.around && w.around->layout) for (uint32_t id : plan.fresh) {
+		const Edge &e = *plan.after->GetEdge(id);
+		for (auto &[n, s] : w.around->layout->slabs) if (s.square && (s.HallAt().XY() - e.path.At(e.Length() / 2)).Length() < e.Length() / 2 + 60) for (Vec2 q : e.line) if (s.OnSquare(q, RulesOf(e).side + 0.3)) return false;
+	}
 	/* Its bank must not bury the house next to it. */
 	for (uint32_t id : plan.fresh) {
 		const Edge &e = *plan.after->GetEdge(id);
@@ -96,7 +102,7 @@ bool PlanStreet(const TownLand &w, TownData &town, double reach, Plan &out)
 		Vec2 q = c + Way(v * 2 * PI) * (reach * std::sqrt(u));
 		if (std::abs(q.x) > w.land.Reach().x - 70 || std::abs(q.y) > w.land.Reach().y - 70 || Frozen(w, q)) continue;
 		/* Large towns become more regular at their edge. */
-		const bool regular = town.pattern >= Pattern::SmallBlocks || (town.pattern == Pattern::Joined && (q - c).Length() > 180);
+		const bool regular = town.lay != TownLay::Toy && (town.pattern >= Pattern::SmallBlocks || (town.pattern == Pattern::Joined && (q - c).Length() > 180));
 		const double gap = GapOf(town, q);
 		Hit h = w.net.Nearest(q, 170, Kind::Road);
 		if (h.edge == 0 || h.distance < gap * 0.8) continue;
@@ -121,8 +127,8 @@ bool PlanStreet(const TownLand &w, TownData &town, double reach, Plan &out)
 			if (sharp) continue;
 			/* At a crossing go straight on, or at a right angle. */
 			if (!ahead || regular) { Vec2 d = w.net.GetEdge(corner.edges[0])->Away(node); way = std::abs(d.Dot(way)) > 0.7 ? d * -1 : d.Left().Dot(way) > 0 ? d.Left() : d.Left() * -1; }
-		} else if (!regular) { double turn = Atan2(way.y, way.x) + wobble * 0.35; way = Way(turn); }
-		double length = std::clamp(h.distance + 12 + 45 * more, 48.0, 150.0);
+		} else if (!regular) { double turn = Atan2(way.y, way.x) + wobble * (town.lay == TownLay::Desert ? 0.7 : 0.35); way = Way(turn); }
+		double length = std::clamp(h.distance + 12 + 45 * more, town.lay == TownLay::Desert ? 38.0 : 48.0, 150.0);
 		if (regular) length = block;
 		Vec2 b = a + way * length;
 
@@ -161,7 +167,11 @@ bool PlanStreet(const TownLand &w, TownData &town, double reach, Plan &out)
 		d.straight = regular;
 		/* The kind of street that a player wished for here. */
 		for (const District &wish : w.districts) if (wish.road && wish.Has((a + b) * 0.5)) d.road = SpecOf(RoadKind(wish.road - 1)).from <= w.year ? RoadKind(wish.road - 1) : RoadKind::Street;
-		if (!regular && !ahead) { Vec2 out_way = Way(Atan2(way.y, way.x) + wobble * 0.5); d.has_dir = true; d.dx = Mm(a.x + out_way.x * 40); d.dy = Mm(a.y + out_way.y * 40); }
+		/* Side streets in the desert are narrow. What goes on from a wider one stays as wide. */
+		if (town.lay == TownLay::Desert && d.road == RoadKind::Street && !(ahead && e.road == RoadKind::Street)) d.road = RoadKind::Lane;
+		if (!regular && !ahead) { Vec2 out_way = Way(Atan2(way.y, way.x) + wobble * (town.lay == TownLay::Toy ? 1.5 : 0.5)); d.has_dir = true; d.dx = Mm(a.x + out_way.x * 40); d.dy = Mm(a.y + out_way.y * 40); }
+		/* In the toy world a street that goes on winds as well. */
+		if (ahead && town.lay == TownLay::Toy) { const Vec2 on = w.net.GetEdge(w.net.GetNode(node)->edges[0])->Away(node) * -1; d.has_dir = true; d.dx = Mm(a.x + on.x * 40); d.dy = Mm(a.y + on.y * 40); }
 		ideas.push_back(idea);
 	}
 	std::sort(ideas.begin(), ideas.end(), [](const Idea &x, const Idea &y) { return x.score != y.score ? x.score < y.score : x.number < y.number; });

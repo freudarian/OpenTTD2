@@ -133,6 +133,82 @@ void World::Platforms(LayoutPtr now, StationStyle style)
 	for (const auto &[id, t] : this->towns->list) if (!t.statues.empty()) this->RefreshRights(t);
 }
 
+/** The largest square, up to @p most, that fits before the building of a station. */
+uint8_t World::SquareFor(const Slab &slab, uint8_t most) const
+{
+	const Vec2 front = slab.HallFront(), left = front.Left(), middle = slab.HallAt().XY();
+	const std::shared_ptr<Surroundings> around = this->LookAround({std::shared_ptr<void>(), this->woods.get()}, rv::ItemOf(this->stations->Plan()->owners, slab.station));
+	const Vec2 far{SQUARES[most].out + SQUARES[most].half, SQUARES[most].out + SQUARES[most].half};
+	const std::vector<uint32_t> roads = this->net->Near(middle.x - far.x, middle.y - far.y, middle.x + far.x, middle.y + far.y);
+	for (; most > 0; most--) {
+		/* With a metre of plants around it. The paving follows the land, so that must be nearly flat. */
+		const SquareSize &size = SQUARES[most];
+		const int deep = int(std::ceil((size.out + 1 - SQUARE_IN) / 2)), wide = int(std::ceil(size.half + 1));
+		double low = 1e9, high = -1e9;
+		bool free = true;
+		std::vector<double> z(size_t((deep + 1) * (wide + 1)));
+		for (int j = 0; j <= deep && free; j++) for (int i = 0; i <= wide && free; i++) {
+			const Vec2 p = middle + front * (SQUARE_IN + (size.out + 1 - SQUARE_IN) * j / deep) + left * ((size.half + 1) * (2.0 * i / wide - 1));
+			const double h = z[size_t(j * (wide + 1) + i)] = this->land.Height(p.x, p.y);
+			low = std::min(low, h); high = std::max(high, h);
+			free = high - low < 1.3 && h > 0.8 && this->land.Water(p.x, p.y, h) == Terrain::NO_WATER && this->map->Inside(p.x, p.y, 10);
+			/* Two steps are four metres. */
+			if (most == 3 && free) free = (i < 2 || std::abs(h - z[size_t(j * (wide + 1) + i - 2)]) < 0.25) && (j < 2 || std::abs(h - z[size_t((j - 2) * (wide + 1) + i)]) < 0.25);
+			if (free) free = !around->ForeignLand(p) && !around->InTheWay({p.x, p.y, h}, 0.3) && !around->OnStation({p.x, p.y, h}, 0.3);
+			for (size_t k = 0; k < roads.size() && free; k++) if (const Edge &e = *this->net->GetEdge(roads[k]); NearestOf(e, p, false).distance < RulesOf(e).side + 0.3) free = false;
+			if (free) for (auto &[id, o] : this->stations->Plan()->slabs) if (id != slab.id && o.OnSquare(p, 0)) { free = false; break; }
+		}
+		if (free) return most;
+	}
+	return 0;
+}
+
+void World::SetSlab(const Slab &slab)
+{
+	auto now = std::make_shared<Layout>(*this->stations->Plan());
+	rv::ItemOf(now->slabs, slab.id) = slab;
+	this->Platforms(now);
+}
+
+/** A station gets its square soon. Once a year it may grow with the station and its town. After many years the square and a busy station are renewed, which costs nothing. */
+void World::MonthOfSquare(const Station &station)
+{
+	const int32_t year = this->economy->Today().year;
+	const bool look = (this->tick / MONTH + station.id) % 12 == 0;
+	const auto town = this->towns->list.find(station.town);
+	const auto people = station.rated.find(Cargo::People);
+	const int32_t live = town == this->towns->list.end() ? 0 : town->second.people, come = people == station.rated.end() ? 0 : people->second.in_month;
+	std::vector<Slab> mine;
+	for (auto &[id, s] : this->stations->Plan()->slabs) if (s.station == station.id && !s.bays && !s.dock && (look || (s.hall >= 0 && !s.square && s.year == year))) mine.push_back(s);
+	for (const Slab &old : mine) {
+		Slab now = old;
+		if (come >= STATION_BUSY && year - std::max(old.year, old.renewed) >= STATION_YEARS + int32_t(station.id % 8)) now.renewed = year;
+		if (old.hall >= 0) {
+			uint8_t most = std::max<uint8_t>(1, old.square);
+			while (most < 3 && come >= SQUARES[most + 1].people && live >= SQUARES[most + 1].town) most++;
+			now.square = this->SquareFor(old, most);
+			if (now.square > old.square || year - old.square_year >= SQUARE_YEARS) now.square_year = year;
+		}
+		if (!(now == old)) this->SetSlab(now);
+		if (!now.square) continue;
+		const Vec2 middle = now.HallAt().XY(), far{60, 60};
+		this->woods->Clear(middle - far, middle + far, [&](Vec2 p) { return now.OnSquare(p, 1); });
+		this->woods_copy = nullptr; // Also when no tree fell: the empty spots are noted, and a save needs them.
+	}
+}
+
+/** Somebody built near by: what stands on a square makes it smaller. */
+void World::SquaresNear(const std::vector<int> &tiles)
+{
+	if (!this->stations || !this->economy) return;
+	std::vector<Slab> near;
+	for (auto &[id, s] : this->stations->Plan()->slabs) if (s.square) {
+		const Vec2 p = s.HallAt().XY();
+		if (std::any_of(tiles.begin(), tiles.end(), [&](int tile) { const LandRect r = TileRect(tile); return p.x > r.x0 - 40 && p.y > r.y0 - 40 && p.x < r.x1 + 40 && p.y < r.y1 + 40; })) near.push_back(s);
+	}
+	for (const Slab &s : near) if (const uint8_t size = this->SquareFor(s, s.square); size != s.square) { Slab now = s; now.square = size; this->SetSlab(now); }
+}
+
 /** Airports are planned with the stations alone, so the rule for them stands there as well. */
 void World::FollowSettings()
 {

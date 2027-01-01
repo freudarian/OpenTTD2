@@ -24,6 +24,7 @@ Building sites, headquarters, signs and so on change more often than houses, so 
 | `-RvNoStairs` | a railing where a street runs more than 0.9 m above the land beside it, with a flight of steps in a long row | a street along a river, or at the edge of a town on a slope, below 300 m |
 | `-RvNoCorners` | benches, bicycles, planters, a tree and a lamp beside a stop and a depot at a road | a new depot or stop with free ground beside it, below 260 m |
 | `-RvNoShores` | wet ground, shallow water, small waves and foam along the line of the water (`M_Shore`) | any river or beach, below 380 m; best from 5 to 60 m |
+| `-RvNoLushBanks` | groups of bushes, ferns and tall grass up to 14 m behind the reeds of rivers and lakes (`Bank::Lush`). Counted at a river from 100 m: 250 pieces and 0.2 M triangles more | a river from 10 to 60 m, below 380 m |
 | `-RvNoNature` | sounds of animals, small waves, reeds and road works close to the camera | a beach or reeds below 80 m; a farm that works |
 | `-RvNoGoods` | crates, sacks and milk cans that wait on platforms | a goods station, below 600 m |
 | `-RvNoFeasts` | band, flags and confetti for a minute after a first arrival | |
@@ -129,7 +130,16 @@ People, workers and smoke of homes: none at Low; at Medium 14 people, 4 workers 
 
 Look at this in Unreal: a passenger train at a village station from 60 m, from its arrival until it leaves; a goods train and a truck stop; a bus in a town street (nobody walks through the bus or a shelter); a train with doors on the side of an island platform; a town at 8 in the evening in January; a shopping street at noon; doors of one coach of each kind, by day and by night (the opening is a pane that may shine a little in the dark), also on a train that is turned; a bus in a yard with bays, a tram in one, a ferry at a small dock and at a harbour (nobody walks through goods or beside the gangway). To measure: the first with and without `-RvNoBoarding`, the fifth with and without `-RvNoHearths`.
 
-Still without movement, most often seen first: doors of the two toy coaches stay shut; nobody is seen waiting in a yard with bays; beside trains longer than their platform nobody gets on or off; logs, containers and what flows are loaded without anybody; shops have no shutters or awnings that follow the hour.
+Still without movement, most often seen first: logs, containers and what flows are loaded without anybody; goods wagons beyond the end of a platform load without anybody; shops have no shutters or awnings that follow the hour.
+
+Since version 46 (not built in Unreal):
+
+- Yards with bays: people wait on the island beside the doors of their bus or tram, and goods stand on the islands of trucks (`WaitOnBays` of rvart/wait.h, `Goods` in RvNear.cpp). What waits at a station is spread over all its places. Islands have little room, so a large heap ends where its island is full. Switch: `-RvNoBayWaits`.
+- A train longer than its platform: people of a coach beyond the end use the nearest door of the same kind of coach beside the platform, one after another. Nobody walks in the grass. Switch: `-RvNoBoarding`.
+- The biscuit and cream coaches of the toy world have doors that swing open. Switch: `-RvNoCoachDoors`.
+- Oil rigs that work have people on the deck, on free ways at least 10 m long (`BuildRig`).
+
+To see: a yard for each of buses, trams and trucks with much waiting, also below a hall; a train of ten coaches at a platform of 60 m; both toy coaches at a platform; an oil rig from 80 m.
 
 ## People who fit the place (version 42)
 
@@ -188,6 +198,8 @@ The first pictures from Unreal (2026-12-31, version 42): size, colours and stanc
 
 shortcut: the pack's fawn doesn't lower its head to the grass, and the pack's deer don't turn their heads to what comes. Both need bones moved by hand; do it when somebody misses it.
 
+The underside of a gull's wing is white since 44: in the shade it was a dark blue shape before the snow (look-42-gulls).
+
 Look at this in Unreal: a harbour from 200 m with a ship that arrives and leaves (gulls must not fly through its masts or the cranes); a square of a town with the camera low, until the pigeons fly and come down on chimneys; the same places at dusk; frame time with `-RvAnimals=0` and without.
 
 Since version 43 the pigeons of a square live on its largest free spot (`FlockSpot` in `town.h`): not in a stall, a bench or the bandstand, and not close to the street. The people of the square choose no place there, so they chase the birds up less often: measured without Unreal, the birds sit 71% of the day instead of 61%. Pigeons and people on a square stand on its paving, which follows the land; until 42 they floated up to 70 cm above it.
@@ -209,7 +221,7 @@ Joris, 2026-12-31: "the sidewalks where the houses touch the street are super cl
 | Grass and weeds along walls | `art::Overgrow` in `yard.h`, never before a door | `-RvNoWallGrass` |
 | Vines that turn red in autumn and are bare in winter, and ivy | the same, never before a window or a door | `-RvNoVines` |
 
-How worn a building is, 0 to 7, comes from its age, its seed and its place (`FBuilder::WearOf`): nothing in the first three years, most after 70 years, a bit less in the middle of a town. More grass and vines come with it, and what was there stays. The toy world has none of this, and the desert has no grass and no vines.
+How worn a building is, 0 to 7, comes from its age, its seed and its place (`FBuilder::WearOf`): nothing in the first three years, most after 70 years, a bit less in the middle of a town. More grass and vines come with it, and what was there stays. The toy world has none of this, and the desert has no grass and no vines. Since version 44 houses on posts in the rainforest have both too: grass along the edge and below the veranda, vines from the ground up the sides and the back.
 
 The wear needs no memory of its own. It travels in the fourth number of each instance, together with the kind of thing (`FBuilder::Add`): 3 bits for the kind, 3 for the wear, 14 for the height of the foot, and since version 43 2 for a town or a city. **Whoever reads that number must take `% 8` for the kind**, as `M_ArtGlass` does. The width of a pavement is the red of its corners (`RvLines.cpp`).
 
@@ -244,6 +256,102 @@ When a village becomes a town, or a town a city, its streets, houses and lawns a
 
 Picture: project file riverfold-art/unreal-life/city-dust.png, drawn in Blender with the same sums.
 
+**After the real pictures of 43** (look-43-city, look-43-village-near). Materials again, no new pieces:
+
+- A village street (`busy` 0 in `M_Road`) has a quarter as many repairs, a third as strong, no filled trench and hardly a crack. They were there since version 37, only never looked at from so near. `-RvNoCityDust` now makes cities as quiet as that.
+- In towns and cities a dark, uneven line of dirt lies where the wall meets the pavement, 6 to 36 cm wide, with a paler one before it, and the foot of the wall is darker. The brown of before was there, but at noon it was hardly seen on pale stone. Compare `look 43-city` again.
+
+## Houses that show their decade (version 44)
+
+Until version 43 a shop, a block of flats or an office of 2020 looked like one of 1880. Now `TownArt::periods` lets them follow the year in which they were built (`PeriodOf` in `town.cpp`): until 1920 as before, until 1960 brick with stepped upper edges, and after that light walls with large windows, some offices of glass since 1985. Of the shops 40 and 30 percent are still built in the old way, so that streets keep their steep roofs. Not in the toy world; in the hot world only flats and offices, as its shops are of clay. Switch: `-RvNoPeriods`.
+
+**No new pieces and no new assets**: the fronts are made of walls and edges that were there. In a saved game most shops, flats and offices of a city change their look at once, because most were built after 1960. Not built in Unreal when this was written.
+
+Look at this in Unreal: a street with old and new houses side by side, their yards and doors, a slope, and the frame time in the middle of the largest city with and without `-RvNoPeriods`.
+
+**Homes** follow the year in the mild world (`HomePeriodOf`, `FlatHome`): gable, wing and garden houses, cottages, rows, villas, inns and workshops. The other worlds keep the homes of their own.
+
+- 1920 to 1960: the same houses in plain brick or plaster, mostly with tiles, few shutters and flower boxes.
+- Since 1960: every villa and a third of the other homes get a flat roof, large windows and often a terrace, and many a garage with a drive of slabs to the street (`FlatHouse`). They stand on the plot of the old house, so gardens and fences fit. The others keep their steep roof, with light walls and no shutters. Solar panels on some since 2005.
+
+In Unreal, look at a door above a slope (its steps begin before the porch), a garage on a slope, a row between two others, and a village from 1 km: a third of its new homes no longer have a red roof (the picture still shows half). To change that part: the 1 / 3. in `FlatHome`. Picture: homes-in-three-periods.png.
+
+**Shops of villages** (less than 1000 people, `TownArt::village`): three of four are now one floor high, below a steep roof, instead of the shop of a city (`RuralOf`, `VillageShop`). A baker with a wide chimney and tables; a general store of boards with its gable to the street, barrels and sacks; and a smithy with large doors, that is a garage with a petrol pump and tyres when it was built since 1925, with roller doors since 1960. In the cold world they are of logs. Not in the hot and the toy world. Built from the parts of stations and industries, so no new assets. Switch: `-RvNoVillageShops`. Picture: village-shops.png.
+
+Gardens behind houses now also keep away from industries inside a town, such as the water towers of the desert (`YardFor`).
+
+When a village grows past 1000 people, the day its streets are made again (24baaf1bf) these shops become shops of a town, all at once.
+
+**People and doors**: `RvTraffic.cpp` and the building sites asked for a building without its period, so since the first step above people would have walked into walls beside the new doors. `RvTownArt` now sets the period and the village itself, for all who ask. In Unreal, look at people who go into a new shop.
+
+**Towers** have four designs instead of one (`Builder::Tower`): the glass tower with a lift, a coloured one that gets narrower twice, two slim ones with the door between them, and since 1995 one with gardens before its windows. The same switch, and again no new pieces. The toy world keeps the first one. A city still builds few towers: that is a rule of `town_plots.cpp`, not of the picture. In Unreal, look at the skyline from 1 km too, where the last design is the heaviest: 446,000 triangles with 15 floors, the old glass one 397,000 (it had 794,000 before most balconies were left out). Picture: towers.png.
+
+**The skyline from far** (`TownArt::panels`, `JoinPanels`). Nanite draws a far tower with few triangles, but with at least one packet of about 128 for each piece, and each bay was a piece. A house or shop has about 11 pieces beyond 1.3 km. Counted with 15 floors:
+
+| Tower | pieces beyond 1.3 km, before | now | least triangles, before | now |
+|---|---|---|---|---|
+| glass | 428 | 176 | 53,000 | 21,000 |
+| stepped | 556 | 253 | 63,000 | 29,000 |
+| twin | 456 | 214 | 57,000 | 26,000 |
+| gardens | 476 | 260 | 54,000 | 31,000 |
+
+So 100 towers in one view go from about 48,000 pieces to 23,000. Bays that are alike are now one piece of 3 x 4 or 1 x 2, plain edges of flat roofs run over some bays, and roofs lie in larger slabs. It is the same picture from close by and from far, so nothing changes with the distance. **Five new pieces** (`GLASS_PANEL` and after): 1515 in all, **all assets again**. The triangle numbers are an estimate from the size of a Nanite packet; nothing was measured on a graphics card. To measure: a flight 1 to 3 km from the largest city, with and without `-RvNoPanels`. The simple far shapes of `-RvFarTowns` stay off, and the large pieces have none.
+
+One thing does change: at night a glass tower lights three bays of a floor together where they are one large piece, because their glass touches (`ShapeOf` counts that as one window). Windows with frames keep a light of their own.
+
+**The rest of the town in large pieces** (`PanelKinds`, the same switch `-RvNoPanels`). Flat houses since 1960 are built of bays as flats are, so they had about 60 pieces from far away where the old ones have 11, and the whole city needed a quarter more than in 42. Now bays that are alike are one piece for flats, shops, flat houses and brick works too: three beside each other, or two or four above each other, with their foundations and flat roofs. Foundations and the edges of flat roofs end at 3,500 m (1,750 m at Low), where they are smaller than three pixels (`-RvFarSmall` brings them back). A foundation that shows more than 1.3 m above the land, on a slope or under the end of a bridge, is a `TALL_FOOT` and never ends. To look at: a town on a slope and the end of a bridge from 2 km at Low, with and without `-RvFarSmall`. **Twenty-one new pieces, 1548 in all, all assets again.** The same picture to the eye: a flat, a villa and brick works rendered with and without differ by 0.03 of 255. Each kind of piece is a component in each square of 256 m, so eight more shapes that seldom fit were left out: they saved 5 pieces for each component. A building takes 0.025 instead of 0.009 ms to put together, on a worker.
+
+**Cities of the other worlds** (`RvRegions`, `-RvNoRegions`; 1576 pieces in all). The largest city of nfull-2020 as it would be in the cold, the desert and the rainforest (`WORLD=1` or `2` for Game/Check/scene), at Ultra, without | with the buildings of the region. Counted, not measured:
+
+| World, height | M triangles drawn | pieces in view | components in view | pieces around the camera |
+|---|---|---|---|---|
+| cold, 500 m | 12.9, 13.5 | 45,900, 39,600 | 1,370, 570 | 1.11, 1.19 M |
+| cold, 3 km | 5.0, 5.1 | 273,600, 307,200 | 8,160, 4,160 | 1.03, 1.23 M |
+| desert, 500 m | 5.9, 5.2 | 38,900, 34,400 | 780, 420 | 1.43, 1.36 M |
+| desert, 3 km | 3.7, 3.7 | 355,700, 337,400 | 5,290, 2,840 | 1.48, 1.49 M |
+| rainforest, 500 m | 9.3, 7.9 | 50,500, 38,300 | 870, 560 | 1.15, 1.07 M |
+| rainforest, 3 km | 3.8, 3.3 | 277,500, 244,700 | 4,950, 3,350 | 1.04, 1.05 M |
+
+The first count said 40% more for the cold world. That was the count: it took a roof that is stretched in one direction as stretched in all (`Wide` in Game/Check/count.cpp now looks at each axis), so numbers of stretched pieces in older tables are too high. Slates have lost their sides, which stand 8 mm from the next slate: a slate roof has a quarter fewer triangles, in all worlds.
+
+The cold world is the heaviest, because its steep roofs are large and made of slates: still below a wood of beeches (7.5 M at 100 m) and not far above the mild city (14.8 M at 500 m).
+
+Counted in nfull-2020 at Ultra (Game/Check/count.cpp), 42 | 44 before | 44 now. An estimate of what is drawn, not measured on a graphics card:
+
+| Place, height | M triangles | pieces in view | components in view | shadow casters | pieces around the camera |
+|---|---|---|---|---|---|
+| largest city, 100 m | 6.5, 6.5, 6.7 | 3,500, 3,700, 3,400 | 278, 290, 304 | 2,700, 2,700, 2,500 | 1.26, 1.56, 1.10 M |
+| largest city, 500 m | 15.2, 14.7, 14.8 | 56,700, 55,200, 46,300 | 1,370, 1,290, 1,450 | 53,100, 50,300, 41,400 | 1.25, 1.55, 1.09 M |
+| skyline, 3 km | 6.1, 6.3, 5.7 | 303,800, 384,300, 254,700 | 8,590, 6,710, 8,390 | 302,100, 382,700, 253,100 | 1.15, 1.56, 0.99 M |
+| station, 100 m | 0.8, 1.0, 1.0 | 450, 490, 490 | 71, 75, 75 | 320, 360, 360 | 0.62, 0.80, 0.50 M |
+| wood, 100 m | 7.5, 7.5, 7.5 | 334 in all three | 13 | 330 | 1.33, 1.79, 1.07 M |
+| wood, 3 km (towns behind it) | 2.4, 2.5, 2.3 | 78,000, 91,500, 66,100 | 2,350, 2,000, 2,400 | 77,900, 91,400, 66,100 | 0.90, 1.24, 0.77 M |
+
+Stations in that world have one platform. A built sample of a large one has about 450 to 630 pieces and 1.0 to 1.3 M triangles, a third of them trees and the canopy; nothing there is new since 42.
+
+The heaviest, most first: **wood** beeches (two thirds), oaks, birches. **City from 100 m** oaks, brick windows, paving of squares, foundations and roofs of shops, balconies. **From 500 m** terraces in gardens, flat roofs, foundations, brick and plaster windows, oaks. **Skyline** beeches and oaks, edges of flat roofs, foundations, balconies, windows. **Station** field hedges, beeches, roofs of works, platform edges.
+
+Looked at and left alone: faces that nobody can ever see, such as the backs of stones in a foundation. They are 15 percent of the 15.9 million triangles of hard pieces (half in foundations). Taking them out would save about 34 MB on disk and hardly any time in the picture, and costs half an hour of one processor for each `dev.sh assets`. Trees: fewer leaves would be seen.
+
+**To measure for 44, the most expensive first** (full-2020, Medium and Ultra, the same kind of build, in turns):
+
+1. `-RvNoPanels`: a flight at 1 to 3 km over the largest city (7744, 8192). The drawing thread and the shadows should win; memory in the log too.
+2. `-RvNoWear` and `-RvNoStreetWear`, then `-RvNoCityDust`: a street from 10 m. Only the materials cost here, and it was never measured.
+3. A wood from 100 m (1800, 5400) at Medium and High: 7.5 million triangles, as much as a city. No switch: compare with the calm trees of Low.
+4. `-RvNoLimbs`: a crowded platform from 15 m, at High and Ultra only.
+5. `-RvNoPeriods`: the skyline once more. It says what all new buildings cost together.
+6. `-RvNoHedges`: fields from 100 m. `-RvNoBaskets`, `-RvNoAerials` and `-RvNoToyTrains` only when something is left over: each is a few pieces.
+
+Picture: project file riverfold-art/unreal-life/houses-in-three-periods.png. What stood where before: houses-by-place-and-decade.png.
+
+**Homes of the other worlds** (`WorldPeriodOf`, `NorthHome`, `DesertHome` and `RainHome` in town.cpp, same switch). Joris, 2027-01-01: "both yes", about the picture homes-by-decade-other-worlds.png. Since 1950 seven of ten new homes look like their time, the .7 in `WorldPeriodOf`: long and low wooden houses in the north, white ones with shades in the desert, larger windows below tin in the rainforest. Since 1985: a dark barn beside a room of glass, blocks of clay that cross each other, and houses of brown wood high on posts, where the garden has room for the steps. They stand on the plots of the old ones, with their gardens and drives in the north. The toy world stays as it is, and rows of workers' houses too, because nobody builds them after 1940. No new pieces. Houses on high posts have no grass and no vines, and nobody walks in at their door. To look at: a town of each world that grew after 1985, from a street and from 300 m, and one of the rainforest on a slope.
+
+**Stations and factories** (`NewStation` and `Plant` in town.cpp, `ModernOf` in industry.h, same switch). Joris, 2027-01-01: "both yes". The player still chooses the style of a station; the year in which it was built gives its form: until 1950 as before, until 1985 flat roofs, wide windows and a plain tower with clocks, and after that glass, light wood and bicycles, in the colours of each world. The small stop, the village and the town station have it. The glass hall and the toy world stay as they are. `rv::Slab::year` keeps the year since saves version 16, and platforms of older saves got the year of that save: in `full-2020` all stations look like 2020. `AddPlatform` in RvHomes.cpp hands it on (`-RvNoPeriods`).
+
+Factories, food works, paper works, printers and ports follow the year too: painted halls with roofs like the teeth of a saw since 1950, pale halls with panels for the sun and offices of glass since 1985. Steelworks, power stations and refineries only have new offices. Parts that came later have the year in which they came. Industries that the world began with are 10 to 70 years older than it (`RvOpened`), so a world that begins before 1960 has only old ones. Counted in the full world of 2020, without Unreal: 8 factories take 5692 pieces before and 4172 after, because their walls are made of large panels. No new pieces. To look at: a factory on a slope (its gates and the stones before them), one that grew, and its offices at night. Pictures: riverfold-art/unreal-life/stations-by-year-built.png and factories-by-year-built.png.
+
+**The other worlds** (`Builder::Recolour`, same switch `-RvNoPeriods`): flats, offices, department stores, supermarkets and towers were the grey and brown ones of the mild world in every world. Now each has one of six pairs of colours of its world: painted walls and dark roofs in the north, sand in the desert, bright paint in the rainforest, sweets in the toy world, where flats, offices and towers follow the decades too. The south builds no steep roofs of slate, offices there and in the north have painted walls instead of glass, and spruces, palms or lollies stand before towers instead of birches. Shops and rows of the north get painted boards where their body has them. Steep roofs can be coloured now, so **assets again**. The far shapes of `-RvFarTowns`, which are off, were not made again and keep slate roofs. To look at: a city of the toy world from 1 km, and roofs of the north in snow. Not done: homes of the other worlds look the same in all decades. Pictures: riverfold-art/unreal-worlds/streets-north.png, -desert, -rainforest and -toy.
+
 ## Streets that fit the place (after version 42)
 
 Joris, 2026-12-31: "just to create some diversity for financial districts and small towns". The people came first (above); this is the street itself. The places are the same three, `RvFolkAt`, asked once for each square of 64 m. Not built in Unreal when this was written. Switch: `-RvNoDistricts`; `-RvNoFolk` takes it away too.
@@ -268,6 +376,13 @@ Look at this in Unreal: the middle of the largest city from 100 m and from the s
 Since version 43 a town that passes 1000 or 4000 people changes its lawns on that day.
 
 Picture: project file riverfold-art/unreal-life/streets-by-place.png.
+
+**After the real pictures of 43** (look-43-offices, look-43-village, look-43-city). Code only, no new assets, not built in Unreal when this was written:
+
+- A paved square now lies beside a street: less than `PLAZA_NEAR` (3 m) from its pavement, with a paved way to it and a hedge on the other three sides. Farther away a lawn stays a lawn with trees, flowers or a place to rest.
+- Street trees are never poplars any more: their leaves begin at the ground, before doors and shop windows.
+- The street in the middle of a village had no lamps, trees, baskets or benches. Its middle lay exactly on the line between two squares of 256 m, and `FBox2D::IsInside` says no for both. `Within` (RvHomes.cpp) gives it to one of them; the same for field entrances and landmarks. Look for streets without lamps in `look 43-village`.
+- The walled garden below a water tower in the desert, with its small house, belongs to the tower itself (`WaterGarden` in industry.cpp).
 
 ## Baskets on lamps, aerials on roofs (after version 42)
 

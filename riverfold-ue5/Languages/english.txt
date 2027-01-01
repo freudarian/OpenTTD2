@@ -1432,7 +1432,11 @@ en {1} waits in {2}.
 # to
 en {1} lost {2} last year.
 # to
-en {1} {2} lost money last year. The worst is {4}, with {5}.
+en {1} lost money last year.
+# to
+en The worst is {1}, with {2}.
+# to
+en The worst line is {1}: {2}, with {3} together.
 # to
 en {1} has no orders.
 # to
@@ -1630,11 +1634,23 @@ en the next stop
 # to
 en No road leads from {1} to {2} any more.
 # to
-en From {1} to {2} takes {3} seconds, and {4} would be possible. Something is in the way.
+en From {1} to {2} takes {3} seconds, and {4} would be possible. {5}
+# to
+en Other trains hold it up: too few signals, or too few platforms at a station.
+# to
+en Others hold it up: full streets, or too many vehicles for one stop.
+# to
+en From {1} to {2} it drives {3} m instead of {4}, because it finds no place to turn round before. At a stop with bays it turns at once.
 # to
 en A hill on this line is too steep for a full vehicle.
 # to
 en One place holds up everybody: only {1} km/h, where {2} would be possible.
+# to
+en At {1} its cargo only begins to wait when it comes there, so it would go on empty. Choose that order and let it wait until all is full.
+# to
+en It goes empty: nothing that it carries waits at its stops.
+# to
+en It leaves {1} only {2}% full. Choose that order and let it wait until all is full, or use a smaller model.
 # to
 
 # Sim great
@@ -2298,7 +2314,7 @@ en It would have to turn around here. Trains only do that in stations and at the
 # to
 en It would have to turn around at the end of this track, but it is too long for that. Make the track longer, or the train shorter.
 # to
-en has no stop for people where this
+en has no stop for people and mail where this
 # to
 en has no stop for cargo where this
 # to
@@ -3274,6 +3290,8 @@ en Footpath
 # to
 en Cycle path
 # to
+en Narrow lane
+# to
 en Plain track
 # to
 en Electric track
@@ -3320,6 +3338,8 @@ en Ships need 8 m of air above this canal. Begin the climb earlier, or go under 
 # to
 en This bend is too tight: {1} m. It needs at least {2} m.
 # to
+en This is too low to go over the {1} below it, and too high to cross it. It must be {2} m higher there, or come down earlier.
+# to
 en Too steep here: {1}%, and at most {2}% is possible. Make the climb about {3} m longer.
 # to
 en There is a tunnel here, and this would dig its hill away. Go on deeper.
@@ -3356,17 +3376,29 @@ en The part that opens is too close to a dock or a shipyard. Ships need room to 
 # to
 en A crossing is too close to the part that opens.
 # to
+en Nothing can join a canal on a bridge. Join it on the ground.
+# to
+en Towns do not join bridges.
+# to
+en This part of the bridge opens for ships. Join it further away.
+# to
+en {1} has no room for another line between its arch or cables. Give it another kind of bridge first, such as girders or beams.
+# to
+en No room to climb over this {1}. Begin the bridge {2} m before it, and end it {3} m behind it. Or begin and end it up to {4} m higher.
+# to
+en The land is too low here to climb over this {1}. Begin and end the bridge up to {2} m higher.
+# to
 en This track belongs to another company. To cross it with a bridge, begin about {1} m before it, and end as far behind it.
 # to
 en In this game roads and tracks may not cross at the same height. Use a bridge or a tunnel.
 # to
 en A highway and a track cannot cross at the same height. Use a bridge or a tunnel.
 # to
-en These cross at too sharp an angle: {1} degrees, and at least {2} is needed.
-# to
-en Crossings on a bridge are not possible yet.
+en These cross at too sharp an angle: {1} degrees, and at least {2} is needed. Or begin and end further away, so that it can go over.
 # to
 en There is a tunnel just below. Go higher, or around it.
+# to
+en A road and a track cannot cross on a bridge. Go over it or under it.
 # to
 en Too close to another place where canals meet. End the canal there, and go on from it.
 # to
@@ -3374,7 +3406,7 @@ en There is a lock here. Cross the canal further away from it.
 # to
 en Too close to another crossing. End the road on that crossing, and go on from there.
 # to
-en The road is too steep here for a level crossing.
+en The road is too steep here for a level crossing. Cross it where it is flatter, or with a bridge.
 # to
 en Too close to a stop: vehicles need room between it and the rails. Cross the road {1} m from it, or further.
 # to
@@ -3382,19 +3414,17 @@ en Too close to the gate of a depot.
 # to
 en The mouth of the tunnel is too close to a crossing.
 # to
-en Two crossings would be too close together.
+en Two crossings would be too close together. Cross a little further on, or begin and end on one of them.
 # to
-en This leaves the crossing at too sharp an angle.
+en This joins at too sharp an angle: {1} degrees, and at least 25 is needed. Put a point beside it first, so that it comes more from the side.
 # to
 en This crossing already has {1} roads, which is the most.
-# to
-en This part of the bridge opens for ships. Join it further away.
 # to
 en There is a lock here. Join the canal further away from it.
 # to
 en Towns do not join highways, tram tracks and paths.
 # to
-en Joining on a bridge or in a tunnel is not possible yet.
+en Nothing can join a tunnel. Join it outside, or go over it.
 # to
 en The mouth of a tunnel is too close to this switch.
 # to
@@ -3404,9 +3434,11 @@ en This switch is full. Join the track a little further on.
 # to
 en It cannot end where it starts. Draw it in two parts.
 # to
+en Too close to another {1} at another height. Keep at least {2} m between them, or build it as high as that one.
+# to
 en Too close to another track. Keep at least 4.2 m between them.
 # to
-en Too close to another {1}.
+en Too close to another {1}. Keep further away from it, or join it.
 # to
 en {1} is in the way. Go around it.
 # to
@@ -3442,7 +3474,7 @@ en There is not enough room for this crossing. Leave more space to the next one.
 # to
 en These roads are too close beside each other for a crossing. Choose a wider angle.
 # to
-en A bridge or a tunnel is too close to this crossing, or to the place where the road changes its width.
+en A bridge or a tunnel begins too close to this crossing. Keep more room between them.
 # to
 en Too close to a crossing of roads.
 # to
@@ -3496,7 +3528,7 @@ en a waypoint that is gone
 # to
 en a depot that is gone
 # to
-en the nearest depot
+en the nearest
 # to
 en the load is
 # to
@@ -3806,6 +3838,120 @@ en No more trains at {1}
 # to
 en News
 # to
+en Neighbours come to look over the fence every evening.
+# to
+en The foreman promises to be ready in time, and nobody believes it.
+# to
+en The first workers stood at the gate before the gatekeeper did.
+# to
+en Work shoes are sold out in all shops nearby.
+# to
+en Whoever has something to carry can ask at the gate.
+# to
+en Somebody has ordered a second kettle for the canteen.
+# to
+en The night shift asks for better lamps, and gets them.
+# to
+en The oldest worker took the sign from the gate home.
+# to
+en On the last day the soup in the canteen was free.
+# to
+en Where the loads stood, grass will grow.
+# to
+en New faces are welcome, as long as they are on time.
+# to
+en The office has one desk, one lamp and great plans.
+# to
+en At the bank they speak softly about it.
+# to
+en Suppliers like to be paid in advance now.
+# to
+en The desks and the biscuits are part of the price.
+# to
+en Serious offers only, writes the bank.
+# to
+en The new sign is painted, and the old one goes to the museum.
+# to
+en Nobody on the platform noticed a difference.
+# to
+en Whoever left last switched off the lights.
+# to
+en Travellers keep their tickets to remember it.
+# to
+en The offer hangs on every notice board.
+# to
+en At the town hall they wait beside the telephone.
+# to
+en Many hands were shaken today.
+# to
+en The cheque was wider than the door of the town hall.
+# to
+en The cakes in the shop windows get smaller.
+# to
+en Grandmothers say that they have seen worse.
+# to
+en The baker lights the second oven again.
+# to
+en People look at shop windows again, and even go in.
+# to
+en The schools gave all children the day off.
+# to
+en The band knew three songs, and played each of them twice.
+# to
+en The speech of the mayor was lost in the applause.
+# to
+en The oldest inhabitant was the first to wave.
+# to
+en Children know all its numbers by heart already.
+# to
+en Crews stood in line to sit in it once.
+# to
+en Our reporter was allowed to touch it, but not to drive it.
+# to
+en An inquiry must show how this could happen.
+# to
+en The flags hang at half mast today.
+# to
+en Helpers came from all sides.
+# to
+en Nobody talks about anything else today.
+# to
+en The first baker has come, so people will stay.
+# to
+en There is a street, a pump, and a plan for much more.
+# to
+en Others call it unfair, and ask how it was done.
+# to
+en The envelope lies in the safe of the council now.
+# to
+en The council will talk about it for a long time.
+# to
+en The school in {1} needs more chairs.
+# to
+en The postman has asked for a second bag.
+# to
+en In the evening every table in the inn is taken.
+# to
+en The pigeons have found the roof already.
+# to
+en Everybody in {1} had a better plan, and nobody had drawn it.
+# to
+en The drawings hang in the town hall, and everybody has an opinion.
+# to
+en Only the money is missing.
+# to
+en The fireworks were seen from far away.
+# to
+en The doors stay open until the last visitor has seen it.
+# to
+en Some stay on board and ride back at once.
+# to
+en The seats at the window are always taken first.
+# to
+en In the office somebody opened a bottle.
+# to
+en The next plan hangs on the wall already.
+# to
 en {1} industries are being built.
 # to
 en {1} industries open.
@@ -3912,7 +4058,7 @@ en holds up others while it waits.
 # to
 en hold up others while they wait.
 # to
-en Build a loop where it waits, before the branch, so that trains to other places can pass.
+en Build a loop where it waits, before the branch, so that trains to other places can pass. Where many trains cross, a bridge for one of the tracks is better.
 # to
 
 # Sim plane_models
@@ -4166,6 +4312,14 @@ en They stand face to face, and there is no place to pass between them.
 # to
 en Each one stands where another must go. Longer distances between the signals and the switches, or path signals before the switches, prevent this.
 # to
+en This has gone on for a year.
+# to
+en This has gone on for {1} years.
+# to
+en One more train waits behind them.
+# to
+en {1} more trains wait behind them.
+# to
 en can go back to a depot.
 # to
 en can turn around.
@@ -4210,7 +4364,7 @@ en {1} is not in the way itself, but no signal stands between the two. A signal 
 # to
 en and {1} more
 # to
-en While it waits, it holds up trains to other places: {1}. A loop here, before the branch, lets them pass.
+en While it waits, it holds up trains to other places: {1}. A loop here, before the branch, lets them pass. Where many trains cross, a bridge for one of the tracks is better.
 # to
 
 # Sim ring
@@ -4530,11 +4684,11 @@ en There is not enough room for this crossing. The next one is too close.
 # to
 en These roads are too close beside each other for a crossing of that width.
 # to
+en A bridge or a tunnel is too close to the crossing for that.
+# to
 en A stop is too close to the crossing for that. Remove it first.
 # to
 en A track is too close to the crossing for that.
-# to
-en A bridge or a tunnel is too close to the crossing for that.
 # to
 en A house stands too close to this road for that. It would have to go.
 # to
@@ -5665,6 +5819,10 @@ en {1} is in this yard. Try again when it has left.
 en The roads have changed here. Try again.
 # to
 en {1} is on this crossing. Try again when it has passed.
+# to
+en {1} is on this road, or on its way there. Try again when it has passed.
+# to
+en {1} turns round on this crossing. Try again when it has left.
 # to
 en {1} is beside this road. Nothing can drive out on to a highway.
 # to
@@ -7270,6 +7428,10 @@ en What gives points, and what is missing
 # to
 en Finish
 # to
+en High scores
+# to
+en The best results of all games on this computer
+# to
 en Brought in all years
 # to
 en Best year: {1}
@@ -7299,6 +7461,10 @@ en Best of all games
 en This is the first game that ends.
 # to
 en Year
+# to
+en No game has ended yet.
+# to
+en A game comes into this list after its last year, or when the company is bankrupt. The last year is one of the rules of a new game.
 # to
 
 # Ui console
@@ -7694,7 +7860,7 @@ en Hold the button at a point and pull to choose its direction. The right button
 # to
 en Locks and aqueducts come by themselves where the land rises or falls.
 # to
-en Click on one side, and then on the other.
+en Click on one side, and then on the other. It goes over the roads and tracks in between.
 # to
 en Bridges also come by themselves while you draw.
 # to
@@ -7885,6 +8051,8 @@ en It does not know yet where to go. Click on Orders.
 en It finds no way from one stop to the other. Look for a gap between them.
 # to
 en It is on its way. The first flights are empty, because people only come to an airport after an aircraft was there. A flight with its landing takes months, so the first money comes after about a year. The buttons beside the date let the time go faster.
+# to
+en It is on its way. People and goods only come to a dock after a ship was there, and a trip takes months, so the first money comes after one or two years. A cargo ship earns sooner when it waits at the first dock until it is full: choose that in its orders. The buttons beside the date let the time go faster.
 # to
 en It is on its way. The first trip is empty, because people and goods only come to a stop after a vehicle was there. So the first money takes some minutes. The buttons beside the date let the time go faster.
 # to
@@ -11330,6 +11498,12 @@ en No way to your other docks for
 # to
 en No way to your docks for
 # to
+en Towns on this water
+# to
+en Works on this water that take it
+# to
+en Works on this water that send what it takes
+# to
 en At the end of a track, or beside one: the switch comes with it
 # to
 en Buses and trucks
@@ -11562,6 +11736,8 @@ en none: buy helicopters elsewhere
 # to
 en Noise for the town
 # to
+en The longest flight now
+# to
 en The building on the other side of the runway
 # to
 en Click on level land. Towns do not like the noise.
@@ -11581,6 +11757,8 @@ en Nearest place
 en none within {1}
 # to
 en Price there
+# to
+en To your nearest airport
 # to
 en Higher, as long as you hold the button
 # to
@@ -11710,7 +11888,7 @@ en Go on alone
 # to
 en Play on with this world as your own game. You can still open it to the others later
 # to
-en Give your internet address to everybody who plays in this game? They need it to join you when the host has stopped and you go on. You can end this later, but who has seen the address knows it.
+en Give your internet address to everybody who plays in this game? They need it to join you when the host has stopped and you go on. From now on your computer listens for them, and the host calls it once to try. Windows may ask about its firewall at that moment. You can end this later, but who has seen the address knows it.
 # to
 en The others can find you
 # to
@@ -14350,9 +14528,15 @@ en In which
 # to
 en {1} for it.
 # to
+en Five more
+# to
+en Buy five at once that share its orders. Then click on Start all
+# to
 en Buy another one that shares its orders
 # to
 en Buy another one with a list of orders of its own
+# to
+en Bought. They wait for you to start them
 # to
 en It brings {1}
 # to

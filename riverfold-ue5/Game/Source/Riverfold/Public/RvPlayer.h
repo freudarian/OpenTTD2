@@ -51,8 +51,10 @@ extern rvui::Taste GRvTaste; extern rvui::Frames GRvFrames; /* Where the player 
 extern int32 GRvLoud[6]; ///< Volume from 0 to 10: all sounds, then vehicles, places, weather, events and building.
 void RvKeepLoud(bool bWrite);
 void RvKeepSoon();                       ///< The settings that GConfig holds go to the disk a moment after the last change.
+void RvFillCard();                       ///< In every frame, with -RvFillCard=N only: N MB of the graphics card are taken, to test smaller cards.
 void RvKeepWhenQuiet();                  ///< In every frame: writes them when that moment has come.
 void RvBestIsDue();                              ///< The game has just ended: its result goes into the list of the best ones.
+void RvFillBest();                               ///< That list, for its window on the shelf.
 void RvReadScreen(); void RvAskScreen(bool bTests); void RvShowScreen(); ///< What the player chose for the screen: RvScreen.cpp.
 void RvKeepLikes(bool bWrite);                  ///< Keys, mouse, texts, orders and windows: a part of RvKeepLoud.
 FString RvKeyText(rvui::Deed Deed);             ///< "K", or the key that the player chose. Empty: none.

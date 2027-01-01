@@ -315,6 +315,8 @@ void ARvWorld::UpdateTraffic(float Delta)
 	TMap<uint32, const FRvTrainView*> Old;
 	if (Earlier) for (const FRvTrainView& T : Earlier->Fleet) Old.Add(T.Id, &T);
 	const std::vector<TrainModel>& Models = TrainModels();
+	static const bool bDressed = RvHas(TEXT("ToyTrains"));
+	const bool bToyTrains = bDressed && RvClimeOf(Moment->Map.get()) == art::Clime::Toy;
 
 	for (const FRvTrainView& T : Moment->Fleet)
 	{
@@ -349,6 +351,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			Car.fill = C.Fill;
 			Car.turned = RvLooksBack(T, c);
 			Car.wire = T.State != TrainState::InDepot;
+			Car.toy = bToyTrains;
 			FVector F = Stand[c].F, B = Stand[c].B, Way = (F - B).GetSafeNormal();
 			if (Way.IsNearlyZero()) continue;
 			/* In a bend each set of wheels follows the track. */
@@ -1213,6 +1216,7 @@ struct FRvLife
 	UE::Tasks::TTask<TSharedPtr<FRvLifeFound>> Finding;
 	NetworkPtr Held;                       ///< The network of the edges that the pavements point to.
 	NetworkPtr Net;                        ///< For which the pavements were asked last.
+	LayoutPtr Layout;                      ///< The same: a new square before a station has people too.
 	FVector2D At = FVector2D(1e9, 1e9);
 	std::vector<art::Pavement> Walks, Rides;
 	std::vector<FVector2D> WalkAt, RideAt;
@@ -1277,10 +1281,10 @@ void ARvWorld::AddLife()
 		GLife.Finding = {};
 		if (Found) { GLife.Walks = MoveTemp(Found->Walks); GLife.Rides = MoveTemp(Found->Rides); GLife.WalkAt = MoveTemp(Found->WalkAt); GLife.RideAt = MoveTemp(Found->RideAt); GLife.Squares = MoveTemp(Found->Squares); GLife.Seats = MoveTemp(Found->Seats); GLife.Held = Found->Roads; }
 	}
-	if (!GLife.Finding.IsValid() && High < 150 && (GLife.Net != Moment->Net || FVector2D::Distance(GLife.At, Eye) > 30))
+	if (!GLife.Finding.IsValid() && High < 150 && (GLife.Net != Moment->Net || GLife.Layout != Moment->Layout || FVector2D::Distance(GLife.At, Eye) > 30))
 	{
-		GLife.Net = Moment->Net; GLife.At = Eye;
-		GLife.Finding = UE::Tasks::Launch(TEXT("RvLife"), [Roads = Moment->Net, Now = Moment, Homes = Moment->Homes, Map = Moment->Map, Year = Moment->Date.year, Layout = Moment->Layout, Shared = Shared, Eye] {
+		GLife.Net = Moment->Net; GLife.Layout = Moment->Layout; GLife.At = Eye;
+		GLife.Finding = UE::Tasks::Launch(TEXT("RvLife"), [Roads = Moment->Net, Now = Moment, Homes = Moment->Homes, Towns = Moment->Towns, Map = Moment->Map, Year = Moment->Date.year, Layout = Moment->Layout, Shared = Shared, Eye] {
 		TSharedPtr<FRvLifeFound> Out = MakeShared<FRvLifeFound>();
 		Out->Roads = Roads;
 		/* Doors that open on the pavement, for people who go into a shop or come out of a house: -RvNoFrontDoors. Those behind a garden stay shut. */
@@ -1291,7 +1295,7 @@ void ARvWorld::AddLife()
 		{
 			if (H->empty || H->great != GreatStep::None || H->kind == BuildingKind::Square || H->kind == BuildingKind::Park) continue;
 			const Vec2 Ahead = H->Front();
-			art::TownArt Art = RvTownArt(Shared->World->land, *Roads, *H);
+			art::TownArt Art = RvTownArt(Shared->World->land, *Roads, *H, Towns.get());
 			Art.varied = Art.halls = true; Art.clime = RvClimeOf(Map.get()); Art.dry = Art.clime != art::Clime::Hot || RvDryAt(Shared->World->land, H->p.XY());
 			for (const art::Placement& P : art::BuildTown(Art).still) if (art::IsFrontDoor(P.piece) && P.frame.x.x * Ahead.x + P.frame.x.y * Ahead.y > 0.9 && P.frame.o.z < H->p.z + 1.2) Doors.push_back({P.frame.o.x, P.frame.o.y});
 		}
@@ -1304,7 +1308,7 @@ void ARvWorld::AddLife()
 			if (!E || E->kind != Kind::Road || E->Length() < 2 * ENDS + 15 || !E->leaves.empty() || WithStop.Contains(Id)) continue;
 			const RoadSpec& Spec = SpecOf(E->road);
 			const bool bPath = E->road == RoadKind::Footpath, bCycle = E->road == RoadKind::Cyclepath;
-			if (!bPath && !bCycle && (!Spec.Paved() || Spec.side < 1.3)) continue;
+			if (!bPath && !bCycle && (!Spec.Paved() || (Spec.side < 1.3 && E->road != RoadKind::Lane))) continue;
 			if (!Roads->MeetsOf(Id).empty()) continue;
 			const double Long = E->Length() - 2 * ENDS;
 			const Vec2 Mid = E->path.At(E->Length() / 2);
@@ -1346,6 +1350,20 @@ void ARvWorld::AddLife()
 				Out->Walks.push_back(P); Out->WalkAt.push_back(FVector2D(Mid.x, Mid.y));
 			}
 		}
+		/* The squares before stations, between their lamps and beds. */
+		static const bool bCourts = RvHas(TEXT("Courts")) && RvHas(TEXT("Squares"));
+		if (Layout && bCourts) for (const auto& [Id, S] : Layout->slabs) if (S.hall >= 0 && S.square > 0)
+		{
+			const SquareSize& Size = SQUARES[FMath::Min<int32>(S.square, int32(UE_ARRAY_COUNT(SQUARES)) - 1)];
+			const Vec3 P = S.HallAt();
+			const Vec2 M = P.XY() + S.HallFront() * (SQUARE_IN + (Size.out - SQUARE_IN) * 0.55);
+			if (FMath::Abs(M.x - Eye.X) > REACH || FMath::Abs(M.y - Eye.Y) > REACH) continue;
+			art::Gathering Sq;
+			Sq.middle = {M.x, M.y, P.z}; Sq.radius = FMath::Min((Size.out - SQUARE_IN) / 2 - 1, 5.0); Sq.people = 2 + 3 * S.square; Sq.seed = Id;
+			Sq.ground = [Shared](double x, double y) { return Shared->World->land.Height(x, y) + 0.11; }; // As CourtArt::Up.
+			if (S.square > 1) Sq.free = [M](double x, double y) { return FMath::Square(x - M.x) + FMath::Square(y - M.y) > 7; }; // A statue or a fountain.
+			Out->Squares.push_back(Sq);
+		}
 		/* Squares and parks of the towns. */
 		if (Homes) for (const BuildingPtr& H : Homes->Near({Eye.X - REACH, Eye.Y - REACH}, {Eye.X + REACH, Eye.Y + REACH}))
 		{
@@ -1379,7 +1397,7 @@ void ARvWorld::AddLife()
 			static const bool bSitters = RvHas(TEXT("Sitters"));
 			const FRvReading May(*Shared);
 			if (!bSitters || !May || Out->Seats.size() > 24) continue;
-			for (const art::Placement& P : bGreat ? art::BuildGreat(RvGreatArt(Shared->World->land, *H, Map.get(), Year)).still : art::BuildTown(RvTownArt(Shared->World->land, *Roads, *H)).still)
+			for (const art::Placement& P : bGreat ? art::BuildGreat(RvGreatArt(Shared->World->land, *H, Map.get(), Year)).still : art::BuildTown(RvTownArt(Shared->World->land, *Roads, *H, nullptr)).still)
 				if (P.piece == art::piece::BENCH && art::Random(uint64(H->id) * 64 + Out->Seats.size() * 7 + uint64(FMath::Abs(P.frame.o.x * 10))).Chance(0.55)) Out->Seats.push_back(P.frame.Moved({0.02, P.frame.o.y > H->p.y ? 0.35 : -0.35, 0.45}));
 		}
 		return Out;

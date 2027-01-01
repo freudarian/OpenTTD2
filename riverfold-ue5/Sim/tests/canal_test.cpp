@@ -135,6 +135,13 @@ static void TestCross()
 	}
 	std::printf("      %d with an aqueduct, %d without, %d refused\n", over, under, no);
 	Check(over > 0, "aqueducts go over roads", over);
+	/* Roads may join on a bridge, canals not. */
+	int tried = 0, joined = 0;
+	for (const EdgePtr &e : w.Net()->edges) if (e && e->kind == Kind::Canal) for (double s = 50; s < e->Length() - 50; s += 20) if (e->OnBridge(s)) {
+		const Vec2 at = e->path.At(s), side = e->path.Direction(s).Left() * 200;
+		for (const Command &c : {Water(at, at + side), Water(at - side, at + side)}) { const Plan p = Try(w, c); tried++; double apart = 99; for (const Vec3 &q : p.line) if ((q.XY() - at).Length() < 3) apart = std::min(apart, std::abs(q.z - e->Z(s))); joined += p.ok && apart < 3; if (p.ok) std::printf("      one goes %.1f m below it\n", apart); if (tried == 1) std::printf("      no: %s\n", p.problem.c_str()); }
+	}
+	Check(tried > 0 && joined == 0, "and nothing joins an aqueduct", tried);
 }
 
 static void TestRiver()
@@ -387,7 +394,7 @@ static void TestWild(uint32_t seed)
 static void TestSame()
 {
 	/* The same numbers with every compiler. See TestSame in the other tests. */
-	static constexpr uint64_t EXPECTED = 0x2cadd3bec7f56a2b;
+	static constexpr uint64_t EXPECTED = 0x7f4d091c9c28e2bb;
 	uint64_t all = 0;
 	for (int n = 0; n < 2; n++) {
 		uint64_t digest[2];

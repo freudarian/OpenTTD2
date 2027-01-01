@@ -3,6 +3,8 @@
 #include "rvart/road.h"
 #include "rvart/harbour.h"
 #include "rvart/line.h"
+#include "rvart/local.h"
+#include "rvart/wait.h"
 #include <algorithm>
 
 namespace rv::art {
@@ -24,6 +26,18 @@ int RoadTree(Clime clime, bool dry, int pick)
 	constexpr int ALL[5][3] = {{piece::OAK, piece::BIRCH, piece::APPLE}, {piece::SPRUCE, piece::BIRCH, piece::PINE}, {piece::PALM, piece::CACTUS, piece::ACACIA}, {piece::PALM, piece::JUNGLE, piece::PALM}, {piece::LOLLY, piece::LOLLY, piece::LOLLY}};
 	return ALL[PortLook(clime, dry) + 1][pick % 3];
 }
+int PlantOf(int piece, Clime clime, bool dry)
+{
+	struct Row { int mild, kinds[4]; }; // Cold, desert, rainforest, toys.
+	constexpr Row ALL[] = {
+		{piece::OAK, {piece::BIRCH, piece::PALM, piece::JUNGLE, piece::LOLLY}}, {piece::BEECH, {piece::SPRUCE, piece::ACACIA, piece::PALM, piece::CONE}}, {piece::BIRCH, {piece::SPRUCE, piece::PALM, piece::PALM, piece::LOLLY}},
+		{piece::APPLE, {piece::APPLE, piece::CITRUS, piece::CITRUS, piece::LOLLY}}, {piece::WILLOW, {piece::WILLOW, piece::PALM, piece::JUNGLE, piece::CONE}}, {piece::PINE, {piece::PINE, piece::ACACIA, piece::PALM, piece::CONE}},
+		{piece::BUSH, {piece::BUSH, piece::GORSE, piece::FERN, piece::BUSH}}, {piece::HAZEL, {piece::HAZEL, piece::GORSE, piece::FERN, piece::HAZEL}}, {piece::FERN, {piece::FERN, piece::DUNE_GRASS, piece::FERN, piece::FERN}}, {piece::HEDGE, {piece::HEDGE, piece::DUNE_GRASS, piece::HEDGE, piece::HEDGE}},
+	};
+	const int world = PortLook(clime, dry);
+	if (world >= 0) for (const Row &row : ALL) if (row.mild == piece) return row.kinds[world];
+	return piece;
+}
 V3 LawnColour(Clime clime, bool dry) { constexpr uint32_t ALL[] = {0x9DBB5E, 0x86A565, 0xE0BF88, 0x7DAE52, 0xF7C9D8}; return Rgb(ALL[PortLook(clime, dry) + 1]); }
 
 /* ---- Depots. ---- */
@@ -39,6 +53,9 @@ WorksLook BuildRoadDepot(const RoadDepotArt &d, const Frame &gate)
 	if (look == DepotLook::Brick) {
 		Add(out.still, piece::ROAD_DEPOT_HALL, f, wall);
 		Add(out.still, d.tram ? piece::TRAM_DEPOT_FRONT : piece::ROAD_DEPOT_FRONT, f, wall);
+	} else if (d.local && look == DepotLook::Steel && (d.clime == Clime::Cold || d.clime == Clime::Hot)) {
+		LocalHall h; h.frame = f; h.width = 17.2; h.depth = 13.6; h.half = ROAD_DEPOT_DOOR / 2; h.clime = d.clime; h.dry = d.dry; h.seed = d.seed;
+		const TownLook hall = BuildLocalHall(h); out.still.insert(out.still.end(), hall.still.begin(), hall.still.end());
 	} else {
 		const DepotColours c = ColoursOf(look, d.clime, d.dry, d.seed);
 		const int coat = look == DepotLook::Log ? 1 : look == DepotLook::Clay ? 2 : look == DepotLook::Steel ? 3 : look == DepotLook::Toy ? 4 : 0;
@@ -46,7 +63,8 @@ WorksLook BuildRoadDepot(const RoadDepotArt &d, const Frame &gate)
 		Add(out.still, piece::ROAD_FRONT_WOOD + coat, f, c.wall);
 		if (coat != 2) Add(out.still, coat >= 3 ? piece::ROAD_ROOF_ARCH : look == DepotLook::Hut ? piece::ROAD_ROOF_THATCH : piece::ROAD_ROOF_SHINGLE, f, coat >= 3 ? c.roof : PLAIN);
 	}
-	Add(out.still, DiscOf(d.tram ? StopFor::Tram : StopFor::Bus), f.Moved({look == DepotLook::Brick ? .10 : .24, 0, 7.55}), d.company, {1, 1, 1}, 2.9);
+	const bool low = d.local && look == DepotLook::Steel && d.clime == Clime::Hot && !d.dry; // A roof that floats leaves no wall for a large sign.
+	Add(out.still, DiscOf(d.tram ? StopFor::Tram : StopFor::Bus), f.Moved({look == DepotLook::Brick ? .10 : .24, 0, low ? 6.05 : 7.55}), d.company, {1, 1, 1}, low ? 1.3 : 2.9);
 	for (double k : {1.0, -1.0}) { Add(out.still, piece::WALL_LAMP, f.Moved({.18, k * (ROAD_DEPOT_DOOR / 2 + .25), 4.35}), PLAIN, {1, 1, 1}, 1.3); out.marks.push_back({Mark::Kind::Lamp, f.At({.8, k * (ROAD_DEPOT_DOOR / 2 + .25), 4.3}), 10}); }
 	for (double x : {-3.65, -6.95, -10.25}) out.marks.push_back({Mark::Kind::Lamp, f.At({x, 0, 5.3}), 9});
 	/* What stands beside the door. */
@@ -329,6 +347,38 @@ WorksLook BuildBayYard(const BayYardArt &a)
 		}
 		/* Something green between the road and the lane along the front. */
 		for (int i = 0; i < 2 + p.bays; i++) { const double u = 23 + (i + .5) * (p.last - 11.5) / (2 + p.bays) , d = 4.3 + r.Around(.9), turn = r.In(0, 6); const int what = r.Below(3); if (u < p.last + 12) Add(out.still, world == 1 ? (what == 0 ? piece::CLAY_JARS : piece::DUNE_GRASS) : what == 0 ? piece::BUSH : piece::FLOWERS, p.At(d, u, .1, turn)); }
+	}
+	return out;
+}
+
+std::vector<WaitArt> WaitOnBays(const BayYardArt &a)
+{
+	const YardPlan p(a);
+	const WorksLook yard = BuildBayYard(a);
+	const double half = a.tram ? 13 : 6.6;
+	std::vector<WaitArt> out;
+	for (int i = 0; i < p.bays; i++) {
+		/* Doors are on the right of a bus, so it is served from the island on that side. x towards the bay. */
+		Frame f = p.At((p.nose + p.tail) / 2, p.first + (i + .5) * PITCH, .155);
+		f.x = a.corner.y * -1; f.y = Cross(f.z, f.x);
+		struct Thing { double s, half, wide; };
+		std::vector<Thing> things;
+		auto put = [&](double s, double half, double wide) { things.push_back({s, half, wide}); };
+		for (const Placement &q : yard.still) {
+			const V3 d = q.frame.o - f.o; const double s = Dot(d, f.y);
+			if (q.piece == piece::BAY_ISLAND || std::abs(Dot(d, f.x)) > .8 || std::abs(s) > half + 2) continue;
+			if (q.piece == piece::BAY_ROOF) { for (double x : {-4.2, 0.0, 4.2}) put(s + x, .15, .15); continue; }
+			put(s, q.piece == piece::BAY_BENCH ? 1.0 : q.piece == piece::CRATES || q.piece == piece::HAND_TRUCK || q.piece == piece::LOAD_SCALE ? .6 : .35, .62);
+		}
+		/* The columns of a hall, see BuildHall. Its depth is that of the islands. */
+		if (a.hall) for (double k : {-.4, 0.0, .4}) put(k * (p.tail - p.nose), .35, .4);
+		WaitArt w;
+		w.along = [f](double s) { return f.Moved({0, s, 0}); };
+		w.from = -half; w.to = half; w.seed = a.seed * 16 + i;
+		/* Who gets off walks .56 m from the bus, so nobody waits there. */
+		w.goods = 0; w.stand0 = .02; w.stand1 = .3;
+		w.taken = [things = std::move(things)](double s, double x, double room) { return std::ranges::any_of(things, [&](const Thing &t) { return std::abs(s - t.s) < t.half + room && std::abs(x) < t.wide + room; }); };
+		out.push_back(std::move(w));
 	}
 	return out;
 }
@@ -620,6 +670,10 @@ std::vector<Placement> SampleRoadside(int which, Shape &body)
 	auto keep = [&](const WorksLook &l) { out.insert(out.end(), l.still.begin(), l.still.end()); };
 	auto drive = [&](Road road, V3 company, V3 front, V3 way, double doors = 0) { RoadArt v; v.road = road; v.company = company; v.doors = doors; std::vector<V3> holds; for (double h : HoldsOf(road)) holds.push_back(front - way * h); PoseRoad(v, holds, 1, out); };
 	Frame up; up.x = {0, 1, 0}; up.y = {-1, 0, 0}; // Into the ground on the side of +y.
+	auto wait = [&](const BayYardArt &a) {
+		const Waiting all[] = {a.truck ? Waiting{Goods::Crates, Rgb(0xD9B27C), 4} : Waiting{Goods::People, {1, 1, 1}, 4}, a.truck ? Waiting{Goods::Sacks, Rgb(0xE6D9B8), 3} : Waiting{Goods::People, {1, 1, 1}, 0}};
+		for (const WaitArt &w : WaitOnBays(a)) for (const Placement &p : BuildWaiting(w, all)) out.push_back(p);
+	};
 	if (which == 10) {
 		/* The shelter of each world and of our time, with its lamp. */
 		for (int i = 0; i < 5; i++) {
@@ -639,7 +693,7 @@ std::vector<Placement> SampleRoadside(int which, Shape &body)
 		/* Yards of the other worlds: four for buses and four for trucks. */
 		BayYardArt a; a.truck = which >= 16; a.bays = 4; a.company = a.truck ? gold : green; a.seed = 3; const int world = (which - 12) % 4;
 		a.clime = std::array{Clime::Cold, Clime::Hot, Clime::Hot, Clime::Toy}[world]; a.dry = world == 1;
-		a.corner = up; a.corner.o = {BayYardLong(4) / 2, 6.4, .14}; keep(BuildBayYard(a)); const Shape ground = PaveBayYard(a); body.triangles.insert(body.triangles.end(), ground.triangles.begin(), ground.triangles.end());
+		a.corner = up; a.corner.o = {BayYardLong(4) / 2, 6.4, .14}; keep(BuildBayYard(a)); wait(a); const Shape ground = PaveBayYard(a); body.triangles.insert(body.triangles.end(), ground.triangles.begin(), ground.triangles.end());
 	} else if (which >= 20 && which <= 22) {
 		/* Crossings: gates that are open, gates that are shut, and those of the toy world. */
 		body.triangles.clear(); flat(-L, L, -4, 4, 0, Asphalt); for (double k : {-1.0, 1.0}) flat(-L, L, k > 0 ? 4 : -6.4, k > 0 ? 6.4 : -4, .10, Paving);
@@ -707,7 +761,7 @@ std::vector<Placement> SampleRoadside(int which, Shape &body)
 		BayYardArt a; a.truck = which == 4; a.tram = which == 6; a.bays = which == 4 ? 4 : 5; a.company = which == 4 ? gold : green; a.seed = 3;
 		const double long_ = BayYardLong(a.bays, a.tram);
 		a.corner = up; a.corner.o = {long_ / 2, 6.4, .14};
-		keep(BuildBayYard(a)); const Shape ground = PaveBayYard(a); body.triangles.insert(body.triangles.end(), ground.triangles.begin(), ground.triangles.end());
+		keep(BuildBayYard(a)); wait(a); const Shape ground = PaveBayYard(a); body.triangles.insert(body.triangles.end(), ground.triangles.begin(), ground.triangles.end());
 		if (a.tram) {
 			/* The ways of rv::BayLine. */
 			auto at = [&](double d, double u) { return V3{long_ / 2 - u, 6.4 + d, .15}; };

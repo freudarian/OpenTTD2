@@ -204,7 +204,7 @@ static void TestDisasters()
 
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0x035fe7d7c2f701b1;
+	static constexpr uint64_t EXPECTED = 0x4919d617e38b4fa4;
 	NewGame g = SmallGame(21, 8);
 	World w(g, Threads);
 	Hasher h;

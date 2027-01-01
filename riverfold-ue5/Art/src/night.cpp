@@ -15,7 +15,7 @@ struct Bulb { int piece; V3 at; double reach; V3 colour = WARM; };
 /** Lamps in the models, at the glass. Two arms of one lamp count once. Small lamps that only show a place, such as along a runway, are not here. */
 constexpr Bulb BULBS[] = {
 	{piece::STREET_LAMP, {0, 0, 2.95}, 11}, {piece::TALL_LAMP, {-1.7, 0, 7.9}, 18}, {piece::LAMP_OIL, {0, 0, 2.35}, 7}, {piece::LAMP_TOY, {-.62, 0, 3.0}, 12}, {piece::LAMP_SWAN, {-1.0, 0, 4.55}, 13}, {piece::LAMP_SLIM, {-.95, 0, 4.95}, 14}, {piece::LAMP_FLAT, {-.85, 0, 5.1}, 14, {1, .93, .82}}, {piece::WALL_LAMP, {.40, 0, -.18}, 6}, {piece::PLATFORM_LAMP, {0, 0, 3.0}, 11}, {piece::PARAPET_LAMP, {0, 0, 1.55}, 11},
-	{piece::CANOPY, {0, 2.5, 2.70}, 7}, {piece::CANOPY_SLIM, {0, 2.5, 2.65}, 7}, {piece::STAIRS, {0, 12.16, 8.2}, 6}, {piece::SHOP_WINDOW, {.9, 0, 1.3}, 5}, {piece::SHOP_FLOWERS, {.9, 0, 1.3}, 5}, {piece::SHOP_HATS, {.9, 0, 1.3}, 5}, {piece::SHOP_BOOKS, {.9, 0, 1.3}, 5}, {piece::SHOP_TOYS, {.9, 0, 1.3}, 5},
+	{piece::CANOPY, {0, 2.5, 2.70}, 7}, {piece::CANOPY_SLIM, {0, 2.5, 2.65}, 7}, {piece::STAIRS, {0, 12.16, 8.2}, 6}, {piece::STAIRS_COLD, {0, 11.3, 7.5}, 6}, {piece::STAIRS_DESERT, {0, 12.16, 8.2}, 6}, {piece::STAIRS_RAIN, {0, 11.3, 7.5}, 6}, {piece::STAIRS_TOY, {0, 12.16, 8.2}, 6}, {piece::SHOP_WINDOW, {.9, 0, 1.3}, 5}, {piece::SHOP_FLOWERS, {.9, 0, 1.3}, 5}, {piece::SHOP_HATS, {.9, 0, 1.3}, 5}, {piece::SHOP_BOOKS, {.9, 0, 1.3}, 5}, {piece::SHOP_TOYS, {.9, 0, 1.3}, 5},
 	{piece::MOUTH_ROAD, {.9, -8.7, 4.2}, 8}, {piece::MOUTH_ROAD, {.9, 8.7, 4.2}, 8}, {piece::LINING_TRACK, {0, 0, 6.6}, 10}, {piece::LINING_ROAD, {0, 0, 6.4}, 10}, {piece::LINING_DOUBLE, {0, 0, 7.0}, 11},
 	{piece::COACH_GATE, {-.55, 0, 2.2}, 5}, {piece::CRANE_TOP, {.74, 0, 2.1}, 8}, {piece::FURNACE, {0, 5.4, .8}, 15, FIRE}, {piece::PORT_LEGS, {0, 0, 7.7}, 15}, {piece::BANK_FRONT, {3.0, -6.15, 2.7}, 6}, {piece::BANK_FRONT, {3.0, 6.15, 2.7}, 6},
 	{piece::WATCHTOWER, {0, 0, 9.0}, 11}, {piece::BASE_DOOR, {.7, 0, 2.45}, 5}, {piece::STONE_PORCH, {1.5, 0, 3.0}, 7}, {piece::PORTICO, {2.0, 0, 5.6}, 11}, {piece::MODERN_BASE + 2, {.9, 0, 3.2}, 6},
@@ -246,7 +246,7 @@ NightPlan PlanNight(std::span<const NightLight> lights, V3 eye, const NightNow &
 bool LitAllNight(int i)
 {
 	auto in = [i](int a, int b) { return i >= a && i <= b; };
-	return in(piece::KESTREL, piece::GRAIN_WAGON) || in(piece::CRICKET, piece::TRAILER) || in(piece::HAZEL_TRAM, piece::OAK_TRAM) || in(piece::MOLEHILL, piece::LARKSPUR) || in(piece::VAN_WAGON, piece::SWIFT_COACH) || in(piece::OTTER, piece::STURGEON) || in(piece::DANDELION, piece::HOVERFLY) || in(piece::HERON, piece::BEAM_STABLE) || in(piece::MOONBEAM, piece::GLIDE_STABLE) || in(piece::TOY_AXLE, piece::WHIRLIGIG) || i == piece::AIRSHIP || i == piece::SUBMARINE;
+	return in(piece::KESTREL, piece::GRAIN_WAGON) || in(piece::CRICKET, piece::TRAILER) || in(piece::HAZEL_TRAM, piece::OAK_TRAM) || in(piece::MOLEHILL, piece::LARKSPUR) || in(piece::VAN_WAGON, piece::SWIFT_COACH) || in(piece::OTTER, piece::STURGEON) || in(piece::DANDELION, piece::HOVERFLY) || in(piece::HERON, piece::BEAM_STABLE) || in(piece::MOONBEAM, piece::GLIDE_STABLE) || in(piece::TOY_AXLE, piece::WHIRLIGIG) || in(piece::TOY_BUTTONS, piece::TOY_METEOR) || i == piece::AIRSHIP || i == piece::SUBMARINE;
 }
 
 /* ---- The models. ---- */

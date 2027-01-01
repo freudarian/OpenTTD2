@@ -64,7 +64,7 @@ struct LineLook {
 	int64_t earned = 0, cost = 0;          ///< Of all its vehicles, this year and last year, in cents.
 	std::string advice;                    ///< The largest difference, in one sentence. Empty when all is well.
 };
-/** Of trains (Kind::Track) or road vehicles (Kind::Road). On the thread of the game, when its window opens and once in some seconds. */
+/** Of trains (Kind::Track), road vehicles (Kind::Road) or ships (Kind::Canal, without what would be possible). On the thread of the game, when its window opens and once in some seconds. */
 LineLook LookAtLine(const World &world, Kind kind, uint32_t list);
 
 /** What the lines of a company earn, and where they run. For the colours on the map and on the land. */

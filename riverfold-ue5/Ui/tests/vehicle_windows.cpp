@@ -109,7 +109,7 @@ static void TestPress(int nature, int least)
 	/* These can be found out only by trying: the rules look for a way first. */
 	auto may = [](const std::string &m) { return m.find("has no engine") != std::string::npos || m.find("finds no way") != std::string::npos || m.find("No way leads from them") != std::string::npos || m.find("finds no hangar") != std::string::npos || m.find("cannot go back") != std::string::npos || m.find("name is used") != std::string::npos || m.find("has this name") != std::string::npos || m.find("no room to turn") != std::string::npos; };
 	/* Many at once: those that can't are left out, and the player reads why. */
-	auto some = [](const std::string &m) { for (const char *x : {"old ones go on.", "km at most.", "for this ship."}) if (m.ends_with(x)) return true; return false; };
+	auto some = [](const std::string &m) { for (const char *x : {"old ones go on.", "km at most.", "for this ship."}) if (m.ends_with(x)) return true; return m.find("too large for the stands of") != std::string::npos; };
 	Ask ask = homes[0];
 	const double start = Now();
 	for (int n = 0; n < 6000 && Now() - start < 40000; n++) {
@@ -232,6 +232,41 @@ static void TestWagons()
 	const int64_t cash = w->Money()->companies.at(shed.company).cash;
 	a = Press(*w, a, 23, {}, "sell a wagon");
 	Check(ids(one).empty() && w->Money()->companies.at(shed.company).cash > cash, "the wagon was sold");
+}
+
+/** After a bus a mail van, as a newcomer buys it: from the shop that still shows the bus, with the orders of the bus. */
+static void TestMail()
+{
+	auto w = Busy(3);
+	uint32_t bus = 0, truck = 0;
+	for (auto &[id, b] : w->Roads()->vehicles) if (!b.Model().tram && b.Model().load == Cargo::People) for (auto &[other, t] : w->Roads()->vehicles) if (t.company == b.company && KerbFor(t.Model().load) == StopKind::Truck && !bus) { bus = id; truck = other; }
+	Check(bus != 0, "a company with a bus and a truck");
+	if (!bus) return;
+	Ask shop;
+	shop.window = Window::Shop; shop.kind = uint8_t(Kind::Road); shop.company = shop.player = w->Roads()->vehicles.at(bus).company; shop.count = 100;
+	for (const auto &[id, y] : w->Roads()->Plan()->yards) if (y.company == shop.company && !y.tram) shop.about = id;
+	w->Do({shop.company, EconomyCommand{Borrow{tune::LOAN_STEP}}, shop.company}, Threads);
+	const Sheet all = Make(*w, shop);
+	for (const Row &r : all.parts[1].rows) if (RoadModels()[r.key].load == Cargo::People) { shop = *r.act->go; break; }
+	Given mail;
+	mail.number = int64_t(Cargo::Mail) + 1;
+	shop = Press(*w, shop, 2, mail, "only for mail");
+	const Ask van = Press(*w, shop, 10, {}, "buy it");
+	const auto v = w->Roads()->vehicles.find(van.about);
+	Check(v != w->Roads()->vehicles.end() && v->second.Model().load == Cargo::Mail, "who chooses mail buys a mail van, not the bus that was shown before");
+	if (v == w->Roads()->vehicles.end()) return;
+	Ask orders = van;
+	orders.window = Window::Orders;
+	const Sheet s = Make(*w, orders);
+	const Button *share = Of(s, 11);
+	bool with_bus = false, with_truck = true, why = false;
+	if (share) for (const Option &o : share->input.options) {
+		const uint32_t list = w->Roads()->vehicles.at(uint32_t(o.value)).list;
+		if (list == w->Roads()->vehicles.at(bus).list) with_bus = o.enabled;
+		if (list == w->Roads()->vehicles.at(truck).list) { with_truck = o.enabled; why = !o.why.empty(); }
+	}
+	Check(with_bus, "it can take over the orders of the bus");
+	Check(!with_truck && why, "and not those of a truck, and the window says why");
 }
 
 /** Thousands of vehicles. */
@@ -455,6 +490,18 @@ static void TestMore(Kind kind)
 			if (may) { const Result r = Do(*w, copy.Do(g)); Check(r.ok, word + ": a copy " + r.message); }
 			mine.clear(); all.LookAll([&](const Unit &u, Vec3) { if (u.company == fleet.company) mine.push_back(&u); });
 			Check(mine.size() == had + may, word + ": there is one more");
+			/* Five at once, from the window of the vehicle. They open their depot, where one click starts them all. */
+			if (may) {
+				Ask one = fleet;
+				one.window = Window::Vehicle; one.about = unit;
+				Given in;
+				in.number = shed;
+				const uint32_t list = Find(*w, kind, unit)->list;
+				const Ask next = Press(*w, one, 28, in, (word + ": five more").c_str());
+				int sharing = 0;
+				all.LookAll([&](const Unit &u, Vec3) { if (u.company == fleet.company) sharing += u.list == list && u.depot == shed && u.stopped && u.id > unit; });
+				Check(next.window == Window::Shed && next.about == shed && sharing >= 6, word + ": five more with the same orders wait in the depot", sharing);
+			}
 			const Button sell = *Of(Make(*w, depot), 18);
 			Check(sell.enabled && Do(*w, sell.Do()).ok, word + ": everything sold " + sell.why);
 			Keep(Make(*w, depot), "depot-" + word);
@@ -516,7 +563,9 @@ static void TestMany()
 	Check(all.size() > 4 && Of(Make(*w, ask), 32) && !Of(Make(*w, ask), 32)->enabled && !Of(Make(*w, ask), 33)->enabled, "nothing is chosen yet", double(all.size()));
 	ask = Press(*w, ask, 26, {}, "choose all");
 	Check(ask.picked.size() == all.size() && !Of(Make(*w, ask), 26)->enabled, "all of them, also on other pages", double(ask.picked.size()));
-	Check(!Of(Make(*w, ask), 32)->enabled, "none can be sold on the road");
+	size_t stands = 0; // By chance one may be in a depot just now.
+	for (uint32_t id : all) stands += NotStanding(Kind::Road, *Find(*w, Kind::Road, id)).empty();
+	Check(Of(Make(*w, ask), 32)->enabled == (stands > 0), "only those in a depot can be sold", double(stands));
 
 	Given given;
 	given.number = all[1];
@@ -587,6 +636,7 @@ int main(int count, char **args)
 	if (part.empty() || part == "ships") rvui::TestPress(5, 40);
 	if (part.empty() || part == "aircraft") rvui::TestPress(6, 40);
 	if (part.empty() || part == "wagons") rvui::TestWagons();
+	if (part.empty() || part == "mail") rvui::TestMail();
 	if (part.empty() || part == "orders") for (int k = 1; k < 5; k++) rvui::TestOrders(rvui::Kind(k));
 	if (part.empty() || part == "more") for (int k = 1; k < 5; k++) rvui::TestMore(rvui::Kind(k));
 	if (part.empty() || part == "full") rvui::TestFull();
