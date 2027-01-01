@@ -11084,6 +11084,8 @@ en Number for chance
 # to
 en Last change
 # to
+en Changed on
+# to
 en In stock {1} of {2}, came {3} and used {4} this month
 # to
 en Came {1} and used {2} this month
@@ -12291,6 +12293,8 @@ en The middle button
 en Moving
 # to
 en How fast keys and the edge move over the land
+# to
+en Turning speed
 # to
 en How fast the camera turns
 # to
@@ -15204,7 +15208,7 @@ en A small window with the buttons for the music
 # to
 en Now: {1}, by {2}
 # to
-en Places
+en Surroundings
 # to
 en Weather
 # to

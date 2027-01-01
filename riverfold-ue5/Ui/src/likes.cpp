@@ -79,7 +79,7 @@ std::vector<Part> LikesOf(const Ask &ask)
 	mouse.buttons.push_back(Choice(now, 63, "Map", "At the edge", "Move over the land when the mouse is at the edge of the screen", "When must the edge of the screen move the view?", {"Never", "Only on the whole screen", "Also in a window"}, size_t(s.edge), [](Taste &t, int64_t v) { t.steering.edge = Steering::Edge(v); }));
 	mouse.buttons.push_back(Choice(now, 64, "Camera", "Turn with", "The other one pulls the land along", "Which button turns the camera while you hold it?", {"The right button", "The middle button"}, s.middle, [](Taste &t, int64_t v) { t.steering.middle = v != 0; }));
 	mouse.buttons.push_back(Slide(now, 65, "Speed", "Moving", "How fast keys and the edge move over the land", s.move, [](Taste &t, int32_t v) { t.steering.move = v; }));
-	mouse.buttons.push_back(Slide(now, 66, "TurnRound", "Turning", "How fast the camera turns", s.turn, [](Taste &t, int32_t v) { t.steering.turn = v; }));
+	mouse.buttons.push_back(Slide(now, 66, "TurnRound", "Turning speed", "How fast the camera turns", s.turn, [](Taste &t, int32_t v) { t.steering.turn = v; }));
 	mouse.buttons.push_back(Slide(now, 67, "Search", "Wheel", "How far one step of the wheel goes", s.wheel, [](Taste &t, int32_t v) { t.steering.wheel = v; }));
 	mouse.buttons.push_back(Switch(now, 68, "Down", "Wheel the other way", "Turn the wheel towards you to come nearer", s.wheel_back, [](Taste &t, bool v) { t.steering.wheel_back = v; }));
 	mouse.buttons.push_back(Switch(now, 69, "Up", "Tilt the other way", "Pull the mouse down to look up", s.tilt_back, [](Taste &t, bool v) { t.steering.tilt_back = v; }));

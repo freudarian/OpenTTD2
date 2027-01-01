@@ -205,10 +205,10 @@ static std::vector<Part> Likes(const Ask &ask, bool songs)
 	skip.next_song = true;
 	const std::vector<Song> &all = Songs();
 	const bool plays = now.song >= 0 && size_t(now.song) < all.size();
-	music.buttons.push_back(Press(33, "Play", "Player", "A small window with the buttons for the music", Go(Open(ask, Window::Music))));
+	music.buttons.push_back(Press(33, "Play", "Music player", "A small window with the buttons for the music", Go(Open(ask, Window::Music))));
 	music.buttons.push_back(Grey(Press(32, "NextSong", "Next song", plays ? "Now: " + all[size_t(now.song)].Name() + ", by " + all[size_t(now.song)].Artist() : "Play another song", skip), silent));
 
-	static const char *const NAMES[] = {"Vehicles", "Places", "Weather", "Events", "Building"}, *const ICONS[] = {"Train", "Industries", "Rain", "News", "Track"};
+	static const char *const NAMES[] = {"Vehicles", "Surroundings", "Weather", "Events", "Building"}, *const ICONS[] = {"Train", "Industries", "Rain", "News", "Track"};
 	static const char *const TIPS[] = {"Volume of engines, wheels and horns", "Volume of industries, towns and nature", "Volume of rain, wind and thunder", "Volume of arrivals, money and warnings", "Volume of building and clicks"};
 	static_assert(std::size(NAMES) == size_t(SoundGroup::COUNT));
 	for (size_t i = 0; i < std::size(NAMES); i++) sounds.buttons.push_back(loud(40 + int32_t(i), ICONS[i], NAMES[i], TIPS[i], now.loud[i], [i](Taste &t, int32_t v) { t.loud[i] = v; }));
