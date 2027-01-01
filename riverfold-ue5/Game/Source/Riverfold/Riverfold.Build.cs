@@ -18,6 +18,7 @@ public class Riverfold : ModuleRules
 		if (Target.Platform == UnrealTargetPlatform.Win64)
 		{
 			PublicSystemLibraries.Add("ws2_32.lib");
+			PublicSystemLibraries.Add("iphlpapi.lib"); // Where the router is: router.cpp.
 			PublicSystemLibraries.Add("bcrypt.lib"); // Keys from the system itself: secret.cpp.
 		}
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "ApplicationCore", "ImageCore", "RenderCore", "RHI" });

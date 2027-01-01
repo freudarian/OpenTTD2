@@ -1,6 +1,6 @@
 # An evening with two computers: the PC and the MacBook
 
-About an hour. It is the first time that two real computers, and a PC with a Mac, play Riverfold together. Every sentence here can be done by who isn't a programmer. How the line works: [connection.md](connection.md).
+About an hour. It is the first time that two real computers, and a PC with a Mac, play Riverfold together. Every sentence here can be done by who isn't a programmer. How the line works: [connection.md](connection.md). Two homes: [two-homes.md](two-homes.md).
 
 ## Before
 
@@ -16,7 +16,7 @@ The PC is the host, because it is the stronger one.
 | | PC | MacBook | Look at |
 |---|---|---|---|
 | 1 | Start the game, "New game", a size of 8 km, rivals "None", the year 1960, "Start" | `cd ~/Riverfold/riverfold-ue5`, then `bash Scripts/mac.sh play` | Both stand in a world or in the main menu |
-| 2 | "Play together", and under "Open your game to others" press "Open". When Windows asks: allow private networks | | It says "Your game is open" |
+| 2 | "Play together", and under "Open your game to others" press "Open at home". When Windows asks: allow private networks | | It says "Your game is open" |
 | 3 | | "Play together". The game of the PC appears under "Games at home" within some seconds. "Join" | Does it appear by itself? How long until the world stands there? |
 | 3b | "Copy the invitation" and send it to yourself, when nothing appears | paste it at "Invitation or address", "Join" | |
 | 4 | Look at the same town | "Players", "New company". Then look at the same town | Same houses, same trees beside the same street, same date and money |

@@ -9,7 +9,7 @@ import pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LITERAL = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
 # Files that hold keys, letters for networks or sounds, or a test, and nothing that a player reads.
-SKIP = {"secret.cpp", "save.cpp", "gauge.cpp", "sound.cpp", "names.cpp", "shelf.cpp", "UiShelf.cpp", "trial.cpp", "RvChecks.cpp", "RvLineTest.cpp", "RvPairTest.cpp", "RvCosts.cpp"}
+SKIP = {"secret.cpp", "router.cpp", "save.cpp", "gauge.cpp", "sound.cpp", "names.cpp", "shelf.cpp", "UiShelf.cpp", "trial.cpp", "RvChecks.cpp", "RvLineTest.cpp", "RvPairTest.cpp", "RvCosts.cpp"}
 # Lines of the game itself that only makers see: the log, the tests, the settings file and the names of files.
 MAKERS = re.compile(r"UE_LOG|RvSlowSay|Is\.Lines|FRvSlow |Slow\.Part|GConfig|FParse|Param\(|Check\(|Steps\.Add|KeyReport|ProjectSavedDir|LoadObject|CVar|Report \+=|Text \+=|TEXT\(\"Rv|RvHas\(|Put\(TEXT|TCHAR\* (const )?(Names|Signs)\[|const Signs\[|PictureFolder\(|CreateDefaultSubobject|FPaths::|BCFRVXY|/Game/|/Engine/")
 
@@ -58,7 +58,7 @@ def sentences(text):
     text = "\n".join("" if re.match(r"\s*(//|\*|/\*|#|static_assert)", line) else line for line in text.split("\n"))
     done = 0
     for m in LITERAL.finditer(text):
-        if m.start() < done or text[m.start() - 1:m.start()] == "'":
+        if m.start() < done or text[m.start() - 1:m.start()] == "'" or text[:m.start()].endswith("starts_with("):
             continue
         out, gaps, i = "", 0, m.start()
         if re.search(r"[\w\)\]]\s*\+=?\s*$", text[max(0, i - 40):i]):
@@ -111,7 +111,7 @@ def main():
                 have.add(line[3:].strip())
                 print(line.strip() + "\n# to")
     # The rules, the windows, and what the game draws by itself.
-    for file in [f for part in ("Sim", "Ui") for kind in ("include/*/*.h", "src/*.cpp") for f in sorted((ROOT / part).glob(kind))] + sorted(game.glob("Rv*.cpp")):
+    for file in [f for part in ("Sim", "Ui") for kind in ("include/*/*.h", "src/*.h", "src/*.cpp") for f in sorted((ROOT / part).glob(kind))] + sorted(game.glob("Rv*.cpp")):
         if file.name in SKIP:
             continue
         new = []

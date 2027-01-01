@@ -411,6 +411,18 @@ en Trains cannot stop at {1}: it has no platform.
 en Another computer answers there than the one that you were looking for.
 # to
 
+# Sim sockets
+en Nobody answers at this address. Is the game open there, and does the firewall let it through?
+# to
+en This computer cannot be reached.
+# to
+en The other side broke the connection.
+# to
+en Another program uses this port already. Choose another number.
+# to
+en The connection broke ({1}).
+# to
+
 # Sim addon
 en Halt
 # to
@@ -5914,21 +5926,13 @@ en There is no room for a wall here.
 # to
 
 # Sim wire
-en Nobody answers at this address. Is the game open there, and does the firewall let it through?
-# to
-en This computer cannot be reached.
-# to
-en The other side broke the connection.
-# to
-en Another program uses this port already. Choose another number.
-# to
-en The connection broke ({1}).
-# to
 en select failed
 # to
 en WSAPoll
 # to
 en reached itself
+# to
+en RF-
 # to
 en The line was disturbed. Join again.
 # to
@@ -6199,6 +6203,20 @@ en ok     two clicks build a track
 
 # Ui typed
 en Yes or No
+# to
+
+# Ui firm
+en Coal
+# to
+
+# Ui garage
+en Train 9
+# to
+en Train 10
+# to
+
+# Ui toolkit
+en Take away
 # to
 
 # Ui addons
@@ -6583,8 +6601,6 @@ en The kind of track for all buttons here
 en The kind of road for all buttons here
 # to
 en Bin
-# to
-en Take away
 # to
 en While this is on, each tool takes away what it otherwise builds, and only that
 # to
@@ -8589,10 +8605,6 @@ en PRN
 en AUX
 # to
 en NUL
-# to
-en COM
-# to
-en LPT
 # to
 en Land {1}
 # to
@@ -11854,6 +11866,28 @@ en The host does not have them either, or does not give them.
 # to
 en The game works without them. Put the folder of the add-on with the others to see and hear everything.
 # to
+en Can friends outside your home come in?
+# to
+en Yes. Somebody from outside your home has reached this computer.
+# to
+en No. This computer has no network.
+# to
+en The game is asking your router to let them in. This takes a few seconds.
+# to
+en Yes. Your router lets them in. The game has called its own address on the internet, and that worked.
+# to
+en Your router lets them in. Send the invitation: only a friend can try whether it really works.
+# to
+en Only some of them. Your router lets in friends who have the new kind of internet address (IPv6), and not every home has one. If it fails, let your friend open a game, and join there.
+# to
+en Probably not. Your router shares its internet address with others, because another router or your provider stands in between. Let your friend open a game, and join there.
+# to
+en Not yet. Your router did not let them in by itself. The easiest way is that your friend opens a game, and you join there.
+# to
+en Or look in the settings of your router: switch on UPnP and try again here, or let TCP port {1} through to this computer, which is {2}.
+# to
+en Does a friend still not come in? The firewall of Windows can be in the way. Open "Windows Security", "Firewall & network protection", "Allow an app through firewall", and tick Riverfold for private and public networks.
+# to
 en You are no longer in this game
 # to
 en You are in this game
@@ -11966,13 +12000,25 @@ en Close for others
 # to
 en The guests leave, and you play on alone
 # to
-en Others can join now. You go on playing
+en Open at home
 # to
-en Others can join now.
+en Others in your home can join now. You go on playing
+# to
+en Others in your home can join now.
+# to
+en Open over the internet
+# to
+en Friends in other homes can join too. The game asks your router to let them in
+# to
+en Now send the invitation to your friend.
+# to
+en Windows may ask about its firewall when you open. Allow Riverfold there, for public networks too: it asks only once.
 # to
 en At home others find it by itself, or with
 # to
 en no network
+# to
+en Password for who comes without the invitation
 # to
 en Can go on as the host when you stop
 # to
@@ -11984,21 +12030,35 @@ en Not here yet: {1}.
 # to
 en Invite a friend
 # to
+en Join my game in Riverfold: choose "Play together", then "Invitation or address", and paste this: {1}
+# to
 en Copied. Send it to your friend, who can paste it under "Play together".
 # to
 en Copy the invitation
 # to
-en One word that says where your game is and how to know it. {1}
+en A message for your friend, with one word that says where your game is and how to know it. {1}
 # to
 en This computer has no network.
 # to
+en Wait for the router.
+# to
+en Your address on the internet is not known. Fill it in first.
+# to
+en Ask the router again
+# to
+en After you have changed something in the settings of your router
+# to
+en Address on the internet
+# to
 en Address at home
 # to
-en The address in the invitation. For somebody outside your home: the one that your router has on the internet, or the one of a VPN. Empty: the one at home
+en The address in the invitation. Only to fill in when the game cannot find it: the one that your router has on the internet, or the one of a VPN. Empty: the game finds it
 # to
 en The address that your friend can reach
 # to
-en Everything between the players is encrypted. For somebody outside your home, the router has to let port {1} through to this computer. A password keeps strangers out.
+en Everything between the players is encrypted. Who has the invitation can come in, so give it only to friends.
+# to
+en Everything between the players is encrypted. A password keeps strangers out.
 # to
 en Games at home
 # to
@@ -13338,8 +13398,6 @@ en Dec
 # to
 en Mail
 # to
-en Coal
-# to
 en Stone
 # to
 en Wood
@@ -14099,6 +14157,10 @@ en Your own game could not come back. Load it again. {1}
 en There is nothing to get.
 # to
 en Another computer answers there than the last time. If you trust it, forget this game under "Where you have been", and join again.
+# to
+en This invitation only works with a new kind of internet address (IPv6), and your home has none. Open a game yourself, and let your friend join you.
+# to
+en Your friend's computer cannot be reached. Ask whether the game is still open there, and what it says about the router. If it lets nobody in, open a game yourself, and let your friend join you. In one home together? Then the game stands under "Games at home".
 # to
 en Guests do not get a file of an add-on. {1}
 # to

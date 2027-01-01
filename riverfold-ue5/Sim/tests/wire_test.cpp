@@ -95,6 +95,36 @@ static void TestLines()
 	Check(Until([&] { a.Poll(); return a.gone == 1; }), a.why);
 }
 
+/** An invitation with more than one address, and a password that the friend needn't type. */
+static void TestWays()
+{
+	const std::string mark(32, 'm'), two = "84.17.5.7, [2a02:a450:1:2::3]:28471";
+	std::string at, must, word;
+	const std::string one = on::Invitation(two, mark, "k3f9x2ab");
+	Check(on::ReadInvitation("Play with me: " + one + "\nTonight?", at, must, &word) && at == two && word == "k3f9x2ab" && mark.starts_with(must), "two addresses and a password, inside a message: " + one);
+	Check(on::ReadInvitation(on::Invitation("84.17.5.7", mark), at, must, &word) && at == "84.17.5.7" && word.empty(), "without a password there is none");
+	Check(on::Addresses(two).size() == 2 && on::Addresses("a b, c").empty() && on::Addresses("").empty() && on::Addresses("1.1.1.1,2.2.2.2,3.3.3.3,4.4.4.4,5.5.5.5").empty(), "lists of addresses");
+	Check(on::AtHome("192.168.1.2, 10.0.0.1") && !on::AtHome("192.168.1.2, 84.17.5.7"), "at home only when all are");
+	int taken = 0;
+	for (size_t i = 3; i < one.size(); i++) for (char c : {'0', '7', 'K', 'Z'}) { std::string w = one; if (w[i] == c || w[i] == '-') continue; w[i] = c; taken += on::ReadInvitation(w, at, must); }
+	Check(taken <= 1, "a wrong letter is seen", taken);
+
+	/* The first one doesn't answer, and behind the second another computer does. */
+	Here a, other, b;
+	a.wire.Listen(0); other.wire.Listen(0);
+	const std::string host = "127.0.0.1:", last = host + std::to_string(a.wire.Port());
+	b.wire.Dial(host + "9, " + last, a.wire.Mark());
+	Check(Until([&] { a.Poll(); b.Poll(); return !b.lines.empty() || b.gone; }) && b.lines.size() == 1 && !b.gone, "the next address is tried: " + b.why);
+	b.lines.clear();
+	b.wire.Dial(host + std::to_string(other.wire.Port()) + ", " + last, a.wire.Mark());
+	Check(Until([&] { a.Poll(); other.Poll(); b.Poll(); return !b.lines.empty() || b.gone; }) && b.lines.size() == 1 && !b.gone, "also when another computer answers at the first: " + b.why);
+	b.wire.Dial(host + std::to_string(other.wire.Port()) + ", " + host + "9", a.wire.Mark());
+	Check(Until([&] { other.Poll(); b.Poll(); return b.gone > 0; }) && b.lines.size() == 1, "and that is all: " + b.why);
+	b.lines.clear(); b.gone = 0;
+	b.wire.Dial(host + "9, " + host + "10", a.wire.Mark());
+	Check(Until([&] { b.Poll(); return b.gone > 0; }) && b.gone == 1 && b.lines.empty(), "none of them: " + b.why);
+}
+
 static void TestFinding()
 {
 	on::Beacon beacon;
@@ -294,6 +324,7 @@ int main()
 	TestAddresses();
 	TestVeil();
 	TestInvitations();
+	TestWays();
 	TestBetween();
 #ifndef _WIN32
 	TestStrangers();
