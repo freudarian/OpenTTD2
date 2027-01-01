@@ -966,9 +966,19 @@ struct Planner {
 	{
 		auto at = [&](const Snap &snap, double from_end) {
 			if (from_end > reach) return false;
-			if (snap.type == Snap::OnEdge) return snap.id == e.id && std::abs(other - snap.s) < reach * 1.2 + 4;
+			const double most = reach * 1.2 + 4;
+			auto leads = [&](uint32_t node, double before) { return (e.a == node && before + other < most) || (e.b == node && before + e.Length() - other < most); };
+			/* Before a large station the tracks of all platforms come together switch after switch: the next one counts too. */
+			auto beyond = [&](const Edge &join, double to_a, double to_b) { return join.kind == Kind::Track && e.kind == Kind::Track && (leads(join.a, to_a) || leads(join.b, to_b)); };
+			if (snap.type == Snap::OnEdge) {
+				if (snap.id == e.id) return std::abs(other - snap.s) < most;
+				const Edge &join = *this->net.GetEdge(snap.id);
+				return beyond(join, snap.s, join.Length() - snap.s);
+			}
 			if (snap.type != Snap::AtNode) return false;
-			return (e.a == snap.id && other < reach * 1.2 + 4) || (e.b == snap.id && other > e.Length() - reach * 1.2 - 4);
+			if (leads(snap.id, 0)) return true;
+			for (uint32_t id : this->net.GetNode(snap.id)->edges) if (const Edge &join = *this->net.GetEdge(id); beyond(join, join.a == snap.id ? most : join.Length(), join.b == snap.id ? most : join.Length())) return true;
+			return false;
 		};
 		return at(this->plan.a, s) || at(this->plan.b, this->plan.length - s);
 	}

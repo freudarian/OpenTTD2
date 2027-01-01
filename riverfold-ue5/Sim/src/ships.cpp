@@ -728,7 +728,7 @@ void Ships::AtDock(Ship &s, Scene &scene)
 	this->NextOrder(s);
 	if (this->Due(s, scene.economy) && !s.to_depot && !this->PlansDepot(s)) {
 		double far = 1e18;
-		s.to_depot = this->YardFor(s, s.p, &far) != 0 && far < SHIP_DETOUR;
+		s.to_depot = this->YardFor(s, s.p, &far) != 0 && (far < SHIP_DETOUR || this->Due(s, scene.economy, LONG_DUE));
 		s.stay = false;
 	}
 }

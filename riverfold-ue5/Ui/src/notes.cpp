@@ -56,7 +56,7 @@ static bool Needs(const World &w, Kind kind, const Unit &u, AdviceKind what)
 			const auto habit = all.habits.find(u.company);
 			return !(habit == all.habits.end() ? Habits().renew : habit->second.renew); // Otherwise a new one comes by itself.
 		}
-		case AdviceKind::FarDepot: return AllOf(w, kind).Due(u, *w.Money(), 3);
+		case AdviceKind::FarDepot: return AllOf(w, kind).Due(u, *w.Money(), 2 * tune::LONG_DUE);
 		case AdviceKind::ShortPlatform: return kind == Kind::Train && u.state == TrainState::AtStation && u.caller.windows > 1;
 		case AdviceKind::HoldsUp: return kind == Kind::Train && u.speed == 0 && !w.Rail()->HoldText(static_cast<const RealTrain &>(u), Eyes(w).scene).empty();
 		case AdviceKind::ShortRunway: {

@@ -194,6 +194,7 @@ constexpr double TRAIN_LONGEST = 450;     ///< As long as the longest platform.
 
 /* Reliability, in thousandths. */
 constexpr int DAYS_SERVICE = 200;         ///< Between two services: less than one round of a long line, so most trains go once in a year.
+constexpr int LONG_DUE = 3;               ///< So many times as long without one, and it goes to any depot, however far.
 constexpr int WEAR = 1000;                ///< Lost in a day, in millionths of what the model allows: a fifth after 200 days.
 constexpr int WORN = 300;                 ///< But never less than this part of it, in thousandths.
 constexpr int BREAK_FEW = 660, BREAK_MANY = 220; ///< Days until a train without any reliability stops once. A serviced one with 80% stops once in three years, a neglected one with 30% twice in a year.
