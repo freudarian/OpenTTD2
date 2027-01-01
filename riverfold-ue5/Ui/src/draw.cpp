@@ -428,6 +428,10 @@ static Reply UseWhole(const World &w, const Hand &hand, const Mouse &m)
 	Hand::Line &l = h.line;
 	const bool pressed = m.down && !hand.down && m.over;
 	h.at = m.at; h.over = m.over; h.far = m.far; h.other = m.other; h.down = m.down && (hand.down || m.over);
+	for (size_t i = 0; i < h.ask.prices.size(); i++) {
+		const auto way = l.ends ? Known(nullptr, h.ask.company, WishOf(h, i == 1)) : nullptr;
+		h.ask.prices[i] = way && way->line.problem.empty() ? way->line.cost : -1;
+	}
 	if (h.ask.Filter(L_BUILD)) {
 		h.ask = h.ask.With(L_BUILD, 0);
 		const auto seen = l.ends ? Known(nullptr, h.ask.company, WishOf(h, Yes(h.ask, L_FLAT, false))) : nullptr;
@@ -743,8 +747,9 @@ static Sheet DrawPanel(const World &w, const Ask &given)
 
 	if (mode == Mode::Whole) {
 		const bool flat = Yes(ask, L_FLAT, false);
-		parts.push_back(Group("Which way", {Pictured(40, ask, L_FLAT, 0, !flat, "", "Money", "Cheap", "What costs least of the ways that the game finds"), Pictured(41, ask, L_FLAT, 1, flat, "", "KeepSlope", "Flat", tab == 0 ? "With half of the usual slopes, so that heavy trains stay fast. It is longer or dearer" : "With half of the usual slopes. It is longer or dearer")}));
-		parts.push_back(Group("", {Press(45, "Check", "Build it", "Builds the line that you see, for the price beside it", Go(ask.With(L_BUILD, 1)))}));
+		auto priced = [&](const char *name, int i) { return std::string(name) + (ask.prices[i] < 0 ? "" : ": " + Cash(ask.prices[i])); };
+		parts.push_back(Group("Which way", {Pictured(40, ask, L_FLAT, 0, !flat, "", "Money", priced("Cheap", 0), "What costs least of the ways that the game finds"), Pictured(41, ask, L_FLAT, 1, flat, "", "KeepSlope", priced("Flat", 1), tab == 0 ? "With half of the usual slopes, so that heavy trains stay fast. It is longer or dearer" : "With half of the usual slopes. It is longer or dearer")}));
+		parts.push_back(Group("", {Press(45, "Check", ask.prices[flat] < 0 ? "Build it" : "Build it for " + Cash(ask.prices[flat]), "Builds the line that you see", Go(ask.With(L_BUILD, 1)))}));
 	}
 
 	std::vector<Button> how;

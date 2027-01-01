@@ -1112,7 +1112,7 @@ static void TestWhole()
 	World w(g, Threads);
 	const auto around = w.Around(1);
 	auto look = [&](const LineWish &wish) { return FindLine(w.land, *w.Net(), *w.Houses(), *around, wish); };
-	int asked = 0, cheap = 0, flat = 0, dearer = 0, steep = 0, sum = 0;
+	int asked = 0, cheap = 0, flat = 0, dearer = 0, wrong_name = 0, steep = 0, sum = 0;
 	const std::vector<TownSpot> towns = w.Here().towns;
 	LineWish best;
 	std::vector<std::pair<LineWish, int64_t>> pairs;
@@ -1131,12 +1131,13 @@ static void TestWhole()
 		const WholeLine other = look(wish);
 		cheap += one.problem.empty(); flat += other.problem.empty();
 		if (one.problem.empty() && one.plans.size() > longest) { longest = double(one.plans.size()); best = wish; best.flat = false; }
-		if (one.problem.empty() && other.problem.empty()) dearer += other.cost > one.cost;
+		if (one.problem.empty() && other.problem.empty()) { dearer += other.cost > one.cost; wrong_name += other.cost < one.cost; }
 		if (other.problem.empty()) for (const Plan &p : other.plans) steep += p.grade > RulesOf(Kind::Track).grade / 2 + 0.0005;
 		if (!one.problem.empty()) sum += one.plans.empty() || one.plans.back().ok;
 	}
 	Check(cheap >= asked * 3 / 4 && flat >= asked * 3 / 4, "a way for most pairs of towns, and a flat one", cheap);
 	Check(dearer >= flat / 2 && steep == 0, "the flat one has half of the slopes, for a price", dearer);
+	Check(wrong_name == 0, "the cheap one never costs more than the flat one", wrong_name);
 	Check(sum == 0, "a line that can't be built shows the piece where it goes wrong");
 	/* Between two platforms it must leave each of them in one direction. It tries several places for the first bend, and so it often finds a cheaper valley than without them. */
 	double free_price = 0, price = 0;

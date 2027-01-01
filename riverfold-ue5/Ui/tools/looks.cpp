@@ -394,10 +394,15 @@ static void Whole(const World &w, const std::vector<std::pair<double, std::pair<
 	for (size_t i = pairs.size(); i-- > 0;) {
 		const TownData &s = *pairs[i].second.first, &t = *pairs[i].second.second;
 		const Vec2 on = (t.Centre() - s.Centre()).Unit(), a = h.line.from = s.Centre() + on * (s.Radius() + 150), b = h.line.to = t.Centre() - on * (t.Radius() + 150);
-		if ((a - b).Length() > 3500) continue;
+		const double far_apart = (b - a).Length();
+		if (far_apart > 2500) continue;
 		const rvui::Preview p = rvui::See(w, h);
 		if (!p.ok || std::none_of(p.marks.begin(), p.marks.end(), [](const rvui::Mark &m) { return m.tone == rvui::Tone::Dim && m.points.size() > 1; })) continue;
-		Shot("look-connects", "42-whole-line", (a + b) * 0.5, TurnOf(b - a) + 70, (a - b).Length() * 1.1, -44, "whole" + Draws(0, a, b).substr(6), "a whole track from " + s.name + " to " + t.name + " before it is built: the chosen way as a ribbon on the land, the flat way beside it pale but well seen, and the window with \"Build it\" and both prices");
+		rvui::Mouse mouse;
+		const std::array<int64_t, 2> prices = rvui::Use(w, h, mouse).hand.ask.prices;
+		if (prices[0] == prices[1]) continue; // The flat way is the cheapest one here: then there is only one line to see.
+		/* The line goes away from the camera in the left part of the picture: the windows stand in the middle and at the right. */
+		Shot("look-connects", "42-whole-line", (a + b) * 0.5 - on * far_apart * 0.13 + on.Left() * far_apart * 0.33, TurnOf(b - a), far_apart * 1.15, -50, "whole" + Draws(0, a, b).substr(6), "a whole track from " + s.name + " to " + t.name + " before it is built: the chosen way as a ribbon on the land, the flat way beside it pale but well seen, and the window with \"Build it\" and both prices");
 		return;
 	}
 	Check(false, "connects: a whole line with two ways");
