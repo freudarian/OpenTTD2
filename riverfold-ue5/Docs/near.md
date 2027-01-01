@@ -247,6 +247,11 @@ When a village becomes a town, or a town a city, its streets, houses and lawns a
 
 Picture: project file riverfold-art/unreal-life/city-dust.png, drawn in Blender with the same sums.
 
+**After the real pictures of 43** (look-43-city, look-43-village-near). Materials again, no new pieces:
+
+- A village street (`busy` 0 in `M_Road`) has a quarter as many repairs, a third as strong, no filled trench and hardly a crack. They were there since version 37, only never looked at from so near. `-RvNoCityDust` now makes cities as quiet as that.
+- In towns and cities a dark, uneven line of dirt lies where the wall meets the pavement, 6 to 36 cm wide, with a paler one before it, and the foot of the wall is darker. The brown of before was there, but at noon it was hardly seen on pale stone. Compare `look 43-city` again.
+
 ## Houses that show their decade (version 44)
 
 Until version 43 a shop, a block of flats or an office of 2020 looked like one of 1880. Now `TownArt::periods` lets them follow the year in which they were built (`PeriodOf` in `town.cpp`): until 1920 as before, until 1960 brick with stepped upper edges, and after that light walls with large windows, some offices of glass since 1985. Of the shops 40 and 30 percent are still built in the old way, so that streets keep their steep roofs. Not in the toy world; in the hot world only flats and offices, as its shops are of clay. Switch: `-RvNoPeriods`.
