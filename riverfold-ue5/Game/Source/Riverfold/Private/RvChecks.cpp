@@ -898,6 +898,19 @@ void ARvPlayer::PressChecks(float Delta)
 				{
 					Do([this, Hour = Number(10)] { rvui::Photo Photo; Photo.hour = Hour; PoseInTest = Photo; });
 					Wait(8); // Smoke has to rise first.
+					/* How many people there must be within 60 m, and how many of them in suits. */
+					if (const int32 Least = int32(Number(11)), Suits = int32(Number(12)); Least > 0) return [this, Check, Name, Least, Suits, At = FVector2D(Number(2), Number(3))] {
+						int32 All = 0, Fine = 0;
+						for (int32 k = 0; k < art::piece::BODY_KINDS; k++) for (const int32 Piece : {art::piece::BodyOf(k), art::piece::BODY_CHEST + k}) // From far away, and from close by.
+						{
+							const int32 Here = World->ShownOf(Piece, At, 60).Num();
+							All += Here;
+							if (const int32 Body = art::piece::BodyOf(k); Body >= art::piece::BODY_SUIT_A && Body <= art::piece::BODY_SMART) Fine += Here;
+						}
+						const bool bOk = All >= Least && Fine >= Suits;
+						if (!bOk) Check(false, Name + FString::Printf(TEXT(": %d people, %d of them in suits"), All, Fine));
+						return bOk;
+					};
 				}
 				else if (Act == TEXT("birds")) // Name of the piece, hour, how many at least, and within how many metres. It waits for them, goes to their middle, and they must be in the picture.
 				{

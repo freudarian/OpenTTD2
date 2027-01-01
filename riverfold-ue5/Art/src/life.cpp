@@ -75,7 +75,7 @@ void Fit(Someone &p)
 	if (p.skirt) p.legs = p.skin ? Rgb(0xC68A62) : Rgb(0xE2AC86);
 }
 /** What the weather does to their clothes: short sleeves in summer, and in winter thick coats and scarves, quilted ones since 1980. */
-void Season(Someone &p, const LifeView &v)
+void Season(Someone &p, const LifeView &v, double coats = .6) ///< `coats`: the part of those in a suit who wear a thick coat over it in winter.
 {
 	using namespace piece;
 	p.bare = false;
@@ -88,7 +88,7 @@ void Season(Someone &p, const LifeView &v)
 		p.bare = young || p.body == BODY_SUMMER || p.body == BODY_TEE || p.body == BODY_WORKER || p.body == BODY_STRAW;
 	} else if (v.cold) {
 		if ((plain && p.body != BODY_COAT) || (p.body == BODY_COAT && what < .4)) p.body = v.year >= 1980 && what < .7 ? BODY_PUFFER : BODY_SCARF;
-		else if (p.body == BODY_GENT || p.body == BODY_SUIT_A || p.body == BODY_SUIT_B) { if (what < .6) p.body = BODY_SCARF; }
+		else if (p.body == BODY_GENT || p.body == BODY_SUIT_A || p.body == BODY_SUIT_B) { if (what < coats) p.body = BODY_SCARF; }
 		else if (p.body == BODY_LADY) p.body = BODY_COAT;
 	} else if (p.body == BODY_COAT && v.year < 1965) p.body = BODY_LADY;
 	if (p.body == BODY_LADY && v.year < 1920) p.body = BODY_LONG;
@@ -146,7 +146,7 @@ bool Dress(Someone &p, const LifeView &v, double hour)
 		p.legs = Rgb(LEGS[tone % 3]);
 		p.hold = what < .35 ? Basket : Nothing;
 	}
-	Fit(p); Season(p, v);
+	Fit(p); Season(p, v, office ? .25 : .6); // A street of offices must look like one in winter too.
 	return office;
 }
 double HourOf(const LifeView &v, double seconds) { return v.hour && seconds >= 0 ? v.hour(seconds) : NOON; }

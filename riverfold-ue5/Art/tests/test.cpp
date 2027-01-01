@@ -1309,10 +1309,11 @@ static void PlaceFolk()
 		}
 		return c;
 	};
-	const Count city = count(Folk::City, 1995, 9, false), rush = count(Folk::Office, 1995, 8, false), night = count(Folk::Office, 1995, 23, false), old = count(Folk::Office, 1930, 8, false), farm = count(Folk::Country, 1995, 9, false), winter = count(Folk::Country, 1995, 9, true, LifeLand::North);
+	const Count city = count(Folk::City, 1995, 9, false), rush = count(Folk::Office, 1995, 8, false), night = count(Folk::Office, 1995, 23, false), old = count(Folk::Office, 1930, 8, false), farm = count(Folk::Country, 1995, 9, false), frost = count(Folk::Office, 1995, 8, true), winter = count(Folk::Country, 1995, 9, true, LifeLand::North);
 	std::printf("people of a place: %d; parts %zu, offices %zu, country %zu; triangles of bodies %zu, %zu, %zu\n", city.people, city.parts, rush.parts, farm.parts, city.triangles, rush.triangles, farm.triangles);
 	for (const Count &c : {rush, night, old, farm, winter}) CHECK(std::abs(c.people - city.people) < city.people * .15 && c.parts < city.parts * 1.05 && c.triangles < city.triangles * 1.1, "a crowd costs more: %d people, %zu parts, %zu triangles", c.people, c.parts, c.triangles);
 	CHECK(city.office + city.straw == 0 && rush.office > rush.people * .35 && night.walk < rush.walk * .85 && old.office == 0, "in suits: %d, %d by day, %d by night, %d in 1930", city.office, rush.walk, night.walk, old.office);
+	CHECK(frost.office > rush.office * .5, "in suits in winter: %d, otherwise %d", frost.office, rush.office);
 	CHECK(farm.straw > farm.people * .15 && farm.office == 0 && winter.straw == 0, "straw hats: %d in summer, %d in winter", farm.straw, winter.straw);
 	/* The hour goes on while they walk: whoever is still at the same place wears the same. */
 	LifeView v; v.far = 1e6; v.year = 1995; v.folk = Folk::Office; v.hour = [](double s) { return std::fmod(s / 60, 24.0); };

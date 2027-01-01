@@ -1278,7 +1278,7 @@ void ARvWorld::AddLife()
 	if (!GLife.Finding.IsValid() && High < 150 && (GLife.Net != Moment->Net || FVector2D::Distance(GLife.At, Eye) > 30))
 	{
 		GLife.Net = Moment->Net; GLife.At = Eye;
-		GLife.Finding = UE::Tasks::Launch(TEXT("RvLife"), [Roads = Moment->Net, Homes = Moment->Homes, Map = Moment->Map, Year = Moment->Date.year, Layout = Moment->Layout, Shared = Shared, Eye] {
+		GLife.Finding = UE::Tasks::Launch(TEXT("RvLife"), [Roads = Moment->Net, Now = Moment, Homes = Moment->Homes, Map = Moment->Map, Year = Moment->Date.year, Layout = Moment->Layout, Shared = Shared, Eye] {
 		TSharedPtr<FRvLifeFound> Out = MakeShared<FRvLifeFound>();
 		Out->Roads = Roads;
 		/* Doors that open on the pavement, for people who go into a shop or come out of a house: -RvNoFrontDoors. Those behind a garden stay shut. */
@@ -1307,10 +1307,10 @@ void ARvWorld::AddLife()
 			const double Long = E->Length() - 2 * ENDS;
 			const Vec2 Mid = E->path.At(E->Length() / 2);
 			if (FVector2D::Distance(FVector2D(Mid.x, Mid.y), Eye) > REACH + Long / 2) continue;
-			/* More people where more houses stand. */
+			/* More people where more houses stand, most near offices. */
 			int32 Houses = 0;
 			if (Homes) Houses = int32(Homes->Near({Mid.x - 45, Mid.y - 45}, {Mid.x + 45, Mid.y + 45}).size());
-			const double Each = Houses >= 14 ? 9 : Houses >= 6 ? 6 : Houses >= 1 ? 3 : 0.7;
+			const double Each = Houses && RvFolkAt(*Now, Mid) == art::Folk::Office ? 12 : Houses >= 14 ? 9 : Houses >= 6 ? 6 : Houses >= 1 ? 3 : 0.7;
 			for (const double Side : {-1.0, 1.0})
 			{
 				if ((bPath || bCycle) && Side > 0) continue;
@@ -1340,6 +1340,7 @@ void ARvWorld::AddLife()
 					if (On.s < ENDS + 1 || On.s > E->Length() - ENDS - 1 || Away < Spec.side - 0.3 || Away > Spec.side + 2.2) continue;
 					P.doors.push_back({Side > 0 ? E->Length() - ENDS - On.s : On.s - ENDS, Away + 0.3});
 				}
+				if (P.doors.size() > 1) P.people *= 2; // Most of them are inside more than half of the time: see TravelAt. Or a street with doors has half the people of one without.
 				Out->Walks.push_back(P); Out->WalkAt.push_back(FVector2D(Mid.x, Mid.y));
 			}
 		}

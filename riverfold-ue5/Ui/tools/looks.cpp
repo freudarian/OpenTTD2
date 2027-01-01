@@ -5,6 +5,7 @@
 #include "rv/forecast.h"
 #include "rv/route.h"
 #include "rv/scenic.h"
+#include "rv/weather.h"
 #include "rvui/company.h"
 #include "rvui/first.h"
 #include "rvui/tools.h"
@@ -197,8 +198,8 @@ static void Shops()
 		if (floors > tall) { tall = floors; offices = p; }
 	}
 	Check(tall >= 12 && t.people >= 4000 && village->people < 1000, "shops: offices in a city, and a village", tall);
-	Shot("look-shops-full", "42-offices", offices, along(offices) + 14, 40, -20, "hour 9", "a street with offices in the morning: many people in suits, and between them others as everywhere");
-	Shot("look-shops-full", "42-village", village->Centre(), along(village->Centre()) + 14, 40, -20, "hour 11", "the same day in a village: coats and colours of the land, nobody in a suit. In summer there are straw hats");
+	Shot("look-shops-full", "42-offices", offices, along(offices) + 14, 40, -20, "hour 9 15 4", "a street with offices in the morning: many people in suits, and between them others as everywhere");
+	Shot("look-shops-full", "42-village", village->Centre(), along(village->Centre()) + 14, 40, -20, "hour 11 3 0", "the same day in a village: pavements in the sun show their stones, and coats and colours of the land, nobody in a suit. In summer there are straw hats");
 	Shot("look-shops-full", "43-city", offices, along(offices) + 14, 9, -12, "hour 9", "the same street from close by: dust at the foot of the walls, dark spots and cracks in pavement and asphalt, rough plaster that does not flicker, and it still looks cared for. People have elbows, their feet don't slide, and those who wait look around");
 	Shot("look-shops-full", "43-offices", offices, along(offices) + 14, 110, -42, "hour 11", "the offices from above: paved squares with a fountain or a tree, benches and planters where lawns were. The slabs lie on the ground without gaps");
 	Shot("look-shops-full", "43-village", village->Centre(), along(village->Centre()) + 40, 70, -32, "hour 11", "a village: a green with a pump and a bench, vegetable gardens, baskets with flowers on the lamp posts, aerials on some chimneys that all look the same way");
@@ -218,14 +219,15 @@ static void Shops()
 	/* A small house of 60 years or more, near others that are old: its foot from close by. */
 	const int year = DateOf(w.Money()->clock.day).year;
 	BuildingPtr old;
+	const Vec3 sun = DaylightAt(0, {.hold = 11}).sun;
 	double most = 0;
-	for (auto &[id, one] : w.Cities()->list) for (const BuildingPtr &b : w.Homes()->Near(one.Centre() - Vec2{700, 700}, one.Centre() + Vec2{700, 700})) if ((b->kind == BuildingKind::Cottage || b->kind == BuildingKind::WingHouse || b->kind == BuildingKind::Farmhouse) && !b->empty) {
+	for (auto &[id, one] : w.Cities()->list) for (const BuildingPtr &b : w.Homes()->Near(one.Centre() - Vec2{700, 700}, one.Centre() + Vec2{700, 700})) if ((b->kind == BuildingKind::Cottage || b->kind == BuildingKind::WingHouse || b->kind == BuildingKind::Farmhouse) && !b->empty && b->Front().Dot({sun.x, sun.y}) > 0.45) { // Its front in the sun: dirt in the shade looks like shadow.
 		double worn = 0;
 		for (const BuildingPtr &o : w.Homes()->Near(b->p.XY() - Vec2{25, 25}, b->p.XY() + Vec2{25, 25})) worn += std::min((year - o->year) / 70.0, 1.0);
 		if (year - b->year >= 60 && worn > most) { most = worn; old = b; }
 	}
 	Check(old != nullptr, "shops: old houses beside each other", most);
-	if (old) Shot("look-shops-full", "42-worn", old->p.XY() + old->Front() * (old->depth / 2), TurnOf(old->Front() * -1) + 40, 13, -14, "hour 11", "old houses from close by: dust and splashes at the foot of the walls, faded paint, grass along them, here and there a vine. Nothing grows before a door or a window, and it is not too much");
+	if (old) Shot("look-shops-full", "42-worn", old->p.XY() + old->Front() * (old->depth / 2), TurnOf(old->Front() * -1) + 25, 9, -14, "hour 11", "the front of an old house in the sun, with the pavement before it: dust and splashes at the foot of the walls, faded paint, grass along them, here and there a vine. Nothing grows before a door or a window, and it is not too much");
 	Keep("look-shops-full", w);
 }
 
