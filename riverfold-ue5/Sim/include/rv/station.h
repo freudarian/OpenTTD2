@@ -60,7 +60,8 @@ struct Slab {
 	uint32_t id = 0, station = 0;
 	uint32_t left = 0, right = 0;          ///< Berths on both sides, or 0.
 	double width = SLAB_ONE, z = 0;        ///< z: its top.
-	double hall = -1;                      ///< Distance along it where the station building stands, on the side without a track. -1: none.
+	double hall = -1;                      ///< Distance along it where the station building stands, on the side without a track, or beyond the outer one. -1: none.
+	double hall_way = 0;                   ///< When tracks lie on both sides: so many metres to the left its middle stands, beyond the track. Below 0: to the right. 0: right behind the platform.
 	double stairs = -1;                    ///< Where the stairs of a footbridge begin. -1: none. The same place on each platform that was built together.
 	std::vector<Vec2> line;                ///< Its middle, at most 2 m apart.
 	uint8_t bays = 0;                      ///< Above 0 it is no platform but a yard with so many bays, and z is its ground.
@@ -81,8 +82,11 @@ struct Slab {
 	/** The building: middle of its floor, and the direction of its front. Only when hall is not -1. */
 	Vec3 HallAt() const;
 	Vec2 HallFront() const;
+	double HallFar() const;                ///< From the middle of the platform to the middle of the building.
+	double HallStairs() const;             ///< Where the bridge from a building beyond the tracks comes down on the platform. Only when hall_way is not 0. For the picture it is a second entrance at this place, with hall_way.
+	Vec2 HallStairsAt() const;             ///< And its other end, beside the building.
 	bool operator==(const Slab &) const = default;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.left, s.right, s.width, s.z, s.hall, s.stairs); a.Pairs(s.line); a.Since(2, s.bays); a.Since(2, s.dock); a.Since(2, s.shore); a.Since(2, s.rig); a.Since(2, s.field); a.Since(2, s.door); a.Since(2, s.door_way); a.Since(2, s.roof); a.Since(2, s.cover); a.Since(3, s.rails); a.Since(16, s.year); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.left, s.right, s.width, s.z, s.hall, s.stairs); a.Pairs(s.line); a.Since(2, s.bays); a.Since(2, s.dock); a.Since(2, s.shore); a.Since(2, s.rig); a.Since(2, s.field); a.Since(2, s.door); a.Since(2, s.door_way); a.Since(2, s.roof); a.Since(2, s.cover); a.Since(3, s.rails); a.Since(16, s.year); a.Since(16, s.hall_way); }
 };
 
 struct Layout {
@@ -168,6 +172,8 @@ Catchment WhoIsServed(const Layout &layout, uint32_t station, const Place &place
 uint64_t WhatTownTakes(int64_t pull, int64_t neighbours, int64_t shops); ///< What people around a station buy, eat and visit.
 
 constexpr double HALL_WIDTH = 23, HALL_DEPTH = 8, HALL_BEHIND = 6.1; ///< From the back of a platform to the middle of the building.
+constexpr double HALL_ACROSS = 9;          ///< And from the middle of the track, when it stands beyond that. Its back reaches 5.7 m.
+constexpr double HALL_STAIRS = 14.5;       ///< Then a bridge over the tracks leads to stairs so far beside its middle.
 
 double ReachOf(StopKind kind);
 double ReachOf(const Berth &berth);       ///< Large docks serve a wider area.
