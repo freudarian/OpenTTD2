@@ -490,6 +490,13 @@ static bool OwnFits(const BridgeArt &b)
 }
 
 /** Bridges of timber, steel lattice, concrete, steel arches, hanging, with cables, and in a tube. */
+/** Whether another line lies on the same deck somewhere between two places, on the left for k = 1. */
+static bool Shared(const BridgeArt &b, double s0, double s1, double k)
+{
+	if (b.open) for (double t : {0.0, .5, 1.0}) if (b.open(s0 + (s1 - s0) * t, k > 0)) return true;
+	return false;
+}
+
 static BridgeLook BuildSpans(const BridgeArt &b, bool first, bool last, bool own)
 {
 	using Style = BridgeArt::Style;
@@ -505,7 +512,7 @@ static BridgeLook BuildSpans(const BridgeArt &b, bool first, bool last, bool own
 	/** Pieces of a length along the line, for both sides or for the middle. */
 	auto edges = [&](int piece, double unit, double y, double z, V3 tint) {
 		const int count = std::max(1, static_cast<int>(std::lround(length / unit)));
-		for (int i = 0; i < count; i++) for (double k : {1.0, -1.0}) { const double s0 = b.from + i * length / count, s1 = s0 + length / count; Add(out.still, piece, side(s0, s1, k, y, z), tint, {1, Len(on(s1, k * y, z) - on(s0, k * y, z)) / unit, 1}); }
+		for (int i = 0; i < count; i++) for (double k : {1.0, -1.0}) { const double s0 = b.from + i * length / count, s1 = s0 + length / count; if (piece == piece::GIRDER || !Shared(b, s0, s1, k)) Add(out.still, piece, side(s0, s1, k, y, z), tint, {1, Len(on(s1, k * y, z) - on(s0, k * y, z)) / unit, 1}); }
 	};
 	auto middle = [&](int piece, double unit, double wide, double z, V3 tint) {
 		const int count = std::max(1, static_cast<int>(std::ceil(length / unit)));
@@ -541,7 +548,7 @@ static BridgeLook BuildSpans(const BridgeArt &b, bool first, bool last, bool own
 				for (int i = 0; i < parts; i++) Add(out.still, piece::PIER, at.Moved({0, 0, -(i + 1) * tall / parts}), PLAIN, {wide / PIER_WIDE, 1, tall / parts / PIER_TALL});
 				Add(out.still, piece::PIER_CAP, at, PLAIN, {wide / PIER_WIDE, 1, 1});
 			}
-			for (double k : {1.0, -1.0}) { Frame f = up(s).Turned(k > 0 ? Pi / 2 : -Pi / 2); f.o = on(s, k * half, 0); Add(out.still, piece::PARAPET_POST, f); if (b.road) { Add(out.still, piece::PARAPET_LAMP, f.Moved({-.17, 0, 1.38})); lamp(s, k, 3.2); } }
+			for (double k : {1.0, -1.0}) { if (Shared(b, s, s, k)) continue; Frame f = up(s).Turned(k > 0 ? Pi / 2 : -Pi / 2); f.o = on(s, k * half, 0); Add(out.still, piece::PARAPET_POST, f); if (b.road) { Add(out.still, piece::PARAPET_LAMP, f.Moved({-.17, 0, 1.38})); lamp(s, k, 3.2); } }
 		}
 	};
 	/** Pillar of concrete, with a head that carries the deck. */
@@ -862,6 +869,7 @@ static BridgeLook BuildPart(const BridgeArt &b, bool first, bool last)
 	};
 	auto post = [&](double s, bool lamp) {
 		for (double k : {1.0, -1.0}) {
+			if (Shared(b, s, s, k)) continue;
 			const V3 p = on(s, k);
 			Frame f = Upright(b.along(s));
 			f = f.Turned(k > 0 ? Pi / 2 : -Pi / 2);
@@ -920,6 +928,7 @@ static BridgeLook BuildPart(const BridgeArt &b, bool first, bool last)
 	for (int i = 0; i < rails; i++) {
 		const double s0 = b.from + i * length / rails, s1 = s0 + length / rails;
 		for (double k : {1.0, -1.0}) {
+			if (Shared(b, s0, s1, k)) continue;
 			const Frame f = side(s0, s1, k);
 			const double chord = Len(on(s1, k) - on(s0, k));
 			Add(out.still, out.stone ? piece::PARAPET : piece::RAILING, f, out.stone ? PLAIN : Rgb(0x4F7D70), {1, chord / RAIL_LONG, 1});

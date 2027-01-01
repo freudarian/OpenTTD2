@@ -130,7 +130,16 @@ People, workers and smoke of homes: none at Low; at Medium 14 people, 4 workers 
 
 Look at this in Unreal: a passenger train at a village station from 60 m, from its arrival until it leaves; a goods train and a truck stop; a bus in a town street (nobody walks through the bus or a shelter); a train with doors on the side of an island platform; a town at 8 in the evening in January; a shopping street at noon; doors of one coach of each kind, by day and by night (the opening is a pane that may shine a little in the dark), also on a train that is turned; a bus in a yard with bays, a tram in one, a ferry at a small dock and at a harbour (nobody walks through goods or beside the gangway). To measure: the first with and without `-RvNoBoarding`, the fifth with and without `-RvNoHearths`.
 
-Still without movement, most often seen first: doors of the two toy coaches stay shut; nobody is seen waiting in a yard with bays; beside trains longer than their platform nobody gets on or off; logs, containers and what flows are loaded without anybody; shops have no shutters or awnings that follow the hour.
+Still without movement, most often seen first: logs, containers and what flows are loaded without anybody; goods wagons beyond the end of a platform load without anybody; shops have no shutters or awnings that follow the hour.
+
+Since version 46 (not built in Unreal):
+
+- Yards with bays: people wait on the island beside the doors of their bus or tram, and goods stand on the islands of trucks (`WaitOnBays` of rvart/wait.h, `Goods` in RvNear.cpp). What waits at a station is spread over all its places. Islands have little room, so a large heap ends where its island is full. Switch: `-RvNoBayWaits`.
+- A train longer than its platform: people of a coach beyond the end use the nearest door of the same kind of coach beside the platform, one after another. Nobody walks in the grass. Switch: `-RvNoBoarding`.
+- The biscuit and cream coaches of the toy world have doors that swing open. Switch: `-RvNoCoachDoors`.
+- Oil rigs that work have people on the deck, on free ways at least 10 m long (`BuildRig`).
+
+To see: a yard for each of buses, trams and trucks with much waiting, also below a hall; a train of ten coaches at a platform of 60 m; both toy coaches at a platform; an oil rig from 80 m.
 
 ## People who fit the place (version 42)
 

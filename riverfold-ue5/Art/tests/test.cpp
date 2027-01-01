@@ -652,6 +652,18 @@ static void Line()
 			CHECK(style >= 6 || wide < BridgeHalf(road) + (style == 1 ? .8 : 0) + (std::abs(radius) < 50 ? .9 : .7), "a bridge is %.2f m wide (road %d, style %d, radius %.0f)", wide, road, style, radius);
 		}
 	}
+	/* Where another track joins, nothing stands on that side of the deck, and all else is as before. */
+	for (BridgeArt::Style style : {BridgeArt::Style::Timber, BridgeArt::Style::Stone, BridgeArt::Style::Iron, BridgeArt::Style::Concrete}) {
+		BridgeArt b; b.style = style; b.to = 90;
+		b.along = [](double s) { Frame f; f.o = {s, 0, 12}; return f; };
+		b.ground = [](double, double) { return 0.0; };
+		const size_t all = BuildBridge(b).still.size();
+		b.open = [](double, bool) { return false; }; CHECK(BuildBridge(b).still.size() == all, "a bridge without a junction lacks something");
+		b.open = [](double s, bool left) { return left && s > 30 && s < 60; };
+		int before = 0, there = 0, other = 0;
+		for (const Placement &p : BuildBridge(b).still) Corners(p, [&](V3 q) { if (q.z > 12.15 && std::abs(q.y) > 2) (q.x < 28 && q.y > 0 ? before : q.x > 30.1 && q.x < 59.9 && q.y > 0 ? there : other)++; });
+		CHECK(before > 0 && other > 0 && there == 0, "a junction on a bridge of kind %d: %d, %d and %d corners", static_cast<int>(style), before, there, other);
+	}
 	/* Sides of an add-on: as many as fit, not where they are too long for a bend, and deep ones only above free land. */
 	for (double radius : {1e6, 90.0}) for (double deep : {-1.0, -6.0}) for (bool busy : {false, true}) {
 		BridgeArt b;
