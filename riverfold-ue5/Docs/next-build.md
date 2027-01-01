@@ -304,7 +304,8 @@ Not built in Unreal. No change of saves or rules, no new pieces, materials or so
 
 | New | To look at |
 |---|---|
-| Wheels of add-on vehicles turn ([own-looks.md](own-looks.md)) | a game with `AddOns/toy-box`: the yellow crosses on the wheels of the Ladybird turn, forwards, and stand still at a stop. The log must not say that `models/bus.glb` is not used |
+| Wheels of add-on vehicles turn ([own-looks.md](own-looks.md)) | a game with `AddOns/toy-box`: the Ladybird is a round tin bus with a key on its back. The dark holes in its wheels go round, forwards, and stand still at a stop. The log must not say that `models/bus.glb` is not used |
+| Everything of a company has the colour that it chose. Until 47 vehicles, stations and depots took a colour from the number of the company, and the choice in the company window only changed windows and faces | Company window, Colours: another first colour for the whole company. Vehicles change at once, stations, depots, airports, shipyards, headquarters, signs and the map within a second or two. Then another one for buses only: only buses change. Company 1 of an older save may look different from before: it has the colour of its windows now. The second colour is chosen and saved, but no model has a place for it yet |
 
 ## Version 47, models
 

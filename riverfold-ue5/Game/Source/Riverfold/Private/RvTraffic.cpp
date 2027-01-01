@@ -3,6 +3,7 @@
 #include "RvWorld.h"
 #include "RvNear.h"
 #include "RvOwn.h"
+#include "rvui/shelf.h"
 #include "rvart/puff.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -346,7 +347,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			Car.car = art::Car(FMath::Min<int32>(RvDrawn(Good::Train, C.Model), int32(art::Car::End) - 1)); // In the same order.
 			if (Cargo(C.Cargo) != NOTHING) Car.look = art::Goods(SpecOf(Cargo(C.Cargo)).look);
 			else if (M.load != NOTHING) Car.look = art::Goods(SpecOf(M.load).look);
-			Car.company = RvPaint(T.Company);
+			Car.company = RvPaint(T.Company, rvui::LiveryOf(Good::Train, C.Model));
 			Car.goods = GoodsColour(Cargo(C.Cargo));
 			Car.fill = C.Fill;
 			Car.turned = RvLooksBack(T, c);
@@ -484,7 +485,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			{
 				art::RoadArt Art;
 				Art.road = art::Road(RvDrawn(Good::Road, V.Model));
-				Art.company = RvPaint(V.Company);
+				Art.company = RvPaint(V.Company, rvui::LiveryOf(Good::Road, V.Model));
 				if (Cargo(V.Cargo) != NOTHING) Art.goods = art::Goods(SpecOf(Cargo(V.Cargo)).look);
 				Art.colour = GoodsColour(Cargo(V.Cargo));
 				Art.fill = V.Fill;
@@ -516,7 +517,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			{
 				art::RoadArt Art;
 				Art.road = art::Road(RvDrawn(Good::Road, W.model));
-				Art.company = CompanyColour;
+				Art.company = RvPaint(RvMe(), rvui::LiveryOf(Good::Road, W.model)); // The rules forget whose it was.
 				for (double B : art::HoldsOf(Art.road)) Holds.Add(ToA(At - Way * B));
 				if (const int32 Own = RvOwnPiece(Good::Road, W.model)) RvOwnDrives(Own, OnRoad(Holds[0], Holds.Last(), W.model, false), Art.company, 0, Out);
 				else art::PoseRoad(Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), 0, Out);
@@ -570,7 +571,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			Towards(L.Open, Phase == EPhase::Parked ? 1 : 0, 6);
 			art::PlaneArt& Art = Arts.Add(V.Id);
 			Art.plane = art::Plane(RvDrawn(Good::Aircraft, V.Model));
-			Art.company = RvPaint(V.Company);
+			Art.company = RvPaint(V.Company, Livery::Aircraft);
 			Art.turns = L.Turns; Art.gear = L.Gear; Art.ground = L.Ground; Art.open = L.Open;
 			art::Frame F;
 			const double C = FMath::Cos(Pitch), S2 = FMath::Sin(Pitch);
@@ -603,7 +604,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			if (FVector::DistSquared(K.P, ViewPoint) > FMath::Square(4000.0) || K.Model >= PlaneModels().size()) continue;
 			art::PlaneArt Art;
 			Art.plane = art::Plane(RvDrawn(Good::Aircraft, K.Model));
-			Art.company = CompanyColour;
+			Art.company = RvPaint(RvMe(), Livery::Aircraft);
 			Art.gear = 0;
 			art::Frame F = FrameAt({K.P.X, K.P.Y, K.P.Z + 0.6}, {K.Dir.X, K.Dir.Y});
 			F = F.Rolled(0.16);
@@ -728,7 +729,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			}
 			art::BoatArt Art;
 			Art.boat = art::Boat(RvDrawn(Good::Ship, V.Model));
-			Art.company = RvPaint(V.Company);
+			Art.company = RvPaint(V.Company, Livery::Ship);
 			if (Cargo(V.Cargo) != NOTHING) Art.look = art::Goods(SpecOf(Cargo(V.Cargo)).look);
 			Art.goods = GoodsColour(Cargo(V.Cargo));
 			Art.fill = V.Fill; Art.travelled = Travelled; Art.time = Seconds; Art.running = !V.bMoored;
@@ -1068,7 +1069,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 		float& Now = Open.FindOrAdd(Id);
 		Now = FMath::FInterpConstantTo(Now, bOpen ? 1.f : 0.f, Delta, 0.5f);
 		art::DepotArt Art;
-		Art.company = CompanyColour;
+		Art.company = RvPaint(D.company);
 		Art.seed = Id;
 		Art.varied = RvDepotLooks(); Art.year = Moment->Date.year; Art.clime = RvClimeOf(Moment->Map.get()); Art.dry = Art.clime != art::Clime::Hot || RvDryAt(Land(), D.p.XY());
 		Out.clear();

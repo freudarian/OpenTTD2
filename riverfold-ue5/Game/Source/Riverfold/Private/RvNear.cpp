@@ -59,6 +59,7 @@ TSharedPtr<const FRvMore, ESPMode::ThreadSafe> TakeMore(const World& W, const FR
 {
 	const Economy* E = W.Money();
 	if (!E) return nullptr;
+	RvTakePaints(*E);
 	TSharedRef<FRvMore, ESPMode::ThreadSafe> M = MakeShared<FRvMore, ESPMode::ThreadSafe>();
 	M->Lands = W.Bought();
 	for (const auto& [Id, D] : W.Trouble().now) M->Troubles.push_back(D);
@@ -157,6 +158,7 @@ struct FFinder
 	FRvNearFound Out;
 	TSet<uint64> Seen;
 	const double Began = FPlatformTime::Seconds();
+	const uint32 Paints = RvPaintTurn();
 	struct FSlabAt { const Slab* S; Vec2 M; double Length; };
 	TArray<FSlabAt> Slabs;                             ///< Platforms and docks, with their middle.
 	bool bLines = true;                                ///< Whether roads, tracks or canals are near the bank that is being made.
@@ -171,6 +173,7 @@ struct FFinder
 	FRvThingPtr Want(ERvNear What, uint64 Id, const FVector& P, uint32 State, double Size = 0)
 	{
 		if (!RvHas(What) || (What == ERvNear::Slope && Ask.bNoSlopes)) return nullptr;
+		State = Join(State, Paints); // Most of them show a colour of a company.
 		const uint64 Key = uint64(What) << 56 | Id;
 		const TPair<uint32, uint8>* Have = Ask.Have.Find(Key);
 		const double Far = FMath::Max(0.0, FVector::Dist(P, Ask.Eye) - Size) / Ask.Reach;

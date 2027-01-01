@@ -464,7 +464,7 @@ int main(int argc, char **argv)
 		Make(what, s);
 		Cut(s.body, s); Land(s);
 		s.all.push_back({piece::COUNT, {}, 1, {1, 1, 1}, {1, 1, 1}});
-	} else if (!Vehicle(argv[1], argc > 3 ? PaintOf(std::atoi(argv[3])) : GREEN, s)) return 1;
+	} else if (!Vehicle(argv[1], argc > 3 ? std::string(argv[3]) == "black" ? V3{} : std::string(argv[3]) == "grey" ? V3{.5, .5, .5} : PaintOf(std::atoi(argv[3])) : GREEN, s)) return 1;
 	std::set<int> used; for (const Placement &p : s.all) used.insert(p.piece);
 	FILE *f = std::fopen(argv[2], "wb");
 	if (f == nullptr) return 1;
