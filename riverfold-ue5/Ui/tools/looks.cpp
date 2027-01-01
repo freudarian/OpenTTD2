@@ -715,7 +715,7 @@ static void StationsOfTimes()
 	for (const River &one : w.Map()->Rivers()) for (size_t i = 6; i + 6 < one.points.size(); i++) {
 		const RiverPoint &p = one.points[i];
 		const Vec2 way = one.points[i + 1].p.XY() - one.points[i - 1].p.XY(), far{150, 150};
-		if (p.lake || p.width < 14 || p.width > 50 || way.Length() < 1) continue;
+		if (p.lake || p.width < 10 || p.width > 60 || way.Length() < 1) continue;
 		const Vec2 at = p.p.XY() + way.Unit().Left() * (p.width / 2);
 		const int trees = w.Trees()->Count(at, 60);
 		if (trees <= most || !w.Map()->Inside(at.x, at.y, 400) || !w.Homes()->Near(at - far, at + far).empty() || !w.Net()->Near(at.x - 150, at.y - 150, at.x + 150, at.y + 150).empty()) continue;
