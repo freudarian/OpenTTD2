@@ -302,8 +302,11 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 Open since 2027-01-01, not built in Unreal. **Saves are version 16**; those of 43 and older open (tried with a game of 43 and with full-2020). Games of 43 and 44 can't play together. **All assets again**, materials too: 1578 pieces, 68 of them once more as calm plants, so the last line must be "SAVED all 1707 files". A repair of 43 is made on top of f44050640, never from here.
 
+**Only the materials again:** when all assets of 44 were made from c058879ab or later, `Scripts/dev.sh assets -RvOnly=M_Road+M_Pavement+M_Art+M_ArtOwn+M_ArtGlass` is enough for the quieter village streets and the dirt at the walls. It deletes nothing, makes no pieces, and must end with "SAVED all 5 files" (calculated, never run). Without quotes or commas: a comma ends the list.
+
 | What | Where | How to see it |
 | --- | --- | --- |
+| After the pictures of 43: lamps and trees in every village street, paved squares only beside a street, no poplars before shops, quieter village streets, dirt at the foot of walls in cities | [near.md](near.md), "After the real pictures of 43" (twice) | `look 43-village`, `43-village-near`, `43-offices`, `43-city`; -RvNoKerbsides, -RvNoDistricts, -RvNoCityDust |
 | Land that nobody sees leaves the graphics card after 3 seconds, not after 1,200 frames | [quality.md](quality.md), "The memory of the graphics card" | the usual flight in the full world at Low and Ultra: the highest number in `-card.txt` is about 0.3 and 0.9 GB lower than in 42. Look back after a fast flight: no holes, no land that comes late. As before with `-RvKeepLand` |
 | `-RvFillCard=N`: takes N MB of the card, to test smaller cards (new file RvFill.cpp, off by default) | the same | `CARD="free 2000 5000" LEVELS=0 Scripts/dev.sh levels -RvOpen=full-2020`: 2000 must be much worse. If not, stop and keep the card curves |
 | `-RvCardList`: what fills the card before and after the two long flights, in the log (build for tests) | the same | one run at Low: `-RvTest=card -RvQuality=0 -RvOpen=full-2020 -RvCardList` |
