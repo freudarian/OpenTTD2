@@ -268,6 +268,7 @@ Sheet MakeFinal(const World &w, const Ask &ask)
 	more.buttons.push_back(go);
 	more.buttons.push_back(Press(2, "Graph", "Graphs", "All companies through the years", Go(Open(ask, Window::Graphs))));
 	if (c) more.buttons.push_back(Press(3, "Report", "Books", "Income and costs by year", Go(Open(ask, Window::Books))));
+	if (c || e.history.contains(ask.company)) more.buttons.push_back(Press(5, "Story", "History book", "What your company did, year after year", Go(Open(ask, Window::History))));
 	s.parts.push_back(std::move(more));
 	return s;
 }

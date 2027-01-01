@@ -2070,6 +2070,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 		if (P->Tool == RvRemove && P->Target.building && P->World->Now().Homes)
 			if (const BuildingPtr H = P->World->Now().Homes->Find(P->Target.building, {P->Point.X, P->Point.Y})) Ring(*P, FVector(H->p.x, H->p.y, H->p.z), FMath::Max(H->width, H->depth) * 0.6, Red, 3 * S, true);
 		DrawFirst(*P, S);
+		DrawMedal(*P, S);
 		if (P->World->Now().Map) DrawCompany(*P, S);
 	}
 	DrawBar(*P, S);

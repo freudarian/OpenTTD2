@@ -147,6 +147,8 @@ Page NotePage(const Preview &preview, const PageLook &look, Kit &kit);
 Page AskPage(const Button &asked, int corners, const PageLook &look, Kit &kit);
 /** The help for a new player (first.h): a strip of paper with one sentence, and a cross (Hit::What::Close). */
 Page StripPage(const NextStep &step, const PageLook &look, Kit &kit);
+/** An achievement that was just earned: a card for the top of the screen. */
+Page MedalPage(const struct MedalNote &note, const PageLook &look, Kit &kit);
 /** What a graph looks like. */
 rv::art::GraphArt GraphOf(const Part &part, const PageLook &look);
 

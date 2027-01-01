@@ -23,6 +23,16 @@ namespace
 	bool HasPress() { static const bool bOn = RvHas(TEXT("Press")); return bOn && RvHas(TEXT("Eyes")); } ///< -RvNoPress: no pictures of places.
 }
 
+/** A photo as it was made in its time. How: 0 in colour, 1 grey, 2 brown. */
+void RvFade(FPostProcessSettings& S, int32 How)
+{
+	const bool bOld = How > 0, bOldest = How > 1;
+	S.bOverride_ColorSaturation = S.bOverride_ColorContrast = S.bOverride_ColorGain = bOld;
+	S.ColorSaturation = FVector4(0, 0, 0, 1);
+	S.ColorContrast = bOldest ? FVector4(1.35, 1.35, 1.35, 1) : FVector4(1.15, 1.15, 1.15, 1);
+	S.ColorGain = bOldest ? FVector4(1.05, 0.9, 0.66, 1) : FVector4(1, 1, 1, 1);
+}
+
 void ARvPlayer::OpenPage()
 {
 	Shown = FPress();
@@ -54,12 +64,7 @@ void ARvPlayer::MovePress(float Delta)
 		C->MaxViewDistanceOverride = 600000;
 		C->bCameraCutThisFrame = true;
 		C->SetWorldLocationAndRotation(Shown.Eye * 100, (Shown.At - Shown.Eye).Rotation());
-		FPostProcessSettings& S = C->PostProcessSettings;
-		const bool bOld = Paper->era != PaperEra::Colour, bOldest = Paper->era == PaperEra::Engraved;
-		S.bOverride_ColorSaturation = S.bOverride_ColorContrast = S.bOverride_ColorGain = bOld;
-		S.ColorSaturation = FVector4(0, 0, 0, 1);
-		S.ColorContrast = bOldest ? FVector4(1.35, 1.35, 1.35, 1) : FVector4(1.15, 1.15, 1.15, 1);
-		S.ColorGain = bOldest ? FVector4(1.05, 0.9, 0.66, 1) : FVector4(1, 1, 1, 1);
+		RvFade(C->PostProcessSettings, Paper->era == PaperEra::Engraved ? 2 : Paper->era == PaperEra::BlackAndWhite ? 1 : 0);
 	}
 	else C->bCameraCutThisFrame = false;
 	C->CaptureSceneDeferred();

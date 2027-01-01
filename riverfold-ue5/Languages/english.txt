@@ -614,6 +614,10 @@ en Goods, grain, steel, chemicals
 # to
 en Loading at {1}, {2} of {3} crates of goods.
 # to
+en bronze
+# to
+en silver
+# to
 
 # Sim cipher
 en Riverfold
@@ -1426,6 +1430,8 @@ en {1} is awarded the subsidy for {2}, and is paid {3}% of the normal rate until
 # to
 en Passengers of {1} enjoy the view, and pay {2}% more for the ride.
 # to
+en {1} delivers its first {2}.
+# to
 en A rich new layer was found
 # to
 en The best layer is used up
@@ -1620,6 +1626,8 @@ en Paying back starts at {1}, and you have {2}.
 # to
 en Pay back in steps of {1}.
 # to
+en {1} has paid back all that it borrowed.
+# to
 en This name is too long.
 # to
 en This name has a sign that cannot be used.
@@ -1653,6 +1661,8 @@ en A track is in the way.
 en Aircraft come down and go up here, and the headquarters may grow.
 # to
 en An industry is in the way.
+# to
+en {1} builds its headquarters.
 # to
 en This is your own company.
 # to
@@ -1714,6 +1724,14 @@ en {1} has been closed. Its property disappears.
 # to
 en {1} built something out of nothing, and that remains worth remembering. Load an earlier game, or go on in Creative.
 # to
+en {1} has more than {2} vehicles.
+# to
+en {1} has carried more than {2} travellers and goods.
+# to
+en {1} has more than {2} km of track.
+# to
+en {1} moves into the largest headquarters there is.
+# to
 en Borrow more
 # to
 en Stop the vehicle that loses money
@@ -1738,6 +1756,8 @@ en Last warning: in three months {1} will be for sale. {2}.
 # to
 en {1} is for sale. If nobody buys it within three months, it closes.
 # to
+en {1} is at the top of the league.
+# to
 en {1} The largest cost: {2}, {3}.
 # to
 en {1} Pay back a part of your loan with money that you do not need now: that saves interest.
@@ -1749,6 +1769,8 @@ en {1} ends with a loss of {2}.{3}
 en profit of {1}
 # to
 en loss of {1}
+# to
+en {1} closes its first year with a profit: {2}.
 # to
 
 # Sim fleet
@@ -4264,6 +4286,12 @@ en It was not to be for {1}
 # to
 en Another time, {1}
 # to
+en A great day for {1}
+# to
+en {1} has something to celebrate
+# to
+en One for the history book of {1}
+# to
 en {1} disappears from the timetable
 # to
 en No more trains at {1}
@@ -4379,6 +4407,10 @@ en The doors stay open until the last visitor has seen it.
 en Some stay on board and ride back at once.
 # to
 en The seats at the window are always taken first.
+# to
+en The bookkeeper wrote it down twice, to be sure.
+# to
+en There was cake for everybody in the office.
 # to
 en In the office somebody opened a bottle.
 # to
@@ -6580,6 +6612,8 @@ en {1} builds a {2}.
 # to
 en {1} now has more than {2} people.
 # to
+en {1} has helped {2} grow to more than {3} people.
+# to
 en There are no living towns here.
 # to
 en This is only possible in Creative.
@@ -7187,6 +7221,138 @@ en Goal
 en Page of a story
 # to
 
+# Ui annals
+en Station
+# to
+en Subsidy
+# to
+en Scenic
+# to
+en Stadium
+# to
+en Bribe
+# to
+en Exclusive
+# to
+en Crash
+# to
+en Renew
+# to
+en Track
+# to
+en People
+# to
+en League
+# to
+en Money
+# to
+en The first tram
+# to
+en {1} arrives in {2}.
+# to
+en Go there
+# to
+en {1} was founded on {2}.
+# to
+en Today
+# to
+en Vehicles
+# to
+en Brought in all years
+# to
+en Worth
+# to
+en This company no longer exists. What it did is not forgotten.
+# to
+en How it began
+# to
+en Highest profit: {1}
+# to
+en Goods
+# to
+en Busiest year: {1}
+# to
+en Best performance: {1}
+# to
+en Highest worth: {1}
+# to
+en Records
+# to
+en The first pages are still empty. Build a line, and the book begins to write itself.
+# to
+en Year {1} of {2}
+# to
+en This year is still being written.
+# to
+en Income
+# to
+en Report
+# to
+en Loss
+# to
+en Profit
+# to
+en Carried
+# to
+en Performance
+# to
+en {1} is founded.
+# to
+en One more station had its first visit.
+# to
+en {1} more stations had their first visit.
+# to
+en And one more thing happened.
+# to
+en And {1} more things happened.
+# to
+en A quiet year. Everything went as it should.
+# to
+en A company of before
+# to
+en History of {1}
+# to
+en Story
+# to
+en Back
+# to
+en The page before
+# to
+en This is the first page.
+# to
+en Next
+# to
+en The next page
+# to
+en This is the last page.
+# to
+en Home
+# to
+en First page
+# to
+en How it began, and the records
+# to
+en To which year?
+# to
+en Calendar
+# to
+en Choose a year
+# to
+en Open the book at another year
+# to
+en The book of which company?
+# to
+en Each company writes its own book
+# to
+en There are no companies.
+# to
+en Medal
+# to
+en Achievements
+# to
+en The medals that you have earned
+# to
+
 # Ui bars
 en Remove
 # to
@@ -7203,8 +7369,6 @@ en Bridge
 en Another bridge
 # to
 en A faster or more beautiful one in the same place
-# to
-en Track
 # to
 en Draw a track: a click for each point
 # to
@@ -7231,8 +7395,6 @@ en Curves where two tracks cross, so that trains can change from one to the othe
 en Here you buy trains
 # to
 en A place on the way, for orders
-# to
-en Station
 # to
 en Platforms for trains
 # to
@@ -7510,8 +7672,6 @@ en {1}, {2} wide
 # to
 en The line
 # to
-en Next
-# to
 en The road or track that you draw
 # to
 en What comes at the right?
@@ -7569,8 +7729,6 @@ en A highway always has one direction.
 en Tram rails
 # to
 en Rails for trams in this road
-# to
-en Back
 # to
 en Nearer to the line
 # to
@@ -7660,8 +7818,6 @@ en Write one now
 # to
 en For something strange that did not stop the game
 # to
-en Report
-# to
 en Riverfold report 2026-12-30 14-03-22
 # to
 en Throw this report away
@@ -7676,17 +7832,11 @@ en Ships
 # to
 en Transfer
 # to
-en Subsidy
-# to
 en Happy
 # to
 en Sell
 # to
 en Tracks and roads
-# to
-en Renew
-# to
-en Money
 # to
 en A vehicle
 # to
@@ -7736,11 +7886,7 @@ en No year yet.
 # to
 en {1}. Click to see what it is from
 # to
-en Income
-# to
 en Costs
-# to
-en Profit
 # to
 en Income and costs together
 # to
@@ -8002,13 +8148,9 @@ en Lilac
 # to
 en Midnight
 # to
-en League
-# to
 en Colours
 # to
 en Company
-# to
-en Performance
 # to
 en Money, headquarters and manager
 # to
@@ -8102,15 +8244,11 @@ en Coin
 # to
 en It is not for sale. A company in debt for a long time is.
 # to
-en Calendar
-# to
 en Since
 # to
 en Led by the computer
 # to
 en Led by a player
-# to
-en Worth
 # to
 en All that it owns, without the loan
 # to
@@ -8119,8 +8257,6 @@ en You may borrow up to {1} yourself. The loan of a company that you buy comes o
 en At most {1}
 # to
 en Profit this year
-# to
-en Vehicles
 # to
 en {1} of them lose money
 # to
@@ -8144,11 +8280,15 @@ en Go to the headquarters of {1}
 # to
 en A map of your lines: which earn money and which lose it
 # to
+en History book
+# to
+en What your company did, year after year
+# to
+en What this company did, year after year
+# to
 en Connections that pay extra
 # to
 en Sad
-# to
-en Goods
 # to
 en Vehicles that earn
 # to
@@ -8288,8 +8428,6 @@ en Cargo
 # to
 en In time
 # to
-en Carried
-# to
 en Prices
 # to
 en What companies earned in each quarter
@@ -8312,8 +8450,6 @@ en All years
 # to
 en Open the window of {1}
 # to
-en There are no companies.
-# to
 en Title
 # to
 en League of {1}
@@ -8329,8 +8465,6 @@ en Finish
 en High scores
 # to
 en The best results of all games on this computer
-# to
-en Brought in all years
 # to
 en Best year: {1}
 # to
@@ -8718,8 +8852,6 @@ en Build all of it now
 # to
 en Built
 # to
-en Go there
-# to
 en Name of this drawing
 # to
 en Another name
@@ -8895,8 +9027,6 @@ en Music
 en {1}.mp3
 # to
 en It plays with your own songs.
-# to
-en Story
 # to
 en Story or rival
 # to
@@ -9130,6 +9260,8 @@ en Pay back as much as possible: {1}
 # to
 en The result
 # to
+en History
+# to
 
 # Ui first
 en A railway begins with a track, best from an industry to one that needs its goods. Click on Track.
@@ -9249,8 +9381,6 @@ en Click beside a road. The depot turns to it by itself.
 en Not every truck carries grain. Click on All cargo, and choose Grain.
 # to
 en Not every model carries people. Click on All cargo, and choose Passengers.
-# to
-en People
 # to
 en A train begins with an engine. Click on one, and then on Add.
 # to
@@ -10272,6 +10402,10 @@ en Income and costs
 # to
 en By year
 # to
+en The years of your company
+# to
+en Medals that you keep on this computer
+# to
 en Hold the middle mouse button to turn the camera, and the right one to move it.
 # to
 en Hold the right mouse button to turn the camera, and the middle one to move it.
@@ -11233,8 +11367,6 @@ en Move faster
 en Hold it while the camera moves
 # to
 en The wheel does this too
-# to
-en Home
 # to
 en Farther away
 # to
@@ -12640,8 +12772,6 @@ en Slowest place
 # to
 en Too steep: only at walking speed
 # to
-en Scenic
-# to
 en {1}, passengers pay {2} more
 # to
 en {1}, nothing extra
@@ -12657,6 +12787,126 @@ en Room for
 en {1} wagon on each platform
 # to
 en {1} wagons on each platform
+# to
+
+# Ui medals
+en Bronze
+# to
+en Silver
+# to
+en On the move
+# to
+en The company
+# to
+en The country
+# to
+en Carry travellers and goods with one company.
+# to
+en Large fleet
+# to
+en Have many vehicles at the same time.
+# to
+en On rails
+# to
+en Have many trains at the same time.
+# to
+en On the road
+# to
+en Have many buses, trucks and trams at the same time.
+# to
+en On the water
+# to
+en Have many ships at the same time.
+# to
+en In the air
+# to
+en Have many aircraft at the same time.
+# to
+en A bit of everything
+# to
+en Bring many kinds of cargo in a quarter of a year.
+# to
+en Track layer
+# to
+en Own many kilometres of track.
+# to
+en Good year
+# to
+en Make a large profit in one year.
+# to
+en Have much money in the bank.
+# to
+en Debt free
+# to
+en Pay back all that the company has borrowed.
+# to
+en Well run
+# to
+en Reach a high performance, out of 1,000.
+# to
+en Top of the league
+# to
+en Stand above other companies at the top of the league.
+# to
+en A place of our own
+# to
+en Build headquarters, and let them grow.
+# to
+en Takeover
+# to
+en Buy other companies.
+# to
+en Here to stay
+# to
+en Keep one company going for many years.
+# to
+en First on the line
+# to
+en Be the first on lines with a subsidy.
+# to
+en City builder
+# to
+en Carry the people of a town until it is a large city.
+# to
+en Great works
+# to
+en Give towns a park, a theatre or another great work.
+# to
+en Room with a view
+# to
+en Run a line that people take for its view.
+# to
+en Founder
+# to
+en Found new towns.
+# to
+en Safe journey
+# to
+en Stay without an accident for years, with ten vehicles or more.
+# to
+en Good student
+# to
+en Finish the lessons.
+# to
+en The whole story
+# to
+en Win a scenario.
+# to
+en The sandbox was used in this game, so it earns no achievements.
+# to
+en In Creative everything is free, so it earns no achievements.
+# to
+en Money has no end in this game, so it earns no achievements.
+# to
+en Next, {1}: {2} of {3}
+# to
+en Next, {1}: {2} of {3} years
+# to
+en Not yet
+# to
+en Reached in all your games
+# to
+en Medals belong to you and stay on this computer, whatever happens to a company or a saved game. Point at one to read what it asks.
 # to
 
 # Ui music
@@ -12718,8 +12968,6 @@ en The folder cannot be made.
 # to
 
 # Ui news
-en Crash
-# to
 en What I want to see
 # to
 en Choose which news opens the newspaper
@@ -13470,6 +13718,8 @@ en Press the key, alone or with Ctrl, Shift or Alt
 # to
 en There is no such file in the folder yet
 # to
+en Achievement
+# to
 en Click on the map, or choose:
 # to
 en Look there
@@ -13621,8 +13871,6 @@ en Moved
 en {1} along the track, where it fits
 # to
 en Yard
-# to
-en On the road
 # to
 en Bay beside the road
 # to
@@ -16782,8 +17030,6 @@ en Road works
 # to
 en New buildings
 # to
-en Bribe
-# to
 en More people and cargo wait at your stations close to the town, for a while
 # to
 en The same, further around the town
@@ -16855,8 +17101,6 @@ en Of the usual price. Less when more comes than the shops can sell
 en Full with {1} in a year
 # to
 en Council
-# to
-en History
 # to
 en People, houses and how it grows
 # to
@@ -17269,8 +17513,6 @@ en The waypoints that road vehicles can go by
 en Buoys
 # to
 en The buoys that ships can go by
-# to
-en In the air
 # to
 en The points that aircraft can go by
 # to
@@ -17997,6 +18239,10 @@ en Fastest
 en Camera: pictures, small views, what to see, places to remember
 # to
 en Your company: loan, colours, headquarters
+# to
+en History book: what your company did, year after year
+# to
+en Achievements: the medals that you have earned
 # to
 en Game: sound, music, settings and saved games
 # to

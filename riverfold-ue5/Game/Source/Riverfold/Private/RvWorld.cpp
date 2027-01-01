@@ -218,6 +218,18 @@ static TSharedPtr<const FRvInfos, ESPMode::ThreadSafe> TakeInfos(const World& W,
 	return Out;
 }
 
+/** All vehicles are counted for it, so it is done again only after some days. */
+static rvui::Reached TakeFeats(const World& W)
+{
+	static FCriticalSection Lock;
+	static rvui::Reached Last;
+	static const World* Of = nullptr;
+	static int32 Day = -1, Whose = -1;
+	FScopeLock Held(&Lock);
+	if (Of != &W || Day != W.Money()->clock.day / 4 || Whose != int32(RvMe())) { Of = &W; Day = W.Money()->clock.day / 4; Whose = int32(RvMe()); Last = rvui::FeatsOf(W, RvMe()); }
+	return Last;
+}
+
 static TSharedPtr<const FRvBooks, ESPMode::ThreadSafe> TakeBooks(const World& W)
 {
 	auto Out = MakeShared<FRvBooks, ESPMode::ThreadSafe>();
@@ -228,6 +240,7 @@ static TSharedPtr<const FRvBooks, ESPMode::ThreadSafe> TakeBooks(const World& W)
 	if (const auto Mine = Careers.find(RvMe()); Mine != Careers.end() && !Mine->second.open.empty()) Out->StoryPage = Mine->second.open.front();
 	for (const News& N : W.Money()->news) if ((N.kind == NewsKind::Final || N.kind == NewsKind::GameOver) && (N.company == 0 || N.company == RvMe())) Out->End = N.id;
 	Out->Closed = rvui::BooksOf(W, RvMe());
+	Out->Feats = TakeFeats(W);
 	return Out;
 }
 

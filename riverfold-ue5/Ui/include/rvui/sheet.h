@@ -41,6 +41,8 @@ enum class Window : uint16_t {
 	/* 200 to 299: the own company. See company.h. */
 	Company = 200, FaceMaker = 201, Books = 202, Subsidies = 203, Graphs = 204, League = 205, Final = 206,
 	Scores = 222,                          ///< The best results of all games. Only from the shelf: see game.h.
+	History = 224,                         ///< The book that the company writes by itself. Ask::about: of which company, 0 the own one. Ask::tab: 0 the first page, then each year.
+	Medals = 225,                          ///< Achievements: see medals.h. In the main menu too, from the shelf.
 	Finds = 223,                           ///< What can be found on the web. Only from Finds::Make: see finds.h.
 	/* 300 to 399: tools and their panels. See tools.h. */
 	AddOrders = 318,                       ///< Orders with the tool to click on stops in the hand: see tools.h.
@@ -130,6 +132,13 @@ struct Favourite {
 	std::string name;                      ///< 1 to 40 letters.
 	bool operator==(const Favourite &) const = default;
 };
+/** An achievement that the player has reached: see medals.h. */
+struct Medal {
+	int32_t what = 0, level = 0;           ///< A number of Feats(), and 1 bronze, 2 silver, 3 gold.
+	int32_t year = 0;                      ///< In the game, and with which company.
+	std::string company;
+	bool operator==(const Medal &) const = default;
+};
 inline constexpr size_t FAVOURITES = 12;   ///< For each tool.
 
 struct Taste {
@@ -169,6 +178,7 @@ struct Taste {
 	bool first_line = true;                ///< One sentence above the build bars says what comes next, until the first line earns money: see first.h.
 	bool news_runs = true;                 ///< Small news runs by at the lower edge. Otherwise each line stands there for a moment: see ticker.h.
 	int32_t lessons = 0;                   ///< Those that the player has finished: a bit for each Lesson.
+	std::vector<Medal> medals;             ///< Achievements. They stay when everything else is put back as usual.
 	bool outline = true;                   ///< What lies under the mouse gets a soft outline: see select.h.
 	bool makers = false;                   ///< Tools for makers: the console and the inspector. See makers.h.
 	bool operator==(const Taste &) const = default;
@@ -383,6 +393,9 @@ struct Part {
 		Table,     ///< `columns` and `rows`. A part of a long list: rows `from` to `from` + rows.size() of `total`.
 		Strip,     ///< `rows` of things beside each other, such as the wagons of trains. The first cell of each row is its title.
 		Graph,     ///< `lines`: all have as many values, one for each of `along`.
+		Book,      ///< An open book with two pages: `title` in the letters of the logo at the left, `empty` at the right. `buttons`: in the lower corners, to turn the page. Rows go on in the next page; one with `depth` 1 begins it.
+		           ///< One cell: a paragraph, a portrait, or with `picture` a photo of `subject` with its caption. Two: a date and what happened, or with a Measure a name and a number.
+		Medals,    ///< `rows`: a medal each. First cell: its icon and name, `share` of the next step, and `key` 0 none, 1 bronze, 2 silver, 3 gold. Second cell: what stands below it.
 		View,      ///< The land through a camera of its own: `subject` and `way`. A Chaser of camera.h moves it. With an `image`: that picture and no camera, as high as its shape asks for.
 		COUNT
 	} kind = Kind::Text;
@@ -401,6 +414,7 @@ struct Part {
 	std::shared_ptr<const Image> image;    ///< For Buttons: one picture for each of them, beside each other.
 	std::vector<MapLabel> marks;              ///< On the image of a View. The first ones matter most: one that would lie over another is left out.
 	enum class Side : uint8_t { Whole, Left, Right } side = Side::Whole; ///< Parts at the left and at the right stand beside each other, in a wide window.
+	uint8_t faded = 0;                     ///< A photo in a Book: 0 in colour, 1 grey, 2 brown with lines, as the newspaper of its time.
 	const char *picture = "";              ///< Of a Text: a picture (rvart/choice.h), large at the left side of the sentences.
 };
 

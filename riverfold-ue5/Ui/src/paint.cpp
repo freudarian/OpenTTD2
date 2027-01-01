@@ -205,7 +205,7 @@ struct Atlas::Inside {
 	const Panel &PanelOf(rv::art::Skin skin, int32_t paint)
 	{
 		using S = rv::art::Skin;
-		const bool coloured = skin == S::Title || skin == S::Main || skin == S::MainOver || skin == S::MainDown || skin == S::Fill;
+		const bool coloured = skin == S::Title || skin == S::Main || skin == S::MainOver || skin == S::MainDown || skin == S::Fill || skin == S::Cover;
 		const int32_t p = coloured ? std::max(0, paint) % 16 : 0;
 		Panel &panel = this->panels[{uint64_t(skin) | uint64_t(p) << 8 | uint64_t(this->mood) << 16, uint64_t(std::lround(this->scale * 4096))}];
 		if (panel.at.there || this->full) return panel;

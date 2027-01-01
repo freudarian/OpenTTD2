@@ -23,6 +23,7 @@ The news itself is part of the world: `Economy::news`, written with `Economy::Te
 
 - Print with engravings until 1929, black and white until 1985, then colour.
 - The picture follows the print: brown paper with fine lines like an engraving, then grey on grey paper, then colours and a red band. A place is photographed from the air at that moment, 250 m away and from another side for each page. Above it there may be nothing to see for the first moments: then the frame is empty, three seconds at most. `-RvNoPress` leaves the pictures of places out. A manager has a portrait in the same print, a vehicle its icon and its name.
+- A milestone (`NewsKind::Milestone`) is the first time that a company reaches something: 10, 50, 100 vehicles and so on, a first kind of cargo, the loan paid back, a town that grew with its help. It is a small line for the player; nobody hears those of others, but their history books have them.
 - Each kind of news has several headlines, which take turns. New ones can be added to the list in `paper.cpp`.
 - Most kinds also have a few short stories that take turns (`StoriesOf`): one sentence after the news itself. They only say what is always true of such an event.
 - After 8 minutes without a page (`QUIET_SECONDS`), the newest small story of the last 60 days fills one: a town that grows or builds something, a planned works, a new company, a subsidy, a great project, a beautiful ride, a goal that is done. It comes as a small line as well. Who has set that group to small or off gets no such page.

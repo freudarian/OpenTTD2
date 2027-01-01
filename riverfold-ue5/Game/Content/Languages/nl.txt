@@ -2663,7 +2663,7 @@ to Soorten lading in het laatste jaar
 # to
 
 en Money in the bank
-to Geld op de bank
+to Volle kas
 
 # to
 
@@ -3455,6 +3455,9 @@ to {1} krijgt de subsidie voor {2}: {3}% van het gewone tarief tot {4}.
 en Passengers of {1} enjoy the view, and pay {2}% more for the ride.
 to Reizigers van {1} genieten van het uitzicht, en betalen {2}% meer voor de rit.
 
+en {1} delivers its first {2}.
+to {1} vervoert voor het eerst {2}.
+
 # to
 
 en A rich new layer was found
@@ -3745,6 +3748,9 @@ to Terugbetalen begint bij {1}, en je hebt {2}.
 en Pay back in steps of {1}.
 to Los af in stappen van {1}.
 
+en {1} has paid back all that it borrowed.
+to {1} heeft de hele lening afgelost.
+
 # to
 
 en This name is too long.
@@ -3829,6 +3835,9 @@ to Hier landen en stijgen vliegtuigen op, en het hoofdkantoor kan nog groeien.
 
 en An industry is in the way.
 to Er staat een industrie in de weg.
+
+en {1} builds its headquarters.
+to {1} bouwt een eigen hoofdkantoor.
 
 # to
 
@@ -3975,6 +3984,18 @@ to {1} is gesloten. De bezittingen verdwijnen.
 en {1} built something out of nothing, and that remains worth remembering. Load an earlier game, or go on in Creative.
 to {1} bouwde iets op uit niets, en dat blijft de moeite waard om te onthouden. Laad een eerder spel, of ga verder in Creatief.
 
+en {1} has more than {2} vehicles.
+to {1} heeft meer dan {2} voertuigen.
+
+en {1} has carried more than {2} travellers and goods.
+to {1} heeft al meer dan {2} reizigers en goederen vervoerd.
+
+en {1} has more than {2} km of track.
+to {1} heeft meer dan {2} km spoor.
+
+en {1} moves into the largest headquarters there is.
+to {1} trekt in het grootste hoofdkantoor dat er is.
+
 # to
 
 en Borrow more
@@ -4035,6 +4056,9 @@ to Laatste waarschuwing: over drie maanden staat {1} te koop. {2}.
 en {1} is for sale. If nobody buys it within three months, it closes.
 to {1} staat te koop. Als niemand het binnen drie maanden koopt, gaat het dicht.
 
+en {1} is at the top of the league.
+to {1} staat bovenaan de ranglijst.
+
 # to
 
 en {1} The largest cost: {2}, {3}.
@@ -4064,6 +4088,9 @@ to winst van {1}
 
 en loss of {1}
 to verlies van {1}
+
+en {1} closes its first year with a profit: {2}.
+to {1} sluit voor het eerst een jaar af met winst: {2}.
 
 # Sim fleet
 
@@ -6482,6 +6509,9 @@ to Boerderijen, bossen en mijnen
 
 en Ready
 to Klaar
+
+en Gold
+to Goud
 
 # Sim marks
 
@@ -9131,6 +9161,15 @@ to Het mocht niet zo zijn voor {1}
 en Another time, {1}
 to Een andere keer, {1}
 
+en A great day for {1}
+to Een mooie dag voor {1}
+
+en {1} has something to celebrate
+to {1} heeft iets te vieren
+
+en One for the history book of {1}
+to Eentje voor het geschiedenisboek van {1}
+
 # to
 
 en {1} disappears from the timetable
@@ -9420,6 +9459,12 @@ to Sommigen blijven zitten en rijden meteen weer terug.
 
 en The seats at the window are always taken first.
 to De stoelen bij het raam zijn altijd het eerst bezet.
+
+en The bookkeeper wrote it down twice, to be sure.
+to De boekhouder schreef het voor de zekerheid twee keer op.
+
+en There was cake for everybody in the office.
+to Op kantoor was er taart voor iedereen.
 
 # to
 
@@ -14244,6 +14289,9 @@ to {1} bouwt een {2}.
 en {1} now has more than {2} people.
 to {1} heeft nu meer dan {2} mensen.
 
+en {1} has helped {2} grow to more than {3} people.
+to Mede dankzij {1} heeft {2} nu meer dan {3} inwoners.
+
 # to
 
 en There are no living towns here.
@@ -16460,6 +16508,12 @@ to Weg of spoor
 en Next
 to Volgende
 
+en The next page
+to De volgende bladzijde
+
+en This is the last page.
+to Dit is de laatste bladzijde.
+
 # to
 
 en The road or track that you draw
@@ -16605,6 +16659,12 @@ to Rails voor trams in deze weg
 
 en Back
 to Achteruit
+
+en The page before
+to De vorige bladzijde
+
+en This is the first page.
+to Dit is de eerste bladzijde.
 
 # to
 
@@ -16806,6 +16866,9 @@ to Voor iets vreemds waar het spel niet door stopte
 en Report
 to Verslag
 
+en Loss
+to Verlies
+
 # to
 
 en Riverfold report 2026-12-30 14-03-22
@@ -16865,6 +16928,12 @@ to Vernieuwen
 
 en Money
 to Geld
+
+en The first tram
+to De eerste tram
+
+en {1} arrives in {2}.
+to {1} komt aan in {2}.
 
 # to
 
@@ -17642,6 +17711,30 @@ to Bedrijf
 en Performance
 to Prestaties
 
+en {1} is founded.
+to {1} wordt opgericht.
+
+en One more station had its first visit.
+to Nog één station kreeg zijn eerste bezoek.
+
+en {1} more stations had their first visit.
+to Nog {1} stations kregen hun eerste bezoek.
+
+en And one more thing happened.
+to En er gebeurde nog één ding.
+
+en And {1} more things happened.
+to En er gebeurden nog {1} dingen.
+
+en A quiet year. Everything went as it should.
+to Een rustig jaar. Alles liep zoals het hoort.
+
+en A company of before
+to Een bedrijf van vroeger
+
+en History of {1}
+to Geschiedenis van {1}
+
 # to
 
 en Money, headquarters and manager
@@ -17877,6 +17970,18 @@ to Het is niet te koop. Dat is een bedrijf pas als het lang schulden heeft.
 en Calendar
 to Kalender
 
+en Choose a year
+to Kies een jaar
+
+en Open the book at another year
+to Sla het boek open bij een ander jaar
+
+en The book of which company?
+to Het boek van welk bedrijf?
+
+en Each company writes its own book
+to Elk bedrijf schrijft zijn eigen boek
+
 # to
 
 en Since
@@ -17896,6 +18001,15 @@ to Bestuurd door een speler
 
 en Worth
 to Waarde
+
+en This company no longer exists. What it did is not forgotten.
+to Dit bedrijf bestaat niet meer. Wat het deed, is niet vergeten.
+
+en How it began
+to Hoe het begon
+
+en Highest profit: {1}
+to Hoogste winst: {1}
 
 # to
 
@@ -17978,6 +18092,15 @@ to Ga met de camera naar het hoofdkantoor van {1}
 en A map of your lines: which earn money and which lose it
 to Kaart van je lijnen: welke maken winst en welke verlies
 
+en History book
+to Geschiedenisboek
+
+en What your company did, year after year
+to Wat je bedrijf deed, jaar na jaar
+
+en What this company did, year after year
+to Wat dit bedrijf deed, jaar na jaar
+
 # to
 
 en Connections that pay extra
@@ -17992,6 +18115,27 @@ to Verdrietig
 
 en Goods
 to Goederen
+
+en Busiest year: {1}
+to Drukste jaar: {1}
+
+en Best performance: {1}
+to Beste prestaties: {1}
+
+en Highest worth: {1}
+to Hoogste waarde: {1}
+
+en Records
+to Records
+
+en The first pages are still empty. Build a line, and the book begins to write itself.
+to De eerste bladzijden zijn nog leeg. Leg een lijn aan, dan begint het boek zichzelf te schrijven.
+
+en Year {1} of {2}
+to Jaar {1} van {2}
+
+en This year is still being written.
+to Aan dit jaar wordt nog geschreven.
 
 # to
 
@@ -18397,6 +18541,15 @@ to Open het venster van {1}
 
 en There are no companies.
 to Er zijn geen bedrijven.
+
+en Medal
+to Medaille
+
+en Achievements
+to Medailles
+
+en The medals that you have earned
+to De medailles die je hebt verdiend
 
 # to
 
@@ -19383,6 +19536,12 @@ to Gebouwd
 
 en Go there
 to Ga met de camera erheen
+
+en {1} was founded on {2}.
+to {1} is opgericht op {2}.
+
+en Today
+to Nu
 
 # to
 
@@ -23174,6 +23333,12 @@ to Inkomsten en kosten
 en By year
 to Naar het jaar
 
+en The years of your company
+to De jaren van je bedrijf
+
+en Medals that you keep on this computer
+to Medailles die je op deze computer bewaart
+
 # to
 
 en Hold the middle mouse button to turn the camera, and the right one to move it.
@@ -25549,6 +25714,15 @@ to Ook met het muiswiel
 
 en Home
 to Hoofdkantoor
+
+en First page
+to Eerste bladzijde
+
+en How it began, and the records
+to Hoe het begon, en de records
+
+en To which year?
+to Naar welk jaar?
 
 # to
 
@@ -28975,6 +29149,9 @@ to Te steil: alleen stapvoets
 en Scenic
 to Mooie route
 
+en Stadium
+to Stadion
+
 # to
 
 en {1}, passengers pay {2} more
@@ -29014,6 +29191,36 @@ to {1} wagon aan elk perron
 
 en {1} wagons on each platform
 to {1} wagons aan elk perron
+
+en Bronze
+to Brons
+
+en Silver
+to Zilver
+
+en On the move
+to Onderweg
+
+en The company
+to Het bedrijf
+
+en The country
+to Het land
+
+en Carry travellers and goods with one company.
+to Vervoer reizigers en goederen met één bedrijf.
+
+en Large fleet
+to Groot wagenpark
+
+en Have many vehicles at the same time.
+to Heb veel voertuigen tegelijk.
+
+en On rails
+to Op de rails
+
+en Have many trains at the same time.
+to Heb veel treinen tegelijk.
 
 # Ui music
 
@@ -30902,6 +31109,9 @@ to Druk op de toets, los of samen met Ctrl, Shift of Alt
 en There is no such file in the folder yet
 to Er staat nog geen geschikt bestand in de map
 
+en Achievement
+to Medaille verdiend
+
 # to
 
 en Click on the map, or choose:
@@ -31277,6 +31487,15 @@ to Plein
 
 en On the road
 to Op de weg
+
+en Have many buses, trucks and trams at the same time.
+to Heb veel bussen, vrachtwagens en trams tegelijk.
+
+en On the water
+to Op het water
+
+en Have many ships at the same time.
+to Heb veel schepen tegelijk.
 
 # to
 
@@ -38841,6 +39060,9 @@ to Alleenrecht
 en Bribe
 to Omkopen
 
+en Exclusive
+to Exclusief
+
 # to
 
 en More people and cargo wait at your stations close to the town, for a while
@@ -40034,6 +40256,138 @@ to De boeien waar schepen langs kunnen varen
 
 en In the air
 to In de lucht
+
+en Have many aircraft at the same time.
+to Heb veel vliegtuigen tegelijk.
+
+en A bit of everything
+to Van alles wat
+
+en Bring many kinds of cargo in a quarter of a year.
+to Bezorg veel soorten lading binnen één kwartaal.
+
+en Track layer
+to Spoorlegger
+
+en Own many kilometres of track.
+to Bezit veel kilometers spoor.
+
+en Good year
+to Topjaar
+
+en Make a large profit in one year.
+to Maak veel winst in één jaar.
+
+en Have much money in the bank.
+to Heb veel geld op de bank.
+
+en Debt free
+to Schuldenvrij
+
+en Pay back all that the company has borrowed.
+to Los de hele lening van het bedrijf af.
+
+en Well run
+to Goed geleid
+
+en Reach a high performance, out of 1,000.
+to Haal een hoge prestatiescore, van maximaal 1.000.
+
+en Top of the league
+to Aan de top
+
+en Stand above other companies at the top of the league.
+to Sta bovenaan de ranglijst, boven andere bedrijven.
+
+en A place of our own
+to Een eigen plek
+
+en Build headquarters, and let them grow.
+to Bouw een hoofdkantoor en laat het groeien.
+
+en Takeover
+to Overname
+
+en Buy other companies.
+to Koop andere bedrijven op.
+
+en Here to stay
+to Blijvertje
+
+en Keep one company going for many years.
+to Houd één bedrijf vele jaren draaiende.
+
+en First on the line
+to Als eerste
+
+en Be the first on lines with a subsidy.
+to Haal als eerste subsidies binnen.
+
+en City builder
+to Stedenbouwer
+
+en Carry the people of a town until it is a large city.
+to Vervoer de mensen van een plaats tot het een grote stad is.
+
+en Great works
+to Pronkstukken
+
+en Give towns a park, a theatre or another great work.
+to Geef steden een park, een theater of een ander pronkstuk.
+
+en Room with a view
+to Mooi uitzicht
+
+en Run a line that people take for its view.
+to Laat een lijn rijden waar mensen voor het uitzicht in stappen.
+
+en Founder
+to Stichter
+
+en Found new towns.
+to Sticht nieuwe steden.
+
+en Safe journey
+to Veilige reis
+
+en Stay without an accident for years, with ten vehicles or more.
+to Blijf jaren zonder ongeluk, met tien voertuigen of meer.
+
+en Good student
+to Goede leerling
+
+en Finish the lessons.
+to Rond de lessen af.
+
+en The whole story
+to Het hele verhaal
+
+en Win a scenario.
+to Win een scenario.
+
+en The sandbox was used in this game, so it earns no achievements.
+to In dit spel is de zandbak gebruikt, dus je verdient er geen medailles.
+
+en In Creative everything is free, so it earns no achievements.
+to In Creatief is alles gratis, dus je verdient er geen medailles.
+
+en Money has no end in this game, so it earns no achievements.
+to In dit spel raakt je geld nooit op, dus je verdient er geen medailles.
+
+en Next, {1}: {2} of {3}
+to Hierna {1}: {2} van {3}
+
+en Next, {1}: {2} of {3} years
+to Hierna {1}: {2} van {3} jaar
+
+en Not yet
+to Nog niet
+
+en Reached in all your games
+to Behaald in al je spellen
+
+en Medals belong to you and stay on this computer, whatever happens to a company or a saved game. Point at one to read what it asks.
+to Medailles zijn van jou en blijven op deze computer, wat er ook met een bedrijf of een opgeslagen spel gebeurt. Wijs er een aan om te lezen wat je ervoor moet doen.
 
 # to
 
@@ -41636,6 +41990,12 @@ to Stop zonder opslaan
 en Your company: loan, colours, headquarters
 to Je bedrijf: lening, kleuren, hoofdkantoor
 
+en History book: what your company did, year after year
+to Geschiedenisboek: wat je bedrijf deed, jaar na jaar
+
+en Achievements: the medals that you have earned
+to Medailles: wat je hebt verdiend
+
 # to
 
 en Game: sound, music, settings and saved games
@@ -41761,6 +42121,12 @@ to Je eigen muziek staat in de map MP3
 
 en Looking in the folder MP3...
 to Map MP3 doorzoeken...
+
+en bronze
+to brons
+
+en silver
+to zilver
 
 # First money, currencies, rules of the host and playing as another company (48)
 

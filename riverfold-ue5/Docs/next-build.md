@@ -450,6 +450,19 @@ Not built in Unreal. Saves are version 18; older ones open, with everything allo
 | Repaired: a vehicle that waited at a crossing drove on into nothing for good when the crossing grew over the whole of it, because a road there was made wider (`Traffic::Allowed`) | traffic.cpp | nothing to see |
 | Repaired: with debts the money above the land kept the sign of the dollar | RvPlayer.cpp | a company below nothing, with euros |
 
+## Version 48, history book and achievements
+
+Not built in Unreal. New files `UiAnnals.cpp` and `UiMedals.cpp`, one icon (`Medal`) and seven skins in the atlas, no assets. Saves are version 18. [medals.md](medals.md), and [windows.md](windows.md), "The history book".
+
+| What | How to see it |
+| --- | --- |
+| The history book | the book in the row of small buttons at the top left, or "History book" in the window of your company. At 1440 x 1080 the row has no room for the book and the medal, and then leaves them out. In a game of 46 it begins with the last news. Turn the pages with the arrows, choose a year, and another company |
+| Its photos are brown until 1929, grey until 1985, then in colour | three years of an old game: the photo comes within a few seconds, and keeps its colour when the newspaper opens at the same time |
+| Achievements | the medal beside it, and the medal in the strip of the main menu. Point at one: what it asks, and how far you are |
+| A card when one is earned | build a first train line: at the first train a medal comes down at the top, with a sound, and goes again. Two at once come one after the other. It covers no button that is needed |
+| They stay | close the game, start it again: the medals are still there, also in the main menu |
+| Nothing in Creative | the window says why |
+
 ## Version 47, so far
 
 Open since 2027-01-01 on top of 46 (e71fee584 and its repair), not built in Unreal. Saves stay version 17.

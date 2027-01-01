@@ -76,6 +76,7 @@ enum class NewsKind : uint8_t {
 	VehicleOffer,
 	Message,                 ///< Of a story that a player wrote.
 	GreatWished, GreatOpens, ScenicLine, ShopsFull, GreatEnds, CompanyShares,
+	Milestone,               ///< A company reaches something for the first time. `number` is a Feat.
 	COUNT
 };
 struct News {
@@ -92,6 +93,10 @@ struct News {
 	int32_t number = 0;      ///< Victims of an accident, or the model of a new vehicle.
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.day, s.kind, s.weight, s.company, s.about, s.x, s.y, s.text, s.who, s.actor, s.number); }
 };
+
+/** What a company reaches only once: News::number of a Milestone. Of a ladder the first step, and the others come after it. */
+enum class Feat : int32_t { Headquarters = 1, LargestHead, NoLoan, Profit, First, Vehicles = 100, Carried = 110, Track = 120, Cargo = 200, Town = 1000 }; ///< Cargo: plus its number. Town: plus ten for each number of a town.
+bool ForBook(const News &news);                 ///< It belongs in the history of the company that did it.
 
 /** Why a town or an industry pays extra. New ones only at the end. */
 enum class Want : uint8_t {
@@ -219,6 +224,8 @@ public:
 	std::map<uint32_t, Subsidy> subsidies;
 	std::map<Flow, Flowed> flows;
 	std::deque<News> news;
+	std::map<uint8_t, std::deque<News>> history; ///< Of each company, the oldest first: what ForBook keeps. That of a closed company stays until another one gets its number.
+	static constexpr size_t HISTORY = 1500, HISTORY_BEGIN = 200; ///< At most so many for each. The first ones always stay.
 	PerCargo made, delivered, lost; ///< Everything that ever was. Checks that nothing appears or disappears.
 	int32_t recession = 0;                   ///< Months that are left.
 	int64_t costs_index = 1000000, pay_index = 1000000; ///< Rise of prices, in millionths.
@@ -262,6 +269,9 @@ public:
 	void Lose(Packet &packet);               ///< Went home, spoiled, or disappeared with its vehicle.
 
 	bool TellOther(uint8_t from, uint8_t to, const std::string &text); ///< News for one company about another one: its name and then the text. False: it was told the same in the last month.
+	/** A company reaches this for the first time: news for itself, and a line in its history. Nothing happens when it, or a higher step of the same ladder up to @p last, was reached before. */
+	void Reach(uint8_t company, int32_t feat, int weight, const std::string &text, int32_t last = 0, Party about = {}, int32_t x = 0, int32_t y = 0);
+	void Remember(const News &news);         ///< Into the history, when it belongs there.
 	void Tell(NewsKind kind, int weight, uint8_t company, Party about, int32_t x, int32_t y, std::string text, std::string who = {}, uint8_t actor = 0, int32_t number = 0);
 
 	/* To look at. */
@@ -283,7 +293,7 @@ public:
 	{
 		a(s.settings, s.clock, s.random.state, s.area.x0, s.area.y0, s.area.x1, s.area.y1, s.industries, s.companies, s.subsidies, s.flows, s.news);
 		a(s.made, s.delivered, s.lost, s.recession, s.costs_index, s.pay_index, s.next_industry, s.next_subsidy, s.next_news, s.first_day, s.quiet_months, s.map_sites, s.finished);
-		a.Since(2, s.book_shift);
+		a.Since(2, s.book_shift); a.Since(18, s.history);
 	}
 
 	int Target() const; ///< So many industries belong in this world.

@@ -707,7 +707,7 @@ void Stations::Begin(Caller &c, uint32_t berth, int32_t train_length, std::vecto
 		static const char *first[] = {"The first train", "The first road vehicle", "The first ship", "The first aircraft"};
 		static const char *bus = "The first bus", *truck = "The first truck";
 		const char *what = c.fleet == Fleet::Road ? b->second.kind == StopKind::Truck ? truck : bus : first[int(c.fleet)];
-		economy.Tell(NewsKind::FirstArrival, 2, 0, {Party::Type::Town, s.town}, s.x, s.y, std::string(what) + " arrives in " + s.name + ". The people celebrate.", s.name, s.company);
+		economy.Tell(NewsKind::FirstArrival, 2, 0, {Party::Type::Town, s.town}, s.x, s.y, std::string(what) + " arrives in " + s.name + ". The people celebrate.", s.name, s.company, c.ware + 1); // 0: not known, as in games from before.
 	}
 }
 

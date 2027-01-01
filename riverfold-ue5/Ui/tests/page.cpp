@@ -153,7 +153,7 @@ static void TestStart()
 		const double least = StartPage(menu, look, atlas).high;
 		look.tall = 700;
 		Page page = StartPage(menu, look, atlas);
-		std::set<Start> want = {Start::New, Start::Saves, Start::Together, Start::Tales, Start::Lessons, Start::Scores, Start::Finds, Start::Choices, Start::Languages, Start::Help, Start::Credits, Start::SaveAndQuit}, has;
+		std::set<Start> want = {Start::New, Start::Saves, Start::Together, Start::Tales, Start::Lessons, Start::Scores, Start::Medals, Start::Finds, Start::Choices, Start::Languages, Start::Help, Start::Credits, Start::SaveAndQuit}, has;
 		if (state == 1) want.insert(Start::Continue);
 		if (state > 1) want.insert({Start::Back, state == 2 ? Start::Quit : Start::Leave});
 		std::string bad = Crooked(page, nullptr);

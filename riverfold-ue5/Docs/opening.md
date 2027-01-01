@@ -31,7 +31,7 @@ Station signs in the style of the logo, chosen by Joris on 1 January 2027 from f
 
 - **The large sign is what most players want now:** "Continue", with the company and the date of the newest saved game; "Back to the game" when one has begun; "New game" when there is nothing yet.
 - **Leaving:** with a game under way there are "Save and quit" and "Quit without saving", for a guest "Leave this game" and "Quit". Before that only one button at the end of the strip, because nothing can be lost.
-- **The strip at the lower edge** has what is needed less often, as pictures with their words at the mouse: high scores, find more, sound and choices, language, help, credits.
+- **The strip at the lower edge** has what is needed less often, as pictures with their words at the mouse: high scores, achievements, find more, sound and choices, language, help, credits.
 - **Nothing of a game lies behind it:** no bars, names or money, and the land takes no clicks. Windows that need the screen for themselves (saved games, play together, scenarios, lessons) take the place of the signs; closing them brings the signs back.
 - **The logo glides** from the loading picture to its place while the picture fades, and the signs come up. It is drawn by only one of the two at a time: `ARvHud::Covered`.
 - **Larger letters** make the signs larger and the logo smaller. At 200 per cent there is no room left for it.

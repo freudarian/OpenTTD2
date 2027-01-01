@@ -450,8 +450,9 @@ void ARvPlayer::EndUi(const FUiWork& Work)
 		const auto Mine = GRvTaste.mine;
 		const auto Kept = GRvTaste.kept;
 		const auto Tongue = GRvTaste.tongue;
+		const auto Won = GRvTaste.medals; // One may have been earned since the window was made.
 		const bool bRestyle = !(GRvTaste.style == Act.taste->style);
-		GRvTaste = *Act.taste; GRvTaste.mine = Mine; GRvTaste.kept = Kept; GRvTaste.tongue = Tongue;
+		GRvTaste = *Act.taste; GRvTaste.mine = Mine; GRvTaste.kept = Kept; GRvTaste.tongue = Tongue; GRvTaste.medals = Won;
 		if (bRestyle) RvRestyle();
 		for (int32 i = 0; i < 5; i++) GRvLoud[i + 1] = GRvTaste.loud[i];
 		RvKeepLoud(true);

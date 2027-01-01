@@ -712,6 +712,7 @@ void Railway::Arrive(RealTrain &t, Scene &scene)
 	c.vehicle = t.id; c.company = t.company; c.fleet = Fleet::Trains; c.line = t.list;
 	c.stop = call ? -1 : this->StopOf(l->second, t.order);
 	c.kmh = scene.economy.settings[Setting::SlowWagons] ? t.made.kmh : t.made.engine_kmh;
+	if (!t.cars.empty()) c.ware = this->FirstWare() + t.cars[0].model;
 	int32_t built = scene.economy.clock.day;
 	for (const RailCar &car : t.cars) built = std::min(built, car.built);
 	c.age = (scene.economy.clock.day - built) / 365;

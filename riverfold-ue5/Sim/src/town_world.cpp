@@ -294,6 +294,9 @@ void World::TownMonth(TownData &t)
 	t.speed = all.SpeedOf(t, *this->map, day);
 	static constexpr int32_t STEPS[] = {500, 1000, 2000, 5000, 10000, 20000, 50000, 100000};
 	for (int32_t step : STEPS) if (t.people >= step && t.largest < step && t.past.size() > 1) this->economy->Tell(NewsKind::TownGrows, 1, 0, {Party::Type::Town, t.id}, t.x, t.y, t.name + " now has more than " + std::to_string(step) + " people.", t.name);
+	/* And who carries its people or mail shares in it. Ten steps for each town. */
+	for (int32_t i = 3; i < int32_t(std::size(STEPS)); i++) if (t.people >= STEPS[i] && t.largest < STEPS[i] && t.past.size() > 1 && t.id < 200000) for (const auto &[company, s] : t.served) if (s.people_month + s.mail_month > 0 && this->economy->companies.contains(company))
+		this->economy->Reach(company, int32_t(Feat::Town) + int32_t(t.id) * 10 + i, 0, " has helped " + t.name + " grow to more than " + std::to_string(STEPS[i]) + " people.", 0, {Party::Type::Town, t.id}, t.x, t.y);
 	t.largest = std::max(t.largest, t.people);
 	for (TownSpot &s : this->spots) if (s.id == t.id) { s.people = t.people; s.radius = t.Radius(); }
 	this->RefreshPay(t);

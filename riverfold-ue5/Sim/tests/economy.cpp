@@ -652,6 +652,23 @@ static void TestCompany()
 	e.companies.at(me).Post(Row::EarnTrains, 60 * 100000000ll);
 	run(100);
 	Check(c.head.size > 0 && c.quarters.back().rating > 400, "it grows with the performance", c.quarters.back().rating);
+	{
+		/* Its history: each step once, the highest that it passed, and nothing of it is in the book of another. */
+		auto told = [&](const Economy &w, int32_t feat) { int n = 0; if (const auto h = w.history.find(me); h != w.history.end()) for (const News &i : h->second) n += i.kind == NewsKind::Milestone && i.number == feat; return n; };
+		const int32_t hundred = int32_t(Feat::Vehicles) + 3;
+		Check(told(e, int32_t(Feat::Headquarters)) == 1 && told(e, hundred) + told(e, hundred + 1) == 1, "the office and the vehicles are in its history", t.facts[me].vehicles);
+		Economy on = e;
+		const size_t had = on.history.at(me).size();
+		on.Do(me, PlaceHead{int32_t(p.x * 1000) + 60000, int32_t(p.y * 1000), 0}, t);
+		t.facts[me].vehicles = 5;
+		for (int i = 0; i < 70 * tune::DAY_TICKS; i++) on.Step(t);
+		t.facts[me].vehicles = 120;
+		for (int i = 0; i < 70 * tune::DAY_TICKS; i++) on.Step(t);
+		Check(told(on, int32_t(Feat::Headquarters)) == 1 && told(on, hundred) + told(on, hundred + 1) == 1 && on.history.at(me).size() >= had, "and come only once", double(on.history.at(me).size()));
+		for (const auto &[id, h] : on.history) for (const News &n : h) Check(n.actor == id && ForBook(n), "each in its own book: " + n.text);
+		for (int i = 0; i < 2000; i++) on.Tell(NewsKind::SubsidyWon, 0, me, {}, 0, 0, std::to_string(i), "", me);
+		Check(on.history.at(me).size() <= 1500 && on.history.at(me).front().text == e.history.at(me).front().text && on.history.at(me).back().text == "1999", "a long book keeps its beginning and its end", double(on.history.at(me).size()));
+	}
 	int64_t cost = e.PlanHead(me, int32_t(p.x * 1000) + 60000, int32_t(p.y * 1000), t).cost;
 	Check(cost > tune::HEAD_COST && cost < ValueOf(c, t.facts[me]) / 50, "moving costs a small part of the value", double(cost));
 	Rating r = RatingOf(c, t.facts[me], 1000000);

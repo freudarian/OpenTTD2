@@ -192,6 +192,7 @@ std::string TextOfLikes(const Taste &t)
 		for (const int32_t v : f.filter) out += " " + std::to_string(v);
 		out += " " + f.name + "\n";
 	}
+	for (const Medal &m : t.medals) out += "medal = " + std::to_string(m.what) + " " + std::to_string(m.level) + " " + std::to_string(m.year) + " " + m.company + "\n";
 	if (t.style.sign != usual.style.sign) out += "sign = " + t.style.sign + "\n";
 	put("rate", t.style.rate, RateOf(t.style.sign));
 	return out;
@@ -200,7 +201,7 @@ void ReadLikes(Taste &t, const std::string &text)
 {
 	const Taste usual;
 	t.orders = usual.orders; t.steering = usual.steering; t.display = usual.display; t.style = usual.style; t.frames = usual.frames; t.keep_tool = usual.keep_tool; t.first_line = usual.first_line; t.news_runs = usual.news_runs; t.year_books = usual.year_books; t.tip_wait = usual.tip_wait; t.save_every = usual.save_every; t.save_slots = usual.save_slots;
-	t.lessons = usual.lessons; t.makers = usual.makers; t.outline = usual.outline; t.dark = usual.dark; t.size = usual.size; t.near_mouse = usual.near_mouse; t.see = usual.see; t.tags = usual.tags; t.own = usual.own; t.favourites.clear();
+	t.lessons = usual.lessons; t.makers = usual.makers; t.outline = usual.outline; t.dark = usual.dark; t.size = usual.size; t.near_mouse = usual.near_mouse; t.see = usual.see; t.tags = usual.tags; t.own = usual.own; t.favourites.clear(); t.medals.clear();
 	std::istringstream all(text);
 	for (std::string line; std::getline(all, line);) {
 		while (!line.empty() && line.back() == '\r') line.pop_back();
@@ -223,6 +224,13 @@ void ReadLikes(Taste &t, const std::string &text)
 			if (!in || !std::getline(in >> std::ws, f.name)) continue;
 			f.name = FavouriteName(f.name);
 			if (!f.name.empty() && CanKeep(Window(f.window)) && size_t(std::count_if(t.favourites.begin(), t.favourites.end(), [&](const Favourite &o) { return o.window == f.window; })) < FAVOURITES) t.favourites.push_back(std::move(f));
+			continue;
+		}
+		if (word == "medal") {
+			Medal m;
+			if (!(in >> m.what >> m.level >> m.year) || m.what < 0 || m.what > 999 || m.level < 1 || m.level > 3 || std::any_of(t.medals.begin(), t.medals.end(), [&](const Medal &o) { return o.what == m.what; })) continue;
+			std::getline(in >> std::ws, m.company);
+			t.medals.push_back(std::move(m));
 			continue;
 		}
 		int v = -1;

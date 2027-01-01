@@ -21,7 +21,7 @@ NewsGroup GroupOf(NewsKind kind)
 {
 	switch (kind) {
 		case NewsKind::IndustryPlanned: case NewsKind::IndustryOpens: case NewsKind::IndustryGrows: case NewsKind::IndustryShrinks: case NewsKind::IndustryWarning: case NewsKind::IndustryCloses: return NewsGroup::Industries;
-		case NewsKind::CompanyNew: case NewsKind::CompanyShares: case NewsKind::CompanyWarning: case NewsKind::CompanyForSale: case NewsKind::CompanyBought: case NewsKind::CompanyClosed: case NewsKind::GameOver: case NewsKind::Final: case NewsKind::GoalDone: case NewsKind::GoalFailed: case NewsKind::StoryWon: case NewsKind::StoryLost: case NewsKind::RightsGiven: return NewsGroup::Companies;
+		case NewsKind::CompanyNew: case NewsKind::CompanyShares: case NewsKind::CompanyWarning: case NewsKind::CompanyForSale: case NewsKind::CompanyBought: case NewsKind::CompanyClosed: case NewsKind::GameOver: case NewsKind::Final: case NewsKind::GoalDone: case NewsKind::GoalFailed: case NewsKind::StoryWon: case NewsKind::StoryLost: case NewsKind::RightsGiven: case NewsKind::Milestone: return NewsGroup::Companies;
 		case NewsKind::FirstArrival: return NewsGroup::Arrivals;
 		case NewsKind::StationAccepts: case NewsKind::StationGone: return NewsGroup::Stations;
 		case NewsKind::VehicleNew: case NewsKind::VehicleOffer: case NewsKind::TrainLost: case NewsKind::TrainLoss: case NewsKind::TrainOld: case NewsKind::TrainWaits: case NewsKind::TrainOrders: case NewsKind::TrainJam: case NewsKind::TrainReplace: return NewsGroup::Vehicles;
@@ -87,6 +87,7 @@ static const std::vector<const char *> &HeadlinesOf(NewsKind kind)
 		{NewsKind::GoalFailed, {"Too late for @", "The clock was faster", "So close, @"}},
 		{NewsKind::StoryWon, {"@ has done it all", "Three cheers for @", "Speeches, cake, and @"}},
 		{NewsKind::StoryLost, {"It was not to be for @", "Another time, @"}},
+		{NewsKind::Milestone, {"A great day for @", "@ has something to celebrate", "One for the history book of @"}},
 		{NewsKind::StationGone, {"@ disappears from the timetable", "No more trains at @"}},
 	};
 	static const std::vector<const char *> none{"News"};
@@ -123,6 +124,7 @@ static const std::vector<const char *> &StoriesOf(NewsKind kind)
 		{NewsKind::GreatWished, {"The drawings hang in the town hall, and everybody has an opinion.", "Only the money is missing."}},
 		{NewsKind::GreatOpens, {"The fireworks were seen from far away.", "The doors stay open until the last visitor has seen it."}},
 		{NewsKind::ScenicLine, {"Some stay on board and ride back at once.", "The seats at the window are always taken first."}},
+		{NewsKind::Milestone, {"The bookkeeper wrote it down twice, to be sure.", "There was cake for everybody in the office."}},
 		{NewsKind::GoalDone, {"In the office somebody opened a bottle.", "The next plan hangs on the wall already."}},
 	};
 	static const std::vector<const char *> none;
@@ -134,7 +136,7 @@ static const std::vector<const char *> &StoriesOf(NewsKind kind)
 static bool IsLight(NewsKind kind)
 {
 	switch (kind) {
-		case NewsKind::IndustryPlanned: case NewsKind::CompanyNew: case NewsKind::SubsidyOffered: case NewsKind::TownGrows: case NewsKind::TownBuilding: case NewsKind::GreatWished: case NewsKind::ScenicLine: case NewsKind::GoalDone: return true;
+		case NewsKind::IndustryPlanned: case NewsKind::CompanyNew: case NewsKind::SubsidyOffered: case NewsKind::TownGrows: case NewsKind::TownBuilding: case NewsKind::GreatWished: case NewsKind::ScenicLine: case NewsKind::GoalDone: case NewsKind::Milestone: return true;
 		default: return false;
 	}
 }

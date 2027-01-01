@@ -117,7 +117,7 @@ Page StartPage(const StartMenu &menu, const PageLook &look, Kit &kit)
 	else if (menu.can_go_back) pair({Start::SaveAndQuit, "Save", "Save and quit"}, {Start::Quit, "Close", "Quit without saving"});
 
 	/* What is needed less often: only a picture, and its words when the mouse is there. */
-	std::vector<Plate> small = {{Start::Scores, "League", "High scores"}, {Start::Finds, "Addons", "Find more"}, {Start::Choices, "Settings", "Sound, music and choices"}, {Start::Languages, "Language", "Language"}, {Start::Help, "Help", "Help"}, {Start::Credits, "Credits", "Credits"}};
+	std::vector<Plate> small = {{Start::Scores, "League", "High scores"}, {Start::Medals, "Medal", "Achievements"}, {Start::Finds, "Addons", "Find more"}, {Start::Choices, "Settings", "Sound, music and choices"}, {Start::Languages, "Language", "Language"}, {Start::Help, "Help", "Help"}, {Start::Credits, "Credits", "Credits"}};
 	if (!menu.guest && !menu.can_go_back) small.push_back({Start::SaveAndQuit, "Close", "Quit"});
 	const double wide = double(small.size()) * (BUTTON + rv::art::ui::GAP) - rv::art::ui::GAP + 24, left = (WIDE - wide) / 2;
 	page.high = page.bottom = std::max(look.tall, y + 30 + 62);
@@ -131,10 +131,10 @@ Page StartPage(const StartMenu &menu, const PageLook &look, Kit &kit)
 		pen.Icon(p.icon, x + 8, y + 16, 30);
 		if (over) {
 			const std::string words = pen.Say(p.text);
-			const double w = pen.Wide(words, 17, 1) + 28;
+			const double w = pen.Wide(words, 17, 1) + 28, middle = std::clamp(x + BUTTON / 2, w / 2, std::max(w / 2, WIDE - w / 2));
 			pen.layer = 1;
-			pen.Skin(Skin::Tip, x + BUTTON / 2 - w / 2, y - 42, w, 34);
-			pen.Text(words, x + BUTTON / 2, y - 25, 17, Ink::OnTip, 1, 'm');
+			pen.Skin(Skin::Tip, middle - w / 2, y - 42, w, 34);
+			pen.Text(words, middle, y - 25, 17, Ink::OnTip, 1, 'm');
 			pen.layer = 0;
 		}
 		x += BUTTON + rv::art::ui::GAP;

@@ -685,7 +685,7 @@ void Ships::Arrive(Ship &s, Scene &scene)
 	Caller &c = s.caller;
 	c.vehicle = s.id; c.company = s.company; c.fleet = Fleet::Ships; c.line = s.list;
 	c.stop = this->StopOf(rv::ItemOf(this->lists, s.list), s.order);
-	c.kmh = s.kmh;
+	c.kmh = s.kmh; c.ware = this->FirstWare() + s.model;
 	c.age = (scene.economy.clock.day - s.built) / 365;
 	c.load = o->load; c.unload = o->unload; c.refit = o->refit; c.any = o->any ? this->MayBring(s, s.order, scene) : 0;
 	this->PlaceHolds(s, scene);

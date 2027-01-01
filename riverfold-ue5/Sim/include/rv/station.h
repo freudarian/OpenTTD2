@@ -238,6 +238,7 @@ struct Caller {
 	uint32_t line = 0;                     ///< Its Service. 0: without one it takes no travellers with a goal.
 	int32_t stop = 0;                      ///< Which stop of the line this is.
 	int32_t kmh = 60, age = 0;             ///< Highest speed, and age in years.
+	int32_t ware = -1;                     ///< Its model, as in the news: Dispatch::FirstWare() plus its number. Only for the celebration of a first arrival, so it is not saved.
 	Loading load = Loading::Available;
 	Unloading unload = Unloading::Accepted;
 	/* The station does the rest. */

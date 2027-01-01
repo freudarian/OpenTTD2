@@ -3,6 +3,7 @@
 #include "rvui/finds.h"
 #include "rvui/start.h"
 #include "rvui/game.h"
+#include "rvui/medals.h"
 #include "rvui/help.h"
 #include "rvui/style.h"
 #include "rvui/keys.h"
@@ -306,6 +307,7 @@ Sheet Make(const Shelf &shelf, const Ask &ask)
 		case Window::Help: s = MakeHelp(nullptr, ask); break;
 		case Window::NewGame: s = MakeNewGame(shelf, ask); break;
 		case Window::Reports: s = MakeReports(shelf, ask); break;
+		case Window::Medals: s = MakeMedals(shelf, ask); break;
 		case Window::Scores: s = MakeScores(shelf, ask); break;
 		default: s.gone = true;
 	}

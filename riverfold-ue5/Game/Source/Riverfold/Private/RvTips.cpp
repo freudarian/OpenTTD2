@@ -192,6 +192,21 @@ void ARvHud::DrawFirst(ARvPlayer& P, float S)
 	if (Like.hover >= 0 && !Page.hits[Like.hover].tip.empty()) TipFor(RvAsIs(TipWords(Page.hits[Like.hover].tip)));
 }
 
+/** An achievement, at the top in the middle. A click opens the window with all of them. */
+void ARvHud::DrawMedal(ARvPlayer& P, float S)
+{
+	if (P.Medals.IsEmpty() || !Look) return;
+	const double Now = FPlatformTime::Seconds(), Each = P.Medals.Num() > 3 ? 2.5 : 5;
+	if (P.MedalUntil <= 0) P.MedalUntil = Now + Each;
+	else if (Now > P.MedalUntil) { P.Medals.RemoveAt(0); P.MedalUntil = Now + Each; if (P.Medals.IsEmpty()) { P.MedalUntil = 0; return; } }
+	const rvui::PageLook Like = PaperLook();
+	const rvui::Page Page = rvui::MedalPage(P.Medals[0], Like, Look->Atlas);
+	const double U = Look->Unit;
+	const FVector2D At(FMath::RoundToDouble((Canvas->ClipX - Page.wide * U) / 2), FMath::RoundToDouble(72 * S));
+	DrawSmall(Page, At.X, At.Y);
+	P.Buttons.Add({FBox2D(At, At + FVector2D(Page.wide, Page.high) * U), ERvAct::Show, int32(rvui::Window::Medals)});
+}
+
 void ARvHud::DrawFirstLight(const ARvPlayer& P, float S)
 {
 	const rvui::NextStep Step = P.HelpAtFor > 0 ? rvui::Pointer(P.HelpAt, P.Bench.bar.window) : P.Step; // What the player asked for goes first.
