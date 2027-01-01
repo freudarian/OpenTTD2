@@ -10,6 +10,7 @@ What is on this computer, what the player chose, and how every text gets its lan
 | `Saved/AddOns` | The same, for where Windows lets nobody write beside the program. |
 | `Game/Content/Languages` | One `.txt` for each language of the game itself. They go into the package as plain files. |
 | `Saved/AddOnLists` | Lists of add-ons that the player kept. |
+| `Saved/finds.txt` | What came from the web: [finds.md](finds.md). |
 
 In the editor the first one is `riverfold-ue5/AddOns`. The folders are read when a language is used, and again whenever a window of the shelf opens, so nobody has to start the game again. What cannot be read stands in the log, after "Riverfold shelf:".
 

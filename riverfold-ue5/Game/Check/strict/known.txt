@@ -3,6 +3,7 @@
 # The one line that did not pass was FSoundQualityInfo in Decoders/VorbisAudioInfo.h. [Module]: must be in the Build.cs.
 # New for version 31 and found in the documentation of 5.9: FPlatformMemoryConstants (GenericPlatform/GenericPlatformMemory.h, behind HAL/PlatformMemory.h),
 # OnHandleSystemError (Misc/CoreDelegates.h), FRHIGlobals::FGpuInfo (RHIGlobals.h). Not found there: GRHIAdapterName and GErrorHist as names of their own.
+# New for version 48 and found in the documentation of 5.9: FHttpModule, IHttpRequest, IHttpResponse, IHttpBase. The two delegates are aliases in IHttpRequest.h.
 Animation/AnimSequence.h: UAnimSequence
 Animation/AnimSequenceBase.h: UAnimSequenceBase
 Animation/AnimationAsset.h: FAnimExtractContext FDeltaTimeRecord UAnimationAsset
@@ -77,11 +78,15 @@ HAL/PlatformTLS.h: FPlatformTLS
 HAL/RunnableThread.h: FRunnableThread
 HAL/ThreadManager.h: FThreadManager
 HighResScreenshot.h: FHighResScreenshotConfig
+HttpModule.h [HTTP]: FHttpModule
 ImageCore.h [ImageCore]: EGammaSpace ERawImageFormat::Type FImage FImageView
 ImageUtils.h: FImageUtils
 InputCoreTypes.h [InputCore]: EInputEvent EKeys FKey
 InputKeyEventArgs.h: FInputKeyEventArgs
 Interfaces/IAudioFormat.h [TargetPlatform]: FSoundQualityInfo
+Interfaces/IHttpBase.h [HTTP]: IHttpBase
+Interfaces/IHttpRequest.h [HTTP]: FHttpRequestCompleteDelegate FHttpRequestStreamDelegateV2 IHttpRequest
+Interfaces/IHttpResponse.h [HTTP]: IHttpResponse
 Kismet/GameplayStatics.h: UGameplayStatics
 Kismet/KismetMaterialLibrary.h: UKismetMaterialLibrary
 LocalVertexFactory.h: ERHIFeatureLevel::Type FLocalVertexFactory

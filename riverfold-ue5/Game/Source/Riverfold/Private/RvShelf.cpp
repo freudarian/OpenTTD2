@@ -194,6 +194,7 @@ void ARvPlayer::ShowShelf(rvui::Window Which, bool bToggle)
 void ARvPlayer::ShelfChoice(rvui::Ask& Ask, bool bSameWindow)
 {
 	if (Ask.window == rvui::Window::Languages) { if (bSameWindow) { if (Ask.about != RvTongue()) RvSpeak(Ask.about); } else Ask.about = RvTongue(); }
+	if (Ask.window == rvui::Window::Finds && !bSameWindow) LookForFinds();
 	if (Ask.window == rvui::Window::Scores) RvFillBest(); // A game may have ended since the shelf was read.
 	if (Ask.window == rvui::Window::AddOns) { if (bSameWindow) KeepAddOns(Ask); else Ask = AddOnAsk(Ask); } // From the window for a new game it opens with the add-ons that were chosen the last time.
 }
@@ -207,7 +208,7 @@ rv::Result ARvPlayer::ShelfDo(const rv::Command& Command)
 	return Out;
 }
 
-TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> RvShelfSheet(const rvui::Ask& Ask) { return MakeShared<rvui::Sheet, ESPMode::ThreadSafe>(rvui::Make(RvShelf(), Ask)); }
+TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> RvShelfSheet(const rvui::Ask& Ask) { return MakeShared<rvui::Sheet, ESPMode::ThreadSafe>(Ask.window == rvui::Window::Finds ? RvFindsSheet(Ask) : rvui::Make(RvShelf(), Ask)); }
 
 /** Act::keep with a list of add-ons. Empty: it is kept. */
 FString RvKeepList(const rvui::Keep& Keep) { return Words(rvui::KeepList(RvShelf(), Places().lists, Keep)); }

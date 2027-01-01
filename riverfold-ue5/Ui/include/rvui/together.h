@@ -82,6 +82,7 @@ public:
 	/** Name, choices, addresses and the lasting key of this player. The game keeps it in a file of its own: with that key somebody comes back as the same player. */
 	std::vector<uint8_t> Remember() const;
 	bool Recall(const std::vector<uint8_t> &bytes); ///< False: damaged, and nothing has changed.
+	void SeeLacking(bool tell);            ///< Looks again which add-ons of this world are not on the disk. Call it with false when some came or went.
 
 private:
 	struct Known { std::string address, name; rv::secret::Key seen{}; template <class S, class A> static void Fields(S &s, A &a)
@@ -154,11 +155,10 @@ private:
 	void MakeRoom();
 	void Return();
 	void Stock();
-	void SeeLacking(bool tell);
 	std::vector<uint32_t> Missing(uint64_t &size) const; ///< Of what the host offers.
 	void Took(const rv::FileNote &note, std::vector<uint8_t> bytes);
 	std::string Take();
-	void PartOfAddOns(Sheet &s);
+	void PartOfAddOns(Sheet &s, const Ask &ask);
 	void Remember(const Known &one);
 	const rv::online::Party *Who() const;
 	bool Rules() const;                    ///< May look after the game.

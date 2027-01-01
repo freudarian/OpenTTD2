@@ -1,5 +1,6 @@
 // Riverfold: the windows for playing together.
 #include "rvui/together.h"
+#include "rvui/finds.h"
 #include "rv/tuning.h"
 #include "rv/safe.h"
 #include <algorithm>
@@ -46,7 +47,7 @@ static Part Tabs(const Ask &ask, bool world)
 static std::string Megabytes(uint64_t bytes) { const uint64_t tenths = std::max<uint64_t>(1, (bytes * 10 + 524288) / 1048576); return std::to_string(tenths / 10) + "." + std::to_string(tenths % 10) + " MB"; }
 
 /** Pictures and sounds of add-ons that are not on this computer. For the windows Play and AddOns. */
-void Together::PartOfAddOns(Sheet &s)
+void Together::PartOfAddOns(Sheet &s, const Ask &ask)
 {
 	if (this->lacking.empty()) return;
 	Part p;
@@ -65,6 +66,7 @@ void Together::PartOfAddOns(Sheet &s)
 		sure.need = Need::Sure; sure.question = "Get " + std::to_string(many) + (many == 1 ? " file" : " files") + " (" + Megabytes(size) + ") from this host? Only do this with a host that you trust.";
 		p.buttons.push_back(Press(60, "Load", "Get them, " + Megabytes(size), "Get the pictures and sounds from the host, while you play. The game works without them too", sure, [this](const Given &) { return Run([this] { return this->Take(); }); }));
 	} else p.rows.push_back(Sentence(this->inside ? "The host does not have them either, or does not give them." : "The game works without them. Put the folder of the add-on with the others to see and hear everything.", Tone::Dim));
+	p.buttons.push_back(FindMore(ask, 61, FindKind::AddOn));
 	s.parts.push_back(std::move(p));
 }
 
@@ -137,7 +139,7 @@ Sheet Together::MakePlay(const Ask &ask)
 		}
 		what.buttons.push_back(Press(23, "Close", role == Role::Joining ? "Stop" : "Leave", role == Role::Joining ? "Don't join" : "Leave this game. Your company waits for you", Run([this] { this->Leave(); return std::string(); })));
 		s.parts.push_back(what);
-		if (in) this->PartOfAddOns(s);
+		if (in) this->PartOfAddOns(s, ask);
 		return s;
 	}
 

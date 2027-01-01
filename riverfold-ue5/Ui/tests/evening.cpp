@@ -456,6 +456,19 @@ static void TestSaves()
 	look = *Table(sheet).rows[0].act->go;
 	sheet = t.g.Make(look);
 	Check(Wrong(sheet, look).empty() && !Find(sheet, "Load")->enabled && Click(t, look, "Delete").empty() && !fs::exists(folder / "Broken.riverfold"), "it can only be deleted " + Wrong(sheet, look));
+
+	/* A scenario that came from the web, newer than all others: it is in the list, and the menu goes on with the game of the player until somebody saves in it. */
+	const std::string mine = t.g.Offers().newest;
+	fs::copy_file(folder / (t.g.Saves()[0].file + GameLoop::END), folder / "Scenario hills.riverfold");
+	fs::last_write_time(folder / "Scenario hills.riverfold", fs::file_time_type::clock::now() + std::chrono::hours(1));
+	t.g.Read();
+	Check(t.g.Saves()[0].file == "Scenario hills" && t.g.Offers().newest == mine && !mine.empty(), "the menu goes on with the player's own game");
+	t.g.Load("Scenario hills");
+	Idle(t);
+	Check(t.g.From() == "Scenario hills", "the scenario opens");
+	t.g.Over("Scenario hills");
+	Idle(t);
+	Check(!t.g.Saves()[0].world.empty() && t.g.Saves()[0].file == "Scenario hills", "saved in it, it is the player's");
 }
 
 /** Somebody who clicks on everything, in any order. */

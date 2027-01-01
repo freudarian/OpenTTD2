@@ -170,6 +170,7 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 				case 15: OpenSheet(RvNoSheet); { rvui::Ask From; From.company = RvMe(); From.player = RvSeat(); From.taste = std::make_shared<const rvui::Taste>(GRvTaste); OpenUi(rvui::InspectOf(From, rvui::Sort::Nothing, 0)); } break;
 				case 16: ShowShelf(rvui::Window::Scores); break;
 				case 17: ShowShelf(rvui::Window::Help); break;
+				case 18: ShowShelf(rvui::Window::Finds); break;
 				default: break;
 			}
 			break;
@@ -246,7 +247,7 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 	if (P.bMenu)
 	{
 		/* The main menu, over the world that goes on behind it. */
-		const float Mw = 360 * S, Mh = 504 * S, Mx = (Canvas->ClipX - Mw) / 2, My = (Canvas->ClipY - Mh) / 2;
+		const float Mw = 360 * S, Mh = 542 * S, Mx = (Canvas->ClipX - Mw) / 2, My = (Canvas->ClipY - Mh) / 2;
 		DrawRect(FLinearColor(0, 0, 0, 0.35f), 0, 0, Canvas->ClipX, Canvas->ClipY);
 		PaperBox(Mx, My, Mw, Mh);
 		WriteText(TEXT("Riverfold"), Gold, Mx + 28 * S, My + 22 * S, GEngine->GetMediumFont(), 2.6f * S);
@@ -260,6 +261,7 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 			{TEXT("Saved games"), 6, true},
 			{TEXT("Play together"), 7, true},
 			{TEXT("High scores"), 16, true},
+			{TEXT("Find more"), 18, true},
 			{TEXT("Sound, music and choices"), 2, true},
 			{Can.guest ? TEXT("Leave this game") : TEXT("Save and quit"), Can.guest ? 8 : 3, true},
 			{Can.guest ? TEXT("Quit") : TEXT("Quit without saving"), Can.guest ? 3 : 5, true},
@@ -267,9 +269,9 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 		for (int32 i = 0; i < int32(UE_ARRAY_COUNT(Lines)); i++)
 		{
 			float Bx = Mx + 28 * S;
-			const float By = My + (88 + i * 38 + (i >= 7 ? 12 : 0) + (i >= 9 ? 8 : 0)) * S;
+			const float By = My + (88 + i * 38 + (i >= 8 ? 12 : 0) + (i >= 10 ? 8 : 0)) * S;
 			if (Lines[i].Value == 10) { Icon(int32(art::Icon::Language), Bx, By + 2 * S, 26 * S); Bx += 32 * S; } // Also for who cannot read the word.
-			Button(P, Lines[i].Text, Bx, By, S * 1.25f, ERvAct::Menu, Lines[i].Value, (Lines[i].Value == 10 && P.Shows(rvui::Window::Languages)) || (Lines[i].Value == 16 && P.Shows(rvui::Window::Scores)), Lines[i].bCan);
+			Button(P, Lines[i].Text, Bx, By, S * 1.25f, ERvAct::Menu, Lines[i].Value, (Lines[i].Value == 10 && P.Shows(rvui::Window::Languages)) || (Lines[i].Value == 16 && P.Shows(rvui::Window::Scores)) || (Lines[i].Value == 18 && P.Shows(rvui::Window::Finds)), Lines[i].bCan);
 			if (Lines[i].Value != 10) continue;
 			Button(P, TEXT("Help"), Bx, By, S * 1.25f, ERvAct::Menu, 17, P.Shows(rvui::Window::Help), true);
 			Button(P, TEXT("Credits"), Bx, By, S * 1.25f, ERvAct::Menu, 13, P.bCredits, true);
