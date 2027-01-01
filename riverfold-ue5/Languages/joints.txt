@@ -327,3 +327,9 @@ en Number of industries
 en Power station near {1}
 en Show Power station near {1}
 en On the way to the nearest {1}, {2} km/h.
+
+# A button for a whole group: in many languages the word order differs.
+en Start all of them
+en Stop all of them
+en Service for all of them
+en Goods, grain, steel, chemicals

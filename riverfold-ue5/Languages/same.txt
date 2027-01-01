@@ -382,3 +382,28 @@ en worlds: {1}, mean {2} s, longest {3} s
 en {1} of {2} checks are ok
 en world {1}, a new one: {2} s
 en world {1}, the saved one: {2} s
+
+# Names of files and addresses, and words of the lists of add-ons.
+en preset {1}
+en use {1} {2}
+en {1}.part
+en {1}.local
+en {1}.riverfold
+en {1}.txt
+en {1}.left
+en {1}.old
+en {1}.png
+en {1}.mp3
+en finds 1
+en find {1} {2} {3}
+en window {1} {2} {3}
+en {1}.new
+en {1}.players
+en {1}.world
+en {1}.com
+en {1}.net
+en {1}.org
+en .?AVexception{1}std{2}
+en GET
+en User-Agent
+en {1} {2}.png
