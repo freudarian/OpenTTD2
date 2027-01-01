@@ -17,6 +17,10 @@
 - For `Need::Vehicle` in this window `Given::number` must be the kind of the vehicle, as in `rvui::Kind`, beside `Given::id`.
 - **Cost:** every view draws the world once more. Advice, not measured: a scene capture of 480 x 270 points, 15 times in a second, one after another and never two in one picture, without Lumen reflections and with a short distance for shadows; stop it while the window is covered. Measure one view before allowing four.
 
+## The driver's place
+
+`Driver` is the head of a driver, `DashOf` what the bar at the top says. All about it: [driver-view.md](driver-view.md).
+
 ## Seeing through
 
 - `Fader::Step` gives a `Glass` with six numbers and a place: put them into one parameter collection for all materials. No piece needs a change of its own, so it costs the same for ten houses and ten thousand.
@@ -43,7 +47,7 @@ Tests: `ui_cameras_tour` travels for 24 minutes past a living world and checks t
 - `ARvWorld::Peek(delta, part)` gives the world at almost any moment, without waiting. While a step runs it gives nothing; then a camera goes on as fast as it went, and gets the missing seconds next time.
 - `ARvWorld::MoreEyes` are the places of extra cameras, and of the next scene of the journey: land, houses, trees and vehicles are shown there too.
 - `ARvWorld::Pose` is the hour and the weather of a photo, only on this screen.
-- The button Camera in the bar at the top opens a small window: pictures (F12), what to see, a small view, the journey, and riding along with the vehicle that is followed.
+- The button Camera in the bar at the top opens a small window: pictures (F12), what to see, a small view, the journey, and riding along with the vehicle that is followed, also from its driver's place.
 - Seeing through: each piece carries the number of its `Thing` as a fourth number of the instance. `M_ArtGlass` is `M_Art` once more, but masked, and reads `MPC_Glass`. `ARvWorld::UpdateGlass` gives it only to squares where something fades now, and hides what is not there at all. After a change run `Scripts/dev.sh assets`. Without these two files hiding still works, and glass does not.
 - Vehicles, the bodies of platforms and roofs that are one mesh (`Bodies`), and roads never become glass.
 - Pictures are in `Saved/Pictures` of the game, because Windows often forbids a new program to write in the folder of pictures. With HDR switched on in Windows the engine gives no picture; the game says so after 20 seconds.

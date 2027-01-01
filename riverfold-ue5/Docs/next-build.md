@@ -298,6 +298,36 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
+## Version 47, so far
+
+Open since 2027-01-01 on top of 46 (e71fee584 and its repair), not built in Unreal. Saves stay version 17.
+
+**125 new pieces, 1743 in all**, one icon (`Drive`), no materials. All assets have to be made, because the numbers of the pieces behind them move: `Scripts/dev.sh assets` must end with "SAVED all 1872 files" (calculated, never run). **Two new sounds**: `RvMakeAssets -RvSounds`, the log must say 119 sounds.
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| Telegraph poles, fences, shrubs and tall grass beside tracks outside towns | [near.md](near.md), "Sides of tracks" | a track through open land, from 30 m: wires hang from pole to pole, nothing stands on a crossing, before a signal or at a platform. Off with -RvNoTrackSides. To measure: a low flight along a track with and without it |
+| Depots, garages, hangars and terminals belong to their region in the cold, desert and rainforest worlds | [look.md](look.md), "Depots, hangars and terminals of a region" | a depot and a large airport in each of the three, built after 1985. Off with -RvNoRegions |
+| Horses, donkeys and oxen with carts in the streets of towns until 1940 | [near.md](near.md), "Horses and carts" | a new game of 1930, a town from 50 m: one animal before each cart, feet on the street; after 1940 none. Off with -RvNoCarts |
+| The hooves of carts: a trot, a walk in bends | [atmosphere.md](atmosphere.md) | stand beside a cart: as many beats as steps |
+| Everything of a company has the colour that it chose. Until 46 vehicles, stations and depots took a colour from the number of the company, and the choice in the company window only changed windows and faces | `RvPaint` in RvHomes.cpp | Company window, Colours: another first colour for the whole company. Vehicles change at once, stations, depots, airports, shipyards, headquarters, signs and the map within a second or two. Then another one for buses only: only buses change. Company 1 of an older save may look different from before: it has the colour of its windows now. The second colour is chosen and saved, but no model has a place for it yet |
+| Letters wait also where only mail vans stop, the first mail van and cargo ship are cheaper | [balance.md](balance.md) | nothing to see |
+| The tool Bridge names a height for each end on a hill | [roads.md](roads.md) | the tool Bridge over a valley: its window tells how high to begin |
+| After something was built nothing is said beside the mouse until it has moved away (`Hand::built`). Until 46 a red "Too short" or "in the way" looked like a failure | `Use` and `Think` in `Ui/src/tools.cpp` | `look 46-try-lane`, `46-try-beside`, `46-try-dock`: no red words |
+| The words beside the mouse go to a side where no window covers them | `DrawWordsAtMouse` in RvPaper.cpp | `look 39-connects`: the whole row "Connects" |
+| Scenes of 46 that showed something else: the street lay on a hill, the window covered the refused line, a building covered the mail van | `Decks` in `Ui/tools/looks.cpp`, `Record` in `Sim/tools/scene.h` | `look 46-deck-street`, `46-try-refused`, `46-mail-van` |
+
+**From the driver's place**: see [driver-view.md](driver-view.md).
+
+| What | How to see it |
+| --- | --- |
+| A seat, a cab and the own front for each vehicle | `look 47-driver`: five pictures. Then the list "Look at this first on the PC" in driver-view.md |
+| The camera gets its place in `CalcCamera`. The name of the function, its two arguments and the header `Camera/CameraTypes.h` are from memory: Epic's page could not be read to its end | when the compiler refuses it: RvPlayer.h and RvEyes.cpp, one place each |
+| **Repaired:** trains that turned round looked the wrong way, with their lamps at the wrong end (`RvTraffic.cpp`, `RvLooksBack` is gone) | a train from outside, before and after a terminus: front, lamps, smoke, doors |
+| Repaired: `rvart_bake_far` asked for a piece with the number -1 and could stop. `far_data.cpp` had a shape for it that nobody used | nothing to see |
+
+Off: `-RvNoCabs` (the camera in front of the vehicle, as before), `-RvCabLight=0` (no lamp in the cab).
+
 ## Version 46
 
 Closed on 2027-01-01, on top of 45 (4fcff504a and its repair 4203f768f), not built in Unreal; only repairs still go in. Saves stay version 17.

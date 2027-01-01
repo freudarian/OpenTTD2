@@ -260,6 +260,88 @@ std::vector<Placement> BuildVerge(const VergeArt &art)
 	return out;
 }
 
+std::vector<Placement> BuildTrackSide(const TrackSideArt &art)
+{
+	std::vector<Placement> out;
+	if (!art.along || !art.ground || art.length < 12) return out;
+	const bool toy = art.clime == Clime::Toy, cold = art.clime == Clime::Cold, hot = art.clime == Clime::Hot, sand = hot && art.dry;
+	const auto at = [&](double s, double off) { Frame f = art.along(std::clamp(s, 0.0, art.length)).Moved({off, 0, 0}); f.o.z = art.ground(f.o.x, f.o.y); return f; };
+	const auto free = [&](const Frame &f, double room) { return !art.taken || !art.taken(f.o.x, f.o.y, room); };
+	const auto put = [&](int piece, Frame f, double scale = 1, V3 tint = PLAIN) { f.o.z -= .03; Add(out, piece, f, tint, PLAIN, scale); };
+
+	/* Wires and rails keep cows and people off. Nobody puts them up in the jungle. */
+	if (!hot) {
+		Random r(art.seed * 2 + 5);
+		const int parts = std::max(1, static_cast<int>(std::lround(art.length / PART)));
+		std::vector<V3> line;
+		const auto close = [&] { if (line.size() > 3) { const std::vector<Placement> all = BuildTrackFence(line, r.Below(1 << 20), art.clime); out.insert(out.end(), all.begin(), all.end()); } line.clear(); };
+		bool on = r.Chance(.75);
+		double until = r.In(50, 160);
+		for (int i = 0; i <= parts; i++) {
+			const double s = art.length * i / parts;
+			if (s > until) { on = !on; until = s + (on ? r.In(70, 200) : r.In(12, 50)); }
+			const Frame f = at(s, 6.6);
+			if (on && !(art.fenced && art.fenced(f.o.x, f.o.y)) && free(f, .5)) line.push_back(f.o); else close();
+		}
+		close();
+	}
+
+	/* Shrubs beyond the fence, in groups. The same noise makes the grass before them higher. */
+	const auto thick = [&](double s) { const V3 o = at(s, 6).o; return LandNoise(o.x / 23, o.y / 23); };
+	Random shrubs(art.seed * 2 + 9);
+	for (double s = shrubs.In(0, 2); s < art.length; s += .7) {
+		const double pick = shrubs.Unit(), sort = shrubs.Unit(), size = shrubs.In(.45, .95), turn = shrubs.In(0, 2 * Pi);
+		const Frame f = at(s, shrubs.In(7.6, 11));
+		if (pick > (toy ? .03 : sand ? .07 : .26) || thick(s) < .18 || !free(f, 1.6)) continue;
+		if (toy) put(sort < .5 ? piece::LOLLY : piece::CONE, f.Turned(turn), size * .5);
+		else if (sand) put(sort < .5 ? piece::CACTUS : piece::GORSE, f.Turned(turn), size);
+		else if (hot) put(sort < .7 ? piece::FERN : piece::JUNGLE, f.Turned(turn), size * .6);
+		else if (cold) put(sort < .35 ? piece::SPRUCE : sort < .67 ? piece::BIRCH : piece::BRAMBLE, f.Turned(turn), sort < .67 ? size * .6 : size);
+		else put(sort < .45 ? piece::HAZEL : sort < .72 ? piece::BRAMBLE : piece::GORSE, f.Turned(turn), size);
+	}
+	if (art.near) {
+		Random r(art.seed * 2 + 13);
+		for (double s = r.In(0, 2); s < art.length; s += .7) {
+			const double pick = r.Unit(), sort = r.Unit(), size = r.In(.55, 1), turn = r.In(0, 2 * Pi);
+			const Frame f = at(s, r.In(3.3, 6.4));
+			if (pick > (toy ? .2 : .35 + thick(s)) || !free(f, .2)) continue;
+			put(toy ? piece::FLOWERS : sand ? piece::DUNE_GRASS : sort < .62 ? piece::MEADOW : sort < .9 ? piece::SEDGE : piece::FERN, f.Turned(turn), size);
+		}
+	}
+
+	/* Poles between the ditch and the fence. Two parts of a track that meet put the same one where they meet. */
+	if (!art.poles) return out;
+	const V3 paint = toy ? V3{1.7, 1.25, 1.5} : cold ? V3{.88, .85, .88} : PLAIN;
+	const int spans = std::max(1, static_cast<int>(std::lround(art.length / 42)));
+	bool before = false;
+	V3 last{};
+	for (int i = 0; i <= spans; i++) {
+		const double middle = art.length * i / spans;
+		Frame f;
+		bool found = false;
+		for (const double aside : {0.0, 5.0, -5.0, 10.0, -10.0}) { // Beside a road that crosses, not on it.
+			const double s = middle + aside;
+			if (s < 0 || s > art.length || !art.poles(s)) continue;
+			f = at(s, 5.75);
+			if (free(f, .4)) { found = true; break; }
+		}
+		if (found) {
+			put(piece::TRACK_POLE, f, 1, paint);
+			if (before) {
+				const V3 way = f.o - last;
+				const double long_ = Len(way);
+				Frame g; g.y = way * (1 / long_); g.x = Norm(V3{g.y.y, -g.y.x, 0}); g.z = Cross(g.x, g.y);
+				/* As in BuildTrackFence: on a slope the ends stay above the poles. */
+				g.o = (last + f.o) * .5 + g.y * (6.1 * g.y.z); g.o.z -= .03;
+				Add(out, piece::TRACK_SPAN, g, PLAIN, {1, long_ / 40, std::max(.3, std::hypot(g.y.x, g.y.y))});
+			}
+			last = f.o;
+		}
+		before = found;
+	}
+	return out;
+}
+
 std::vector<Placement> SampleVerges(Shape &body, Clime clime, int year)
 {
 	std::vector<Placement> out;

@@ -218,6 +218,8 @@ bool Traffic::Choose(Mover &m, uint16_t &turn)
 		const Crossing &c = *this->lanes->At(this->lanes->EndOf(lane));
 		std::erase_if(can, [&](uint16_t i) { return !this->MayUse(m, c.turns[i].to.edge) || this->lanes->streets->works.contains(c.turns[i].to.edge); });
 		if (std::vector<uint16_t> on = can; std::erase_if(on, [&](uint16_t i) { return c.turns[i].back; }), !on.empty()) can = on;
+		/* Carts stay in the town: on a country road they would hold up every truck. */
+		if (static_cast<Car &>(m).Cart()) if (std::vector<uint16_t> on = can; std::erase_if(on, [&](uint16_t i) { const RoadKind k = this->lanes->Get(c.turns[i].to.edge).road; return k == RoadKind::Country || k == RoadKind::Highway; }), !on.empty()) can = on;
 		if (can.empty()) return false;
 		const uint32_t luck = this->random.Below(uint32_t(can.size()));
 		const Way way = c.turns[can[luck]].to;
@@ -916,26 +918,39 @@ void Traffic::Struck(Mover &m, Vec3 p, Scene &scene)
 		for (auto &[id, s] : scene.stations.all) if (s.company == v->company) { s.boost = GRIEF / 2; s.boost_until = scene.economy.clock.tick + GRIEF_TICKS / 2; }
 		this->Remove(v->id, scene);
 	} else {
-		w.look = static_cast<Car &>(m).look; w.dead = 1;
+		w.look = static_cast<Car &>(m).look; w.model = static_cast<Car &>(m).Cart(); w.dead = 1;
 		this->Unregister(m);
 		this->cars.erase(m.key & ~CAR);
 	}
 	this->wrecks.push_back(w);
 }
 
-/* ---------------------------------------------------------------- People's own cars */
+/* ---------------------------------------------------------------- People's own cars and carts */
+
+void Car::Made()
+{
+	if (this->Cart()) { this->top = 2.6 + this->look % 8 * 0.15; this->pull = 4; } // A trot, 9 to 13 km/h.
+	else { this->top = 13 + this->look % 8; this->pull = 14; }
+}
 
 void Traffic::StepCars(Scene &scene)
 {
 	const int64_t tick = scene.economy.clock.tick;
 	std::vector<uint32_t> gone;
+	int64_t carts = 0;
 	for (auto &[id, c] : this->cars) {
+		carts += c.Cart();
 		const double was = c.head;
 		const bool lane = c.way.size() == 1 && c.way.back().type == Strip::Type::Lane;
 		const Strip &s = c.way.back();
 		/* Also those behind others: when nothing moves for more than a minute, people give up. */
 		if (c.speed > 1) c.waiting = -1; else if (c.speed < 0.05 && c.waiting < 0) c.waiting = tick;
 		const bool stuck = c.waiting >= 0 && tick - c.waiting > (lane && s.end - this->PlaceIn(c, s.queue) < 8 ? ROAD_PATIENCE : ROAD_LOST);
+		if (c.Cart() && (tick + id) % CART_YIELDS == 0 && lane && c.speed > 1) {
+			const std::vector<Mover *> &q = this->queues[size_t(s.queue)];
+			const auto i = std::find(q.begin(), q.end(), &c);
+			if (i != q.end() && i + 1 != q.end()) if (const Mover &u = **(i + 1); u.top > 5 && this->PlaceIn(c, s.queue) - c.body - this->PlaceIn(u, s.queue) < CART_LOOKS) c.left = 0;
+		}
 		/* Into a driveway: not on a crossing, not from the middle lane, and not beside a depot or on rails. */
 		if ((c.left <= 0 || stuck) && lane && s.lane.index == 0 && !c.passes && !c.passed_by && c.old_lane < 0 && c.borrowed.empty() && c.Tail() > 1 && (this->lanes->Of(s.lane.edge)->rank <= 3 || stuck) && this->lanes->Of(s.lane.edge)->gates.empty()) {
 			c.speed = std::max(std::min(c.speed, 1.5), c.speed - ROAD_EASE * DT);
@@ -956,9 +971,10 @@ void Traffic::StepCars(Scene &scene)
 
 	int64_t people = 0;
 	for (const TownSpot &t : scene.place.towns) people += t.people;
-	const int64_t share = std::clamp(this->model_year - CARS_FROM, 0, CARS_ALL - CARS_FROM);
-	const int64_t want = std::min<int64_t>(people * share * this->cars_percent / (100ll * PEOPLE_FOR_CAR * (CARS_ALL - CARS_FROM)), CARS_MOST);
-	if (people <= 0 || int64_t(this->cars.size()) >= want) return;
+	const int64_t share = std::clamp(this->model_year - CARS_FROM, 0, CARS_ALL - CARS_FROM), old = std::clamp(CARTS_GONE - this->model_year, 0, CARTS_GONE - CARS_FROM);
+	const int64_t cars = people * share * this->cars_percent / (100ll * PEOPLE_FOR_CAR * (CARS_ALL - CARS_FROM));
+	const bool cart = carts < people * old * this->cars_percent / (100ll * PEOPLE_FOR_CART * (CARTS_GONE - CARS_FROM));
+	if (people <= 0 || int64_t(this->cars.size()) >= CARS_MOST || (!cart && int64_t(this->cars.size()) - carts >= cars)) return;
 	const uint32_t whose = this->random.Below(uint32_t(std::min<int64_t>(people, 1u << 30)));
 	const uint32_t turn = this->random.Below(62832);
 	const uint32_t far = this->random.Below(1000);
@@ -974,20 +990,21 @@ void Traffic::StepCars(Scene &scene)
 		if (!h.edge) return;
 		const Street &s = *this->lanes->Of(h.edge);
 		const Edge &e = this->lanes->Get(h.edge);
-		if (!s.cars || s.rank > 3 || !s.gates.empty() || e.On(h.s) != Bed::Ground || this->lanes->streets->works.contains(h.edge)) return;
+		if (!s.cars || s.rank > (cart ? 2 : 3) || !s.gates.empty() || e.On(h.s) != Bed::Ground || this->lanes->streets->works.contains(h.edge)) return;
 		Car c;
+		if (cart) c.body = CART_LONG;
 		Way w{h.edge, (e.path.Direction(h.s).Cross(p - e.path.At(h.s)) >= 0) == (this->lanes->Kerb() > 0)};
 		if (!this->lanes->LanesOf(w)) return;
 		const double at = this->lanes->OnEdge(w, h.s), begin = this->lanes->Begin(w), end = this->lanes->End(w);
 		if (at - c.body < begin + 1 || at > end - 6) return;
 		if (!this->MayJoin(c, Lane(w, 0), at)) return;
 		const uint32_t id = this->next_car++ & ~CAR;
-		c.key = id | CAR; c.look = uint8_t(look); c.left = int32_t(300 + trip) * 1000;
+		c.key = id | CAR; c.look = uint8_t(look); c.left = int32_t(300 + (cart ? trip / 2 : trip)) * 1000;
 		Strip lane;
 		lane.lane = Lane(w, 0); lane.from = begin; lane.end = end;
 		c.way.push_back(lane);
 		c.head = at - begin; c.shift = this->lanes->Kerb() * DRIVEWAY_CAR; c.entered = -1;
-		c.top = 13 + look % 8; c.pull = 14;
+		c.Made();
 		this->Register(this->cars[id] = c);
 		return;
 	}

@@ -117,6 +117,8 @@ void BankStep(Shape &s)
 	for (int i = 0; i < 26; i++) { const V3 at{r.In(.17, .48), r.Around(.42), 0}; const double q = r.In(.012, .026); s.Box(at - V3{q, q * 1.3, q}, at + V3{q, q * 1.3, q * .7}, Vary(Made(Surface::Stone, 0xC8BEAA, .95), r, .25), .005); }
 }
 
+constexpr double SPAN_X[] = {-.8, -.4, .4, .8}; ///< Wires of a telegraph line.
+
 const Paint Zinced = Made(Surface::Metal, 0xB9C0C4, .4);
 
 /** A band of steel with a wave in it. The road is at -x. */
@@ -160,6 +162,22 @@ void MakeFence(Shape &s, int index)
 				for (int i = 1; i <= 4; i++) { const double y = -2 + i, t = y / 2; const V3 b{.066, y, z - sag * (1 - t * t)}; s.Bar(a, b, .0055, .0055, 4, wire, false); a = b; }
 			}
 			for (int i = 0; i < 3; i++) { const double y = r.In(-1.7, 1.7); s.Box({.055, y - .012, .60}, {.078, y + .012, .66}, wire.Times(1.1)); }
+			break;
+		case piece::TRACK_POLE: {
+			const Paint pole = Made(Surface::Wood, 0x8A6B4E, .85), cap = Made(Surface::Glass, 0xDDEBE6, .2);
+			s.Bar({0, 0, -.5}, {0, 0, 6.9}, .13, .10, 10, pole);
+			for (const double z : {5.65, 6.2}) {
+				s.Box({-.95, -.16, z}, {.95, -.05, z + .11}, pole.Times(.9), .01);
+				for (const double x : SPAN_X) s.Bar({x, -.1, z + .1}, {x, -.1, z + .25}, .045, .03, 8, cap);
+			}
+			break;
+		}
+		case piece::TRACK_SPAN:
+			for (const double z : {5.8, 6.35}) for (const double x : SPAN_X) {
+				std::vector<V3> line;
+				for (int i = 0; i <= 8; i++) { const double t = i / 8.0; line.push_back({x, -20 + 40 * t, z - 3 * t * (1 - t)}); } // It hangs 0.75 m.
+				s.Tube(line, .011, .011, 4, Made(Surface::Metal, 0x4A4A4C, .6));
+			}
 			break;
 		case piece::FIELD_HEDGE: WildHedge(s); break;
 		case piece::WILD_VERGE: WildVerge(s); break;

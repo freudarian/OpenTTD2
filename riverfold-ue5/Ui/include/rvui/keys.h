@@ -16,7 +16,7 @@ namespace rvui {
 /** Everything that has a key. Kept by its word (see SpecOf), so the order may change. */
 enum class Deed : uint16_t {
 	/* The camera. */
-	Forward, Back, Left, Right, TurnLeft, TurnRight, Quicker, Nearer, Farther, Follow, Home, NorthUp,
+	Forward, Back, Left, Right, TurnLeft, TurnRight, Quicker, Nearer, Farther, Follow, Drive, Home, NorthUp,
 	KeepPlace1, KeepPlace2, KeepPlace3, KeepPlace4, GoPlace1, GoPlace2, GoPlace3, GoPlace4,
 	/* What is shown. */
 	Names, Glass, GlassTrees, GlassHouses, GlassIndustries, GlassStations, GlassBridges, GlassWires, Light, HideAll, Picture,

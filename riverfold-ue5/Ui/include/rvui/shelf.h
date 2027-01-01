@@ -24,6 +24,8 @@ std::string KeyOfTongue(const Shelf &shelf, uint32_t about); ///< What to keep i
 
 /** The number, among the built-in ones, of what is drawn for something of the rules: itself, or for something of an add-on the one that it is like. Every number of the rules goes through this before it becomes a number of the models. */
 int32_t DrawnAs(const rv::Catalog &goods, rv::Good kind, int32_t number);
+/** Which of the colours of a company a model of a vehicle wears. */
+rv::Livery LiveryOf(rv::Good kind, int32_t model);
 
 #ifdef __APPLE__
 constexpr bool ON_MAC = true;

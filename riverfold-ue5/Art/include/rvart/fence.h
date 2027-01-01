@@ -26,6 +26,21 @@ struct VergeArt {
 	SafeFunction<bool(double x, double y, double room)> taken; ///< Another road, a track, water, a building, a tree or a field's gate is less than `room` away. Empty: all is free.
 };
 std::vector<Placement> BuildVerge(const VergeArt &art);
+
+/** One side of a track outside towns and stations: a fence with gaps, tall grass, shrubs behind the fence, and a line of telegraph poles. */
+struct TrackSideArt {
+	SafeFunction<Frame(double s)> along; ///< The middle of the track, x to this side and y along it. The height does not matter.
+	double length = 0;
+	uint64_t seed = 0;
+	Clime clime = Clime::Mild;
+	bool dry = true;                     ///< Only for Hot, as in WorksArt.
+	bool near = true;                    ///< With grass, which nobody sees from afar.
+	SafeFunction<bool(double s)> poles;  ///< The line of poles is at this side there. Empty: no poles.
+	SafeFunction<double(double x, double y)> ground;
+	SafeFunction<bool(double x, double y, double room)> taken; ///< As in VergeArt.
+	SafeFunction<bool(double x, double y)> fenced; ///< The fence of a field is there already.
+};
+std::vector<Placement> BuildTrackSide(const TrackSideArt &art);
 /** What grows and stands between the fields that M_Land paints, in one square of the land: hedges, low walls and wild strips. Squares beside each other fit together. */
 struct FieldEdgeArt {
 	double x = 0, y = 0, size = 128;     ///< Its corner, a multiple of 8 m, as its size.

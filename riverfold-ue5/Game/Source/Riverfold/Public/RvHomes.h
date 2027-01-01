@@ -120,9 +120,12 @@ std::vector<rv::art::SignalPlace> RvSignalPlaces(const rv::Network& Net, const r
 bool RvFitBridge(const rv::Terrain& Land, const FRvMoment& Now, rv::art::SignalBridge& Is, std::vector<rv::art::Placement>& Parts);
 inline rv::art::Frame GateOf(const rv::Yard& Y) { return FrameAt(Y.p, Y.in); }
 const rv::art::V3 CompanyColour{0.028, 0.136, 0.112};
-/** The colour of a company: the first one keeps the green of the game, the others get their own. */
-rv::art::V3 RvPaint(uint8 Company);
-FLinearColor RvPaintColour(uint8 Company);
+/** The first colour that a company has chosen, for everything or for one kind of vehicle. On any thread. Until the rules have said it, company 1 is green. */
+rv::art::V3 RvPaint(uint8 Company, rv::Livery Kind = rv::Livery::COUNT);
+FLinearColor RvPaintColour(uint8 Company); ///< For the screen.
+/** Takes the colours over from the rules: on their thread. */
+void RvTakePaints(const rv::Economy& Money);
+uint32 RvPaintTurn(); ///< Another number when a company has another colour: what stands still must be made again.
 /** Whether this piece is part of the simple shape of its square, far away. Off, see FRvRichness. To try it: -RvFarTowns, and -RvFarWorks for industries, stations, airports, docks and depots. */
 bool RvFar(int32 Piece);
 /** How near a piece must be: 0 and 1 always, 2 within about a kilometre, 3 close by. */
