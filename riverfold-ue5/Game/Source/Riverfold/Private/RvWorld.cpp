@@ -1451,7 +1451,12 @@ void ARvWorld::FollowNetwork()
 			LandRect Rect{INT32_MAX, INT32_MAX, INT32_MIN, INT32_MIN};
 			for (const Vec2& P : E.line) { Rect.x0 = FMath::Min(Rect.x0, int32(P.x) - 14); Rect.y0 = FMath::Min(Rect.y0, int32(P.y) - 14); Rect.x1 = FMath::Max(Rect.x1, int32(P.x) + 14); Rect.y1 = FMath::Max(Rect.y1, int32(P.y) + 14); }
 			/* The pillars of a bridge above it move aside, and two tunnels may get one opening together. */
-			for (uint32_t Id : Now->Near(Rect.x0, Rect.y0, Rect.x1, Rect.y1)) if (Id != i && Special(Now->GetEdge(Id))) HomeCells.FindOrAdd(LineCell(Middle(*Now->GetEdge(Id)))).Wanted++;
+			for (uint32_t Id : Now->Near(Rect.x0, Rect.y0, Rect.x1, Rect.y1)) if (const Edge* Of = Now->GetEdge(Id); Id != i && Special(Of))
+			{
+				HomeCells.FindOrAdd(LineCell(Middle(*Of))).Wanted++;
+				/* So do those of a junction of roads on a bridge, which are drawn with the road. */
+				if (Of->kind == Kind::Road) for (const Vec2& P : {Of->line.front(), Of->line.back()}) if (P.x > Rect.x0 - 20 && P.x < Rect.x1 + 20 && P.y > Rect.y0 - 20 && P.y < Rect.y1 + 20) Cell(P);
+			}
 			auto Deep = [](const Edge* Of) { return Of && std::find(Of->bridge.begin(), Of->bridge.end(), uint8(Bed::Tunnel)) != Of->bridge.end(); };
 			if (Deep(A) || Deep(B)) Touch(0, Rect);
 		}

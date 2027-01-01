@@ -575,8 +575,9 @@ static void OnDecks()
 		return Vec2{};
 	};
 	const Vec2 street = pair("a street", Kind::Road, {0, 0}, {60, -190}, 10), rail = pair("a switch", Kind::Track, {-150, 0}, {190, -60}, 10), cross = pair("a crossing", Kind::Track, {60, -190}, {-60, 190}, 10);
+	for (const Vec2 p : {street, rail}) Check(std::any_of(w.Net()->nodes.begin(), w.Net()->nodes.end(), [&](const auto &n) { return n && n->edges.size() > 2 && (n->p.XY() - p).Length() < 200; }), "decks: the second line joins the first");
 	Shot(save, "46-deck-street", street, 60, 75, -32, "clean", "a street that splits on a bridge, from above: one surface with its lines and pavements" + walls);
-	Shot(save, "46-deck-street-below", street, 35, 26, 20, "clean", "the same junction from below: walls and an underside without holes, and the three bridges begin right behind it");
+	Shot(save, "46-deck-street-below", street, 35, 26, 20, "clean", "the same junction from below: walls, an underside without holes and square pillars that stand in the ground, and the three bridges begin right behind it");
 	Shot(save, "46-deck-switch", rail + Vec2{-90, 0}, 30, 60, -30, "clean", "a track that splits on a bridge: one wide deck that becomes two" + walls);
 	Shot(save, "46-deck-cross", cross, 50, 50, -34, "clean", "two tracks that cross on a bridge: both go through" + walls);
 	Keep(save, w);
