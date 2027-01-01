@@ -603,7 +603,8 @@ struct Layer {
 	int Crosses(size_t from) const
 	{
 		std::set<uint32_t> met;
-		if (from < this->plans.size()) for (size_t i = from; i < this->plans.size(); i++) for (const Vec3 &p : this->plans[i].line) {
+		if (from >= this->plans.size() || this->plans[from].line.empty() || this->plans.back().line.empty()) return 0; // A piece that was refused at once has no line.
+		for (size_t i = from; i < this->plans.size(); i++) for (const Vec3 &p : this->plans[i].line) {
 			if (std::min((p.XY() - this->plans[from].line.front().XY()).Length(), (p.XY() - this->plans.back().line.back().XY()).Length()) < 60) continue;
 			for (uint32_t id : this->net->Near(p.x - 5, p.y - 5, p.x + 5, p.y + 5)) if (const Edge *e = this->net->GetEdge(id); e && e->kind == Kind::Track && e->owner == this->around[0].company) if (const Hit h = NearestOf(*e, p.XY(), false); h.edge && h.distance < 4 && std::abs(e->Z(h.s) - p.z) < 1) met.insert(id);
 		}
