@@ -132,6 +132,7 @@ static void TestLine()
 	const RealTrain &t = w.Rail()->trains.at(id);
 	std::printf("  a year in %.0f ms; %s; earned %.0f, cost %.0f; %.1f km\n  %s\n", Now() - now, t.name.c_str(), double(t.earned + t.earned_before) / 100, double(t.cost + t.cost_before) / 100, t.travelled / 1000, Status(w, id).c_str());
 	Check(t.earned + t.earned_before > 0, "it earns money", double(t.earned + t.earned_before) / 100);
+	Check(!w.Stops()->Plan()->slabs.empty() && std::all_of(w.Stops()->Plan()->slabs.begin(), w.Stops()->Plan()->slabs.end(), [&](const auto &s) { return s.second.rig || s.second.year == w.Money()->Today().year - 1 || s.second.year == w.Money()->Today().year; }), "each platform knows the year in which it was built");
 	Check(w.Stops()->all.at(b.to).company == 1 && w.Money()->companies.at(1).id == 1, "both towns are served");
 	Check(static_cast<const Railway *>(w.Rail())->FactsOf(1, w.Money()->clock.day).vehicles == 1, "the company has a vehicle");
 
