@@ -1441,6 +1441,8 @@ std::vector<RoadSpot> World::SpotsOnRoad(const Network &roads, const Rival &r, V
 			const double s = e.Length() * (k + 0.5) / parts;
 			const double far = (e.path.At(s) - p).Length();
 			if (const double slope = (e.Z(std::min(e.Length(), s + 10)) - e.Z(std::max(0.0, s - 10))) / 20; std::abs(slope) > 0.04 || (works && works->site->Distance(e.path.At(s)) > tune::REACH_TRUCK - 30)) continue;
+			/* Where vehicles stop on both sides already, perhaps those of somebody else, no stop fits any more. */
+			if (!shed) { int taken = 0; for (auto &[no, b] : this->stations->Plan()->berths) if (b.edge == id && b.side && b.from < s + 12 && b.to > s - 12) taken |= b.side > 0 ? 1 : 2; if (taken == 3) continue; }
 			if (far < least || far > most || !OnGround(e, std::max(0.0, s - 12), std::min(e.Length(), s + 12))) continue;
 			/* In the middle of a large town there are houses along nearly every street. */
 			if (const Vec2 side = e.path.Direction(s).Left() * 18; shed && this->towns->buildings.At(e.path.At(s) + side, 7) && this->towns->buildings.At(e.path.At(s) - side, 7)) continue;
@@ -2032,7 +2034,8 @@ void World::Think(Rival &r)
 				const int64_t need = (r.price - me.cash + tune::LOAN_STEP - 1) / tune::LOAN_STEP * tune::LOAN_STEP;
 				if (!this->Act(r, EconomyCommand{Borrow{std::min(need, (this->economy->MostLoan() - me.loan) / tune::LOAN_STEP * tune::LOAN_STEP)}}).ok || me.cash < r.price) { if (++r.tries > 30) this->GiveUp(r, YEAR / 2); r.next += 300; return; }
 			}
-			r.tries = 0;
+			/* While it waited, somebody else may have built there. */
+			if (r.tries) { r.tries = 0; r.price = 0; r.stage = Stage::Checks; return; }
 			r.joined = false;
 			r.stage = whole || r.drafts.empty() ? Stage::First : Stage::Lays;
 			return;

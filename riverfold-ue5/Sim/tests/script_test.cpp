@@ -263,7 +263,7 @@ static void TestRival()
 
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0xa9849c3294f8695d;
+	static constexpr uint64_t EXPECTED = 0xb46b17a9e0bf124d;
 	World w(Game(21), Threads);
 	w.Do({1, EconomyCommand{ChangeSetting{Setting::Rivals, 1}}}, Threads);
 	w.Do({1, ScriptCommand{PutScript{Example("coal-baron.txt")}}}, Threads);

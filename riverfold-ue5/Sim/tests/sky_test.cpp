@@ -353,7 +353,7 @@ static uint64_t Flights(uint32_t seed, int steps, bool check)
 
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0x6e8d8db2282967b4;
+	static constexpr uint64_t EXPECTED = 0xf9c0e8999f4d6b09;
 	uint64_t flown = 0;
 	std::thread other([&] { flown = Flights(6, 6000, false); });
 	const uint64_t wild = Wilder(9, 40, false);
