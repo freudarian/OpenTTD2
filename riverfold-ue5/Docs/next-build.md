@@ -337,7 +337,7 @@ Off: `-RvNoShow`.
 
 ## Version 48, models
 
-Not built in Unreal. No change of saves or rules, no new sounds, 1713 pieces. **The materials and all assets again**: all vehicles have a place for the second colour, and M_Art, M_ArtGlass and M_ArtOwn read two colours from one tint. With only one of the two made again, vehicles have wrong colours.
+Not built in Unreal. No change of saves or rules, no new sounds, 1726 pieces. **The materials and all assets again**: all vehicles have a place for the second colour, and M_Art, M_ArtGlass and M_ArtOwn read two colours from one tint. With only one of the two made again, vehicles have wrong colours.
 
 | New | To look at |
 |---|---|
@@ -348,6 +348,7 @@ Not built in Unreal. No change of saves or rules, no new sounds, 1713 pieces. **
 | Models of 26 aircraft (17 to 42 of `Plane`), and two airports: `Field::Commuter` (7) and `Field::Hub` (8), with the choices AirportCommuter and AirportVast. New files with a wrapper: `plane_new.cpp`, `plane_table.cpp`. Nothing shows them until the rules know these numbers | Pictures `riverfold-art/unreal-aircraft/`. Rotors, propellers and the tilting rotors of the Hummingbird turn; each stands on its wheels at the gate; lights at night |
 | Models of 18 road vehicles (28 to 45 of `Road`), wrapper `ArtRoadNew.cpp` | `riverfold-art/unreal-vehicles/new-road-vehicles.png`. Two bodies stay together in a bend (Silkworm, trucks with a trailer, trams); wheels turn |
 | Models of 11 ships (17 to 27 of `Boat`), wrapper `ArtShipNew.cpp` | `riverfold-art/unreal-vehicles/new-ships.png`. The Flying fish rises on its foils when it leaves and lies down in the harbour; cylinders of the Marlin and sails of the Bowhead turn at sea and stand still at a dock; gangways at the Petrel, Kittiwake and Flying fish |
+| Models of 13 trains and wagons (64 to 76 of `Car`), wrapper `ArtTrainNew.cpp`. Primrose and Clover are sold as two coaches, as Breeze | `riverfold-art/unreal-vehicles/new-trains.png`. Of two Primroses only the one behind reaches the wire; doors open at a platform; the Quick hopper fills, and the Quick flat carries containers, wood and steel |
 
 ## Version 48, the animals of the pack before carts
 
