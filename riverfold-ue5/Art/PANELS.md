@@ -85,6 +85,10 @@ draw p at (button.x - p.x, button.y - p.y);  draw the icon, p.icon pixels, at (p
 
 `fonts/Nunito-Text.ttf` and `fonts/Nunito-Head.ttf` (bold): Nunito by The Nunito Project Authors, SIL Open Font License 1.1, see `fonts/OFL.txt`. It must stand in the credits, and the license goes along with the game. They are two fixed weights (600 and 800) of the original, because a font with a sliding weight shows its thinnest one in many programs. In Unreal, a `FSlateFontInfo` can take the path of the file, and `FCanvasTextItem` can draw with it (not tried).
 
+`fonts/Bevan.ttf`: the letters of the logo, for the signs of the main menu. Bevan by The Bevan Project Authors, the same license.
+
+`Skin::Sign`, `SignOver`, `SignDown`, `SignMain` and `SignMainOver` are those signs: green with a gold rim and round bites out of the corners. At least 52 units high, and the same by day and in the evening.
+
 ## Try a window without Unreal
 
 `tools/windows.py` draws windows with exactly these pictures: `Board(program, 3440, 1440)` with `window`, `button`, `text`, `icon`, `face`, `bar`, `graph` and so on. `tools/windows_sheet.py` makes the sheet with the style and is an example for each part. Both need `rvart_panels` from CMake, and Pillow.

@@ -193,7 +193,8 @@ void ARvPlayer::Play(float Delta)
 	const bool bMouse = !HeldAt && PC->GetMousePosition(X, Y);
 	const FVector2D Now(X, Y), Screen(FVector2D(GEngine->GameViewport->Viewport->GetSizeXY()));
 	bOverBar = false;
-	if (!bHidden && UiOver < 0) for (int32 i = 1; i < RvTools; i++) // Not through a window that lies over them.
+	const bool bStart = World->Evening->Now.bMenu; // Its land is only a picture.
+	if (!bHidden && !bStart && UiOver < 0) for (int32 i = 1; i < RvTools; i++) // Not through a window that lies over them.
 	{
 		if (!bMouse || !BarButton(i, Screen).IsInside(Now)) continue;
 		bOverBar = true;
@@ -205,7 +206,7 @@ void ARvPlayer::Play(float Delta)
 	/* The map window lies above the names and the other windows. */
 	const int32 Turned = int32(Hit(EKeys::MouseScrollUp)) - int32(Hit(EKeys::MouseScrollDown));
 	const bool bOnMap = (bMouse && OverConsole(Now, Turned)) || MapMouse(bMouse, Now, Hit(EKeys::LeftMouseButton), Down(EKeys::LeftMouseButton), Turned);
-	bOverBar |= bOnMap;
+	bOverBar |= bOnMap || bStart;
 	/* A bar in a window that is pulled along with the mouse. What costs something waits until it is let go. */
 	DoLater();
 	if (UiSlid && (bUiSlidLast || UiSlid->Act.commands.empty())) { const FUiAct Copy = *UiSlid; UiSlid.Reset(); rvui::Given Given; Given.number = UiSlideNumber; DoClick(Copy, Given); }
@@ -1866,9 +1867,11 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 	UFont* Font = GEngine->GetMediumFont();
 	const FVector2D Screen(Canvas->ClipX, Canvas->ClipY);
 	const float Unit = FMath::Min(Screen.Y / 1080, Screen.X / 1420);
+	const bool bStart = P.World->Evening->Now.bMenu; // No bars there, only what the game has to say.
 	const FBox2D First = ARvPlayer::BarButton(RvOldTools() ? int32(RvRaise) : int32(RvTrain), Screen), Last = ARvPlayer::BarButton(RvTools - 1, Screen);
-	Ledge(First.Min.X, First.Min.Y, Last.Max.X - First.Min.X, Unit, 1);
+	if (!bStart)
 	{
+		Ledge(First.Min.X, First.Min.Y, Last.Max.X - First.Min.X, Unit, 1);
 		/* One bar for each kind of transport, as a small window that stays open while the player builds. */
 		static const art::Scene BarScenes[] = {art::Scene::Rails, art::Scene::Ways, art::Scene::Streets, art::Scene::Water, art::Scene::Air, art::Scene::Land};
 		const std::vector<rvui::BarLook>& All = rvui::Bars();
@@ -1882,7 +1885,7 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 		for (int32 i = 0; i < Count; i++, Bx += Step)
 			SceneButton(const_cast<ARvPlayer*>(&P), int32(BarScenes[i]), FMath::Max(0, RvIconNumber(All[i].icon)), RvSay(UTF8_TO_TCHAR(All[i].name)) + TEXT(": ") + RvSay(UTF8_TO_TCHAR(All[i].tip)), Bx, By, Unit, false, P.Bench.bar.window == All[i].bar, true, ERvAct::Bar, i);
 	}
-	for (int32 i = 1; i < RvTools; i++)
+	for (int32 i = 1; i < RvTools && !bStart; i++)
 	{
 		const FBox2D B = ARvPlayer::BarButton(i, Screen);
 		if (!B.bIsValid) continue;
@@ -1891,11 +1894,11 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 	}
 	const TCHAR* Hints[] = {TEXT(""), TEXT("Hold the left mouse button. Ctrl + wheel: size"), TEXT("Hold the left mouse button. Ctrl + wheel: size"), TEXT("Hold the left mouse button. Ctrl + wheel: size"), TEXT("Hold the left mouse button. Ctrl + wheel: size"),
 		TEXT("Click where the road starts, then click on. Right click: ready"), TEXT("Click where the track starts, then click on. Right click: ready"), TEXT("Point at your track, or at open land, and click"), TEXT("Click on the end of a track"), TEXT("Click beside a track, or pull along it for a row"), P.World->Now().Map ? TEXT("Click on a train or a depot, or choose one in the list") : TEXT("Click on a track to put your train there"), TEXT("Click on a road, a track, a platform, a depot or a house")};
-	FString Text = P.MessageTime > 0 ? P.Message : FString(Hints[P.Tool]);
+	FString Text = P.MessageTime > 0 ? P.Message : bStart ? FString() : FString(Hints[P.Tool]);
 	if (Text.IsEmpty()) return;
 	float W = 0, H = 0;
 	GetTextSize(Text, W, H, Font, S * 1.1f);
-	const float X = (Canvas->ClipX - W) / 2, Y = Canvas->ClipY - 112 * S;
+	const float X = (Canvas->ClipX - W) / 2, Y = Canvas->ClipY - (bStart ? 8 : 112) * S - (bStart ? H : 0);
 	if (P.MessageTime > 0 && P.MessageFace)
 	{
 		/* The manager who does not want it, with the name of the company below the words. */
@@ -1965,8 +1968,10 @@ void ARvHud::DrawOpening(const ARvPlayer& P, float S)
 	Was = Now;
 	if (bHere && Seen <= 0.5) { Done = 0; Began = Now; Tip++; }
 	Seen = FMath::Clamp(Seen + Past * (bHere ? 4.0 : -0.9), 0.0, 1.0);
-	if (!bHere && (P.bTest || P.bKeys || P.World->Evening->IsPosing())) Seen = 0; // Never over a picture of a check, or of a saved game.
-	if (Seen <= 0) return;
+	if (!bHere && (P.bTest || P.bKeys || P.World->Evening->IsPosing())) Seen = Covered = 0; // Never over a picture of a check, or of a saved game.
+	if (Seen <= 0 && Covered <= 0) return;
+	Covered = float(Seen); // The last time it is 0 here, with only the logo: from the next picture on the menu draws that.
+	const bool bLeads = !bHere && P.bMenu && LogoAt.bIsValid;
 	/* One ride for both halves. The train glides, and never goes back. */
 	const double Aim = bMakes ? FMath::Clamp(Evening.Done, 0.0, 1.0) / 2 : P.bLoading ? 0.5 + P.Loaded / 2 : 1.0;
 	Done += FMath::Max(0.0, Aim - Done) * (1 - FMath::Exp(-3 * Past));
@@ -1980,6 +1985,14 @@ void ARvHud::DrawOpening(const ARvPlayer& P, float S)
 		const float X = float(Each.x) * S, Y = float(Each.y) * S, W = float(Each.w) * S, H = float(Each.h) * S;
 		if (!*Each.picture) { DrawRect(Ridden, X, Y, W, H); continue; }
 		UTexture2D* Picture = Choice(Each.picture, bComes, int32(W));
+		if (Picture && bLeads && !FCStringAnsi::Strcmp(Each.picture, "riverfold-logo"))
+		{
+			/* It glides to its place in the menu. */
+			const double Way = FMath::SmoothStep(0.0, 1.0, 1 - Seen);
+			const FVector2D A = FMath::Lerp(FVector2D(X, Y), LogoAt.Min, Way), B = FMath::Lerp(FVector2D(X + W, Y + H), LogoAt.Max, Way);
+			DrawTexture(Picture, A.X, A.Y, B.X - A.X, B.Y - A.Y, 0, 0, 1, 1, FLinearColor::White, BLEND_Translucent);
+			continue;
+		}
 		if (Picture) DrawTexture(Picture, X, Y, W, H, 0, 0, 1, 1, FLinearColor(1, 1, 1, Alpha * float(Each.alpha)), BLEND_Translucent);
 		else if (Each.w > 2000) DrawRect(Sky, 0, 0, Canvas->ClipX, Canvas->ClipY);
 	}
@@ -2023,32 +2036,38 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 		WriteText(Way, Pale, (Canvas->ClipX - Tw) / 2, 21 * S, GEngine->GetMediumFont(), S);
 	}
 	if (P->bHidden || bAlone) { P->UiActs.clear(); P->UiNeeds.clear(); P->UiNeedsOn.clear(); P->UiSpots.Reset(); P->UiOver = -1; return; } // Only the land.
-	DrawNames(*P, S);
-	DrawFloats(*P, S);
-	if (!P->HasHand() && (P->Tool == RvDrawRoad || P->Tool == RvDrawTrack)) for (const rvui::Mark& M : P->Tip.marks) DrawMark(*P, M, S);
-	DrawPointed(*P, S);
-	if (P->Tool >= RvRaise && P->Tool <= RvFlatten && P->bHasPoint) Ring(*P, P->Point, P->Radius, Warm, 2 * S, true);
-	if (P->Tool == RvDrawRoad || P->Tool == RvDrawTrack) DrawLine(*P, S);
-	if (P->Tool == RvStation || P->Tool == RvDepot || P->Tool == RvSignal) DrawRails(*P, S);
-	if (P->Tool == RvRemove && P->World->Now().Rails)
-		if (const auto D = P->World->Now().Rails->depots.find(P->Target.depot); D != P->World->Now().Rails->depots.end()) Ring(*P, FVector(D->second.p.x + D->second.in.x * 12, D->second.p.y + D->second.in.y * 12, D->second.p.z), 14, Red, 3 * S, true);
-	if (P->Tool == RvRemove && P->World->Now().Layout)
-		if (const auto L = P->World->Now().Layout->slabs.find(P->Target.platform); L != P->World->Now().Layout->slabs.end()) for (double s = 0; s <= L->second.Length(); s += 12) { const Vec3 At = L->second.At(s); Ring(*P, FVector(At.x, At.y, At.z), 4, Red, 2 * S, false); }
-	if (P->Tool == RvRemove && P->Target.house >= 0 && P->Target.house < int32(P->World->Now().Houses->size()))
+	/* Behind the main menu there is only the land: the bars of a game come with the game. */
+	const bool bStart = Evening.bMenu;
+	if (bStart) DrawStart(*P, S);
+	else
 	{
-		const House& H = (*P->World->Now().Houses)[P->Target.house];
-		Ring(*P, FVector(H.p.x, H.p.y, H.p.z), 9, Red, 3 * S, true);
+		DrawNames(*P, S);
+		DrawFloats(*P, S);
+		if (!P->HasHand() && (P->Tool == RvDrawRoad || P->Tool == RvDrawTrack)) for (const rvui::Mark& M : P->Tip.marks) DrawMark(*P, M, S);
+		DrawPointed(*P, S);
+		if (P->Tool >= RvRaise && P->Tool <= RvFlatten && P->bHasPoint) Ring(*P, P->Point, P->Radius, Warm, 2 * S, true);
+		if (P->Tool == RvDrawRoad || P->Tool == RvDrawTrack) DrawLine(*P, S);
+		if (P->Tool == RvStation || P->Tool == RvDepot || P->Tool == RvSignal) DrawRails(*P, S);
+		if (P->Tool == RvRemove && P->World->Now().Rails)
+			if (const auto D = P->World->Now().Rails->depots.find(P->Target.depot); D != P->World->Now().Rails->depots.end()) Ring(*P, FVector(D->second.p.x + D->second.in.x * 12, D->second.p.y + D->second.in.y * 12, D->second.p.z), 14, Red, 3 * S, true);
+		if (P->Tool == RvRemove && P->World->Now().Layout)
+			if (const auto L = P->World->Now().Layout->slabs.find(P->Target.platform); L != P->World->Now().Layout->slabs.end()) for (double s = 0; s <= L->second.Length(); s += 12) { const Vec3 At = L->second.At(s); Ring(*P, FVector(At.x, At.y, At.z), 4, Red, 2 * S, false); }
+		if (P->Tool == RvRemove && P->Target.house >= 0 && P->Target.house < int32(P->World->Now().Houses->size()))
+		{
+			const House& H = (*P->World->Now().Houses)[P->Target.house];
+			Ring(*P, FVector(H.p.x, H.p.y, H.p.z), 9, Red, 3 * S, true);
+		}
+		if (P->Tool == RvRemove && P->Target.building && P->World->Now().Homes)
+			if (const BuildingPtr H = P->World->Now().Homes->Find(P->Target.building, {P->Point.X, P->Point.Y})) Ring(*P, FVector(H->p.x, H->p.y, H->p.z), FMath::Max(H->width, H->depth) * 0.6, Red, 3 * S, true);
+		DrawFirst(*P, S);
+		if (P->World->Now().Map) DrawCompany(*P, S);
 	}
-	if (P->Tool == RvRemove && P->Target.building && P->World->Now().Homes)
-		if (const BuildingPtr H = P->World->Now().Homes->Find(P->Target.building, {P->Point.X, P->Point.Y})) Ring(*P, FVector(H->p.x, H->p.y, H->p.z), FMath::Max(H->width, H->depth) * 0.6, Red, 3 * S, true);
 	DrawBar(*P, S);
-	DrawFirst(*P, S);
-	if (P->World->Now().Map) DrawCompany(*P, S);
-	DrawTicker(*P, S);
+	if (!bStart || Evening.bSaving) DrawTicker(*P, S); else P->TickerBox = FBox2D(ForceInit);
 	if (P->Sheet) DrawSheet(*P, S);
-	DrawMenu(*P, S);
+	if (!bStart) DrawMenu(*P, S);
 	DrawUi(*P, S);
-	DrawFirstLight(*P, S);
+	if (!bStart) DrawFirstLight(*P, S);
 	DrawMusic(*P, S);
 	DrawCameras(*P, S);
 	DrawChart(*P, S);
@@ -2106,7 +2125,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 			const Song& T = Songs()[i];
 			WriteText(FString::Printf(TEXT("\"%s\" by %s, %s, %s"), UTF8_TO_TCHAR(T.title), UTF8_TO_TCHAR(T.maker), UTF8_TO_TCHAR(T.license), UTF8_TO_TCHAR(T.link)), Pale, X + 14 * S, My + (30 + i * 20) * S, Font, S);
 		}
-		WriteText(TEXT("Letters: Nunito by The Nunito Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts/nunito"), Pale, X + 14 * S, My + (36 + Tunes * 20) * S, Font, S);
+		WriteText(TEXT("Letters: Nunito by The Nunito Project Authors and Bevan by The Bevan Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts"), Pale, X + 14 * S, My + (36 + Tunes * 20) * S, Font, S);
 		WriteText(TEXT("Encryption between players: Monocypher by Loup Vaillant, Michael Savage and Fabio Scotoni, in the public domain (CC0 1.0), https://monocypher.org"), Pale, X + 14 * S, My + (56 + Tunes * 20) * S, Font, S);
 		WriteText(TEXT("Names of towns: a selection from GeoNames, https://www.geonames.org, CC BY 4.0, https://creativecommons.org/licenses/by/4.0"), Pale, X + 14 * S, My + (76 + Tunes * 20) * S, Font, S);
 		return;

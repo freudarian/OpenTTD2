@@ -390,13 +390,25 @@ Not built in Unreal. One new file, `UiOpening.cpp`; seven pictures `opening-*.pn
 
 To measure: a first start with and without this change takes as long. The picture of the landscape takes 20 MB of the graphics card.
 
+## Version 48, the main menu
+
+Not built in Unreal. No new files of the game, no assets. Another font inside the program (`bevan.inl`), and five new skins in the atlas. [opening.md](opening.md).
+
+| What | How to see it |
+| --- | --- |
+| Station signs with the logo above them | start the game: the logo glides up from the loading picture and gets smaller without a jump or a blink, the signs appear below it |
+| All situations | without saved games "New game" is the large sign; with one "Continue" with the company and the date; Escape in a game brings "Back to the game" and two signs to leave; as a guest "Leave this game" |
+| The strip with seven pictures | the words appear above a picture at the mouse; the language window opens over the menu and its picture is lit |
+| No bars, names or money behind the menu, also with "Saved games" open | a click on the land behind it does nothing. Closing the window brings the signs back |
+| Sizes | 3440 x 1440, 1920 x 1080 and 1280 x 720, with 100, 150 and 200 per cent: nothing is cut off, the logo gets smaller and then goes |
+
 ## Version 48, lessons and scenarios
 
 Not built in Unreal. New files `UiLessons.cpp` and `UiTales.cpp`; `SimTales.cpp` of the maps thread; five pictures `Tale*.png` for `Game/Content/Choices`, copied by `dev.sh`. [lessons.md](lessons.md), [scenarios.md](scenarios.md).
 
 | What | How to see it |
 | --- | --- |
-| "Scenarios" and "Lessons" in the main menu, which is two lines longer | nothing of the menu is cut off at 1280 x 720 |
+| "Scenarios" and "Lessons" in the main menu | they open, and closing them brings the menu back |
 | Six lessons | "Lessons", "Two trains on one track", "Begin this lesson": the camera stands above the track, one train drives, and the strip says "Click on Railway". Do what it says: after about four minutes both trains have passed each other. The pin in the strip goes to the light, and the arrow at the end to the list, where the lesson has a tick |
 | The light of a lesson stands on the land | "Your first railway": two places far apart, each with a gold ring when it is their turn |
 | A lesson from a game | F1, "Your first bus line", "Lesson": it asks before it leaves the game |

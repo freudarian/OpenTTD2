@@ -1,7 +1,12 @@
 // Riverfold: the layout and the drawing of windows: clicks, questions, contrast, scrolling, strange texts, a full atlas, and the time it takes.
 #include "look.h"
 #include "rvui/bars.h"
+#include "rvui/opening.h"
+#include "rv/language.h"
 #include <chrono>
+#include <fstream>
+#include <set>
+#include <sstream>
 
 namespace rvui {
 
@@ -128,6 +133,44 @@ static void TestQuestions()
 	}
 }
 
+/** The main menu in all its situations and both languages: every button is there once, can be clicked, and has its whole text. */
+static void TestStart()
+{
+	Atlas atlas;
+	rv::Language dutch;
+	std::stringstream all; all << std::ifstream(DUTCH, std::ios::binary).rdbuf();
+	std::vector<rv::Language::Problem> problems;
+	Check(dutch.Read(all.str(), problems), "the Dutch language");
+	for (int n = 0; n < 8; n++) {
+		const int state = n % 4; // 0: for the first time, 1: with a saved game, 2: a game has begun, 3: in the game of somebody else.
+		StartMenu menu;
+		menu.can_continue = state > 0; menu.can_go_back = state > 1; menu.guest = state == 3;
+		if (state == 1) { menu.company = "Northam Railway and Shipping Company of the North"; menu.date = "28 september 1950"; }
+		menu.open = {Start::Languages};
+		PageLook look;
+		if (n >= 4) look.say = [&](const std::string &text) { return dutch.Say(text); };
+		look.tall = 0;
+		const double least = StartPage(menu, look, atlas).high;
+		look.tall = 700;
+		Page page = StartPage(menu, look, atlas);
+		std::set<Start> want = {Start::New, Start::Saves, Start::Together, Start::Tales, Start::Lessons, Start::Scores, Start::Finds, Start::Choices, Start::Languages, Start::Help, Start::Credits, Start::SaveAndQuit}, has;
+		if (state == 1) want.insert(Start::Continue);
+		if (state > 1) want.insert({Start::Back, state == 2 ? Start::Quit : Start::Leave});
+		std::string bad = Crooked(page, nullptr);
+		const std::vector<Hit> hits = page.hits;
+		for (const Hit &h : hits) if (h.what == Hit::What::Give) {
+			if (!has.insert(Start(h.give)).second) bad = "twice: " + std::to_string(h.give);
+			look.hover = page.At(h.x + h.w / 2, h.y + h.h / 2);
+			if (look.hover < 0 || page.hits[size_t(look.hover)].give != h.give) bad = "covered: " + std::to_string(h.give);
+			page = StartPage(menu, look, atlas);
+			for (const Element &i : page.items) if (i.text.ends_with("...") && !i.text.starts_with("Northam")) bad = "cut: " + i.text;
+			if (bad.empty()) bad = Crooked(page, nullptr);
+		}
+		if (!bad.empty()) std::printf("     %d: %s\n", n, bad.c_str());
+		Check(bad.empty() && has == want && least <= 501 && page.high == 700, "the main menu has all its signs, and room with twice as large letters", double(has.size()));
+	}
+}
+
 /** WCAG asks 4.5 for texts. Texts for what can't be done now may have less, but here they must be read too. */
 static void TestContrast()
 {
@@ -227,6 +270,7 @@ int main(int, char **argv)
 	if (part.empty() || part == "questions") TestQuestions();
 	if (part.empty() || part == "contrast") TestContrast();
 	if (part.empty() || part == "atlas") TestAtlas();
+	if (part.empty() || part == "start") TestStart();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
 }

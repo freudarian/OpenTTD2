@@ -33,12 +33,12 @@ Element &Pen::Add(K kind, double x, double y, double w, double h)
 }
 void Pen::Skin(rv::art::Skin skin, double x, double y, double w, double h, int32_t paint) { Element &i = this->Add(K::Skin, x, y, w, h); i.skin = skin; i.paint = paint; if (skin == rv::art::Skin::RowOver) i.alpha = .6f; }
 void Pen::Rule(double x, double y, double w, double h, Ink ink, int32_t paint) { Element &i = this->Add(K::Rule, x, y, w, h); i.ink = ink; i.paint = paint; }
-double Pen::Text(const std::string &text, double x, double middle, double size, Ink ink, bool head, char side, int32_t paint)
+double Pen::Text(const std::string &text, double x, double middle, double size, Ink ink, int head, char side, int32_t paint)
 {
 	const double wide = this->Wide(text, size, head);
 	if (text.empty()) return 0;
 	Element &i = this->Add(K::Text, side == 'r' ? x - wide : side == 'm' ? x - wide / 2 : x, middle, wide, size);
-	i.text = text; i.ink = ink; i.head = head; i.paint = paint;
+	i.text = text; i.ink = ink; i.head = uint8_t(head); i.paint = paint;
 	return wide;
 }
 void Pen::Icon(const char *name, double x, double y, double size, const char *badge, double alpha, int32_t paint)
@@ -50,7 +50,7 @@ void Pen::Icon(const char *name, double x, double y, double size, const char *ba
 void Pen::Glyph(rv::art::Glyph glyph, double x, double y, double size, Ink ink) { Element &i = this->Add(K::Glyph, x, y, size, size); i.glyph = glyph; i.ink = ink; }
 
 /** A text that does not fit ends with dots. Never in the middle of a letter. */
-std::string Pen::Cut(const std::string &text, double wide, double size, bool head)
+std::string Pen::Cut(const std::string &text, double wide, double size, int head)
 {
 	if (this->Wide(text, size, head) <= wide) return text;
 	/* The longest beginning that fits. */
@@ -62,7 +62,7 @@ std::string Pen::Cut(const std::string &text, double wide, double size, bool hea
 	while (!out.empty() && (out.back() == ' ' || out.back() == ',' || out.back() == '.')) out.pop_back();
 	return out.empty() ? "" : out + "...";
 }
-std::vector<std::string> Pen::Wrap(const std::string &text, double wide, double size, bool head)
+std::vector<std::string> Pen::Wrap(const std::string &text, double wide, double size, int head)
 {
 	std::vector<std::string> out;
 	std::string line;

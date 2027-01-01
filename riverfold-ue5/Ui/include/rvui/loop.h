@@ -108,6 +108,8 @@ public:
 	struct Menu {
 		bool can_continue = false;         ///< There is a saved game.
 		std::string newest;                ///< Its name.
+		std::string company;               ///< Of that game, and
+		int32_t day = 0;                   ///< its calendar: DateOf(). 0: not known.
 		bool at_once = false;              ///< It lies behind the menu already.
 		bool can_go_back = false;          ///< A game has begun behind the menu.
 		bool can_save = false;             ///< It is the player's own.
