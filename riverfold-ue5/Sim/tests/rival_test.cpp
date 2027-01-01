@@ -586,7 +586,7 @@ static void TestCopies(uint32_t seed, int nature)
 }
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0xa4c2d5c62a16b5d3;
+	static constexpr uint64_t EXPECTED = 0x2dc8c0c1bf4e9bdb;
 	const uint64_t now = Contest(5, 3, 4, false);
 	std::printf("  0x%016llx\n", (unsigned long long)now);
 	Check(now == EXPECTED, "a game with rivals is the same as on other computers");

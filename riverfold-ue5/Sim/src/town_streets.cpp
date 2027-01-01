@@ -167,6 +167,8 @@ bool PlanStreet(const TownLand &w, TownData &town, double reach, Plan &out)
 		d.straight = regular;
 		/* The kind of street that a player wished for here. */
 		for (const District &wish : w.districts) if (wish.road && wish.Has((a + b) * 0.5)) d.road = SpecOf(RoadKind(wish.road - 1)).from <= w.year ? RoadKind(wish.road - 1) : RoadKind::Street;
+		/* Side streets in the desert are narrow. What goes on from a wider one stays as wide. */
+		if (town.lay == TownLay::Desert && d.road == RoadKind::Street && !(ahead && e.road == RoadKind::Street)) d.road = RoadKind::Lane;
 		if (!regular && !ahead) { Vec2 out_way = Way(Atan2(way.y, way.x) + wobble * (town.lay == TownLay::Toy ? 1.5 : 0.5)); d.has_dir = true; d.dx = Mm(a.x + out_way.x * 40); d.dy = Mm(a.y + out_way.y * 40); }
 		/* In the toy world a street that goes on winds as well. */
 		if (ahead && town.lay == TownLay::Toy) { const Vec2 on = w.net.GetEdge(w.net.GetNode(node)->edges[0])->Away(node) * -1; d.has_dir = true; d.dx = Mm(a.x + on.x * 40); d.dy = Mm(a.y + on.y * 40); }

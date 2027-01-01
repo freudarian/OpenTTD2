@@ -189,6 +189,7 @@ constexpr double HALL_STAIRS = 14.5;       ///< Then a bridge over the tracks le
 double ReachOf(StopKind kind);
 double ReachOf(const Berth &berth);       ///< Large docks serve a wider area.
 bool Carries(StopKind kind, Cargo cargo);  ///< People don't wait at a truck stop, and coal not at a bus stop.
+inline StopKind KerbFor(Cargo load) { return Carries(StopKind::Bus, load) ? StopKind::Bus : StopKind::Truck; } ///< Where a road vehicle with this load halts. Letters come from the houses, like people.
 StationPlan PlanStation(const Place &place, const LayoutPtr &layout, uint8_t company, const StationDraft &draft, const Area &area, const Surroundings *around = nullptr); ///< Around: World::Around(), as for MakePlan.
 /** The same station somewhere else along the same track, or none. */
 struct StationSpot { bool found = false; StationDraft draft; StationPlan plan; double moved = 0; }; ///< Moved: metres along the track, below 0 from b towards a. Of an airport: from the place that was asked for.

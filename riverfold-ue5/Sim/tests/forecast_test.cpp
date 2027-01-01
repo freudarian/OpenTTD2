@@ -78,6 +78,12 @@ static void TestAlone()
 	if (ok) ok = all({{1, TrafficCommand{BuyRoad{bus[3], model}}}}, bus) && all({{1, TrafficCommand{SetOrders{bus[4], orders(bus[1], bus[2])}}}, {1, TrafficCommand{RunTrain{bus[4], true}}}}, bus);
 	Check(ok, "a road with two stops and a bus " + (ok ? "" : why));
 
+	/* Two stops in the middle of a long road: it can only turn round at the ends. */
+	std::vector<uint32_t> far_bus;
+	bool turns = ok && somewhere(Kind::Road, 1400, far_bus, [&](Vec2 a, Vec2 b, const Command &c) { return all({c, stop(a + Vec2{550, 5}), stop(b + Vec2{-550, 5}), {1, BuildRoads{{RoadTool::Yard, Mm(a.x + 300), Mm(a.y + 5), Rule::Auto}}}}, far_bus); });
+	if (turns) turns = all({{1, TrafficCommand{BuyRoad{far_bus[3], model}}}}, far_bus) && all({{1, TrafficCommand{SetOrders{far_bus[4], orders(far_bus[1], far_bus[2])}}}, {1, TrafficCommand{RunTrain{far_bus[4], true}}}}, far_bus);
+	Check(turns, "a long road with two stops in the middle " + (turns ? "" : why));
+
 	auto station = [](Vec2 p, Vec2 q) { StationDraft d; d.ax = Mm(p.x); d.ay = Mm(p.y); d.bx = Mm(q.x); d.by = Mm(q.y); d.join = JOIN_NONE; return Command{1, BuildStation{d}}; };
 	auto named = [](const char *name) { uint16_t i = 0; while (std::strcmp(TrainModels()[i].name, name)) i++; return i; };
 	const Vec2 far{130, 0};
@@ -97,6 +103,12 @@ static void TestAlone()
 		const double part = look.expected ? double(look.real) / look.expected : 0;
 		std::printf("  %s alone: %d s expected, %d s real. %s\n", kind == Kind::Track ? "train" : "bus", look.expected, look.real, look.advice.c_str());
 		Check(look.ok && look.vehicles == 1 && part > 0.8 && part < 1.4, "alone it needs about the time that is expected", part);
+	}
+	if (turns) {
+		for (int i = 0; i < 16000; i++) { w.Step(&parallel); w.changed.clear(); } // The time of a ride is an average of the last ones.
+		const LineLook look = LookAtLine(w, Kind::Road, w.Roads()->vehicles.at(far_bus[4]).list);
+		std::printf("  bus in the middle: %d s expected, %d s real. %s\n", look.expected, look.real, look.advice.c_str());
+		Check(look.ok && look.advice.find("it drives") != std::string::npos, "where it can only turn round far away, that is the advice");
 	}
 }
 

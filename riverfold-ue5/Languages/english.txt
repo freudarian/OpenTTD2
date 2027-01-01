@@ -1634,7 +1634,9 @@ en the next stop
 # to
 en No road leads from {1} to {2} any more.
 # to
-en From {1} to {2} takes {3} seconds, and {4} would be possible. Something is in the way.
+en From {1} to {2} takes {3} seconds, and {4} would be possible. Others hold it up: full streets, or too many vehicles for one stop.
+# to
+en From {1} to {2} it drives {3} m instead of {4}, because it finds no place to turn round before. At a stop with bays it turns at once.
 # to
 en A hill on this line is too steep for a full vehicle.
 # to
@@ -2302,7 +2304,7 @@ en It would have to turn around here. Trains only do that in stations and at the
 # to
 en It would have to turn around at the end of this track, but it is too long for that. Make the track longer, or the train shorter.
 # to
-en has no stop for people where this
+en has no stop for people and mail where this
 # to
 en has no stop for cargo where this
 # to
@@ -3277,6 +3279,8 @@ en Tram track
 en Footpath
 # to
 en Cycle path
+# to
+en Narrow lane
 # to
 en Plain track
 # to

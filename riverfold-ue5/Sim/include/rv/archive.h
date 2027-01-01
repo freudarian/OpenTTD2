@@ -18,7 +18,7 @@
 namespace rv {
 
 /** Goes up when a saved struct gets another field. New fields come at the end of Fields, with a.Since(SAVE_VERSION, s.field). See Docs/saving.md. */
-constexpr uint32_t SAVE_VERSION = 16;
+constexpr uint32_t SAVE_VERSION = 17;
 
 /** The numbers of an enum lie below this. Add-ons bring more kinds of some things: those come after COUNT, which itself is never one. */
 template <class E> uint64_t Beyond() { return uint64_t(E::COUNT); }

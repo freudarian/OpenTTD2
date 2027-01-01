@@ -169,3 +169,17 @@ Joris, 2027-01-01: ten trucks that need 16 years for their line are too expensiv
 A newcomer's line with ten of them from 1925, on two maps of 8 km: 980,000 and 850,000 for everything, 144,000 and 96,000 a year, so 7 and 9 years in place of 16 and 35. The Ox of 1930 needs about 5. Most of the price is the road with its land, bridges and stops, which no price of a truck changes. A gravel road at a third of the price would save about one year more.
 
 Rivals choose the strongest truck on sale, not the cheapest, so from 1930 on they buy the same as before.
+
+## The mail van and the tram of 1925
+
+Measured in version 45 with a newcomer's lines in a town, without rivals, on six maps of 8 km from 1925 to 1930 (the tram on five). Each in thousands:
+
+| | Price | A year | Earns a year, the first one | The same with six | Whole line built |
+| --- | --- | --- | --- | --- | --- |
+| Cricket, 22 people | 32 | 7 | 31 to 48 | | 352 to 441 |
+| Magpie, 26 bags, with the orders of the bus | 30 | 6 | 13 to 33 | 3 to 25 each | only the van: it uses the stops of the bus |
+| Hazel, 40 people | 72 | 8 | 79 to 100 | 42 to 71 each | 433 to 636 |
+
+So a van beside a bus pays for itself in one to two years, and in four in the smallest town, where six vans find too few letters and lose money. A tram pays for itself in one year, and a line with six of them, rails and all, in two and a half to four (without the upkeep of stops).
+
+Before 45 no mail van ever earned anything: it looked for a truck stop, and letters wait only where people wait.

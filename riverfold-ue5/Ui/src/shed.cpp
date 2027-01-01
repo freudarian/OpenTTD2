@@ -589,11 +589,12 @@ Sheet MakeShop(const World &w, const Ask &given)
 	static const char *const MORE[] = {"Since", "Reliable", "Pulls", "Power for cost", "Flies"};
 	const bool more_of = ask.sort >= 6 && ask.sort <= 10;
 	if (more_of) list.columns.push_back(Title(ask, ask.sort, MORE[ask.sort - 6], "12,000 km", true));
+	int shown = ask.Filter(SHOWN) - 1;
+	if (std::none_of(items.begin(), items.end(), [&](const Item &i) { return int(i.key) == shown; })) shown = -1; // Who asks for mail must not buy the bus from before by mistake.
 	/* Without a wish the order above, not that of the number of the column. */
 	Choose(items, ask, ask.sort >= 1 && ask.sort <= 10 && ask.down, list);
 	s.from = list.from;
-	int shown = ask.Filter(SHOWN) - 1;
-	if (shown < 0 || shown >= int(ModelsOf(kind)) || !all.Sells(ask.company, uint16_t(shown), year)) shown = items.empty() ? -1 : int(items[0].key);
+	if (shown < 0) shown = items.empty() ? -1 : int(items[0].key);
 	for (const Item &i : items) {
 		const uint16_t n = uint16_t(i.key);
 		const Model m = ModelOf(kind, n);
@@ -635,10 +636,11 @@ Sheet MakeShop(const World &w, const Ask &given)
 		if (m.power) facts.rows.push_back(Fact("Power", Say(Count(m.power) + " kW" + (m.pull ? ", pulls " + Count(m.pull) + " kN" : ""))));
 		if (m.tonnes) facts.rows.push_back(Fact("Weight", Number(m.tonnes, Measure::Tonnes)));
 		if (m.room) {
+			const Cargo load = cargo != NOTHING && m.Takes(cargo) ? cargo : m.load;
 			std::string takes;
-			for (int c = 0; c < CargosEnd(); c++) if (Cargo(c) != NOTHING && Cargo(c) != m.load && m.Takes(Cargo(c))) takes += (takes.empty() ? "" : ", ") + std::string(SpecOf(Cargo(c)).name);
-			Row r = Fact("Room", Say(CargoText(m.room, m.load) + (m.mail ? " and " + Count(m.mail) + " bags of mail" : "")));
-			r.cells[1].icon = IconOf(m.load);
+			for (int c = 0; c < CargosEnd(); c++) if (Cargo(c) != NOTHING && Cargo(c) != load && m.Takes(Cargo(c))) takes += (takes.empty() ? "" : ", ") + std::string(SpecOf(Cargo(c)).name);
+			Row r = Fact("Room", Say(CargoText(RoomOf(kind, n, load), load) + (m.mail ? " and " + Count(m.mail) + " bags of mail" : "")));
+			r.cells[1].icon = IconOf(load);
 			facts.rows.push_back(r);
 			if (!takes.empty()) facts.rows.push_back(Fact("Also for", Say(takes)));
 		}
