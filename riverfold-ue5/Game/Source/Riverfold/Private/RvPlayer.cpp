@@ -1390,7 +1390,7 @@ void ARvPlayer::RunTest(float Delta)
 	double At = TestTime;
 	int32 Part = 0;
 	while (Part < PARTS && At >= Long(Part)) At -= Long(Part++);
-	Frames.Add({float(TestTime), Ms, FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()), float(World->BrushMs), float(World->StreamMs), FMath::Min(Part, PARTS - 1)});
+	Frames.Add(RvFrameNow(TestTime, Ms, FMath::Min(Part, PARTS - 1), float(World->BrushMs), float(World->StreamMs)));
 	World->BrushMs = 0;
 	static TArray<double> Spent;
 	if (GRvTestSpent) for (int32 i = 0; i < Spent.Num(); i++) Frames.Last().Of[i] = float(Spent[i]);
@@ -1454,6 +1454,28 @@ void ARvPlayer::RunTest(float Delta)
 	TestTime += FMath::Min(Delta, 0.25f);
 }
 
+FRvFrame RvFrameNow(double Time, float Ms, int32 Part, float Brush, float Stream)
+{
+	return {float(Time), Ms, FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()), Brush, Stream, Part};
+}
+
+FString RvSpeeds(const TArray<FRvFrame>& Frames, int32 Part)
+{
+	TArray<float> Ms;
+	double Sum = 0, Gpu = 0, Game = 0, Render = 0;
+	int32 Slow = 0, Freeze = 0;
+	for (const FRvFrame& F : Frames)
+	{
+		if (Part >= 0 && F.Part != Part) continue;
+		Ms.Add(F.Ms); Sum += F.Ms; Gpu += F.Gpu; Game += F.Game; Render += F.Render;
+		Slow += F.Ms > 25; Freeze += F.Ms > 50;
+	}
+	if (Ms.IsEmpty()) return {};
+	Ms.Sort();
+	const int32 N = Ms.Num();
+	return FString::Printf(TEXT("%.0f | %.1f | %.1f | %.1f | %.1f | %d | %d | %.1f | %.1f | %.1f"), N * 1000 / Sum, Sum / N, Ms[N * 95 / 100], Ms[N * 99 / 100], Ms.Last(), Slow, Freeze, Gpu / N, Game / N, Render / N);
+}
+
 void ARvPlayer::FinishTest()
 {
 	if (Frames.IsEmpty()) return;
@@ -1464,22 +1486,10 @@ void ARvPlayer::FinishTest()
 	const FPlatformMemoryStats Memory = FPlatformMemory::GetStats();
 	FString Text = FString::Printf(TEXT("test %s, %d x %d, inner size %s%%, quality %d, Lumen %s, memory %.1f GB\n"), *TestName, Size.X, Size.Y, *Value(TEXT("r.ScreenPercentage")), int32(rvui::QualityOf(GRvTaste.display).value_or(rvui::Display::Level::Most)), ARvWorld::IsLumenOn() ? TEXT("on") : TEXT("off"), Memory.PeakUsedPhysical / 1e9);
 	Text += FString::Printf(TEXT("%d roads and tracks were built during the test\n"), TestBuilt);
-	Text += TEXT("part | fps | average ms | 95% | 99% | longest | over 25 ms | over 50 ms | GPU ms | game ms | render ms\n");
+	Text += FString(TEXT("part | ")) + RV_SPEEDS + TEXT("\n");
 	for (int32 p = -1; p < PARTS; p++)
 	{
-		TArray<float> Ms;
-		double Sum = 0, Gpu = 0, Game = 0, Render = 0;
-		int32 Slow = 0, Freeze = 0;
-		for (const FRvFrame& F : Frames)
-		{
-			if (p >= 0 && F.Part != p) continue;
-			Ms.Add(F.Ms); Sum += F.Ms; Gpu += F.Gpu; Game += F.Game; Render += F.Render;
-			Slow += F.Ms > 25; Freeze += F.Ms > 50;
-		}
-		if (Ms.IsEmpty()) continue;
-		Ms.Sort();
-		const int32 N = Ms.Num();
-		Text += FString::Printf(TEXT("%s | %.0f | %.1f | %.1f | %.1f | %.1f | %d | %d | %.1f | %.1f | %.1f\n"), p < 0 ? TEXT("all") : PartNames[p], N * 1000 / Sum, Sum / N, Ms[N * 95 / 100], Ms[N * 99 / 100], Ms.Last(), Slow, Freeze, Gpu / N, Game / N, Render / N);
+		if (const FString Row = RvSpeeds(Frames, p); Row.Len()) Text += FString(p < 0 ? TEXT("all") : PartNames[p]) + TEXT(" | ") + Row + TEXT("\n");
 	}
 	/* Which part of the game takes the time: in the average frame, and in the worst one. */
 	Text += TEXT("what the game does | average ms / longest ms\n");

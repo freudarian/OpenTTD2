@@ -326,15 +326,17 @@ Not built in Unreal yet. Join it only after 42. **All assets again** (`dev.sh as
 | Dust and dirt on walls and pavements 1.4 times as strong, stones and kerbs 14% darker (assets) | [near.md](near.md) | `look 42-worn` and `look 42-village` beside those of 42; and a city towards evening (`-RvHour=18`): it must not look dirty. Off with -RvNoWear and -RvNoStreetWear |
 | With a high sun the picture is a third of a stop darker and the shade gets that back from the sky, so that pavements and white walls keep their pattern | [look.md](look.md), "Noon in version 42" | `look 42-village` beside the old one: pavement in the sun about 200 of 255 (it was 216), the shade as before. To try: `-RvNoon=0` (as in 42) and `-RvNoon=0.6` |
 | More people in streets with doors, most near offices, and there fewer thick coats over the suits in winter | [near.md](near.md), "People who fit the place" | `look 42-offices`: fails with fewer than 15 people or 4 in suits within 60 m. To measure: a street between offices from 10 m with and without `-RvPeople=0`, because twice as many people are drawn there as in 42 |
-| A whole line before it is built: both ways are seen from far away, the window has the prices on its buttons ("Cheap: $...", "Flat: $...", "Build it for $..."), and "Cheap" is never dearer than "Flat" | [bars.md](bars.md), "A whole line from two clicks" | `look 42-whole-line`: waits for both ways and both prices. To measure: 20 seconds with the line on the land, and once with the mouse moving; with `-RvSlow` when it stays below 40 pictures a second |
+| A whole line before it is built: both ways are seen from far away, the window has the prices on its buttons ("Cheap: $...", "Flat: $...", "Build it for $..."), and "Cheap" is never dearer than "Flat" | [bars.md](bars.md), "A whole line from two clicks" | `look 42-whole-line`: waits for both ways and both prices. To measure: with `-RvHold=20`, and once with `-RvHoldMoves` too; with `-RvSlow` when it stays below 40 pictures a second |
 
-What the PC should look at, from the review of 43 (people and hedges are repaired since then):
+What the PC should look at, from the review of 43 (people and hedges are repaired since then). `-RvHold=N` lets each scene of `dev.sh look` stand for N seconds while the world goes on, and writes its speed into the report: pictures a second, average, 95%, 99% and the longest frame.
 
 - The line in the log about the deer of the pack stands before "loading is done", and there is no still picture at the first deer.
-- A street between offices from 10 m, with and without `-RvPeople=0`, at Low, Medium and High, for a minute: people far away go and come one by one, never a whole pavement at once. Near offices they are seen to about 90 to 130 m, elsewhere to 140 m. Posing them takes 2 to 3 times as long as in 42 (0.3 to 0.4 ms a frame in the cloud).
-- A city street with and without `-RvNoCityDust` at High.
+- A street between offices from 10 m (`dev.sh look 43-city -RvHold=60 -ResX=3440 -ResY=1440`), with and without `-RvPeople=0`, with `-RvQuality=0`, `1` and `2`: people far away go and come one by one, never a whole pavement at once. Near offices they are seen to about 90 to 130 m, elsewhere to 140 m. Posing them takes 2 to 3 times as long as in 42 (0.3 to 0.4 ms a frame in the cloud).
+- The same with and without `-RvNoCityDust` at High.
+- People who board: `look 41-boarding -RvHold=20`, with and without `-RvNoBoarding`.
 - A low flight over fields with and without `-RvNoHedges`, and at Low and Medium: where the hedges end, the painted strip begins to get wider (materials again).
-- 20 seconds with a long whole line shown, also while the mouse moves.
+- A long whole line: `look 42-whole-line -RvHold=20`, and once more with `-RvHoldMoves`, which lets a mouse go round over the land without the real one.
+- Midnight: `look 40-sea-low -RvHour=0` and `look 39-edge-large-low -RvHour=0` without a dark band at the horizon, and dark enough for a night; once at 21 and at 5 o'clock, where the mist changes its colour; and a street by night under a grey sky, not too dark ([look.md](look.md), "Midnight in 42").
 - `look 43`, and `look 42-village` with and without `-RvNoon=0`.
 - A town that passes 1,000 people: no long frame.
 

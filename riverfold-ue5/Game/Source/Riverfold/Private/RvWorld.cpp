@@ -918,12 +918,12 @@ double ARvWorld::SunStepFor(const FVector& Way) const
 }
 
 /** How thick the mist is, and its colour. It takes its light from the high blue air, so by day it was a dark blue band along the horizon. Now it is as pale as the sky just above it:
- * the difference between both in pictures of version 40, before the tones of the film. -RvDarkMist: as until then. */
-static void SetMist(UExponentialHeightFogComponent& Mist, const Weather& Sky, float Night)
+ * the difference between both in pictures of version 40, before the tones of the film. In the light of the moon the difference is the same (pictures of 42 at midnight), but not in the red light of a low sun. -RvDarkMist: as until then. */
+static void SetMist(UExponentialHeightFogComponent& Mist, const Weather& Sky, float Dusk)
 {
 	Mist.SetFogDensity(0.0009f * float(1 + 7 * Sky.mist + 2.5 * FMath::Max(Sky.rain, Sky.snow) + Sky.dust * 3));
 	static const bool bDark = FParse::Param(FCommandLine::Get(), TEXT("RvDarkMist"));
-	if (!bDark) Mist.SetSkyAtmosphereAmbientContributionColorScale(FMath::Lerp(FLinearColor(4.6f, 3.7f, 2.25f), FLinearColor::White, Night));
+	if (!bDark) Mist.SetSkyAtmosphereAmbientContributionColorScale(FMath::Lerp(FLinearColor(4.6f, 3.7f, 2.25f), FLinearColor::White, Dusk));
 }
 
 void ARvWorld::UpdateSky(float Delta)
@@ -1063,8 +1063,8 @@ void ARvWorld::UpdateSky(float Delta)
 	static float Clear = 0;
 	Clear = FMath::FInterpTo(Clear, bBuilding ? 1.f : 0.f, Delta, 3);
 	FPostProcessSettings& S = Grade->Settings;
-	/* The clouds themselves take most of the light away, so the eye must be able to follow. */
-	S.AutoExposureMinBrightness = FMath::Lerp(12.6f, 7.4f, Night) - 5 * Grey;
+	/* The clouds themselves take most of the light away, so the eye must be able to follow. Less by night: with 5 stops a few clouds made midnight over a dark sea look like day. */
+	S.AutoExposureMinBrightness = FMath::Lerp(12.6f - 5 * Grey, 7.4f - 2 * Grey, Night);
 	S.AutoExposureMaxBrightness = FMath::Lerp(14.2f, 9.4f, Night);
 	S.AutoExposureBias = FMath::Lerp(DayBias(), FMath::Lerp(-1.0f, 0.2f, Clear), Night) - 0.55f * Grey * (1 - Clear) - Noon;
 	S.WhiteTemp = FMath::Lerp(DayWarmth(), 7600.f, Night * (1 - Clear));
@@ -1088,7 +1088,7 @@ void ARvWorld::UpdateSky(float Delta)
 			Changed->SetScalarParameterValue(TEXT("StormClouds"), float(FMath::Clamp(FMath::Max(Sky.thunder, Sky.rain - 0.3), 0.0, 0.6)));
 		}
 	}
-	if (Mist) SetMist(*Mist, Sky, Night);
+	if (Mist) SetMist(*Mist, Sky, Night * float(FMath::SmoothStep(-0.14, -0.02, Light.sun.z))); // Until the moon has all its light: see Lux.
 
 	/* Wet streets, snow on the ground, lamps and windows. */
 	if (SkyValues)
