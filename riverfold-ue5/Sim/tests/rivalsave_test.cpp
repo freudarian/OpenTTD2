@@ -78,9 +78,9 @@ int main(int count, char **what)
 	using K = RivalLine::Kind;
 	auto number = [&](int i, int64_t otherwise) { return count > i ? std::atoll(what[i]) : otherwise; };
 	const std::string part = count > 1 ? what[1] : "";
-	if (part == "land") Play(7, 8, 25, int(Nature::Coachman) + 1, false, 16000, {{S::Lays, K::Coach}, {S::Buys, K::Truck}});
+	if (part == "land") Play(7, 8, 25, int(Nature::Coachman) + 1, false, 26000, {{S::Lays, K::Coach}, {S::Buys, K::Truck}});
 	else if (part == "water") Play(11, 8, 35, int(Nature::Skipper) + 1, true, 16000, {{S::Checks, K::Ship}, {S::First, K::Ship}, {S::Shed, K::Ship}, {S::Buys, K::Ship}});
-	else if (part == "mixed") Play(4, 8, 55, 0, true, 15000, {{S::Lays, K::Train}, {S::Shed, K::Train}, {S::First, K::Air}, {S::Buys, K::Air}});
+	else if (part == "mixed") Play(4, 8, 55, 0, true, 24000, {{S::Lays, K::Train}, {S::Shed, K::Train}, {S::First, K::Air}, {S::Buys, K::Air}});
 	else Play(uint32_t(number(1, 7)), int(number(2, 8)), int(number(3, 25)), int(number(4, 0)), number(5, 0) != 0, number(6, 30000), {});
 	std::printf("%d failures\n", failures);
 	return failures ? 1 : 0;
