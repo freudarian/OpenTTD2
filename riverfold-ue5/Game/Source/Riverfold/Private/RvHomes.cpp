@@ -582,6 +582,9 @@ void FBuilder::AddPark(const Building& B)
 	Put(art::piece::STREET_LAMP, B.p.x, B.p.y, B.turn, 1);
 }
 
+/** What stands on the line between two squares belongs to one of them. IsInside of Unreal says no for both: a street in the middle of a village had no lamps and no trees. */
+static bool Within(const FBox2D& Square, Vec2 P) { return P.x >= Square.Min.X && P.x < Square.Max.X && P.y >= Square.Min.Y && P.y < Square.Max.Y; }
+
 /** From a place to a rectangle, 0 inside it. */
 static double FromRect(Vec2 D, Vec2 Ahead, double Back, double Front, double Low, double High)
 {
@@ -908,7 +911,8 @@ void FBuilder::AddGreens(const FRvMoment& Now, const FBox2D& Square)
 			Art.year = Year; Art.clime = Clime; Art.dry = Clime != art::Clime::Hot || RvDryAt(Land, Best); Art.city = !bEdge && High * 3 > int32(Near.size()); Art.edge = bEdge; Art.folk = FolkAt(Best);
 			/* It looks at the street. */
 			Vec2 Way{FMath::Cos(double(I * 3 + J)), FMath::Sin(double(I * 3 + J))};
-			if (const Hit H = Net.Nearest(Best, 60, Kind::Road); const Edge* E = Net.GetEdge(H.edge)) if (const Vec2 To = E->At(H.s).XY() - Best; To.Length() > 1) Way = To.Unit();
+			Art.street = 60;
+			if (const Hit H = Net.Nearest(Best, 60, Kind::Road); const Edge* E = Net.GetEdge(H.edge)) if (const Vec2 To = E->At(H.s).XY() - Best; To.Length() > 1) { Way = To.Unit(); if (SpecOf(E->road).Paved()) Art.street = FMath::Max(0.0, H.distance - RulesOf(*E).side - R); }
 			Art.frame = FrameAt({Best.x, Best.y, Land.Height(Best.x, Best.y)}, Way);
 			const art::Frame At = Art.frame;
 			Art.ground = [this, At](double X, double Y) { const art::V3 Q = At.At({X, Y, 0}); return Land.Height(Q.x, Q.y) - At.o.z; };
@@ -993,7 +997,7 @@ void FBuilder::AddKerbsides(const FRvMoment& Now, const FBox2D& Square)
 		if (!E || E->kind != Kind::Road || E->Length() < 2 * ENDS + 10) continue;
 		const RoadSpec& Spec = SpecOf(E->road);
 		const Vec2 Mid = E->path.At(E->Length() / 2);
-		if (!Spec.Paved() || Spec.side < 1.8 || !Square.IsInside(FVector2D(Mid.x, Mid.y))) continue;
+		if (!Spec.Paved() || Spec.side < 1.8 || !Within(Square, Mid)) continue;
 		if (Homes->Near({Mid.x - 45, Mid.y - 45}, {Mid.x + 45, Mid.y + 45}).size() < 2) continue;
 		/* Bridges and tunnels have lamps of their own. */
 		if (std::any_of(E->bridge.begin(), E->bridge.end(), [](uint8 Bed) { return Bed != 0; }) || !E->leaves.empty()) continue;
@@ -1756,7 +1760,7 @@ void FBuilder::AddEntrances(const FRvMoment& Now, const FBox2D& Square)
 		for (const bool bAtB : {false, true})
 		{
 			const Node* N = Net.GetNode(bAtB ? E->b : E->a);
-			if (!N || !Square.IsInside(FVector2D(N->p.x, N->p.y))) continue;
+			if (!N || !Within(Square, N->p.XY())) continue;
 			bool bTown = false;
 			for (const uint32 Other : N->edges) if (const Edge* O = Net.GetEdge(Other); O && O->id != E->id && O->kind == Kind::Road && SpecOf(O->road).Paved()) bTown = true;
 			if (!bTown) continue;
@@ -1857,7 +1861,7 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 	/* Lighthouses, transmitters and objects of add-ons. Their lamps move, so those come with the vehicles. */
 	if (Now.Map) for (const Landmark* Mark : MarksIn(*Now.Map, Now.Lands.get(), {Wanted.Square.Min.X, Wanted.Square.Min.Y}, {Wanted.Square.Max.X, Wanted.Square.Max.Y}))
 	{
-		if (!Wanted.Square.IsInside(FVector2D(Mark->p.x, Mark->p.y))) continue; // On the edge it belongs to one of the two squares.
+		if (!Within(Wanted.Square, Mark->p)) continue;
 		const art::LandmarkArt Art = RvLandmarkOf(*Now.Map, *Mark, B.Land);
 		if (const int32 Own = RvOwnPiece(Good::Object, int32(Mark->kind))) { B.Add(RvOwnAt(Own, Art.frame, {1, 1, 1})); continue; }
 		art::WorksLook Look = art::BuildLandmark(Art);

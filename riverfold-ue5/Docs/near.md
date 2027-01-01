@@ -363,6 +363,13 @@ Since version 43 a town that passes 1000 or 4000 people changes its lawns on tha
 
 Picture: project file riverfold-art/unreal-life/streets-by-place.png.
 
+**After the real pictures of 43** (look-43-offices, look-43-village, look-43-city). Code only, no new assets, not built in Unreal when this was written:
+
+- A paved square now lies beside a street: less than `PLAZA_NEAR` (3 m) from its pavement, with a paved way to it and a hedge on the other three sides. Farther away a lawn stays a lawn with trees, flowers or a place to rest.
+- Street trees are never poplars any more: their leaves begin at the ground, before doors and shop windows.
+- The street in the middle of a village had no lamps, trees, baskets or benches. Its middle lay exactly on the line between two squares of 256 m, and `FBox2D::IsInside` says no for both. `Within` (RvHomes.cpp) gives it to one of them; the same for field entrances and landmarks. Look for streets without lamps in `look 43-village`.
+- The walled garden below a water tower in the desert, with its small house, belongs to the tower itself (`WaterGarden` in industry.cpp).
+
 ## Baskets on lamps, aerials on roofs (after version 42)
 
 Three new models, so all assets again: `Flower_Baskets`, `Roof_Aerial`, `Roof_Dish`. Only close by (`DetailOf` 3). Not built in Unreal.
