@@ -385,7 +385,7 @@ col = lerp(col, lerp(meadow, lerp(float3(0.075, 0.125, 0.026), float3(0.118, 0.1
 /* Towns of the desert stand on trodden sand with gravel, and only a river bank is green. Not in the rainforest: RvDryAt in RvHomes.cpp is the same rule for plants, and UpdateGrass leaves the blades out. */
 [branch] if (town > 0.01 && RvIs(World, 2) > 0.5)
 {
-	float dry = smoothstep(0.05, 0.40, town + (mid - 0.5) * 0.3) * (1 - smoothstep(0.0, 0.12, jungle - desert)) * (1 - smoothstep(0.35, 0.80, bank + (near1 - 0.5) * 0.3));
+	float dry = smoothstep(0.05, 0.40, town + (mid - 0.5) * 0.3) * (1 - smoothstep(0.0, 0.12, jungle - desert)) * (1 - smoothstep(0.55, 0.92, bank + (near1 - 0.5) * 0.2)); /* A strip of about 25 m along the water. */
 	float3 yard = lerp(float3(0.400, 0.295, 0.178), float3(0.480, 0.368, 0.232), mid) * (0.90 + 0.20 * near1);
 	yard = lerp(yard, float3(0.345, 0.298, 0.232), 0.7 * smoothstep(0.50, 0.62, RvFbm(P / 14 + 5)));
 	yard = lerp(yard, float3(0.215, 0.190, 0.090), 0.45 * smoothstep(0.58, 0.72, RvFbm(P / 23 + 60)));
@@ -982,7 +982,9 @@ int worn = int(Kind + 0.5) / 8;
 	[branch] if (near > 0 && abs(n.z) < 0.5)
 	{
 		float3 q = RvD(WP) * 0.01;
-		float city = (worn >> 17) * 0.25, wear = lerp((worn & 7) / 7.0, 1, 0.25 * city), up = q.z - (((worn >> 3) & 16383) / 8.0 - 1024), along = dot(q.xy, float2(-n.y, n.x)), painted = saturate(UV.x);
+		int dust = worn >> 17; bool desert = dust > 2; if (desert) dust -= 3;
+		float3 dirt = desert ? float3(0.10, 0.20, 0.36) : float3(1, 1, 1); /* In the desert it is sand: little of it, and yellow. As strong and grey as in the other worlds, white walls looked like old concrete (45). */
+		float city = dust * 0.25, wear = lerp((worn & 7) / 7.0, 1, 0.25 * city), up = q.z - (((worn >> 3) & 16383) / 8.0 - 1024), along = dot(q.xy, float2(-n.y, n.x)), painted = saturate(UV.x);
 		float2 w = float2(along, q.z);
 		float fine = RvNoise(w * 9), coarse = RvNoise(w * float2(1.7, 0.9) + 11);
 		float3 clean = col;
@@ -992,18 +994,18 @@ int worn = int(Kind + 0.5) / 8;
 		float flake = smoothstep(0.72, 0.78, RvNoise(w * 5 + 70) * 0.6 + RvNoise(w * 17) * 0.4) * smoothstep(0.55, 1, wear) * painted * saturate(near * 2 - 1);
 		col = lerp(col, float3(0.40, 0.35, 0.28) * (0.8 + 0.4 * fine), flake * 0.35);
 		/* Soot and dust in large patches, and thin lines where the rain runs down. */
-		col *= 1 - (0.20 + 0.20 * city) * wear * near * smoothstep(0.35, 0.75, RvNoise(w * float2(0.45, 0.30) + 90)) * (0.7 + 0.6 * fine);
-		col *= 1 - (0.24 + 0.20 * city) * wear * near * smoothstep(0.50 - 0.08 * city, 0.90 - 0.08 * city, RvNoise(float2(along * 5, q.z * 0.35))) * smoothstep(0.3, 0.7, coarse);
+		col *= 1 - dirt * (0.20 + 0.20 * city) * wear * near * smoothstep(0.35, 0.75, RvNoise(w * float2(0.45, 0.30) + 90)) * (0.7 + 0.6 * fine);
+		col *= 1 - dirt * (0.24 + 0.20 * city) * wear * near * smoothstep(0.50 - 0.08 * city, 0.90 - 0.08 * city, RvNoise(float2(along * 5, q.z * 0.35))) * smoothstep(0.3, 0.7, coarse);
 		/* The grain of plaster, brick and stone, from close by and not at Low and Medium: two samples side by side look like light on a rough wall. */
 		float grit = Grit * city * saturate(2 - away / 20) * saturate(12 / away);
 		[branch] if (grit > 0) col *= 1 + grit * (((RvNoise(w * 13) - RvNoise(w * 13 + float2(0.32, 0.36))) * 0.6 + (RvNoise(w * 34) - RvNoise(w * 34 + float2(0.45, 0.50))) * 0.4) * 0.62 + (RvNoise(w * 3.1 + float2(5, 0)) - 0.5) * 0.20);
 		/* Dust and splashes at the foot, with an uneven edge, and green where it stays damp. */
 		float foot = saturate(1 - max(up, 0) / ((0.22 + 0.75 * RvNoise(float2(along * 1.3, 5)) * (0.5 + 0.5 * wear)) * (1 + 0.4 * city))), damp = smoothstep(0.52, 0.80, RvNoise(float2(along * 0.4, 23)));
-		col = lerp(col, lerp(col * 0.45, float3(0.150, 0.120, 0.080), 0.5), saturate(foot * near * (0.40 + 0.45 * wear) * (0.65 + 0.7 * fine) * (1 + 1.2 * city)));
-		col *= 1 - 0.5 * min(city * 2.4, 1) * near * foot * foot; // In the sun of noon the brown alone was hardly seen on pale stone.
-		col = lerp(col, float3(0.085, 0.115, 0.040), foot * foot * damp * near * wear * (0.35 + 0.5 * fine));
+		col = lerp(col, desert ? lerp(col * 0.85, float3(0.400, 0.290, 0.170), 0.6) : lerp(col * 0.45, float3(0.150, 0.120, 0.080), 0.5), saturate(foot * near * (0.40 + 0.45 * wear) * (0.65 + 0.7 * fine) * (1 + 1.2 * city)));
+		col *= 1 - dirt * 0.5 * min(city * 2.4, 1) * near * foot * foot; // In the sun of noon the brown alone was hardly seen on pale stone.
+		col = lerp(col, float3(0.085, 0.115, 0.040), foot * foot * damp * near * wear * (0.35 + 0.5 * fine) * (desert ? 0 : 1));
 		/* All of it 1.4 times as strong: the sun of the game is so bright that its film shows half the difference. 1 is as in version 42. */
-		col = max(lerp(clean, col, 1.4), clean * 0.35);
+		col = max(lerp(clean, col, 1.4), clean * (desert ? float3(0.62, 0.49, 0.34) : float3(0.35, 0.35, 0.35)));
 		Rough = lerp(Rough, 0.92, near * wear * 0.5);
 	}
 }
