@@ -28942,6 +28942,9 @@ to Rijdt door zonder te stoppen
 en Keeps even distances
 to Rijdt op gelijke afstand
 
+en Takes whatever waits
+to Neemt mee wat er wacht
+
 # to
 
 en Changes for {1}
@@ -29237,6 +29240,18 @@ when 1 n Geen ander {1.one} van jou heeft opdrachten.
 
 en No change
 to Geen verandering
+
+en Whatever waits there
+to Wat er wacht
+
+en It loads nothing there.
+to Hij laadt daar niets.
+
+en Whatever waits
+to Wat er wacht
+
+en What is empty changes for the cargo that waits most there, of what its other stops take
+to Wat leeg is, wordt omgebouwd voor de lading waarvan daar het meeste wacht, als een andere halte die aanneemt
 
 # to
 
