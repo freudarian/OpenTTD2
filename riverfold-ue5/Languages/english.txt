@@ -7702,6 +7702,10 @@ en Click on your track, where it begins.
 # to
 en Click where the bridge begins.
 # to
+en For the other half: {1} Or choose One way, and draw each half by itself.
+# to
+en only one half joins the road there: end it on the side of a road, and both do
+# to
 en tram track
 # to
 en Length
@@ -7805,6 +7809,8 @@ en Opens for ships
 en Low bridges, with a part that opens
 # to
 en One way
+# to
+en Only one half of the highway. Otherwise both directions beside each other
 # to
 en Traffic only goes in the direction in which you draw
 # to
@@ -10097,6 +10103,14 @@ en Keep the button down and move over a hill.
 en Keep the button down at a shore, on land and in the water.
 # to
 en Moving earth costs more, the higher or deeper you go.
+# to
+en a little deeper, and
+# to
+en {1} m deeper, and
+# to
+en {1}the water would run away over the land. The ground stays as it is then
+# to
+en {1}water runs in{2}
 # to
 en A slope
 # to

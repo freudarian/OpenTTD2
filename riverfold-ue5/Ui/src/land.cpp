@@ -3,6 +3,7 @@
 #include "rvui/measure.h"
 #include "firm.h"
 #include "rv/canal.h"
+#include "rv/flood.h"
 #include "rv/safe.h"
 #include <algorithm>
 
@@ -91,6 +92,31 @@ static double WaterNear(const Terrain &land, Vec2 p, double reach)
 	}
 	return Terrain::NO_WATER;
 }
+void WarnOfWater(const Ground &g, const Terrain &land, Vec2 at, double radius, std::optional<double> down_to, Preview &p)
+{
+	constexpr double DEEP = 8; // Metres. Who would have to dig deeper than that hears nothing yet.
+	if (!g.flooding || !p.ok) return;
+	const FloodPlan plan = FloodIf(land, at, radius);
+	if (!plan.wet) return;
+	double lowest = 1e9;
+	const double step = std::max(2.0, radius / 12);
+	for (double y = -radius; y <= radius; y += step) for (double x = -radius; x <= radius; x += step) if (const Vec2 q = at + Vec2{x, y}; x * x + y * y < radius * radius && land.Water(q.x, q.y) == Terrain::NO_WATER) lowest = std::min(lowest, land.Height(q.x, q.y));
+	const double left = lowest - plan.level;
+	if (left > DEEP || (down_to && *down_to >= plan.level)) return;
+	/* How much of it lies outside the brush. */
+	std::vector<Vec2> beside;
+	for (int32_t b : plan.blocks) if (const Vec2 q = MiddleOf(b); (q - at).Length() > radius && land.Water(q.x, q.y) == Terrain::NO_WATER) beside.push_back(q);
+	const std::string when = left < 0.5 ? "a little deeper, and " : std::to_string(int(std::ceil(left))) + " m deeper, and ";
+	if (plan.away) p.facts.push_back(Fact("Look out", Say(when + "the water would run away over the land. The ground stays as it is then", Tone::Bad)));
+	else p.facts.push_back(Fact("Look out", Say(when + "water runs in" + (beside.size() > 60 ? ", also over " + std::to_string(std::lround(double(beside.size()) * FLOOD_BLOCK * FLOOD_BLOCK / 10000 + 0.5)) + " hectares beside it" : ""), Tone::Warning)));
+	/* Where it goes: a stripe for each row of blocks that lie beside each other. */
+	std::sort(beside.begin(), beside.end(), [](Vec2 a, Vec2 b) { return a.y != b.y ? a.y < b.y : a.x < b.x; });
+	constexpr double HALF = FLOOD_BLOCK / 2.0;
+	for (size_t i = 0, from = 0, rows = 0; i < beside.size() && rows < 400; i++) if (i + 1 == beside.size() || beside[i + 1].y != beside[i].y || beside[i + 1].x > beside[i].x + FLOOD_BLOCK + 0.5) {
+		p.marks.push_back(Rect(beside[from] - Vec2{HALF, HALF}, beside[i] + Vec2{HALF, HALF}, Tone::Warning));
+		from = i + 1; rows++;
+	}
+}
 /** While it works, Hand::level holds the seconds of this frame. */
 static Preview ShapeWork(const Ground &g, const Terrain &land, const Hand &h)
 {
@@ -120,6 +146,7 @@ static Preview ShapeWork(const Ground &g, const Terrain &land, const Hand &h)
 		c.level = Mm(water);
 	} else c.level = std::clamp(Or(h.ask, 2, 6), 1, 40) * 1000;
 	p.problem = g.council; p.ok = p.problem.empty();
+	if (tab == 0) WarnOfWater(g, land, h.at, radius, std::min(h.ends[0].z, h.ends[1].z), p);
 	p.commands = {By(h.ask, c)};
 	return p;
 }
