@@ -142,7 +142,7 @@ add_test(NAME ui_help COMMAND help_pages)
 add_executable(bars tests/bars.cpp)
 target_link_libraries(bars PRIVATE rvui Threads::Threads)
 target_compile_definitions(bars PRIVATE ICONS="${RVUI_ICONS}" CHOICES="${CMAKE_CURRENT_SOURCE_DIR}/../Art/include/rvart/choice.h")
-foreach(part look use ships bench line whole below over both connects)
+foreach(part look use ships bench line whole below over both slip connects)
     add_test(NAME ui_bars_${part} COMMAND bars ${part})
 endforeach()
 # The line with small news.

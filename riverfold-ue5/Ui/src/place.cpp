@@ -641,7 +641,7 @@ static int UsualField(const Ask &ask, int32_t year)
 static int FieldNow(const Ask &ask, int32_t year)
 {
 	const int v = Or(ask, A_SIZE, UsualField(ask, year));
-	return ask.tab == 1 ? (v == 6 ? 6 : 5) : v >= 1 && v <= 4 ? v : UsualField(ask, year);
+	return v >= 1 && v <= FIELDS && (FieldOf(v).length <= 0) == (ask.tab == 1) ? v : UsualField(ask, year);
 }
 const PlaneModel *Farthest(const World &w, bool rises)
 {
@@ -652,13 +652,15 @@ const PlaneModel *Farthest(const World &w, bool rises)
 static Sheet AirportPanel(const World &w, const Ask &ask)
 {
 	const int32_t year = w.Money()->Today().year;
-	static const char *const PICTURES[] = {"AirportGrass", "AirportTown", "AirportCity", "AirportLarge", "Heliport", "HeliportHangar"};
+	static const char *const PICTURES[] = {"AirportGrass", "AirportTown", "AirportCity", "AirportLarge", "Heliport", "HeliportHangar", "AirportTown", "AirportLarge"}; // shortcut: 7 and 8 show those of 2 and 4, until the models thread has made theirs.
+	static const int SIZES[] = {1, 7, 2, 3, 4, 8, 5, 6}; // From small to large.
 	const int now = FieldNow(ask, year);
 	std::vector<Button> kinds;
-	for (int i = ask.tab == 1 ? 5 : 1; i <= (ask.tab == 1 ? 6 : 4); i++) {
+	for (const int i : SIZES) {
 		const FieldSpec &f = FieldOf(i);
+		if ((f.length <= 0) != (ask.tab == 1)) continue;
 		const std::string tip = (f.length > 0 ? "Runway of " + Long(f.length) + ", " : std::string()) + Many(f.stands, "stand", "stands") + ", " + (f.hangars ? Many(f.hangars, "hangar", "hangars") : std::string("no hangar")) + ". Noise " + std::to_string(f.noise);
-		kinds.push_back(Grey(Pictured(i, ask, A_SIZE, i, i == now, PICTURES[i - 1], i > 4 ? "Helipad" : "Airport", f.name, tip), year < f.from ? From(f.from, year) : year > f.until ? "Not built any more since " + std::to_string(f.until) + "." : ""));
+		kinds.push_back(Grey(Pictured(i, ask, A_SIZE, i, i == now, PICTURES[i - 1], f.length <= 0 ? "Helipad" : "Airport", f.name, tip), year < f.from ? From(f.from, year) : year > f.until ? "Not built any more since " + std::to_string(f.until) + "." : ""));
 	}
 	KeyNext(kinds, ask, Deed::NextSort);
 	const FieldSpec &f = FieldOf(now);
@@ -705,13 +707,13 @@ static Preview AirportWork(const Ground &g, const Terrain &land, const Hand &h)
 		p.facts.push_back(Fact("Nearest place", Say((spot.moved >= 1 ? Towards(there - h.at) : std::string("here")) + (turned ? ", turned by " + std::to_string(turned) + " degrees" : ""), Tone::Good)));
 		p.facts.push_back(Fact("Price there", Number(double(spot.plan.cost), Measure::Money)));
 		for (const Corridor &pad : spot.plan.pads) p.marks.push_back(OfPad(pad, Tone::Good));
-		p.marks.push_back(Spot({there.x, there.y, 0}, size > 4 ? "Helipad" : "Airport", Tone::Good));
+		p.marks.push_back(Spot({there.x, there.y, 0}, f.length <= 0 ? "Helipad" : "Airport", Tone::Good));
 		return p;
 	}
 	Preview p;
 	p.what = f.name;
 	for (const Corridor &pad : plan.pads) p.marks.push_back(OfPad(pad, Tone::Good));
-	p.marks.push_back(Spot({h.at.x, h.at.y, 0}, size > 4 ? "Helipad" : "Airport", Tone::Good));
+	p.marks.push_back(Spot({h.at.x, h.at.y, 0}, f.length <= 0 ? "Helipad" : "Airport", Tone::Good));
 	AddServed(g, land, plan, p, Yes(h.ask, A_AREA, true));
 	/* Before it is paid: an aircraft of this year may not come as far as the airport that is there. */
 	double near = 1e18;

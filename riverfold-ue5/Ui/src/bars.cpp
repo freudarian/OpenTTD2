@@ -34,6 +34,7 @@ static const std::vector<Bar> &AllBars()
 			{I::WholeLine, W::Draw, 0, "Curve", "Whole line", "Click both ends. The game finds the way, and shows its price before you build"},
 			{I::SecondTrack, W::Draw, 0, "Plus", "Second track", "Beside a track that is there"},
 			{I::Loop, W::Draw, 0, "TurnRound", "Passing loop", "A second track that leaves yours and comes back, so that trains can pass"},
+			{I::Slip, W::Draw, 0, "Join", "Slip", "Curves where two tracks cross, so that trains can change from one to the other"},
 			DEMOLISH,
 			{I::Depot, W::PlaceDepot, 0, "Depot", "Depot", "Here you buy trains", Deed::Depot},
 			{I::Waypoint, W::Points, 0, "Waypoint", "Waypoint", "A place on the way, for orders"},

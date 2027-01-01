@@ -2,6 +2,7 @@
 #include "common.h"
 #include "rv/rival.h"
 #include "rv/save.h"
+#include <set>
 
 static World NewWorld(Climate climate, int rivals)
 {
@@ -57,6 +58,48 @@ static void TestList()
 	Check(last == 1985 && longest < 40, "a better truck comes now and then, years between two of them", longest);
 }
 
+/** From 1925 to 2060 there is always something new to buy, and no model is worse in everything than another one that is sold beside it. */
+static void TestModels()
+{
+	int useless = 0;
+	auto look = [&](const auto &all, auto &&like, auto &&good) {
+		for (const auto &a : all) if (a.climates & USUAL) for (const auto &b : all) {
+			if (&a == &b || !(b.climates & USUAL) || !like(a, b)) continue;
+			const auto x = good(a), y = good(b);
+			bool worse = false, better = false;
+			for (size_t i = 0; i < x.size(); i++) { worse |= y[i] < x[i]; better |= y[i] > x[i]; }
+			const int years = std::min({int(a.until), int(b.until), 2060}) - std::max({int(a.from), int(b.from), 1925});
+			if (worse || !better || years < 20) continue;
+			std::printf("  %s is worse than %s in everything for %d years\n", a.name, b.name, years);
+			useless++;
+		}
+	};
+	using Many = std::vector<double>;
+	look(RoadModels(), [](const RoadModel &a, const RoadModel &b) { return a.tram == b.tram && a.load == b.load; }, [](const RoadModel &m) { return Many{double(m.room), double(m.speed), double(m.kmh), -double(m.price), -double(m.running)}; });
+	look(ShipModels(), [](const ShipModel &a, const ShipModel &b) { return a.load == b.load; }, [](const ShipModel &m) { return Many{double(m.room), double(m.speed), double(m.kmh), -double(m.price), -double(m.running), -double(m.size.draught), -double(m.size.beam)}; });
+	look(PlaneModels(), [](const PlaneModel &a, const PlaneModel &b) { return a.load == b.load; }, [](const PlaneModel &m) { return Many{double(m.room), double(m.kmh), double(m.range), -double(m.runway), -double(m.span), -double(m.noise), -double(m.price), -double(m.running)}; });
+	look(TrainModels(), [](const TrainModel &a, const TrainModel &b) { return a.needs == b.needs && a.engine == b.engine && a.load == b.load; }, [](const TrainModel &m) { return Many{double(m.room), double(m.speed), double(m.kmh), double(m.power), double(m.pull), -double(m.length), -double(m.price), -double(m.running)}; });
+	Check(!useless, "every model is the better one for something", useless);
+
+	/* The longest wait for a new model of each kind. */
+	auto wait = [&](const char *what, const auto &all, int most, auto &&fits) {
+		std::set<int> years{1925, 2045};
+		for (const auto &m : all) if ((m.climates & USUAL) && fits(m) && m.from > 1925) years.insert(m.from);
+		int longest = 0, since = 0, last = 1925;
+		for (int y : years) { if (y - last > longest) { longest = y - last; since = last; } last = y; }
+		std::printf("  a new %s: at most %d years after the last one, from %d\n", what, longest, since);
+		Check(longest <= most, std::string("there comes a new ") + what + " now and then", longest);
+	};
+	wait("bus", RoadModels(), 27, [](const RoadModel &m) { return !m.tram && m.load == Cargo::People; });
+	wait("truck", RoadModels(), 27, [](const RoadModel &m) { return !m.tram && m.load != Cargo::People && m.load != Cargo::Mail; });
+	wait("mail van", RoadModels(), 38, [](const RoadModel &m) { return m.load == Cargo::Mail; });
+	wait("tram", RoadModels(), 36, [](const RoadModel &m) { return m.tram; });
+	wait("ship", ShipModels(), 24, [](const ShipModel &) { return true; });
+	wait("aircraft", PlaneModels(), 15, [](const PlaneModel &m) { return !m.Rises(); });
+	wait("helicopter", PlaneModels(), 31, [](const PlaneModel &m) { return m.Rises(); });
+	wait("engine", TrainModels(), 20, [](const TrainModel &m) { return m.engine; });
+}
+
 /** A company can buy only what its world has, from the first moment on, and also when the game is opened again. */
 static void TestShop()
 {
@@ -95,7 +138,7 @@ static void TestRivals()
 
 int main(int count, char **args)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"list", TestList}, {"shop", TestShop}, {"rivals", TestRivals}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"list", TestList}, {"models", TestModels}, {"shop", TestShop}, {"rivals", TestRivals}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(args[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

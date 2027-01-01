@@ -896,6 +896,10 @@ en Helicopter field
 # to
 en Helicopter field with a hangar
 # to
+en Commuter airport
+# to
+en Intercontinental airport
+# to
 en Something is {1} m too high here for aircraft that come down or go up.
 # to
 en Aircraft come down and go up here, so nothing this high may stand here.
@@ -3378,6 +3382,58 @@ en Paint barrels
 # to
 en Two colours at once, never mixed.
 # to
+en Primrose
+# to
+en Two electric coaches with a cab at each end, always together. Needs wires.
+# to
+en Foxglove
+# to
+en Electric, for fast coaches by day and heavy goods by night. Needs wires.
+# to
+en Gentian
+# to
+en Very fast, with a nose like a bird. Needs wires.
+# to
+en Edelweiss
+# to
+en Pulls a mountain over a mountain. Needs wires.
+# to
+en Clover
+# to
+en Two coaches that run on hydrogen, and leave only steam behind.
+# to
+en Aspen
+# to
+en Hydrogen and batteries, for lines without wires.
+# to
+en Arrow coach
+# to
+en Pressed tight, so that tunnels do not hurt the ears.
+# to
+en Quick hopper
+# to
+en Empties itself while it rolls, and runs faster than any before.
+# to
+en Quick silo
+# to
+en For grain. A pipe takes it out without a crumb.
+# to
+en Quick van
+# to
+en High and smooth, with walls that vanish.
+# to
+en Quick flat
+# to
+en Low and light, for containers, wood and steel.
+# to
+en Quick tank
+# to
+en Wide and low, and never in a hurry to leak.
+# to
+en Quick stable
+# to
+en Water, fans and straw on both floors.
+# to
 en This train is empty.
 # to
 en This train is too long.
@@ -4474,6 +4530,128 @@ en Whirligig
 # to
 en A helicopter from the end of a stick.
 # to
+en Sparrow
+# to
+en Carries letters through wind and rain, with its pilot outside.
+# to
+en mail plane
+# to
+en Starling
+# to
+en Two propellers and shiny skin. Lands on any meadow.
+# to
+en Pelican
+# to
+en Opens its nose, so that a whole car can drive in.
+# to
+en Crane
+# to
+en Four propellers, for the longest way.
+# to
+en Lark
+# to
+en Propeller turbines. A coin stays on its edge on the table.
+# to
+en Mayfly
+# to
+en Carries many people to rigs and roofs, above two boats for the worst day.
+# to
+en Jackdaw
+# to
+en Small, quick and discreet, for letters and everything that glitters.
+# to
+en courier jet
+# to
+en Plover
+# to
+en Needs hardly any runway, and no good weather.
+# to
+en small airliner
+# to
+en Sandpiper
+# to
+en Two jets and short legs, for short ways.
+# to
+en Bustard
+# to
+en Two aisles, and a third engine in its tail.
+# to
+en Siskin
+# to
+en Six blades on each side, and a small thirst.
+# to
+en Martlet
+# to
+en A jet for places where nobody expected one.
+# to
+en small jet
+# to
+en Toucan
+# to
+en Two engines, and not a single window.
+# to
+en Condor
+# to
+en Two enormous engines do the work of four.
+# to
+en Hawkmoth
+# to
+en Fast and smooth, with its wheels tucked in.
+# to
+en Merlin
+# to
+en No seat in the middle, so everybody likes it.
+# to
+en Tern
+# to
+en Woven and not riveted. Flies around the world on very little.
+# to
+en Marabou
+# to
+en Takes the heaviest loads to the other end of the map.
+# to
+en Nightingale
+# to
+en Large slow fans. Half as loud as the jets before it.
+# to
+en Goldcrest
+# to
+en Flies on batteries, and hums.
+# to
+en electric aircraft
+# to
+en Falcon
+# to
+en Faster than its own sound, and polite enough to slow down over towns.
+# to
+en Dove
+# to
+en Nobody on board. It knows the way.
+# to
+en pilotless cargo aircraft
+# to
+en Hummingbird
+# to
+en Goes up like a helicopter, and then tilts its rotors forward.
+# to
+en tilting rotors
+# to
+en Kingfisher
+# to
+en Burns hydrogen, and leaves only water behind.
+# to
+en hydrogen airliner
+# to
+en Snowy owl
+# to
+en All wing and no tail. Nobody hears it come.
+# to
+en flying wing
+# to
+en Partridge
+# to
+en The Siskin without windows. It brings what has to be there tomorrow.
+# to
 
 # Sim planes
 en {1} had to leave the oil rig, because others were waiting.
@@ -4955,6 +5133,78 @@ en A toy drum on wheels. It leaves on the first beat.
 en Domino
 # to
 en Long and dotted. It has never been knocked over.
+# to
+en Stag beetle
+# to
+en Two floors and a winding staircase. The best seat is above the driver.
+# to
+en Grasshopper
+# to
+en Coach with soft seats, for long ways on fast roads.
+# to
+en Glowworm
+# to
+en Runs on batteries. At night you only see its lights.
+# to
+en Silkworm
+# to
+en Long, electric, and soft in the bends.
+# to
+en Ant
+# to
+en Small, without a driver. Where there is one, more will come.
+# to
+en Butterfly
+# to
+en All glass, without a driver, and doors on its whole side.
+# to
+en Chiffchaff
+# to
+en High roof and a sliding door. Always double parked.
+# to
+en Redstart
+# to
+en Electric mail van. The dogs no longer hear it come.
+# to
+en Robin
+# to
+en Knows every door, and needs nobody to drive it.
+# to
+en Pony
+# to
+en Light and quick, for small loads in a hurry.
+# to
+en Yak
+# to
+en Four axles and no trailer. Turns where others have to back up.
+# to
+en Musk ox
+# to
+en Smooth all around, with a bed behind the seats.
+# to
+en Ibex
+# to
+en Electric tractor and trailer. Dear to buy, cheap to drive.
+# to
+en Reindeer
+# to
+en No cab, no driver, and it finds its way in the dark.
+# to
+en Larch
+# to
+en Goods tram with a joint, made from an old idea and new parts.
+# to
+en Rowan
+# to
+en Low from end to end, with as many doors as windows.
+# to
+en Willow
+# to
+en Batteries on the roof. It crosses old squares without a wire.
+# to
+en Ginkgo
+# to
+en Without a cab: everybody can sit in front.
 # to
 
 # Sim road_world
@@ -5621,6 +5871,54 @@ en Large box with an engine and its own cranes.
 en Bottle
 # to
 en Tanker with a cork. Paint in, message out.
+# to
+en Porpoise
+# to
+en Motor coaster with one long hold.
+# to
+en Pilchard
+# to
+en Small motor tanker, for harbours where others run aground.
+# to
+en Swordfish
+# to
+en Very large tanker. Takes a mile to stop.
+# to
+en Manatee
+# to
+en Long motor barge that lives on rivers.
+# to
+en Fin whale
+# to
+en Container ship, as quick as its cranes.
+# to
+en Petrel
+# to
+en Two slim hulls and very much wind.
+# to
+en Kittiwake
+# to
+en Electric ferry. It drinks from the quay at every stop.
+# to
+en electric ferry
+# to
+en Beluga
+# to
+en Small electric cargo ship that steers itself.
+# to
+en pilotless cargo ship
+# to
+en Flying fish
+# to
+en Electric boat that stands up on wings under water.
+# to
+en Bowhead
+# to
+en Tall stiff sails and a quiet engine. The wind is free.
+# to
+en Marlin
+# to
+en Tanker that burns ammonia, with two turning towers on deck.
 # to
 
 # Sim ship_world
@@ -6894,6 +7192,12 @@ en Passing loop
 # to
 en A second track that leaves yours and comes back, so that trains can pass
 # to
+en Join
+# to
+en Slip
+# to
+en Curves where two tracks cross, so that trains can change from one to the other
+# to
 en Here you buy trains
 # to
 en A place on the way, for orders
@@ -7660,8 +7964,6 @@ en Peony
 # to
 en Chestnut
 # to
-en Clover
-# to
 en Slate
 # to
 en Cherry
@@ -8322,11 +8624,17 @@ en Click on your track, where it begins.
 # to
 en Click where the bridge begins.
 # to
+en A slip
+# to
 en For the other half: {1} Or choose One way, and draw each half by itself.
 # to
 en only one half joins the road there: end it on the side of a road, and both do
 # to
 en {1} track
+# to
+en A slip: {1} curve
+# to
+en A slip: {1} curves
 # to
 en {1} of tram track
 # to
@@ -8454,6 +8762,18 @@ en Other side
 # to
 en On the other side of that track
 # to
+en Both curves
+# to
+en Trains can change from each track to the other
+# to
+en One curve
+# to
+en Trains can change on one side of the crossing
+# to
+en The other curve
+# to
+en Trains can change on the other side of the crossing
+# to
 en Paths, trees, tracks, walls and houses that come with each new line
 # to
 en How it runs
@@ -8511,6 +8831,10 @@ en Click where it begins, and then where it ends. The game finds the way.
 en Pull the line to lead it over another place. A click on such a point takes it away again.
 # to
 en An end on a track or a road joins it. Nothing is built before you choose Build it.
+# to
+en Click where two of your tracks cross at the same height. You see the curves before you click.
+# to
+en The tracks must cross at a small angle, with no switch near by.
 # to
 en Click on your track where the loop leaves it, and then where it comes back. Trains can pass each other there.
 # to
@@ -8837,8 +9161,6 @@ en Signals divide the track into pieces, and a train only goes on when the next 
 en Click on the switch. A train that waits must stand before it, and never on it.
 # to
 en Click on Around a junction. Then one click puts all the signals that a switch needs.
-# to
-en Join
 # to
 en Now look: the second train leaves the depot. Each waits at a signal until its way is free, and they pass each other in the loop. Wait until both have brought grain to the mill.
 # to
@@ -10671,8 +10993,6 @@ en Round
 en Tall
 # to
 en Bush
-# to
-en Willow
 # to
 en Spruce
 # to

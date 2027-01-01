@@ -48,8 +48,8 @@ FRvTrails& ARvWorld::Trails()
 void ARvWorld::TrailPlane(uint32 Id, int32 Model, const art::Frame& F, double High)
 {
 	static const bool bOn = RvHas(TEXT("Trails"));
-	if (!bOn || Model < 0 || Model >= int32(art::Plane::End)) return;
-	const art::Plane Kind = art::Plane(Model);
+	if (!bOn || Model < 0) return;
+	const art::Plane Kind = art::Plane(RvDrawn(rv::Good::Aircraft, Model));
 	const bool bLeaves = art::LeavesTrail(Kind, High);
 	FRvTrail* T = Trails().Planes.Find(Id);
 	if (!T) { if (!bLeaves) return; T = &Trails().Planes.Add(Id); }
