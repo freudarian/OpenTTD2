@@ -104,7 +104,7 @@ static void TestWorld()
 	if (!act.map) return;
 	shelf.map = *act.map;
 	const uint64_t before = KeyOf(shelf.map);
-	auto row = [&](uint64_t key) { const Sheet s = Make(shelf, ask); for (const Row &r : s.parts.back().rows) if (r.key == key) return r; return Row(); };
+	auto row = [&](uint64_t key) { Ask at = ask; for (at.tab = 1; at.tab < 5; at.tab++) { const Sheet s = Make(shelf, at); for (const Part &p : s.parts) for (const Row &r : p.rows) if (r.key == key && !r.buttons.empty()) return r; } return Row(); };
 	Check(row(230).key == 230 && row(232).key == 232 && !row(202).buttons.empty() && !row(202).buttons[0].enabled && row(206).key, "its choices are there, and those of the made land wait");
 	Given one;
 	one.number = 1;
