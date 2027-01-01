@@ -135,6 +135,7 @@ static std::string DoesThere(const World &w, Kind kind, const Unit &u, const Ord
 			if (o.load != Loading::Available) add(LOADS[size_t(o.load)]);
 			if (o.unload != Unloading::Accepted) add(UNLOADS[size_t(o.unload)]);
 			if (o.even) add("Keeps even distances");
+			if (o.any) add("Takes whatever waits");
 			if (o.refit != NOTHING) add("Changes for " + Lower(NameOf(o.refit)));
 			if (kind == Kind::Train && o.place != 1) add(o.place ? "Stops far on the platform" : "Stops near the beginning");
 			if (kind == Kind::Train && o.turn != Side::Choose) add(o.turn == Side::Turn ? "Turns round" : "Goes on through");
@@ -165,7 +166,7 @@ static const char *AlsoIcon(const Order &o, Kind kind)
 {
 	if (o.kind == OrderKind::If || (o.kind == OrderKind::Station && o.pass)) return "";
 	if (o.stay) return "Halt";
-	if (o.refit != NOTHING) return "Refit";
+	if (o.refit != NOTHING || o.any) return "Refit";
 	if (o.only_due) return "Service";
 	if (o.berth && o.kind == OrderKind::Station) return "Place";
 	if (kind == Kind::Train && o.kind == OrderKind::Station && o.turn != Side::Choose) return o.turn == Side::Turn ? "TurnRound" : "Next";
@@ -365,10 +366,14 @@ static Button Take(const Desk &d, bool share)
 	return Grey(Grey(b, d.wreck), none ? std::string("No other ") + Word(d.kind) + " of yours has orders." : "");
 }
 
-static std::vector<Option> Cargos(const Desk &d, Cargo now)
+static constexpr int64_t WHAT_WAITS = -1;  ///< In the menu of cargoes: Order::any.
+
+static std::vector<Option> Cargos(const Desk &d, const Order &o)
 {
+	const Cargo now = o.any ? Cargo(0xFF) : o.refit;
 	std::vector<Option> out{{int64_t(NOTHING), "Refit", "No change", true, "", now == NOTHING}};
-	for (const Option &o : Refits(d.w, d.kind, d.u)) out.push_back({o.value, o.icon, NameOf(Cargo(o.value)), true, "", Cargo(o.value) == now});
+	if (o.kind == OrderKind::Station) out.push_back({WHAT_WAITS, "Load", "Whatever waits there", o.load != Loading::Nothing, o.load == Loading::Nothing ? "It loads nothing there." : "", o.any});
+	for (const Option &x : Refits(d.w, d.kind, d.u)) out.push_back({x.value, x.icon, NameOf(Cargo(x.value)), true, "", Cargo(x.value) == now});
 	return out;
 }
 
@@ -383,9 +388,9 @@ static Part Choices(const Desk &d)
 	auto menu = [](const char *const *icons, const char *const *texts, size_t count, size_t now) { std::vector<Option> out; for (size_t i = 0; i < count; i++) out.push_back({int64_t(i), icons[i], texts[i], true, "", i == now}); return out; };
 	const bool train = d.kind == Kind::Train;
 	auto refit = [&] {
-		std::vector<Option> cargos = Cargos(d, o.refit);
-		const bool few = cargos.size() < 3;
-		Button b = d.Menu(36, "Refit", o.refit == NOTHING ? "Refit" : NameOf(o.refit), "Change it for another cargo there, each time", "Change it for which cargo?", std::move(cargos), [](Order &x, int64_t v) { x.refit = Cargo(v); });
+		std::vector<Option> cargos = Cargos(d, o);
+		const bool few = Refits(d.w, d.kind, d.u).size() < 2;
+		Button b = d.Menu(36, "Refit", o.any ? "Whatever waits" : o.refit == NOTHING ? "Refit" : NameOf(o.refit), o.any ? "What is empty changes for the cargo that waits most there, of what its other stops take" : "Change it for another cargo there, each time", "Change it for which cargo?", std::move(cargos), [](Order &x, int64_t v) { x.any = v == WHAT_WAITS; x.refit = x.any ? NOTHING : Cargo(v); });
 		return Grey(b, few ? "It can carry only one kind of cargo." : "");
 	};
 	auto speed = [&] {

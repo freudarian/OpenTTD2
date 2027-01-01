@@ -20795,18 +20795,9 @@ to Er is geen route van de ene halte naar de andere. Kijk of er ergens een stuk 
 
 # to
 
-en It is on its way. The first flights are empty, because people only come to an airport after an aircraft was there. A flight with its landing takes months, so the first money comes after about a year. The buttons beside the date let the time go faster.
-to Het is onderweg. De eerste vluchten zijn leeg, want mensen komen pas naar een vliegveld als er een vliegtuig geweest is. Een vlucht met landing duurt maanden, dus het eerste geld komt na ongeveer een jaar. Met de knoppen naast de datum gaat de tijd sneller.
-
 # to
 
-en It is on its way. People and goods only come to a dock after a ship was there, and a trip takes months, so the first money comes after one or two years. A cargo ship earns sooner when it waits at the first dock until it is full: choose that in its orders. The buttons beside the date let the time go faster.
-to Het is onderweg. Mensen en goederen komen pas naar een aanlegplaats als er een schip geweest is, en een reis duurt maanden, dus het eerste geld komt na een of twee jaar. Een vrachtschip verdient eerder als het bij de eerste aanlegplaats wacht tot het vol is: kies dat in de opdrachten. Met de knoppen naast de datum gaat de tijd sneller.
-
 # to
-
-en It is on its way. The first trip is empty, because people and goods only come to a stop after a vehicle was there. So the first money takes some minutes. The buttons beside the date let the time go faster.
-to Het is onderweg. De eerste rit is leeg, want mensen en goederen komen pas naar een halte als er een voertuig geweest is. Het eerste geld duurt dus een paar minuten. Met de knoppen naast de datum gaat de tijd sneller.
 
 # to
 
@@ -29462,6 +29453,9 @@ to Rijdt door zonder te stoppen
 en Keeps even distances
 to Rijdt op gelijke afstand
 
+en Takes whatever waits
+to Neemt mee wat er wacht
+
 # to
 
 en Changes for {1}
@@ -29757,6 +29751,18 @@ when 1 n Geen ander {1.one} van jou heeft opdrachten.
 
 en No change
 to Geen verandering
+
+en Whatever waits there
+to Wat er wacht
+
+en It loads nothing there.
+to Hij laadt daar niets.
+
+en Whatever waits
+to Wat er wacht
+
+en What is empty changes for the cargo that waits most there, of what its other stops take
+to Wat leeg is, wordt omgebouwd voor de lading waarvan daar het meeste wacht, als een andere halte die aanneemt
 
 # to
 
@@ -41755,3 +41761,99 @@ to Je eigen muziek staat in de map MP3
 
 en Looking in the folder MP3...
 to Map MP3 doorzoeken...
+
+# First money, currencies, rules of the host and playing as another company (48)
+
+en Bribes
+to Smeergeld
+
+en Whether companies may offer a council money in secret.
+to Of bedrijven een gemeenteraad stiekem geld mogen aanbieden.
+
+en Whether a company may ask that only its stations get people and mail of a town. Rights that somebody has already stay until their year is over.
+to Of een bedrijf mag vragen dat alleen zijn stations mensen en post van een stad krijgen. Wie al alleenrecht heeft, houdt dat tot het jaar voorbij is.
+
+en Giving money
+to Geld geven
+
+en Whether companies may give each other money.
+to Of bedrijven elkaar geld mogen geven.
+
+en In this game companies cannot give each other money.
+to In dit spel kunnen bedrijven elkaar geen geld geven.
+
+en Only who gives this game can play as another company.
+to Alleen wie dit spel host, kan als een ander bedrijf spelen.
+
+en A text such as $ 1,250,000, in the money of each player.
+to Een tekst zoals $ 1,250,000, in de valuta van elke speler.
+
+en Bribes are not allowed in this game.
+to Smeergeld is in dit spel niet toegestaan.
+
+en Exclusive rights are not allowed in this game.
+to Alleenrecht is in dit spel niet toegestaan.
+
+en It is on its way, and the first travellers wait at both airports. A flight with its landing takes months, so the first money takes a while. The buttons beside the date let the time go faster.
+to Het is onderweg, en op beide vliegvelden wachten de eerste reizigers. Een vlucht met landing duurt maanden, dus het eerste geld laat even op zich wachten. Met de knoppen naast de datum gaat de tijd sneller.
+
+en It is on its way. The first travellers wait at the docks, but goods only come after a ship was there, and a trip takes months. A cargo ship earns sooner when it waits at the first dock until it is full: choose that in its orders. The buttons beside the date let the time go faster.
+to Het is onderweg. Bij de aanlegplaatsen wachten de eerste reizigers, maar goederen komen pas als er een schip geweest is, en een reis duurt maanden. Een vrachtschip verdient eerder als het bij de eerste aanlegplaats wacht tot het vol is: kies dat in de opdrachten. Met de knoppen naast de datum gaat de tijd sneller.
+
+en It is on its way. The first people wait at the stops already, goods only come after a vehicle was there. The first money comes when it reaches the other stop. The buttons beside the date let the time go faster.
+to Het is onderweg. Bij de haltes wachten de eerste mensen al, goederen komen pas als er een voertuig geweest is. Het eerste geld komt als het bij de andere halte aankomt. Met de knoppen naast de datum gaat de tijd sneller.
+
+en In which money amounts are shown. The game stays the same for all players
+to In welke valuta je bedragen ziet. Het spel blijft voor alle spelers gelijk
+
+en Which money do you want to see?
+to Welke valuta wil je zien?
+
+en How much of your money is worth 100 dollars?
+to Hoeveel is 100 dollar in jouw valuta?
+
+en For 100 dollars: {1}
+to Voor 100 dollar: {1}
+
+en With your own sign: how much of that money is worth 100 dollars
+to Bij een eigen valutateken: hoeveel 100 dollar in die valuta is
+
+en A player plays it, and the computer waits
+to Een speler bestuurt het, en de computer wacht
+
+en Which company do you want to play? Yours goes on by itself, and you can come back.
+to Welk bedrijf wil je spelen? Dat van jou gaat vanzelf verder, en je kunt terugkomen.
+
+en Play as
+to Spelen als
+
+en Go on as another company. The computer waits while you have one of its companies
+to Verdergaan als een ander bedrijf. De computer wacht zolang jij een van zijn bedrijven hebt
+
+en There is no other company.
+to Er is geen ander bedrijf.
+
+en Nothing waits yet. People and mail come when a first vehicle sets out for this stop, other cargo when it loads here.
+to Er wacht nog niets. Mensen en post komen als een eerste voertuig naar deze halte vertrekt, andere vracht als het hier laadt.
+
+
+en Before you play
+to Voordat je speelt
+
+en You may install and play Riverfold. It stays the property of its maker.
+to Je mag Riverfold installeren en spelen. Het blijft eigendom van de maker.
+
+en Riverfold comes as it is, without a promise that it always works. As far as the law allows, its maker is not liable for damage.
+to Je krijgt Riverfold zoals het is, zonder belofte dat het altijd werkt. Voor zover de wet het toestaat, is de maker niet aansprakelijk voor schade.
+
+en Riverfold contains Unreal Engine and Epic Online Services of Epic Games. For these, Epic Games, its partners and the maker of Riverfold give no warranties, conditions or promises of any kind, and accept no liability.
+to Riverfold bevat Unreal Engine en Epic Online Services van Epic Games. Daarvoor geven Epic Games, zijn partners en de maker van Riverfold geen garanties, voorwaarden of beloften van welke aard ook, en aanvaarden zij geen aansprakelijkheid.
+
+en Only if you say yes to Epic's relay, Epic sees your internet address and with whom you play.
+to Alleen als je ja zegt tegen de tussenserver (relay) van Epic, ziet Epic je internetadres en met wie je speelt.
+
+en Rights that the law of your country gives you stay yours.
+to Rechten die de wet van je land je geeft, blijven van jou.
+
+en I agree
+to Ik ga akkoord

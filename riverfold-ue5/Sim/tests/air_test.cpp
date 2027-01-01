@@ -466,7 +466,7 @@ static void TestEarn()
 		const uint32_t id = t.Buy(a, x.model, {Sky::To(a), Sky::To(b)});
 		if (!id) { Check(false, "bought"); continue; }
 		const int64_t price = t.pl.planes.at(id).value;
-		int64_t earned = 0, before = 0, sales = 0, was = 0;
+		int64_t earned = 0, before = 0, sales = 0, was = 0, first = 0;
 		for (int i = 0; i < 3 * 365 * tune::DAY_TICKS; i++) {
 			t.Step();
 			const Plane &s = t.pl.planes.at(id);
@@ -474,7 +474,9 @@ static void TestEarn()
 			const bool turn = t.e.Today().month == 1 && t.e.Today().day == 1 && std::abs(s.earned) < std::abs(was);
 			earned += now - (turn ? 0 : before); sales += s.earned - (turn ? 0 : was);
 			before = now; was = s.earned;
+			if (t.landings < 3) first = sales; // The first flight each way: people wait for it already, which says nothing about the price.
 		}
+		earned -= first; sales -= first;
 		std::printf("      %s over %.0f km: %.0f thousand in a year, %.0f after costs, for a price of %.0f, %d landings\n", x.model, x.far / 1000, double(sales) / 3 / 1e5, double(earned) / 3 / 1e5, double(price) / 1e5, t.landings);
 		Check(earned > 0, std::string("the ") + x.model + " pays");
 		Check(earned / 3 < price, "but not back within a year", double(earned) / 3 / double(price));
@@ -486,6 +488,13 @@ static void TestEarn()
 		Cargo now = t.pl.planes.at(id).kind;
 		for (int i = 0; i < 4 * 365 * tune::DAY_TICKS && turns < 3; i++) { t.Step(); if (t.pl.planes.at(id).kind != now) { now = t.pl.planes.at(id).kind; turns++; } }
 		Check(turns == 3, "an aircraft changes for people and mail in turn", turns);
+		/* Now it takes what waits most. */
+		people.any = mail.any = true; people.refit = mail.refit = NOTHING;
+		Check(t.Do(SetOrders{id, {people, mail}}).ok, "orders for any cargo");
+		const int64_t letters = t.e.delivered[int(Cargo::Mail)], guests = t.e.delivered[int(Cargo::People)];
+		for (int i = 0; i < 3 * 365 * tune::DAY_TICKS; i++) t.Step();
+		std::printf("      with any cargo: %d people and %d mail\n", int(t.e.delivered[int(Cargo::People)] - guests), int(t.e.delivered[int(Cargo::Mail)] - letters));
+		Check(t.e.delivered[int(Cargo::People)] > guests, "an aircraft takes what waits most");
 	}
 }
 
@@ -730,7 +739,7 @@ static void TestSame()
 	Check(wrong == 0, "a damaged save is refused", wrong);
 	t.Good("all kinds");
 	std::printf("      digest 0x%016llx\n", (unsigned long long)one);
-	constexpr uint64_t EXPECTED = 0xa0f03d78b840d381;
+	constexpr uint64_t EXPECTED = 0x792a8cf70d3ff520;
 	Check(one == EXPECTED, "the same as on every other computer");
 }
 

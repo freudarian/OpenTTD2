@@ -39,8 +39,11 @@ template <class Put> Button Slide(const Taste &now, int32_t id, const char *icon
 	return b;
 }
 
-struct Sign { const char *sign, *name; bool behind; };
-constexpr Sign SIGNS[] = {{"$", "Dollar", false}, {"€", "Euro", false}, {"£", "Pound", false}, {"¥", "Yen", false}, {"kr", "Krone", true}, {"zł", "Złoty", true}, {"Fr.", "Franc", false}};
+/** Rate: what 100 dollars were worth in 2025 on average, in round numbers: the Federal Reserve's table G.5A (0.88 euro, 0.76 pound, 150 yen, 10 kroner, 0.83 franc), and 3.75 złoty from the Bank of Finland. They never change. */
+struct Sign { const char *sign, *name; bool behind; int32_t rate; };
+constexpr Sign SIGNS[] = {{"$", "Dollar", false, 100}, {"€", "Euro", false, 90}, {"£", "Pound", false, 75}, {"¥", "Yen", false, 15000}, {"kr", "Krone", true, 1000}, {"zł", "Złoty", true, 375}, {"Fr.", "Franc", false, 80}};
+
+int32_t RateOf(const std::string &sign) { for (const Sign &x : SIGNS) if (sign == x.sign) return x.rate; return 100; }
 
 /** At most four letters, and nothing that looks like a number. Empty: it can't be used. */
 std::string CleanSign(const std::string &text)
@@ -85,7 +88,7 @@ std::vector<Part> LikesOf(const Ask &ask)
 	std::vector<std::string> signs;
 	size_t sign = std::size(SIGNS);
 	for (const Sign &x : SIGNS) { if (w.sign == x.sign) sign = signs.size(); signs.push_back(std::string(x.name) + " (" + x.sign + ")"); }
-	Button money = Choice(now, 70, "Money", "Money", "Only the sign changes. The amounts stay the same", "Which sign must money have?", signs, sign, [](Taste &t, int64_t v) { t.style.sign = SIGNS[v].sign; t.style.behind = SIGNS[v].behind; });
+	Button money = Choice(now, 70, "Money", "Money", "In which money amounts are shown. The game stays the same for all players", "Which money do you want to see?", signs, sign, [](Taste &t, int64_t v) { t.style.sign = SIGNS[v].sign; t.style.behind = SIGNS[v].behind; t.style.rate = SIGNS[v].rate; });
 	money.text = "Money: " + w.sign;
 	texts.buttons.push_back(std::move(money));
 	Input own;
@@ -97,6 +100,10 @@ std::vector<Part> LikesOf(const Ask &ask)
 		a.taste = now; a.taste->style.sign = clean;
 		return a;
 	}));
+	Input much;
+	much.need = Need::Number; much.measure = Measure::Count; much.question = "How much of your money is worth 100 dollars?"; much.number = w.rate; much.least = 1; much.most = Style::MOST_RATE; much.step = 5;
+	Button rate = Press(98, "Report", "For 100 dollars: " + Count(w.rate), "With your own sign: how much of that money is worth 100 dollars", much, [now](const Given &g) { Taste t = now; t.style.rate = int32_t(std::clamp<int64_t>(g.number, 1, Style::MOST_RATE)); return Like(std::move(t)); });
+	texts.buttons.push_back(std::move(rate));
 	texts.buttons.push_back(Switch(now, 75, "Next", "Sign behind the amount", "The sign of money stands behind the amount", w.behind, [](Taste &t, bool v) { t.style.behind = v; }));
 	texts.buttons.push_back(Choice(now, 72, "Weight", "Sizes", "For lengths, speeds, weights and power", "In what must sizes be told?", {"Metres and kilometres", "Feet and miles"}, size_t(w.units), [](Taste &t, int64_t v) { t.style.units = Style::Units(v); }));
 	texts.buttons.push_back(Choice(now, 73, "Calendar", "Dates", "How a day is written", "How must a day be written?", {"Day, month, year", "Month, day, year", "Only numbers, the day first", "Only numbers, the year first"}, size_t(w.days), [](Taste &t, int64_t v) { t.style.days = Style::Days(v); }));
@@ -186,6 +193,7 @@ std::string TextOfLikes(const Taste &t)
 		out += " " + f.name + "\n";
 	}
 	if (t.style.sign != usual.style.sign) out += "sign = " + t.style.sign + "\n";
+	put("rate", t.style.rate, RateOf(t.style.sign));
 	return out;
 }
 void ReadLikes(Taste &t, const std::string &text)
@@ -199,7 +207,7 @@ void ReadLikes(Taste &t, const std::string &text)
 		const size_t is = line.find(" = ");
 		if (is == std::string::npos) continue;
 		const std::string word = line.substr(0, is), rest = rv::Cut(line, is + 3);
-		if (word == "sign") { if (const std::string clean = CleanSign(rest); !clean.empty()) t.style.sign = clean; continue; }
+		if (word == "sign") { if (const std::string clean = CleanSign(rest); !clean.empty()) { t.style.sign = clean; t.style.rate = RateOf(clean); } continue; }
 		std::istringstream in(rest);
 		if (word == "songs") {
 			t.own.clear();
@@ -227,6 +235,7 @@ void ReadLikes(Taste &t, const std::string &text)
 		one("edge", int(Steering::Edge::COUNT), [&](int x) { t.steering.edge = Steering::Edge(x); });
 		one("units", int(Style::Units::COUNT), [&](int x) { t.style.units = Style::Units(x); }); one("days", int(Style::Days::COUNT), [&](int x) { t.style.days = Style::Days(x); }); one("thousands", int(Style::Groups::COUNT), [&](int x) { t.style.groups = Style::Groups(x); });
 		yes("order-calls", t.orders.calls); yes("middle-turns", t.steering.middle); yes("wheel-back", t.steering.wheel_back); yes("tilt-back", t.steering.tilt_back); yes("sign-behind", t.style.behind); yes("frames", t.frames); yes("keep-tool", t.keep_tool); yes("first-line", t.first_line); yes("news-runs", t.news_runs); yes("year-books", t.year_books);
+		if (word == "rate" && v >= 1 && v <= Style::MOST_RATE) t.style.rate = v;
 		if (word == "tip-wait") for (const int32_t wait : Taste::TIP_WAITS) if (v == wait) t.tip_wait = v;
 		if (word == "size") for (const int32_t size : Taste::SIZES) if (v == size) t.size = v;
 		yes("window", t.display.window); yes("light", t.display.light); yes("wait-for-screen", t.display.wait); yes("meter", t.display.meter);

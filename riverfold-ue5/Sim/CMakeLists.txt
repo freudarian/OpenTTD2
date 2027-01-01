@@ -36,7 +36,7 @@ endforeach()
 # Stations, ratings, loading and travellers.
 add_executable(rv_station tests/station.cpp)
 target_link_libraries(rv_station PRIVATE rv Threads::Threads)
-foreach(part platforms beside pieces map stops reach rating ferry loading travel share wild large same)
+foreach(part platforms beside pieces map stops reach rating ferry loading first travel share wild large same)
     add_test(NAME station_${part} COMMAND rv_station ${part})
 endforeach()
 # Trains, signals, orders and timetables.
@@ -144,7 +144,7 @@ endforeach()
 # Several players in one world: see Docs/multiplayer.md.
 add_executable(online_test tests/online_test.cpp)
 target_link_libraries(online_test PRIVATE rv Threads::Threads)
-foreach(part secrets stretch join files companies trouble broken strangers together1 together2 nonsense1 nonsense2 large)
+foreach(part secrets stretch join files companies hands trouble broken strangers together1 together2 nonsense1 nonsense2 large)
     add_test(NAME online_${part} COMMAND online_test ${part})
 endforeach()
 # Real lines between computers: see Docs/connection.md.
@@ -216,7 +216,7 @@ endforeach()
 
 add_executable(rival_test tests/rival_test.cpp)
 target_link_libraries(rival_test PRIVATE rv Threads::Threads)
-foreach(part copies1 copies2 bus coach truck train great half keeps search loop loops takeover late rich pieces rails shares shops kinds ship air contest same oil mail renews freight)
+foreach(part copies1 copies2 bus coach truck train great half keeps search loop loops takeover hands late rich pieces rails shares shops kinds ship air contest same oil mail renews freight)
     add_test(NAME rival_${part} COMMAND rival_test ${part})
 endforeach()
 

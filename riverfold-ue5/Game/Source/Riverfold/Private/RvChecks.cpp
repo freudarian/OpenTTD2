@@ -1159,6 +1159,14 @@ void ARvPlayer::PressChecks(float Delta)
 					Wait(1);
 					Do([this, Check] { Check(bMenu, TEXT("the menu lies open")); });
 					Snap(*(FString(TEXT("menu")) + Of[k]));
+					/* The credits, over them what each player accepts, and closed again. */
+					for (const auto& [Name, Menu] : {TPair<const TCHAR*, int32>{TEXT("credits"), 13}, {TEXT("before-you-play"), 22}})
+					{
+						Do([this, Menu = Menu] { PressSheet({FBox2D(), ERvAct::Menu, Menu}); });
+						Wait(1);
+						Snap(*(FString(Name) + Of[k]));
+					}
+					Do([this, Check] { Check(bCredits && bTerms, TEXT("the credits and the sheet over them were there")); PressSheet({FBox2D(), ERvAct::Menu, 13}); });
 					struct FScreen { const TCHAR* Name; int32 Menu; rvui::Window Which; };
 					for (const FScreen& Each : {FScreen{TEXT("new-game"), 1, rvui::Window::NewGame}, {TEXT("scenarios"), 18, rvui::Window::Tales}, {TEXT("lessons"), 19, rvui::Window::Lessons}, {TEXT("help"), 17, rvui::Window::Help},
 						{TEXT("languages"), 10, rvui::Window::Languages}, {TEXT("saves"), 6, rvui::Window::Saves}, {TEXT("play-together"), 7, rvui::Window::Play}, {TEXT("scores"), 16, rvui::Window::Scores}, {TEXT("settings"), 12, rvui::Window::Settings}})

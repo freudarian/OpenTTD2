@@ -98,6 +98,7 @@ void World::StepScripts()
 		if (s.program->kind == ScriptKind::Rival) {
 			auto found = this->rivals.all.find(s.company);
 			if (found == this->rivals.all.end()) continue;
+			if (auto c = this->economy->companies.find(s.company); c != this->economy->companies.end() && c->second.by_hand) continue;
 			r = &found->second;
 		}
 		this->scripts.turn = s.id;
@@ -139,7 +140,7 @@ bool World::Asked(Script &script, Word word, const std::vector<Value> &given, Va
 	auto answer = [&](const Answer &a) { why = a.message; if (a.ok) out = Value(int64_t(a.id)); return a.ok; };
 
 	switch (word) {
-		case Word::Money: if (number(0) > Script::MOST / 100 || number(0) < -Script::MOST / 100) return no("This number is too large."); out = Value(MoneyText(number(0) * 100)); return true;
+		case Word::Money: if (number(0) > Script::MOST / 100 || number(0) < -Script::MOST / 100) return no("This number is too large."); out = Value(Dollars(number(0) * 100)); return true;
 		case Word::Year: out = Value(int64_t(e.Today().year)); return true;
 		case Word::MonthNow: out = Value(int64_t(e.Today().month)); return true;
 		case Word::Today: out = Value(int64_t(e.clock.calendar)); return true;

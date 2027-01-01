@@ -1344,6 +1344,18 @@ en Real stocks
 # to
 en Harder: a works needs all its supplies together, and takes no more when its stores are full. Otherwise it takes everything, and makes something of each supply by itself.
 # to
+en Bribes
+# to
+en Whether companies may offer a council money in secret.
+# to
+en Exclusive rights
+# to
+en Whether a company may ask that only its stations get people and mail of a town. Rights that somebody has already stay until their year is over.
+# to
+en Giving money
+# to
+en Whether companies may give each other money.
+# to
 en January
 # to
 en February
@@ -1649,6 +1661,8 @@ en {1} is not for sale.
 en {1} buys {2} for {3}.
 # to
 en Choose another company.
+# to
+en In this game companies cannot give each other money.
 # to
 en Choose an amount.
 # to
@@ -2193,6 +2207,8 @@ en This game takes no typed commands. The owner of a server can allow them.
 en First the password of the managers. Type: server password
 # to
 en Not so fast. This line was not carried out: {1}
+# to
+en Only who gives this game can play as another company.
 # to
 en Only the host changes the rules of the game.
 # to
@@ -5514,7 +5530,7 @@ en A number from 0 up to, but not including, this one.
 # to
 en Something from the list, by chance.
 # to
-en A text such as 1,250,000.
+en A text such as $ 1,250,000, in the money of each player.
 # to
 en Of the calendar.
 # to
@@ -6469,6 +6485,10 @@ en new buildings
 en exclusive rights
 # to
 en a bribe
+# to
+en Bribes are not allowed in this game.
+# to
+en Exclusive rights are not allowed in this game.
 # to
 en very good
 # to
@@ -9278,11 +9298,11 @@ en It does not know yet where to go. Click on Orders.
 # to
 en It finds no way from one stop to the other. Look for a gap between them.
 # to
-en It is on its way. The first flights are empty, because people only come to an airport after an aircraft was there. A flight with its landing takes months, so the first money comes after about a year. The buttons beside the date let the time go faster.
+en It is on its way, and the first travellers wait at both airports. A flight with its landing takes months, so the first money takes a while. The buttons beside the date let the time go faster.
 # to
-en It is on its way. People and goods only come to a dock after a ship was there, and a trip takes months, so the first money comes after one or two years. A cargo ship earns sooner when it waits at the first dock until it is full: choose that in its orders. The buttons beside the date let the time go faster.
+en It is on its way. The first travellers wait at the docks, but goods only come after a ship was there, and a trip takes months. A cargo ship earns sooner when it waits at the first dock until it is full: choose that in its orders. The buttons beside the date let the time go faster.
 # to
-en It is on its way. The first trip is empty, because people and goods only come to a stop after a vehicle was there. So the first money takes some minutes. The buttons beside the date let the time go faster.
+en It is on its way. The first people wait at the stops already, goods only come after a vehicle was there. The first money comes when it reaches the other stop. The buttons beside the date let the time go faster.
 # to
 en Everything is ready. Click on Start all.
 # to
@@ -12254,9 +12274,9 @@ en Tilt the other way
 # to
 en Pull the mouse down to look up
 # to
-en Only the sign changes. The amounts stay the same
+en In which money amounts are shown. The game stays the same for all players
 # to
-en Which sign must money have?
+en Which money do you want to see?
 # to
 en Money: {1}
 # to
@@ -12267,6 +12287,12 @@ en Own sign
 en Any sign for money that you like
 # to
 en Use one to four letters, and no numbers.
+# to
+en How much of your money is worth 100 dollars?
+# to
+en For 100 dollars: {1}
+# to
+en With your own sign: how much of that money is worth 100 dollars
 # to
 en Sign behind the amount
 # to
@@ -12804,6 +12830,20 @@ en Quit without saving
 # to
 en Sound, music and choices
 # to
+en You may install and play Riverfold. It stays the property of its maker.
+# to
+en Riverfold comes as it is, without a promise that it always works. As far as the law allows, its maker is not liable for damage.
+# to
+en Riverfold contains Unreal Engine and Epic Online Services of Epic Games. For these, Epic Games, its partners and the maker of Riverfold give no warranties, conditions or promises of any kind, and accept no liability.
+# to
+en Only if you say yes to Epic's relay, Epic sees your internet address and with whom you play.
+# to
+en Rights that the law of your country gives you stay yours.
+# to
+en Before you play
+# to
+en I agree
+# to
 
 # Ui orders
 en a {1} that is gone
@@ -12835,6 +12875,8 @@ en At the far end
 en Goes through without stopping
 # to
 en Keeps even distances
+# to
+en Takes whatever waits
 # to
 en Changes for {1}
 # to
@@ -12952,7 +12994,15 @@ en No other {1} of yours has orders.
 # to
 en No change
 # to
+en Whatever waits there
+# to
+en It loads nothing there.
+# to
 en Order {1}: {2}
+# to
+en Whatever waits
+# to
+en What is empty changes for the cargo that waits most there, of what its other stops take
 # to
 en Change it for another cargo there, each time
 # to
@@ -14476,6 +14526,8 @@ en Company 100 Lines
 # to
 en loves ships
 # to
+en A player plays it, and the computer waits
+# to
 en Close {1}? All that it has disappears.
 # to
 en Close this company. All that it has disappears
@@ -14503,6 +14555,14 @@ en Everything is free, and towns can be built by hand
 en How much money
 # to
 en Give your company money, or take it away
+# to
+en Which company do you want to play? Yours goes on by itself, and you can come back.
+# to
+en Play as
+# to
+en Go on as another company. The computer waits while you have one of its companies
+# to
+en There is no other company.
 # to
 en Which year
 # to
@@ -16084,7 +16144,7 @@ en Let nobody land for now. Aircraft on the ground may leave
 # to
 en Cargo and travellers
 # to
-en Nothing is collected yet. That begins when the first vehicle loads here.
+en Nothing waits yet. People and mail come when a first vehicle sets out for this stop, other cargo when it loads here.
 # to
 en Copper ore
 # to
@@ -16721,8 +16781,6 @@ en Large adverts
 en Road works
 # to
 en New buildings
-# to
-en Exclusive rights
 # to
 en Bribe
 # to
@@ -17475,6 +17533,14 @@ en the program itself ends
 en BROKEN: a thread or an object ended the program
 # to
 en asked to close
+# to
+
+# Game RvEpic
+en Epic's relay cannot be reached. Is this computer online?
+# to
+en Epic's relay does not know this version of the game.
+# to
+en Epic's relay does not work at the moment.
 # to
 
 # Game RvEvening

@@ -64,7 +64,7 @@ Test: `ui_evening_begin` starts every scenario of the game.
 
 `Sandbox` is also a `StoryCommand`, only for the host: money, another year, the production of a mine by hand, no crashes, removing what belongs to others (in their name, and they pay), and a disaster now. `Story::used` remembers it. Every table of results has to say so.
 
-Playing as another company needs no command: send commands with that company, and send `Sandbox` with `NoCrashes` as it is now once, so that the game remembers it.
+Playing as another company is `Sandbox::What::Play`: the button "Play as" in the window Creative, only for the player whose game it is. `Host` gives that player the seat in the company, so all windows follow. A company of the computer then has `Company::by_hand`, and its computer and its script wait. As soon as nobody has a seat in it, also after "Only watch", the computer goes on with what is there (`Host::Hands`). The own company goes on by itself meanwhile, like one whose player is away.
 
 ## Disasters
 

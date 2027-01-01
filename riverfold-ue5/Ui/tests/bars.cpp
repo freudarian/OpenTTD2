@@ -211,7 +211,7 @@ static void TestBench()
 		Wheel(t, 1);
 		tried++;
 		const Preview right = See(*w, t);
-		if (!left.ok || !right.ok) continue;
+		if (!left.ok || !right.ok || left.commands.empty() || right.commands.empty()) continue; // Without a command it shows a depot that stands there already.
 		auto side = [&](const Preview &p) { const RoadDraft &d = std::get<BuildRoads>(p.commands.back().what).draft; return out.Dot(Vec2{d.x / 1000.0, d.y / 1000.0} - on); };
 		if (side(left) > 0 && (side(right) < 0) == (t.ask.Filter(0) % 2 == 0)) sides++;
 	}

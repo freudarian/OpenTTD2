@@ -27,21 +27,23 @@ For learning one thing at a time there are lessons, which use the same strip: [l
 | 7. The shop | All models. The first one in the list was a truck for coal | That a bus stop needs a bus. The choice of cargo is above the list, but says "All cargo". |
 | 8. The bus is bought | "Stopped in a depot. There are no orders." | Which of the ten buttons: Orders. "Start" is there and not grey, and then the bus has nowhere to go. |
 | 9. Two stops are in the list | The list of orders | **That the bus still has to be started.** The button is in another window, the one of the vehicle. |
-| 10. The bus drives | "On the way to ..." and the costs of the year, which only grow | **That the first money takes long.** See below. |
+| 10. The bus drives | "On the way to ..." and the costs of the year, which only grow | **That the first money takes long.** Better since version 48, see below. |
 
-## The first money takes 5 to 17 minutes
+## The first money, and who already waits (version 48)
 
-Measured without Unreal, at normal speed (a month lasts 76 seconds), with one bus of 1960 and two stops in the same town:
+Until 47 the first ride was always empty, because people only came to a stop after a vehicle had been there. Now people and mail wait at a stop when its first line sets out: see "Choices" in [stations.md](stations.md). Measured without Unreal, at normal speed (a month lasts 76 seconds), one vehicle and two stops in the same town (aircraft: 3.4 to 5.4 km apart), the same maps before and after, middle values:
 
-| World | First money after | Earned in a full year | Costs in a year |
-| --- | --- | --- | --- |
-| The River Bend, two stops in the first town | 110 days, 4.6 minutes | $ 12,600 to 17,300 | $ 7,000 |
-| Number 7, 8 km, 380 to 700 m apart | 255 days, 10.8 minutes | $ 9,700 to 9,800 | $ 9,000 |
-| Number 11, the same | 156 days, 6.6 minutes | $ 12,300 to 15,100 | $ 9,000 |
-| Number 3, the same | 239 days, 10.1 minutes | $ 14,400 to 14,600 | $ 9,000 |
-| Number 7, 900 to 1,220 m apart | 397 days, 16.8 minutes | $ 11,100 to 14,700 | $ 9,000 |
+| First line | Maps | First money before | First money now | Earned in year one, before and now | In year two, before and now |
+| --- | --- | --- | --- | --- | --- |
+| Bus | 17 | 8.1 minutes (4.4 to 16.6) | 2.9 minutes (1.5 to 5.7) | $ 22,400 and 37,800 | $ 38,800 and 38,000 |
+| Tram | 3 | 5.2 minutes | 2.1 minutes | $ 73,000 and 100,200 | $ 113,800 and 108,300 |
+| Ferry | 4 | 8.8 minutes | 3.7 minutes | $ 43,000 and 73,500 | $ 87,100 and 91,400 |
+| Aircraft | 4 | 15.0 minutes | 5.1 minutes | $ 18,400 and 106,700 | $ 143,500 and 143,600 |
+| Coal train | 1 | 6.3 minutes | 6.3 minutes | the same | the same |
 
-The first ride is empty, because travellers only come to a stop after a vehicle was there. Then the bus stands behind the traffic of the town. A new player sees only costs all that time, and may think that something is wrong. The time is rounded up to ten days.
+- **Only the beginning is quicker.** From the second year on a line earns as before.
+- Passenger trains follow the same rule and were not measured. Coal and other goods still wait for the first vehicle: a works has its own stock, and a truck that waits for a full load is not empty.
+- What is left of the time is the ride, and the traffic in the town.
 
 ## The smallest help: one line of words
 
@@ -58,7 +60,7 @@ One strip of paper above the build bars, with one sentence, and a cross to close
 | A depot, no vehicle | Click on the depot, then on Buy, and choose a bus for passengers. |
 | A vehicle without orders | Click on Orders, then on Add stops, and then on your two stops. |
 | Orders, but it stands in the depot | Click on Start in the window of the bus. |
-| A vehicle on its way, no money yet | The first ride is empty: people come to a stop after a bus was there. The button Fast makes the time go quicker. |
+| A vehicle on its way, no money yet | The first people wait at the stops already, goods come after a vehicle was there. The button Fast makes the time go quicker. |
 | Its first money | Well done, this line works. Longer ways pay more, and more buses bring more people. (Goes away after a minute, and does not come again.) |
 
 - The words Roads, Bus stop and Depot in the sentence are the names on the buttons, and that button gets a soft light around it. No arrows, and no window that stops the game.

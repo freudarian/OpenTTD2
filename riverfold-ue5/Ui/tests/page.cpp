@@ -171,6 +171,28 @@ static void TestStart()
 	}
 }
 
+/** What everybody accepts once: whole in both languages, with its buttons, and on the screen with twice as large letters. */
+static void TestTerms()
+{
+	Atlas atlas;
+	rv::Language dutch;
+	std::stringstream all; all << std::ifstream(DUTCH, std::ios::binary).rdbuf();
+	std::vector<rv::Language::Problem> problems;
+	dutch.Read(all.str(), problems);
+	for (int n = 0; n < 4; n++) {
+		PageLook look;
+		if (n & 1) look.say = [&](const std::string &text) { return dutch.Say(text); };
+		const Page page = TermsPage(n < 2, look, atlas);
+		std::set<Start> has;
+		bool whole = page.items.front().h == page.high;
+		for (const Hit &h : page.hits) { has.insert(Start(h.give)); whole &= h.what == Hit::What::Give && page.At(h.x + 5, h.y + 5) >= 0; }
+		for (const Element &i : page.items) whole &= i.text.find("...") == std::string::npos;
+		const std::string bad = Crooked(page, nullptr);
+		if (!bad.empty()) std::printf("     %d: %s\n", n, bad.c_str());
+		Check(bad.empty() && whole && page.high <= 500 && has == (n < 2 ? std::set<Start>{Start::Agree, Start::SaveAndQuit} : std::set<Start>{Start::Terms}), "the text that everybody accepts", page.high);
+	}
+}
+
 /** WCAG asks 4.5 for texts. Texts for what can't be done now may have less, but here they must be read too. */
 static void TestContrast()
 {
@@ -270,7 +292,7 @@ int main(int, char **argv)
 	if (part.empty() || part == "questions") TestQuestions();
 	if (part.empty() || part == "contrast") TestContrast();
 	if (part.empty() || part == "atlas") TestAtlas();
-	if (part.empty() || part == "start") TestStart();
+	if (part.empty() || part == "start") { TestStart(); TestTerms(); }
 	std::printf("%d failed\n", failures);
 	return failures != 0;
 }

@@ -3,6 +3,7 @@
 #include "rv/bridge.h"
 #include <deque>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -12,6 +13,8 @@ namespace pretend {
 struct Post {
 	struct Letter { std::string from; std::vector<uint8_t> bytes; };
 	std::map<std::string, std::deque<Letter>> boxes; ///< Who is not in here cannot be reached.
+	std::set<std::string> hosts;           ///< Who takes somebody new.
+	std::set<std::pair<std::string, std::string>> known; ///< The second has written to the first, or was let in there.
 	size_t room = 300;                     ///< So many letters may wait for one player.
 	size_t largest = 0;
 	int forgotten = 0;
@@ -23,6 +26,7 @@ struct Friend : rv::online::Service {
 	std::vector<std::string> lost;
 	Friend(Post &p, std::string n) : post(p), name(std::move(n)) {}
 	~Friend() override { this->post.boxes.erase(this->name); }
+	void Hosts(bool open) override { if (open) this->post.hosts.insert(this->name); else this->post.hosts.erase(this->name); }
 	void Begin() override { this->in = true; this->post.boxes[this->name]; }
 	std::string Own() const override { return this->in ? this->name : ""; }
 	std::string Problem() const override { return ""; }
@@ -30,12 +34,14 @@ struct Friend : rv::online::Service {
 	{
 		this->post.largest = std::max(this->post.largest, n);
 		auto box = this->post.boxes.find(to);
-		if (box == this->post.boxes.end()) { this->lost.push_back(to); return true; }
+		this->post.known.insert({this->name, to});
+		if (this->post.hosts.count(to)) this->post.known.insert({to, this->name});
+		if (box == this->post.boxes.end() || !this->post.known.count({to, this->name})) { this->lost.push_back(to); return true; }
 		if (box->second.size() >= this->post.room) return false;
 		box->second.push_back({this->name, {b, b + n}});
 		return true;
 	}
-	void Forget(const std::string &) override { this->post.forgotten++; }
+	void Forget(const std::string &who) override { this->post.forgotten++; this->post.known.erase({this->name, who}); }
 	void Update(const rv::SafeFunction<void(const std::string &, const uint8_t *, size_t)> &heard, const rv::SafeFunction<void(const std::string &)> &ended) override
 	{
 		if (!this->in) return;

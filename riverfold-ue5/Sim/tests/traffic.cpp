@@ -347,6 +347,15 @@ static void TestStops()
 		int turns = 0;
 		Cargo now = t.V(copy.id).kind;
 		Check(t.Run(30000, [&] { if (t.V(copy.id).kind != now) { now = t.V(copy.id).kind; turns++; } }) && turns >= 3, "a truck changes for coal and wood in turn", turns);
+		/* And for whatever waits. */
+		Order any = t.To(mine);
+		any.any = true;
+		t.Do(SetOrders{copy.id, {any, t.To(power)}});
+		bool took = false;
+		Check(t.Run(30000, [&] { took |= t.V(copy.id).kind == Cargo::Coal && t.V(copy.id).holds[0].load.Amount() > 0; }) && took, "a truck with a body for wood takes the coal that waits");
+		const int64_t spent = t.e.companies.at(1).years.back().rows[int(Row::NewVehicles)];
+		t.Run(20000);
+		Check(t.e.companies.at(1).years.back().rows[int(Row::NewVehicles)] == spent, "and pays nothing when it has the right one already");
 	}
 	{
 		/* The other stop of a line is gone. Each bus must leave the one that is left, or those behind it never get there. */
@@ -770,7 +779,7 @@ static bool Wild(City &t, Random &r, uint32_t yard, uint32_t trams, const std::v
 		if (what < 5 && ids.size() < 40) {
 			const uint32_t model = r.Below(7), count = r.Below(3) + 2;
 			std::vector<Order> o;
-			for (uint32_t k = 0; k < count; k++) { Order x = Test::To(stops[r.Below(uint32_t(stops.size()))]); x.pass = k > 1 && r.Below(4) == 0; o.push_back(x); }
+			for (uint32_t k = 0; k < count; k++) { Order x = Test::To(stops[r.Below(uint32_t(stops.size()))]); x.pass = k > 1 && r.Below(4) == 0; x.any = r.Below(3) == 0; o.push_back(x); }
 			if (const uint32_t n = t.Buy(model > 3 ? trams : yard, names[model], o, NOTHING, false)) t.Do(RunTrain{n, true});
 		} else if (!id) continue;
 		else if (what == 5) { const bool run = r.Below(3) != 0; t.Do(RunTrain{id, run}); }
@@ -864,7 +873,7 @@ static void TestSame()
 	}
 	Check(a.tr.Digest() == b.tr.Digest() && a.e.Digest() == b.e.Digest(), "and everybody goes on in the same way");
 	std::printf("      digest 0x%016llx\n", (unsigned long long)a.tr.Digest());
-	constexpr uint64_t EXPECTED = 0xf4e3c1e30d22db30;
+	constexpr uint64_t EXPECTED = 0xfe0f6d7c4343c307;
 	Check(a.tr.Digest() == EXPECTED, "the same as on every other computer");
 }
 

@@ -15,6 +15,7 @@ public:
 	virtual void Begin() = 0;              ///< Signs in. Before this the service hears nothing of this player. Again: nothing, or once more after a fault.
 	virtual std::string Own() const = 0;   ///< The name of this computer. Empty: not signed in yet.
 	virtual std::string Problem() const = 0; ///< A sentence for the player. Empty: none.
+	virtual void Hosts(bool open) = 0;     ///< Whether somebody new may come. If not, who asks hears nothing, and does not learn the address of this home. Before this: no.
 	/** Reliable and in order. False: no room now, so again later. */
 	virtual bool Send(const std::string &to, const uint8_t *bytes, size_t n) = 0;
 	virtual void Forget(const std::string &who) = 0; ///< Nobody talks with this one any more.

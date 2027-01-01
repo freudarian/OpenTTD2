@@ -130,6 +130,8 @@ constexpr int GONE_TICKS = 365 * DAY_TICKS; ///< Without any vehicle for a year,
 
 /* People. */
 constexpr int TRIPS = 150, LETTERS = 40;  ///< Trips and bags of mail in a month for 1,000 people: a town of 1,800 fills a small train each month.
+constexpr int FIRST_WAIT = 60;            ///< At most so many already wait at a stop when its first line begins: about one tram full.
+constexpr int FIRST_YEAR = 240;           ///< And in one town for one company in a year: the stops of two first lines. A good stop gets seven times as many by itself, so opening stops again and again brings nothing.
 constexpr int TRIP_TIME = 6000;           ///< Ticks: a trip of five minutes is half as attractive as one next door.
 constexpr int TRIP_WALK = 700;            ///< Metres that people rather walk.
 constexpr int TRIP_WISH = 400;            ///< With places of so many people in reach, half of all wishes to travel come true.

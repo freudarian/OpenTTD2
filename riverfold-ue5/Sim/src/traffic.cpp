@@ -608,9 +608,10 @@ double Traffic::Allowed(Mover &m, double stop_at, double &rest) const
 		const Strip &s = m.way[k];
 		const double length = s.Length(), start = at - m.head; // From its front to the start of this strip.
 		at += length;
-		if (at < tail) continue;
+		const bool last = k + 1 == m.way.size();
+		if (at < tail && !last) continue; // Behind the end of the last one it can stand after a crossing has grown over it: then it may not go on either.
 		if (start > look) break;
-		const bool last = k + 1 == m.way.size(), ahead = at > m.head || last;
+		const bool ahead = at > m.head || last;
 		if (s.type == Strip::Type::Turn) limit(start, s.turn->speed);
 		else if (s.type != Strip::Type::Lane) limit(start, DRIVEWAY_SPEED);
 		if (ahead && !found && s.queue >= 0) found = follow(s.queue, last);

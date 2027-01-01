@@ -124,7 +124,7 @@ Bridge::~Bridge()
 void Bridge::Begin() { this->works->service->Begin(); }
 std::string Bridge::Own() const { const std::string name = this->works->service->Own(); return name.empty() ? "" : "relay:" + name; }
 std::string Bridge::Problem() const { return this->works->service->Problem(); }
-void Bridge::Host(uint16_t port) { this->works->port = port; }
+void Bridge::Host(uint16_t port) { this->works->port = port; this->works->service->Hosts(port != 0); }
 
 std::string Bridge::Reach(const std::string &name)
 {
