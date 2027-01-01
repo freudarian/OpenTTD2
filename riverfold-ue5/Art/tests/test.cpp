@@ -60,7 +60,7 @@ static void Pieces()
 		const Shape s = MakePiece(i);
 		const std::string name = PieceAt(i).name;
 		CHECK(names.insert(name).second, "%s is there twice", name.c_str());
-		CHECK(s.triangles.size() > (i >= piece::DRESS_BLIND ? 5 : 20) && s.triangles.size() < 300000, "%s has %zu triangles", name.c_str(), s.triangles.size());
+		CHECK(s.triangles.size() > (i == piece::ADOBE_BLANK ? 1 : i >= piece::DRESS_BLIND ? 5 : 20) && s.triangles.size() < 300000, "%s has %zu triangles", name.c_str(), s.triangles.size());
 		int bad = 0, away = 0, colour = 0;
 		double paints = 0;
 		V3 low{1e9, 1e9, 1e9}, high{-1e9, -1e9, -1e9};
@@ -2182,6 +2182,15 @@ static void Greens()
 			for (const V3 &other : first) CHECK(kind == Town::GlassTower || Len(sum - other) > .5, "kind %d has the same colours in world %d", static_cast<int>(kind), world);
 			first.push_back(sum);
 		}
+	}
+	/* Squares, parks and gardens have the plants of their world. */
+	for (int world = 0; world < 3; world++) for (int seed = 0; seed < 24; seed++) {
+		const Clime clime = world == 0 ? Clime::Cold : Clime::Hot;
+		std::vector<Placement> all;
+		for (Town kind : {Town::Square, Town::Park}) { TownArt a; a.kind = kind; a.seed = seed; a.width = a.depth = 30; a.year = 1950; a.varied = a.periods = true; a.clime = clime; a.dry = world == 1; const auto one = BuildTown(a).still; all.insert(all.end(), one.begin(), one.end()); }
+		GreenArt g; g.radius = 12; g.seed = seed; g.clime = clime; g.dry = world == 1; for (const Placement &p : BuildGreen(g)) all.push_back(p);
+		YardArt y; y.use = seed % 2 ? YardUse::Court : YardUse::Garden; y.x0 = -14; y.x1 = 0; y.y0 = -7; y.y1 = 7; y.seed = seed; y.clime = clime; y.dry = world == 1; for (const Placement &p : BuildYard(y)) all.push_back(p);
+		for (const Placement &p : all) { CHECK(p.piece != piece::BEECH && (world == 0 || (p.piece != piece::OAK && p.piece != piece::WILLOW && p.piece != piece::BIRCH)), "%s in world %d", PieceAt(p.piece).name.c_str(), world); CHECK(world != 1 || (p.piece != piece::HEDGE && p.piece != piece::BUSH && p.piece != piece::FERN), "%s in the desert", PieceAt(p.piece).name.c_str()); }
 	}
 	/* What stands on chimneys follows the year, and a house keeps its choice. */
 	const auto roofs = [](int now, Clime clime, int wanted) {

@@ -382,6 +382,16 @@ float2 lean = 0;
 col = lerp(col, floor3, wood);
 
 col = lerp(col, lerp(meadow, lerp(float3(0.075, 0.125, 0.026), float3(0.118, 0.160, 0.040), mid), 0.45), town * 0.85);
+/* Towns of the desert stand on trodden sand with gravel, and only a river bank is green. Not in the rainforest: RvDryAt in RvHomes.cpp is the same rule for plants, and UpdateGrass leaves the blades out. */
+[branch] if (town > 0.01 && RvIs(World, 2) > 0.5)
+{
+	float dry = smoothstep(0.05, 0.40, town + (mid - 0.5) * 0.3) * (1 - smoothstep(0.0, 0.12, jungle - desert)) * (1 - smoothstep(0.35, 0.80, bank + (near1 - 0.5) * 0.3));
+	float3 yard = lerp(float3(0.400, 0.295, 0.178), float3(0.480, 0.368, 0.232), mid) * (0.90 + 0.20 * near1);
+	yard = lerp(yard, float3(0.345, 0.298, 0.232), 0.7 * smoothstep(0.50, 0.62, RvFbm(P / 14 + 5)));
+	yard = lerp(yard, float3(0.215, 0.190, 0.090), 0.45 * smoothstep(0.58, 0.72, RvFbm(P / 23 + 60)));
+	float grain = RvNoise(P * 9) - 0.5; yard *= 1 + closer * (0.28 * grain + 0.35 * smoothstep(0.28, 0.40, grain)); /* Stones in it, up close. */
+	col = lerp(col, yard, dry);
+}
 float steep = 1 - normalize(N).z;
 float stony = saturate(smoothstep(0.17, 0.30, steep + (mid - 0.5) * 0.09) + smoothstep(0.35, 0.75, rocky + (mid - 0.5) * 0.5));
 float3 rock = 0;
@@ -660,13 +670,13 @@ float px = max(fwidth(UV.x) + fwidth(UV.y), 0.001), iron = 0, worn = 0, warm = 0
 	float edge = max(abs(ax - mid.x) - size.x, abs(UV.y - mid.y) - size.y) + rough;
 	float there = step(RvHash(key), 0.12 + 0.38 * busy + 0.2 * city) * seen * (0.3 + 0.7 * busy);
 	col *= lerp(1, lerp(0.58, 1.42, g), saturate(0.5 - edge / px) * there);
-	col *= 1 - 0.5 * saturate((0.025 - abs(edge)) / px + 0.5) * saturate(0.05 / px) * there;
+	col *= 1 - 0.28 * saturate((0.016 - abs(edge)) / px + 0.5) * saturate(0.032 / px) * there; // A seam of tar. Twice as wide and dark it looked drawn with a pen (44).
 	key = float2(floor(UV.y / 80), id + 2000);
 	h = RvHash(key + float2(0, 311));
 	edge = max(abs(UV.x - (h - 0.5) * 2 * (wide - 1.1)) - 0.30, abs(UV.y - (key.x + 0.5) * 80) - (12 + 26 * h)) + rough;
 	there = step(RvHash(key), 0.5) * seen * busy;
 	col *= lerp(1, 0.70, saturate(0.5 - edge / px) * there);
-	col *= 1 - 0.4 * saturate((0.02 - abs(edge)) / px + 0.5) * saturate(0.04 / px) * there;
+	col *= 1 - 0.25 * saturate((0.014 - abs(edge)) / px + 0.5) * saturate(0.028 / px) * there;
 	float crack = saturate((0.011 - abs(RvFbm(P / 4 + id) + (RvNoise(P * 3.1) - 0.5) * 0.05 - 0.5) * 2.5) / px + 0.5) * saturate(0.022 / px) * smoothstep(0.52 - 0.12 * city, 0.60 - 0.10 * city, RvNoise(P / 9 + 40));
 	col = lerp(col, float3(0.022, 0.022, 0.024), crack * (0.15 + 0.6 * busy) * seen);
 	/* Covers: round, with a pattern so that nobody slips. */

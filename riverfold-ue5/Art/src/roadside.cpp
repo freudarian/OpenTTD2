@@ -25,6 +25,18 @@ int RoadTree(Clime clime, bool dry, int pick)
 	constexpr int ALL[5][3] = {{piece::OAK, piece::BIRCH, piece::APPLE}, {piece::SPRUCE, piece::BIRCH, piece::PINE}, {piece::PALM, piece::CACTUS, piece::ACACIA}, {piece::PALM, piece::JUNGLE, piece::PALM}, {piece::LOLLY, piece::LOLLY, piece::LOLLY}};
 	return ALL[PortLook(clime, dry) + 1][pick % 3];
 }
+int PlantOf(int piece, Clime clime, bool dry)
+{
+	struct Row { int mild, kinds[4]; }; // Cold, desert, rainforest, toys.
+	constexpr Row ALL[] = {
+		{piece::OAK, {piece::BIRCH, piece::PALM, piece::JUNGLE, piece::LOLLY}}, {piece::BEECH, {piece::SPRUCE, piece::ACACIA, piece::PALM, piece::CONE}}, {piece::BIRCH, {piece::SPRUCE, piece::PALM, piece::PALM, piece::LOLLY}},
+		{piece::APPLE, {piece::APPLE, piece::CITRUS, piece::CITRUS, piece::LOLLY}}, {piece::WILLOW, {piece::WILLOW, piece::PALM, piece::JUNGLE, piece::CONE}}, {piece::PINE, {piece::PINE, piece::ACACIA, piece::PALM, piece::CONE}},
+		{piece::BUSH, {piece::BUSH, piece::GORSE, piece::FERN, piece::BUSH}}, {piece::HAZEL, {piece::HAZEL, piece::GORSE, piece::FERN, piece::HAZEL}}, {piece::FERN, {piece::FERN, piece::DUNE_GRASS, piece::FERN, piece::FERN}}, {piece::HEDGE, {piece::HEDGE, piece::DUNE_GRASS, piece::HEDGE, piece::HEDGE}},
+	};
+	const int world = PortLook(clime, dry);
+	if (world >= 0) for (const Row &row : ALL) if (row.mild == piece) return row.kinds[world];
+	return piece;
+}
 V3 LawnColour(Clime clime, bool dry) { constexpr uint32_t ALL[] = {0x9DBB5E, 0x86A565, 0xE0BF88, 0x7DAE52, 0xF7C9D8}; return Rgb(ALL[PortLook(clime, dry) + 1]); }
 
 /* ---- Depots. ---- */

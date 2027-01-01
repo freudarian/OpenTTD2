@@ -2982,6 +2982,7 @@ void ARvWorld::UpdateGrass()
 			if (Now->Layout) for (const auto& [Id, S] : Now->Layout->slabs) if (S.hall >= 0 && S.square > 0 && (S.HallAt().XY() - Vec2{X0 + SQUARE / 2.0, Y0 + SQUARE / 2.0}).Length() < SQUARE + 40) Squares.Add(&S);
 			if (Now->Rails) for (const auto& [Id, D] : Now->Rails->depots) Floors.Add({D.p.x + D.in.x * 12, D.p.y + D.in.y * 12});
 			if (Now->Houses) for (const House& H : *Now->Houses) if (FMath::Abs(H.p.x - X0 - 16) < 40 && FMath::Abs(H.p.y - Y0 - 16) < 40) Floors.Add(H.p.XY());
+			const bool bHot = RvClimeOf(Now->Map.get()) == art::Clime::Hot; // Towns of the desert stand on sand: see M_Land.
 			std::vector<Building> Walls;
 			if (Now->Homes) Now->Homes->Any({X0 - LONGEST, Y0 - LONGEST}, {X0 + SQUARE + LONGEST, Y0 + SQUARE + LONGEST}, [&](const Building& H) { if (H.Distance({X0 + SQUARE / 2.0, Y0 + SQUARE / 2.0}) < SQUARE * 0.71 + 2.5) Walls.push_back(H); return false; });
 			for (int32 j = 0; j < SQUARE / 2; j++) for (int32 i = 0; i < SQUARE / 2; i++)
@@ -3016,7 +3017,7 @@ void ARvWorld::UpdateGrass()
 				const float Z = float(Land.Height(Px, Py));
 				const Cover C = Land.CoverAt(X, Y, Z);
 				const FVector N = FVector(Land.Sample(X - 1, Y) - Land.Sample(X + 1, Y), Land.Sample(X, Y - 1) - Land.Sample(X, Y + 1), 2).GetSafeNormal();
-				if (C.sand > 0.25f || C.farm > 0.55f || C.rock > 0.5f || C.snow > 0.4f || C.desert > 0.35f || N.Z < 0.86 || Land.Water(X, Y, Z) != Terrain::NO_WATER) continue;
+				if (C.sand > 0.25f || C.farm > 0.55f || C.rock > 0.5f || C.snow > 0.4f || C.desert > 0.35f || (bHot && C.town > 0.12f && C.jungle <= C.desert) || N.Z < 0.86 || Land.Water(X, Y, Z) != Terrain::NO_WATER) continue;
 				const float Lush = FMath::SmoothStep(0.50f, 0.66f, GrassFbm(Px / 6 + 11, Py / 6 + 11)), Dry = FMath::SmoothStep(0.60f, 0.74f, GrassFbm(Px / 10 + 40, Py / 10 + 40)) * (1 - Lush);
 				const bool bBloom = GrassNoise(Px / 17 + 70, Py / 17 - 20) > 0.60f;
 				int32 Kind = RvShort;

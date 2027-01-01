@@ -311,8 +311,7 @@ private:
 	/** Something that stands on the land around the building. */
 	void Stand(int piece, double x, double y, double yaw = 0, double scale = 1, V3 tint = WHITE)
 	{
-		if (this->art.periods && piece == piece::BIRCH) piece = RoadTree(this->art.clime, this->art.dry, this->art.clime == Clime::Mild ? 1 : 0);
-		if (this->art.periods && piece == piece::HEDGE && this->art.clime == Clime::Hot && this->art.dry) piece = piece::DUNE_GRASS;
+		if (this->art.periods) piece = PlantOf(piece, this->art.clime, this->art.dry);
 		this->Add(piece, this->At({x, y, this->Land(x, y)}, yaw), tint, WHITE, scale);
 	}
 	void Lamp(V3 at, double size = 8) { this->out.marks.push_back({Mark::Kind::Lamp, this->art.frame.At(at), size}); }
