@@ -196,9 +196,9 @@ void ARvPlayer::Travel(bool bOn)
 	if (E.Shot) Here = *E.Shot;
 	else { Here.eye = Of(Last); Here.at = Of(Last + FRotator(Pitch, Yaw, 0).Vector() * FMath::Max(Distance, 20.0)); }
 	E.Along.Reset();
-	E.bAsked = !bMenu;
+	E.bAsked = !World->Evening->Now.bMenu;
 	E.bLetGo = true;
-	E.Tour = MakeUnique<rvui::Tour>(FPlatformTime::Cycles(), uint8(E.bAsked ? 1 : 0));
+	E.Tour = MakeUnique<rvui::Tour>(FPlatformTime::Cycles(), uint8(E.bAsked ? RvMe() : 0), !E.bAsked);
 	E.Shot.Reset();
 	E.Owed = 0;
 	if (!E.bAsked) return;
@@ -235,7 +235,7 @@ bool ARvPlayer::MoveEyes(APlayerController* PC, float Delta)
 	if (!bHands) E.bLetGo = E.bHeldBack = false;
 
 	/* Behind the main menu, as long as nobody has begun to play: then Play goes straight on at the place of the player. */
-	const bool bBehind = bMenu && !World->Evening->Now.Offers.can_go_back && bLand && World->Now().Books && !bKeys && !bTest;
+	const bool bBehind = World->Evening->Now.bMenu && !World->Evening->Now.Offers.can_go_back && bLand && World->Now().Books && !bKeys && !bTest;
 	if (bBehind && !E.Tour) Travel(true);
 	if (E.Tour && !E.bAsked && !bBehind) Travel(false);
 	if (E.Tour && E.bAsked && bHands && !E.bLetGo) Travel(false);

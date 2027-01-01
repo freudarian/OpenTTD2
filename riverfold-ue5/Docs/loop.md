@@ -39,7 +39,7 @@ if (loop.MayClose()) CloseTheProgram();
 ## What it takes care of
 
 - **Continue** goes straight in when the newest saved game lies behind the menu and nothing has happened in it, also right after saving. Clicked while it still loads, the player comes in as soon as it is there. It is never loaded twice.
-- Behind the menu the world stands still, except when others play in it.
+- Behind the menu the world of the player stands still, except when others play in it. Before anybody has begun, a copy of it goes on there: see "The show behind the menu".
 - Nobody waits for the disk. Worlds are made and loaded, and files are written, on threads of their own. The world that was there stays until the new one is ready. Files are written one after the other, and loading waits for a save that is on its way.
 - Before another world comes, the one of now is saved by itself when something has happened in it. There are such places (`autosave-1` and further), used in turn, also now and then while playing. The player chooses how many (usually 3) and how often (usually every ten minutes, or only when a game is left).
 - No world is lost because of another one. When a place of the game itself (`autosave-`, `quick`, `last game`) holds the newest game of another world, that one first gets a file of its own, "Last game of Northam Railway, 3 March 1950" (`SavedGame::put_aside`), as old as it was. One for each world; the older one goes when a newer one of that same world comes. With a name of the player it is the player's. Not kept by itself: a world in which nobody ever gave a command (`SavedGame::idle`). Who loads an older save of a world and goes another way gets a world of its own (`SavedGame::began`), so that neither way hides the other; a way of less than three minutes is not kept. Beside each save, `.world` tells all of this. A game that can't be put aside, because the disk is full, is not written over either: then saving fails, with a sentence.
@@ -50,6 +50,16 @@ if (loop.MayClose()) CloseTheProgram();
 - Another name: the file goes along and keeps its age, so "Continue" still takes the newest game. A save by itself that gets a name is not overwritten any more.
 - File names: signs that Windows does not allow become spaces, and games with different names never get the same file. Beside a save, `.players` holds the company of the player and who plays which company.
 - Nothing of the player is ever written over without a question. `Save(name)` and `Rename` refuse a name that is there already, also in other letters (use `Over(file)` after asking, as the window does). A player who calls a game `quick`, `last game` or `autosave-1` gets another file, `Game quick`. Whether a file is there is asked of the disk, so "Zürich" and "ZÜRICH" are two files on Windows too.
+
+## The show behind the menu
+
+After the start the camera travels behind the menu ([cameras.md](cameras.md)), and vehicles drive there. Yet "Continue" must go straight into the game as it was saved: same day, same money, same place. So a second world lives there:
+
+- The thread that loads the newest saved game also takes a `Frozen` of it. Another thread makes a world from that with `rv::Thaw` (a third of a second on the largest map, nobody waits). The two share streets, land and woods, so it costs little memory.
+- `Seen()` is that copy as long as the menu is open and nobody has begun. **Draw `Seen()`; everything else about the game is `Now()`.** `Now()` makes no step, so nothing is saved and `Touched()` stays false.
+- "Continue", another game, joining somebody or quitting ends it in the next `Update`: `turned` tells which land differs, and the old copy stays ten seconds for threads that still read it. `Number()` stays the same, so nothing is loaded.
+- After an hour it stands still. In the menu of a game that has begun there is no show: there one sees the own game, paused.
+- In Unreal: `Turning` changes `FRvShared::World`, and `TakeStep` looks at everything anew (`bTurned`). The newspaper does not read the copy. Tests have no menu, so no show. Off: `-RvNoShow`.
 
 ## Threads
 

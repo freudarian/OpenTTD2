@@ -25,6 +25,7 @@ struct Seat {
 		this->g.Update(seconds);
 		this->longest = std::max(this->longest, Now() - at);
 		if (rv::World *w = this->g.Now()) w->changed.clear();
+		if (rv::World *w = this->g.Seen()) w->changed.clear();
 		GameLoop::Message m;
 		while (this->g.Take(m)) this->told.push_back(m.text);
 		Ask a;
@@ -737,6 +738,59 @@ static double Holds()
 #endif
 }
 /** The same large game again and again, once with a stop halfway and twice with a new world in between: nothing of the old worlds stays. */
+/** Behind the menu a copy of the world goes on, and the game of the player stays as it was. */
+static void TestShow()
+{
+	using namespace rvui;
+	const fs::path folder = Empty("show");
+	fs::create_directories(folder);
+	fs::copy_file(fs::path(DATA) / "version8_rich.save", folder / "rich.riverfold");
+	Seat s(folder);
+	int turns = 0;
+	std::vector<int> land;
+	s.g.turned = [&](const std::vector<int> &tiles) { turns++; land = tiles; };
+	s.g.Start();
+	Check(Until({&s}, [&] { return s.g.Shows(); }, 60, 0) && turns == 1 && land.empty(), "behind the menu a show begins");
+	rv::World *own = s.g.Now(), *seen = s.g.Seen();
+	const uint64_t print = own->Digest();
+	const uint32_t number = s.g.Number();
+	Check(own != seen && seen->Digest() == print, "it begins from where the game stands");
+	s.longest = 0;
+	Play(s, 6000);
+	Check(seen == s.g.Seen() && seen->tick >= own->tick + 6000, "time runs in it", s.longest);
+	Check(s.g.Now() == own && own->Digest() == print && !s.g.Touched() && s.g.Offers().at_once, "the game of the player does not move");
+	/* The land that grew in the show must be drawn again. */
+	std::map<int, TilePtr> was, is;
+	for (const auto &[tile, now] : seen->land.Edited()) was[tile] = now;
+	for (const auto &[tile, now] : own->land.Edited()) is[tile] = now;
+	std::set<int> other;
+	for (const auto &[tile, now] : was) if (auto i = is.find(tile); i == is.end() || i->second != now) other.insert(tile);
+	for (const auto &[tile, now] : is) if (!was.contains(tile)) other.insert(tile);
+	s.g.Continue();
+	Check(s.g.Turns() && s.g.Number() == number && s.g.Is().busy == GameLoop::Busy::No, "continue goes straight in");
+	s.Frame(0);
+	Check(turns == 2 && !s.g.Shows() && !s.g.Turns() && s.g.Seen() == own && own->Digest() == print, "and the next picture shows the game as it was saved");
+	Check(std::set<int>(land.begin(), land.end()) == other, "with all land that differs", double(other.size()));
+	Play(s, 400);
+	Check(own->tick > 400 && own->Digest() != print && s.g.Now() == own, "it goes on from there");
+	s.g.ToMenu(); Play(s, 40);
+	Check(!s.g.Shows(), "no show over a game that has begun");
+
+	/* Another game, or a guest, while the show runs. */
+	Seat t(folder);
+	t.g.Start();
+	Check(Until({&t}, [&] { return t.g.Shows(); }, 60, 0), "the menu again");
+	t.g.New(Small(9));
+	Check(Idle(t) && !t.g.Shows() && t.g.Seen() == t.g.Now() && t.g.Now()->Map()->Choices().seed == 9, "a new game ends the show");
+	t.g.Load("rich");
+	Check(Idle(t) && !t.g.Shows() && t.g.Seen() == t.g.Now(), "so does a saved one");
+	Seat u(folder);
+	u.g.Start();
+	Check(Until({&u}, [&] { return u.g.Shows(); }, 60, 0), "and again");
+	u.g.Quit();
+	Check(Until({&u}, [&] { return u.g.MayClose(); }) && !u.g.Shows(), "quitting ends it, too");
+}
+
 static void TestMany()
 {
 	using namespace rvui;
@@ -834,7 +888,7 @@ int main(int argc, char **argv)
 {
 	std::setvbuf(stdout, nullptr, _IONBF, 0); // Not _IOLBF: with size 0 Windows ends the program.
 	using namespace rvui;
-	const std::pair<const char *, std::function<void()>> parts[] = {{"alone", TestAlone}, {"together", TestTogether}, {"addons", TestAddOns}, {"saves", TestSaves}, {"beside", TestBeside}, {"lost", TestLost}, {"ways", TestWays}, {"older", TestOlder}, {"many", TestMany}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}};
+	const std::pair<const char *, std::function<void()>> parts[] = {{"show", TestShow}, {"alone", TestAlone}, {"together", TestTogether}, {"addons", TestAddOns}, {"saves", TestSaves}, {"beside", TestBeside}, {"lost", TestLost}, {"ways", TestWays}, {"older", TestOlder}, {"many", TestMany}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}};
 	for (const auto &[name, run] : parts) if (argc < 2 || !std::strcmp(argv[1], name)) run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

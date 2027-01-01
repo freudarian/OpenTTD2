@@ -29,7 +29,7 @@ int32 RvDrawn(rv::Good What, int32 Number);      ///< The built-in model that is
 /** What a worker thread needs to go on when the level is already gone. */
 struct FRvShared
 {
-	rv::World* World = nullptr;    ///< It belongs to the GameLoop of URvEvening. Null after LetGo().
+	rv::World* World = nullptr;    ///< GameLoop::Seen() of URvEvening, and it belongs to that. Null after LetGo(). Behind the menu it can become another one while threads read: both are whole, and the old one stays for a while.
 	TSharedPtr<FRvTriangles> Grid;
 	TArray<uint32> Corners;        ///< The same triangles, to take some away for a tunnel.
 	std::atomic<bool> bStop{false};
@@ -191,7 +191,7 @@ struct FRvAnswer
 /** @param Waters Water that the map does not have, for each tile of land that changed: canals, wider rivers and floods. */
 /** What there is to hear after a step. */
 struct FRvHeard { std::vector<rv::Voice> Voices; rv::Backdrop Back; bool bVoices = false; std::vector<rv::Noted> Noted; };
-struct FRvStepped { TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Now; std::vector<int> Tiles; TArray<TPair<int32, rv::WaterShape>> Waters; TSharedPtr<FRvHeard> Heard; };
+struct FRvStepped { TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Now; std::vector<int> Tiles; TArray<TPair<int32, rv::WaterShape>> Waters; TSharedPtr<FRvHeard> Heard; bool bTurned = false; };
 /** One source of sound that plays. */
 struct FRvSpeaker
 {

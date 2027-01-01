@@ -291,7 +291,7 @@ Tour::Scene Tour::Choose(const World &w, uint32_t number) const
 	return s;
 }
 
-static constexpr double FADE = 0.9, FLIGHT = 1800; ///< Seconds for each half of the darkness, and metres up to which it flies.
+static constexpr double FADE = 0.9, FLIGHT = 1800, CALM_FLIGHT = 700; ///< Seconds for each half of the darkness, and metres up to which it flies.
 
 Tour::Now Tour::Step(double seconds, const World &w, double part)
 {
@@ -312,12 +312,12 @@ Tour::Now Tour::Step(double seconds, const World &w, double part)
 		this->before = this->scene; this->old = this->chaser; this->old.Leave(); this->from = this->now;
 		this->scene = this->next; this->chaser = Chaser(); this->chaser.Begin(this->scene.turn, this->scene.round, this->scene.slope);
 		const double far = std::hypot(this->scene.p.x - this->now.at.x, this->scene.p.y - this->now.at.y);
-		this->fly = this->started && far < FLIGHT;
+		this->fly = this->started && far < (this->calm ? CALM_FLIGHT : FLIGHT);
 		/* The camera itself can go further than what it looks at, when it ends on the other side. So long that it never speeds up by more than about 90 m/s2. */
 		const double most = far + std::hypot(this->now.eye.x - this->now.at.x, this->now.eye.y - this->now.at.y) + this->scene.subject.far;
-		this->length = this->fly ? std::max(5 + far / 300, std::sqrt(5.8 * most / 90)) : 2 * FADE;
+		this->length = this->fly ? std::max(this->calm ? 7 + most / 60 : 5 + far / 300, std::sqrt(5.8 * most / 90)) : 2 * FADE * (this->calm ? 1.6 : 1);
 		this->blend = this->started ? 0 : 0.5; // The first scene comes out of the darkness.
-		this->left = this->scene.seconds + this->length; this->still = 0; this->started = true;
+		this->left = this->scene.seconds * (this->calm ? 1.25 : 1) + this->length; this->still = 0; this->started = true;
 		this->next = this->Choose(w, ++this->number);
 		out.begins = true;
 	}

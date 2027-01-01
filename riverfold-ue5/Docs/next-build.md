@@ -313,6 +313,17 @@ No new pieces and no materials. The hoods (`DRIVER_HOOD` and the 85 behind it) h
 
 Off: `-RvNoHush` (all sounds as before), `-RvNoCabs` (no cab, no wipers).
 
+**The world lives behind the main menu** (branch 35n5rn, not built in Unreal; how: [loop.md](loop.md), "The show behind the menu"). The camera travelled there since 30, but the world stood still, so no vehicle ever drove and every scene with one broke off after nine seconds. Now a copy of the saved game goes on, with longer scenes and slow flights. No assets.
+
+What to look at, with a saved game that has vehicles and without touching the mouse:
+
+1. Start the game and wait three minutes in the menu: vehicles drive, and the camera follows some of them. The log says "behind the menu a copy of the world goes on".
+2. Press Continue. The view must be at the place of the saved game at once, with its date and money, and the log says "the show is over, N pieces of land differ". Look with `-RvSlow` how long that one frame is: it looks at the whole world anew. If it is long, tell the thread "Design first person vehicle view".
+3. Wait ten minutes in the menu, then Continue: no house, street or vehicle of the show may be left behind.
+4. From the menu: a new game, loading another game, and Quit.
+
+Off: `-RvNoShow`.
+
 ## Version 47, so far
 
 Open since 2027-01-01 on top of 46 (e71fee584 and its repair), not built in Unreal. Saves stay version 17.
