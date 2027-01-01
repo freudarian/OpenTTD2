@@ -472,6 +472,29 @@ static void TestSignals()
 			bool out = t.Run(3000);
 			Check(out && t.rail.jams.empty(), "one goes back, and the jam is over");
 		}
+		/* When nobody solves it, the news says so each year, and how many wait behind them. */
+		{
+			Test v;
+			std::vector<uint32_t> two;
+			uint32_t from, to;
+			loop(v, false, two, from, to);
+			bool stays = v.Run(7000);
+			const uint32_t third = v.Buy(v.rail.Plan()->depots.begin()->first, "Kestrel", "Coal wagon", 2);
+			v.Do(UseOrders{third, two[0], true});
+			stays &= v.Run(1000);
+			const int first = v.News(NewsKind::TrainJam);
+			const bool still = v.Run(2 * YEAR);
+			std::string last;
+			for (const News &n : v.e.news) if (n.kind == NewsKind::TrainJam) last = n.text;
+			std::printf("      %s: %s\n      %s\n", v.T(third).name.c_str(), v.Status(third).c_str(), last.c_str());
+			Check(stays && still && first == 1 && v.News(NewsKind::TrainJam) == 3, "a jam that nobody solves is told once a year", v.News(NewsKind::TrainJam));
+			Check(last.find("for 2 years. One more train waits behind them.") != std::string::npos, "and how long it lasts, and how many wait behind");
+			/* Trains without any cargo cost money. Two of them have the same orders. */
+			int told = 0;
+			for (const News &n : v.e.news) if (n.kind == NewsKind::TrainLoss) { told++; last = n.text; }
+			std::printf("      %s\n", last.c_str());
+			Check(told > 0 && last.find("The worst line is ") != std::string::npos && last.find(": 2 trains, with ") != std::string::npos, "each year the news names the line that loses the most", told);
+		}
 		/* By themselves, when the player allows it. */
 		Test u;
 		loop(u, false, ids, a, b);

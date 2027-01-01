@@ -263,9 +263,9 @@ Look at this in Unreal: a street with old and new houses side by side, their yar
 **Homes** follow the year in the mild world (`HomePeriodOf`, `FlatHome`): gable, wing and garden houses, cottages, rows, villas, inns and workshops. The other worlds keep the homes of their own.
 
 - 1920 to 1960: the same houses in plain brick or plaster, mostly with tiles, few shutters and flower boxes.
-- Since 1960: every villa and half of the other homes get a flat roof, large windows and often a terrace, and many a garage with a drive of slabs to the street (`FlatHouse`). They stand on the plot of the old house, so gardens and fences fit. The other half keeps its steep roof, with light walls and no shutters. Solar panels on some since 2005.
+- Since 1960: every villa and a third of the other homes get a flat roof, large windows and often a terrace, and many a garage with a drive of slabs to the street (`FlatHouse`). They stand on the plot of the old house, so gardens and fences fit. The others keep their steep roof, with light walls and no shutters. Solar panels on some since 2005.
 
-In Unreal, look at a door above a slope (its steps begin before the porch), a garage on a slope, a row between two others, and a village from 1 km: half of its new homes no longer have a red roof. To change that part: the .5 in `FlatHome`. Picture: homes-in-three-periods.png.
+In Unreal, look at a door above a slope (its steps begin before the porch), a garage on a slope, a row between two others, and a village from 1 km: a third of its new homes no longer have a red roof (the picture still shows half). To change that part: the 1 / 3. in `FlatHome`. Picture: homes-in-three-periods.png.
 
 **Shops of villages** (less than 1000 people, `TownArt::village`): three of four are now one floor high, below a steep roof, instead of the shop of a city (`RuralOf`, `VillageShop`). A baker with a wide chimney and tables; a general store of boards with its gable to the street, barrels and sacks; and a smithy with large doors, that is a garage with a petrol pump and tyres when it was built since 1925, with roller doors since 1960. In the cold world they are of logs. Not in the hot and the toy world. Built from the parts of stations and industries, so no new assets. Switch: `-RvNoVillageShops`. Picture: village-shops.png.
 

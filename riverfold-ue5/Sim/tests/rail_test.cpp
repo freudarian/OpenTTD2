@@ -20,6 +20,8 @@ namespace rv { struct TestVehicles {
 		w.tick -= 12 * World::MONTH; s.town = 0; s.rated.erase(Cargo::People); w.towns->list.erase(1);
 	}
 	static void Set(World &w, const Slab &s) { w.SetSlab(s); }
+	/** Towns build much at once. */
+	static void Grow(World &w) { for (auto &[id, t] : w.towns->list) for (int k = 0; k < 10; k++) w.TownBuilds(t, true); w.changed.clear(); }
 }; } // What a bankruptcy does.
 
 static World NewWorld(uint32_t seed, int size)
@@ -644,7 +646,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0xd6a98a9599c4151d;
+	constexpr uint64_t EXPECTED = 0xa6db8b9b63f9087a;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);
@@ -1339,6 +1341,31 @@ static void TestSquare()
 		Check(slab().renewed == year && slab().year == old.year, "a busy one is modernised", slab().renewed);
 		old = slab(); old.year = year; old.renewed = 0;
 		TestVehicles::Set(w, old);
+	}
+	/* The streets that a town builds go around it: first look where they come, then lay squares there. */
+	{
+		World first = NewWorld(29, 8), then = NewWorld(29, 8);
+		const Between b = Connect(first);
+		Connect(then);
+		Check(b.ok, "a railway between towns " + b.why);
+		const NetworkPtr before = first.Net();
+		TestVehicles::Grow(first);
+		std::vector<std::pair<Vec2, Vec2>> streets; // Their middle, and where they go.
+		for (size_t i = before->edges.size(); i < first.Net()->edges.size(); i++) if (const EdgePtr &e = first.Net()->edges[i]; e && e->kind == Kind::Road && !before->Nearest(e->path.At(e->Length() / 2), 12, Kind::Road).edge) streets.push_back({e->path.At(e->Length() / 2), e->path.Direction(e->Length() / 2)});
+		std::vector<Slab> squares;
+		for (auto &[id, s] : std::as_const(*then.Stops()->Plan()).slabs) if (s.hall >= 0 && squares.size() < streets.size()) {
+			Slab large = s;
+			large.square = 3;
+			const auto [middle, way] = streets[squares.size()];
+			const Vec2 at = s.HallAt().XY(), front = s.HallFront(), from = middle - way.Left() * 26; // The platform lies beside the street.
+			for (Vec2 &p : large.line) p = from + way.Left() * (p - at).Dot(front) + way.Left().Left() * (p - at).Dot(front.Left());
+			squares.push_back(large);
+		}
+		for (const Slab &s : squares) TestVehicles::Set(then, s);
+		TestVehicles::Grow(then);
+		int over = 0;
+		for (size_t i = before->edges.size(); i < then.Net()->edges.size(); i++) if (const EdgePtr &e = then.Net()->edges[i]) for (const Slab &s : squares) over += s.OnSquare(e->path.At(e->Length() / 2), 0);
+		Check(squares.size() == 2 && over == 0, "no street of a town runs over it", over);
 	}
 	const size_t slabs = w.Stops()->Plan()->slabs.size();
 	Result undone;

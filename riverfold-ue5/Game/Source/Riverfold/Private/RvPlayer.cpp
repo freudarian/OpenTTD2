@@ -1079,6 +1079,12 @@ static const TCHAR* PartNames[] = {TEXT("region from above"), TEXT("down to the 
 static constexpr double PartSeconds[] = {6, 6, 6, 8, 12, 8, 5, 12, 12, 5};
 static constexpr int32 PARTS = 10;
 
+static void ListCard(UWorld* World)
+{
+	if (GEngine) for (const TCHAR* Which : {TEXT("rhi.DumpResourceMemory 60"), TEXT("rhi.DumpResourceMemory 60 Transient=yes")}) GEngine->Exec(World, Which); // Transient: only for a part of one picture, and they share their place.
+}
+
+
 struct FShot { double X, Y, Distance, Yaw, Pitch; const TCHAR* Name; };
 
 /** Whether no building stands around the camera or between it and what it looks at. The last metres may be a building: it can be what we look at. */
@@ -1397,6 +1403,10 @@ void ARvPlayer::RunTest(float Delta)
 	Spent.Init(0, int32(rvui::Cost::COUNT));
 	GRvTestSpent = &Spent;
 	if (Part >= PARTS) { FinishTest(); return; }
+	/* -RvCardList: what lies in the memory of the card before the two long flights and at their end, in the log. It holds up the picture, so such a run tells nothing about speed. */
+	static const bool bCard = FParse::Param(FCommandLine::Get(), TEXT("RvCardList"));
+	static int32 Listed = -1;
+	if (bCard && Listed != Part) { Listed = Part; if (Part == 4 || Part == 6) ListCard(GetWorld()); }
 	const double U = At / Long(Part), Soft = U * U * (3 - 2 * U);
 	switch (Part)
 	{
@@ -1507,7 +1517,7 @@ void ARvPlayer::FinishTest()
 	}
 	GRvTestSpent = nullptr;
 	/* What lies in the memory of the graphics card, the largest first: in the log. */
-	if (GEngine) for (const TCHAR* Which : {TEXT("rhi.DumpResourceMemory 60"), TEXT("rhi.DumpResourceMemory 60 Transient=yes")}) GEngine->Exec(GetWorld(), Which); // Transient: only for a part of one picture, and they share their place.
+	ListCard(GetWorld());
 	const FString Base = FPaths::ProjectSavedDir() / TEXT("Tests") / TestName;
 	FFileHelper::SaveStringToFile(Csv, *(Base + TEXT(".csv")));
 	FFileHelper::SaveStringToFile(Text, *(Base + TEXT(".txt")));
@@ -1521,6 +1531,7 @@ void ARvPlayer::Tick(float Delta)
 	const FRvSlow Slow(TEXT("player"));
 	const FRvSpend Spend(rvui::Cost::Player);
 	RvKeepWhenQuiet();
+	RvFillCard();
 	RvBeat(World && !World->IsGone() && !bLoading && !World->Evening->Now.bCovers);
 	if (!World || World->IsGone()) return; // Another world comes, and with it another player.
 	const FRvEveningNow& Evening = World->Evening->Now;

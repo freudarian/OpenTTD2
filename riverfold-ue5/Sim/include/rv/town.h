@@ -92,7 +92,7 @@ struct LayRules {
 };
 inline const LayRules &RulesOf(TownLay lay)
 {
-	static constexpr LayRules list[] = {{1, 0, 1, 0, 0}, {1.3, 18, 1.45, 34, 30}, {0.8, -5, 0.8, 20, 18}, {1.18, 12, 1.25, 30, 28}, {1.15, 8, 1.3, 34, 34}};
+	static constexpr LayRules list[] = {{1, 0, 1, 0, 0}, {1.3, 18, 1.45, 34, 30}, {0.8, -9, 0.8, 20, 18}, {1.18, 12, 1.25, 30, 28}, {1.15, 8, 1.3, 34, 34}};
 	return list[lay < TownLay::COUNT ? size_t(lay) : 0];
 }
 

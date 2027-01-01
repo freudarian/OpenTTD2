@@ -10,6 +10,7 @@ namespace rv::tune {
 
 /* Time. */
 constexpr int DAY_TICKS = 50;             ///< 2.5 seconds, so a year takes 15 minutes at normal speed.
+constexpr int YEAR_TICKS = 365 * DAY_TICKS;
 constexpr int WORK_TICKS = 100;           ///< An industry works in small steps of two days. Often enough to look steady, rare enough for a thousand of them.
 constexpr int MONTH_TICKS = 1522;         ///< A month of average length.
 constexpr int LEAVE_TICKS = 200;          ///< The time of leaving is kept to 10 seconds, so that loads can be joined without changing what they earn.

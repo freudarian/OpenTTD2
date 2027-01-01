@@ -43,7 +43,7 @@ static bool SoundTowns(const World &w, std::string &why, bool dug)
 		for (const BuildingPtr &o : all.Near(p - Vec2{100, 100}, p + Vec2{100, 100})) if (o->id != b->id && Overlap(*b, *o, -0.05)) return bad("two buildings overlap", *b, o->id);
 		for (uint32_t id : net->Near(p.x - 70, p.y - 70, p.x + 70, p.y + 70)) {
 			const Edge &e = *net->GetEdge(id);
-			for (size_t k = 0; k < e.line.size(); k++) if (double d = b->Distance(e.line[k]); d < (e.kind == Kind::Road ? RulesOf(e).side : 2.2) && e.z[k] < b->p.z + 4) return bad("a house on a road", *b, d);
+			for (size_t k = 0; k < e.line.size(); k++) if (e.bridge[k] != uint8_t(Bed::Tunnel) || e.z[k] > b->p.z - b->base - 6) if (double d = b->Distance(e.line[k]); d < (e.kind == Kind::Road ? RulesOf(e).side : 2.2) && e.z[k] < b->p.z + 4) return bad("a house on a road", *b, d);
 		}
 		for (const SitePtr &s : *w.Money()->Sites()) if (s->Distance(p) < 1) return bad("a house in an industry", *b, s->id);
 		const bool shaped = b->great != GreatStep::Wished; // Only a plot so far: its ground is made level and its trees go when the work begins.
@@ -182,7 +182,8 @@ static void TestShape()
 	/* A protected house, a frozen district and a station in an empty field. */
 	auto old = w.Cities()->buildings.Near(c - Vec2{90, 90}, c + Vec2{90, 90});
 	std::vector<BuildingPtr> kept;
-	for (const BuildingPtr &b : old) if (!SpecOf(b->kind).once && kept.size() < 6) { kept.push_back(b); w.Do({1, TownCommand{Protect{b->id, Mm(b->p.x), Mm(b->p.y), true}}}, Threads); }
+	w.Service()->Judge(id, 1, 1000);
+	for (const BuildingPtr &b : old) if (!SpecOf(b->kind).once && kept.size() < 6 && w.Do({1, TownCommand{Protect{b->id, Mm(b->p.x), Mm(b->p.y), true}}}, Threads).ok) kept.push_back(b);
 	Vec2 field{};
 	double empty = 0;
 	for (double y = -2500; y <= 2500; y += 250) for (double x = -2500; x <= 2500; x += 250) {
@@ -587,7 +588,7 @@ static void TestWild(uint32_t seed)
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x59b2882740dd51ef;
+	constexpr uint64_t EXPECTED = 0xf35fc8e05533beab;
 	uint64_t digest[2];
 	auto play = [&](int k) {
 		Parallel parallel = k ? Parallel(Serial) : Parallel(Threads);
@@ -743,10 +744,23 @@ static void TestDebt()
 static void TestLay()
 {
 	struct Sum { double front = 0, beside = 0; int n = 0, touching = 0; } of[size_t(TownLay::COUNT)];
+	int lanes[2] = {};
+	bool stopped = false;
 	for (Climate climate : {Climate::Mild, Climate::North, Climate::South, Climate::Toy}) {
 		World w(Game(7, 8, climate), Threads);
 		std::string why;
 		Check(Healthy(w, why) && SoundTowns(w, why), "sound towns " + why, double(climate));
+		const NetworkPtr net = w.Net();
+		for (const EdgePtr &e : net->edges) if (e && e->road == RoadKind::Lane) {
+			const Vec2 p = e->path.At(e->Length() / 2);
+			const TownData *near = nullptr;
+			for (auto &[id, t] : w.Cities()->list) if (!near || (t.Centre() - p).Length() < (near->Centre() - p).Length()) near = &t;
+			lanes[near->lay == TownLay::Desert]++;
+			if (stopped) continue;
+			StationDraft d;
+			d.kind = StopKind::Bus; d.join = JOIN_NONE; d.ax = Mm(p.x); d.ay = Mm(p.y);
+			stopped = w.Do({1, BuildStation{d}}, Threads).ok;
+		}
 		const Buildings &all = w.Cities()->buildings;
 		for (auto &[cell, list] : all.Cells()) for (const BuildingPtr &b : *list) {
 			const TownData &t = w.Cities()->list.at(b->town);
@@ -758,6 +772,8 @@ static void TestLay()
 			sum.n++; sum.touching += b->touches != 0;
 		}
 	}
+	Check(lanes[1] > 20 && lanes[0] == 0, "narrow lanes in the desert only", lanes[1]);
+	Check(stopped, "a bus stops in a lane");
 	double front[size_t(TownLay::COUNT)], rows[size_t(TownLay::COUNT)];
 	for (size_t i = 0; i < size_t(TownLay::COUNT); i++) {
 		const Sum &x = of[i];

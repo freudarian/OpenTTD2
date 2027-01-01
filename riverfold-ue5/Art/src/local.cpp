@@ -278,7 +278,7 @@ private:
 		const double high = 3.05;
 		const bool late = this->period == 2;
 		const int panes = this->r.Below(2);
-		const auto upper = [&, late, panes](int side, int, int i, int count) { const bool side_wall = side % 2; return late ? (side_wall ? l.walls + (i % 3 == 1) : (i + panes) % 2 ? piece::MODERN_WALL + 2 : l.walls + 1) : l.walls + (this->Some(side_wall ? .45 : .85, side, i) && count > 0 ? 1 : 0); };
+		const auto upper = [&, late, panes](int side, int, int i, int count) { const bool side_wall = side % 2 != 0; return late ? (side_wall ? l.walls + (i % 3 == 1) : (i + panes) % 2 ? piece::MODERN_WALL + 2 : l.walls + 1) : l.walls + (this->Some(side_wall ? .45 : .85, side, i) && count > 0 ? 1 : 0); };
 		this->Plinth(x0, x1, y0, y1, z);
 		if (l.stone > 0) {
 			Box b{x0, x1, y0, y1, z, l.stone, 3.1, high + .15, Rgb(0xCFC8BC), shut};

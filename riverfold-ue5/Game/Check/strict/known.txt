@@ -126,7 +126,10 @@ PSOPrecache.h:
 PipelineStateCache.h: EPSOPrecachePriority PipelineStateCache
 PrimitiveDrawingUtils.h:
 PrimitiveSceneProxy.h:
+RHIAccess.h [RHI]: ERHIAccess
+RHICommandList.h [RHI]: FRHICommandListImmediate FRHICopyTextureInfo
 RHIGlobals.h [RHI]:
+RHITransition.h [RHI]: FRHITransitionInfo
 RawIndexBuffer.h: EIndexBufferStride::Type FRawStaticIndexBuffer
 ReferenceSkeleton.h: FReferenceSkeleton
 RenderTimer.h [RenderCore]:
@@ -145,7 +148,7 @@ Sound/SoundWaveProcedural.h: USoundWaveProcedural
 StaticMeshAttributes.h: FStaticMeshAttributes
 StaticMeshResources.h: FStaticMeshLODResources FStaticMeshRenderData FStaticMeshSection FStaticMeshVertexBuffers
 Tasks/Task.h: UE::Tasks::ETaskPriority UE::Tasks::TTask
-TextureResource.h: FTexture FTextureResource
+TextureResource.h: FTexture FTextureRHIRef FTextureResource
 UObject/SavePackage.h: FSavePackageArgs
 UObject/SoftObjectPath.h: FSoftObjectPath
 UObject/UObjectGlobals.h: FCoreUObjectDelegates

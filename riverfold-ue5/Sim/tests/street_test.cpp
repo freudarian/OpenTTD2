@@ -107,6 +107,7 @@ static uint64_t Undone(const World &w) { return w.land.Digest() * 31 + w.Trees()
 static void TestLine()
 {
 	World w = NewWorld(29, 4);
+	w.Do({1, EconomyCommand{ChangeSetting{Setting::Rivals, 0}}}, Threads); // At the end the roads must be empty.
 	std::string why;
 	const uint64_t before = Undone(w);
 	Bus b = Connect(w);
@@ -425,7 +426,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x729eb95f2536c10b;
+	constexpr uint64_t EXPECTED = 0x3b4f009f149eeecd;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);

@@ -2074,12 +2074,13 @@ bool ARvWorld::WantsDetail(const FRvNode& Node) const
 
 void ARvWorld::Split(int32 Index)
 {
+	const double Seconds = FPlatformTime::Seconds();
 	const FRvNode Parent = Nodes[Index];
 	const int32 Half = Parent.Size / 2;
 	for (int32 k = 0; k < 4; k++)
 	{
 		FRvNode Child{Parent.X + (k & 1) * Half, Parent.Y + (k >> 1) * Half, Half};
-		Child.Seen = Frame;
+		Child.Seen = Frame; Child.SeenAt = Seconds;
 		Nodes[Index].Child[k] = Nodes.Add(Child);
 	}
 }
@@ -2087,7 +2088,7 @@ void ARvWorld::Split(int32 Index)
 void ARvWorld::Ask(int32 Index)
 {
 	FRvNode& Node = Nodes[Index];
-	Node.Seen = Frame;
+	Node.Seen = Frame; Node.SeenAt = FPlatformTime::Seconds();
 	if (Node.Asked != Node.Wanted) Asking.Add(Index);
 }
 
@@ -2179,11 +2180,12 @@ void ARvWorld::UpdateLand()
 	Slow.Part(TEXT("new pieces"));
 	LandUntil = bLimit ? FMath::Max(Now + Most, FPlatformTime::Seconds() + Most * 0.5) : 1e301;
 	Visit(0, true, Now);
-	/* Forget pieces that nobody needed for a while: a few looks in each frame, round and round. Each piece is 160 kB on the graphics card, and one that is wanted again is made anew. */
-	for (int32 i = 0; i < 64; i++)
+	/* Forget pieces that nobody needed for a while: a few looks in each frame, round and round. Each piece is 160 kB on the graphics card, and one that is wanted again is made anew. By time: 1,200 frames were 15 seconds of a fast flight at Ultra, 1.5 GB. */
+	static const bool bLong = FParse::Param(FCommandLine::Get(), TEXT("RvKeepLand"));
+	for (int32 i = 0; i < 256; i++)
 	{
 		FRvNode& Node = Nodes[ForgetNext = (ForgetNext + 1) % Nodes.Num()];
-		if (Node.Mesh && !Node.Component && !Node.bDeep && Node.Size < 2048 && Frame - Node.Seen > 1200 && Node.Made == Node.Asked) { Node.Mesh = nullptr; Node.Asked = Node.Made = 0; }
+		if (Node.Mesh && !Node.Component && !Node.bDeep && Node.Size < 2048 && (bLong ? Frame - Node.Seen > 1200 : Now - Node.SeenAt > 3) && Node.Made == Node.Asked) { Node.Mesh = nullptr; Node.Asked = Node.Made = 0; }
 	}
 	Slow.Part(TEXT("changes"));
 	/* Edited land first, then the largest pieces, then the nearest. */

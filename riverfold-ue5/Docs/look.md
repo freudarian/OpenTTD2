@@ -339,6 +339,21 @@ Switches: `-RvNoStoneWorlds` aqueducts, `-RvNoPortWorlds` shipyards. `-RvNoStree
 
 What to look for: the gap between the roof and the front beam of a shipyard, from the water; a headquarters on a slope, where the stones below its walls must reach the land; and the largest one with helicopters landing beside its towers.
 
+## Noon in version 42
+
+In the first real pictures of 42 the pavement in the sun reads 204 to 220 of 255 at eleven (`look-42-village`, `look-42-worn`) and 139 to 157 at nine (`look-42-offices`). All of these pictures are equally bright as a whole, so the eye works as it should: with a high sun the level stones just get far more light than walls and grass, and up there the film shows only half of each difference. `NoonLess()` in `RvWorld.cpp` takes a third of a stop away while the sun is high (from about nine to three it comes and goes softly), and the light of the sky rises by as much, so that the shade stays. Not under a grey sky and not on snow. By Unreal's published sums for film tones, together with the darker stones of 43, 216 becomes about 203. Calculated, not seen in the game. `-RvNoon=0` is as in 42; any other number is in stops.
+
+### Midnight in 42
+
+`night-look-40-sea-low` and `night-look-39-edge-large-low` (`-RvHour=0`) show two faults of the game, not of the pictures.
+
+- The dark band at the horizon was back. Turned back through the tones of the film, the sky above it is 5.0, 3.2 and 1.9 times as bright as the band, nearly the 4.6, 3.7 and 2.25 of the day: the light of the moon goes the same way as that of the sun. But `SetMist` let its colour go back to white by night. Now only while the sun is low, where the evening pictures were right, and not once the moon has its light. `-RvDarkMist` takes the repair away.
+- The second picture looked like day. Both are exposed as `AutoExposureBias` asks, but there the dark sea fills the picture, and with a third to a half of the sky in clouds the eye could open up to 2.5 stops more than in a clear night. By night clouds now open it by at most 2 stops instead of 5, so such a picture gets up to about a stop darker. A clear night stays as it was. To look at: a street under a grey sky at night, which must not get too dark.
+
+Scenes of `dev.sh look` now also wait 8 seconds for the eye when an hour is asked for.
+
+People far off looked pale in `look-42-village`, but they are solid: three of them are old men with white hair seen from behind, and one has a light coat on light stone. Thin legs also get soft there, because the picture is smoothed over several frames.
+
 ## The ten weakest places that a player sees often (after version 42)
 
 The real pictures of 39 to 42 held beside the chosen ones ("Warm miniature", riverfold-art/miniature-street.png). In the chosen picture nothing is empty: every house stands between trees and gardens, and no large surface has one pale colour.
@@ -406,19 +421,4 @@ Joris, 2027-01-01: squares grow and become modern, also where there is no free r
 - Switches: `-RvNoRenewals` (buildings), `-RvNoSquares` (only the small square of before). `-RvNoCourts` leaves out all squares.
 - The game: `CourtOf` and `AddPlatform` in RvHomes.cpp, people on the squares in `AddLife`, no grass on them in `GrowGrass` and the block of `StationsChanged` in RvWorld.cpp.
 - To look at in Unreal: a station with each size of square on a slope (no grass or land through the paving), a station before and after its renewal, its doors and steps, people who walk around the fountain, lamps at night, and the frame time beside a square of size 3 with and without `-RvNoSquares`.
-
-## Noon in version 42
-
-In the first real pictures of 42 the pavement in the sun reads 204 to 220 of 255 at eleven (`look-42-village`, `look-42-worn`) and 139 to 157 at nine (`look-42-offices`). All of these pictures are equally bright as a whole, so the eye works as it should: with a high sun the level stones just get far more light than walls and grass, and up there the film shows only half of each difference. `NoonLess()` in `RvWorld.cpp` takes a third of a stop away while the sun is high (from about nine to three it comes and goes softly), and the light of the sky rises by as much, so that the shade stays. Not under a grey sky and not on snow. By Unreal's published sums for film tones, together with the darker stones of 43, 216 becomes about 203. Calculated, not seen in the game. `-RvNoon=0` is as in 42; any other number is in stops.
-
-### Midnight in 42
-
-`night-look-40-sea-low` and `night-look-39-edge-large-low` (`-RvHour=0`) show two faults of the game, not of the pictures.
-
-- The dark band at the horizon was back. Turned back through the tones of the film, the sky above it is 5.0, 3.2 and 1.9 times as bright as the band, nearly the 4.6, 3.7 and 2.25 of the day: the light of the moon goes the same way as that of the sun. But `SetMist` let its colour go back to white by night. Now only while the sun is low, where the evening pictures were right, and not once the moon has its light. `-RvDarkMist` takes the repair away.
-- The second picture looked like day. Both are exposed as `AutoExposureBias` asks, but there the dark sea fills the picture, and with a third to a half of the sky in clouds the eye could open up to 2.5 stops more than in a clear night. By night clouds now open it by at most 2 stops instead of 5, so such a picture gets up to about a stop darker. A clear night stays as it was. To look at: a street under a grey sky at night, which must not get too dark.
-
-Scenes of `dev.sh look` now also wait 8 seconds for the eye when an hour is asked for.
-
-People far off looked pale in `look-42-village`, but they are solid: three of them are old men with white hair seen from behind, and one has a light coat on light stone. Thin legs also get soft there, because the picture is smoothed over several frames.
 - Cost, counted: a square of size 1 is 13 to 20 pieces and 0.1 to 0.2 M triangles, size 2 is 41 to 50 and 0.2 to 0.4 M, size 3 is 58 to 99 and 0.3 to 0.6 M, all before Nanite leaves out what is small. The hall with the roof like a wave has 9,900 triangles.

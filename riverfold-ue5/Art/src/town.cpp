@@ -109,10 +109,10 @@ int HomePeriodOf(const TownArt &art)
 	}
 }
 
-/** Homes with a flat roof, large windows and a terrace. Half of the others of their time keep a tiled roof, so that streets stay warm; nobody builds a villa with a tower any more. */
+/** Homes with a flat roof, large windows and a terrace. A third of the others of their time, so that streets stay warm; nobody builds a villa with a tower any more. */
 bool FlatHome(const TownArt &art)
 {
-	return HomePeriodOf(art) == 2 && art.kind != Town::Merchant && art.kind != Town::Inn && art.kind != Town::Workshop && (art.kind == Town::Villa || Random(art.seed ^ 0xF1A7).Chance(.5));
+	return HomePeriodOf(art) == 2 && art.kind != Town::Merchant && art.kind != Town::Inn && art.kind != Town::Workshop && (art.kind == Town::Villa || Random(art.seed ^ 0xF1A7).Chance(1 / 3.));
 }
 
 /** Homes of the cold, the desert and the rainforest world. 1: since 1950, 2: since 1985, 0: the old ones, which a part of the people still builds. */

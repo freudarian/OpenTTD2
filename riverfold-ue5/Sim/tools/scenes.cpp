@@ -214,6 +214,7 @@ static Haul Trucks(World &w, const End &a, const End &b, Cargo cargo, int count,
 		RouteWish wish;
 		wish.a = side(a, way + TURNS[k % 7]); wish.b = side(b, way + 3.14159 + TURNS[k / 7]);
 		if (b.stop) wish.b = OnStreet(w, wish.b);
+		if (b.stop && !w.Net()->Nearest(wish.b, 1, Kind::Road).edge) continue; // No street of the town on this side.
 		int steps = 0;
 		const std::vector<uint32_t> road = Lay(w, wish, &steps);
 		const auto along = [&](size_t i, double s) { const Edge *e = w.Net()->GetEdge(w.Net()->Nearest(i ? wish.b : wish.a, 30, Kind::Road).edge); if (!e) return wish.a; return e->path.At((e->path.At(0) - (i ? wish.b : wish.a)).Length() < 30 ? s : e->Length() - s); };
@@ -307,7 +308,7 @@ static void Hungry(const std::string &name, Climate climate)
 			lines.push_back(Trucks(w, At(*one.food), town(c + (one.food->site->Middle() - c).Unit() * 40, 0), Cargo::Food, 3));
 			if (lines.back().trucks.empty()) continue;
 			const auto lacks = [&] { return w.Cities()->Lacks(*one.t, *w.Map(), w.Money()->clock.day); };
-			const auto last_one = [&] { const std::vector<Cargo> now = lacks(); return now.size() == 1 && Near(w, lines[now[0] == Cargo::Food ? lines.size() - 1 : 0], c, 900); };
+			const auto last_one = [&] { const std::vector<Cargo> now = lacks(); return now.size() == 1 && Near(w, lines[now[0] == Cargo::Food ? lines.size() - 1 : 0], c, std::min(900.0, one.far * 0.6)); }; // On its way, no longer loading.
 			if (!Until(w, 40000, last_one)) continue;
 			Record(name + "-food", "fed", w, 12000, [&] { return c; }, -60, 380, -30);
 			uint32_t last = 0;

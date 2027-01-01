@@ -2255,7 +2255,7 @@ static void Greens()
 			for (const Placement &q : all) if (q.frame.o.x > p.frame.o.x + .3 && std::abs(q.frame.o.y - p.frame.o.y) < 1.2) CHECK(q.piece == piece::PATIO, "%s stands on a drive", PieceAt(q.piece).name.c_str());
 		}
 	}
-	CHECK(flat > 150 && flat < 270 && drives > 60, "%d of 360 homes have a flat roof, %d a garage", flat, drives);
+	CHECK(flat > 120 && flat < 210 && drives > 40, "%d of 360 homes have a flat roof, %d a garage", flat, drives);
 	/* Homes of the other worlds since 1950: one door, on their plot, under TopOf, and nothing but a wall at a neighbour. */
 	int fresh = 0, asked = 0;
 	for (int world = 0; world < 3; world++) for (Town kind : {Town::GableHouse, Town::Cottage, Town::WingHouse, Town::Villa, Town::GardenHouse}) for (int i = 0; i < 80; i++) {
