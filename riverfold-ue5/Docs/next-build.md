@@ -298,6 +298,16 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
+## Version 46, models
+
+Since 2027-01-01 on top of 4fcff504a, not built in Unreal. No change of saves or rules. **16 new pieces, 1618 in all**, no materials. When all assets were made from 4fcff504a: `Scripts/dev.sh assets -RvOnly=SM_Stairs_Cold+SM_Stairs_Desert+SM_Stairs_Rain+SM_Stairs_Toy+SM_Footbridge_Cold+SM_Footbridge_Desert+SM_Footbridge_Rain+SM_Footbridge_Toy+SM_Statue_Cold+SM_Statue_Desert+SM_Statue_Rain+SM_Statue_Toy+SM_Owner_Statue_Cold+SM_Owner_Statue_Desert+SM_Owner_Statue_Rain+SM_Owner_Statue_Toy`, which must end with "SAVED all 20 files": the four old ones are written again too, because their names are part of the new ones. Otherwise all assets: "SAVED all 1747 files". Both calculated, never run.
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| People and goods wait in yards with bays; people get on beside trains that are longer than their platform; doors of two toy coaches; people on oil rigs | [near.md](near.md), "What moves (version 41)", at its end | -RvNoBayWaits, -RvNoBoarding, -RvNoCoachDoors |
+| Footbridges and statues of each world | [look.md](look.md), "Footbridges and statues of each world" | -RvNoVaried |
+| `BridgeArt::open`: no railing where another track lies on the same deck. Nothing sets it yet: the rules for junctions on bridges are still to come | line.h | nothing may look different |
+
 ## Version 45, so far
 
 Open since 2027-01-01 on top of 44 (ebafbfc9f), not built in Unreal. **Saves are version 17** (narrow lanes). Games of 44 and 45 can't play together. **All assets again**: 1602 pieces, 68 of them once more as calm plants, so the last line must be "SAVED all 1731 files" (calculated), materials too. A repair of 44 is made on top of ebafbfc9f, and the same change comes here.
