@@ -25,13 +25,15 @@ assets) shift; g=Game/Content/Generated; e="$UE/Binaries/Win64/UnrealEditor-Cmd.
 		find "$g" -mindepth 1 -maxdepth 1 ! -name Sound -exec rm -rf {} + || { echo "error: $g could not be emptied. Is the editor open? Nothing was made. git checkout -- $g brings the old ones back."; exit 1; }
 		echo "$g was emptied, except its sounds. If this fails, git checkout -- $g brings the old ones back."; fi ;; esac
 	"$e" "$P" -run=RvMakeAssets "$@" -unattended -nopause -nosplash 2>&1 | grep -E "SAVE|Error:|Fatal|Assert|Success" | cut -c1-300 ;;
-# The deer of the pack from Fab: only the files that the game asks for, from the folder of an Unreal project that has the whole pack. git must never have them. Docs/near.md, "Deer from a pack".
-animals) o="${2:-/f/Epic Games/animal temo/MyProject}/Content/Animals"; t=Game/Content/Animals; k=Forest_Animals
+# The deer, horses, donkeys and oxen of the pack from Fab: only the files that the game asks for, from the folder of an Unreal project that has the whole pack. git must never have them. Docs/near.md, "Deer from a pack".
+animals) o="${2:-/f/Epic Games/animal temo/MyProject}/Content/Animals"; t=Game/Content/Animals; k=Forest_Animals; h=Domestic_Animals; b=Savanna_Animals
 	git check-ignore -q "$t/x.uasset" || { echo "error: git does not ignore $t. Nothing was copied."; exit 1; }
-	for x in Materials/M_Color Textures/T_ColorPalette_1 {Skeletal_Meshes/$k/SKM_,Skeletons/$k/SKEL_,Physics_Assets/$k/PHYS_}{Deer_01,Deer_Female_01,Deer_Cub_01} Animations/$k/ANIM_{Deer_01_Anim_Deer,Deer_Cub_01_Anim_Deer_Cub}_{Idle,Gesture,Walk,Run}; do
+	for x in Materials/M_Color Textures/T_ColorPalette_1 {Skeletal_Meshes/$k/SKM_,Skeletons/$k/SKEL_,Physics_Assets/$k/PHYS_}{Deer_01,Deer_Female_01,Deer_Cub_01} Animations/$k/ANIM_{Deer_01_Anim_Deer,Deer_Cub_01_Anim_Deer_Cub}_{Idle,Gesture,Walk,Run} \
+		{Skeletal_Meshes/$h/SKM_,Physics_Assets/$h/PHYS_}{Horse_01,Horse_02,Horse_03,Horse_04,Horse_05,Donkey_01,Donkey_02} Skeletons/$h/SKEL_{Horse,Donkey}_01 Animations/$h/ANIM_{Horse_01_Anim_Horse,Donkey_01_Anim_Donkey}_{Idle,Walk,Run} \
+		{Skeletal_Meshes/$b/SKM_,Skeletons/$b/SKEL_,Physics_Assets/$b/PHYS_}Bull_01 Animations/$b/ANIM_Bull_01_Anim_Bull_{Idle,Walk,Run}; do
 		case $x in Skeletons*) x=${x}_Skeleton ;; Physics*) x=${x}_PhysicsAsset ;; esac
-		mkdir -p "$t/$(dirname "$x")"; cp "$o/$x.uasset" "$t/$x.uasset" || { echo "error: $x is missing, so the game will show its own deer."; exit 1; }
-	done; echo "$(find "$t" -name "*.uasset" | wc -l) of 19 files are in $t, and git sees $(git status --porcelain "$t" | wc -l) of them (it must be 0)" ;;
+		mkdir -p "$t/$(dirname "$x")"; cp "$o/$x.uasset" "$t/$x.uasset" || { echo "error: $x is missing, so the game will show its own animals."; exit 1; }
+	done; echo "$(find "$t" -name "*.uasset" | wc -l) of 47 files are in $t, and git sees $(git status --porcelain "$t" | wc -l) of them (it must be 0)" ;;
 shots) n=$2; shift 2; timeout 400 "$UE/Binaries/Win64/UnrealEditor-Cmd.exe" "$P" -game -RenderOffscreen -ResX=1720 -ResY=720 -ForceRes -unattended -nosplash -nosound -RvShots -RvTest=$n "$@" -stdout 2>&1 | grep -E "error:|Fatal|Assertion|Failed to compile|Ensure" | cut -c1-260 | sort | uniq -c | head -30 ;;
 # As shots, but with sound, so softly that nobody hears it. The log tells what plays.
 listen) n=$2; shift 2; timeout 400 "$UE/Binaries/Win64/UnrealEditor-Cmd.exe" "$P" -game -RenderOffscreen -ResX=1720 -ResY=720 -ForceRes -unattended -nosplash -RvSoundQuiet -RvSoundLog -RvShots -RvTest=$n "$@" -stdout 2>&1 | grep -E "error:|Fatal|Assertion|Failed to compile|Ensure" | cut -c1-260 | sort | uniq -c | head -30 ;;
