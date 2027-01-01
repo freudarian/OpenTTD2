@@ -69,7 +69,7 @@ void Dial(Shape &s, const CabPlan::Dial &d, const Paint &rim, const Paint &face 
 void Ring(Shape &s, const Frame &f, double r, double thick, const Paint &paint)
 {
 	const Placed p(s, On(s, f));
-	std::vector<V3> ring; for (int i = 0; i <= 41; i++) ring.push_back({r * std::cos(2 * Pi * i / 40), r * std::sin(2 * Pi * i / 40), 0});
+	std::vector<V3> ring; for (int i = 0; i <= 40; i++) ring.push_back({r * std::cos(2 * Pi * i / 40), r * std::sin(2 * Pi * i / 40), 0}); ring.push_back((ring[0] + ring[1]) * .5); // It overlaps a little, so that the seam is round too.
 	s.Tube(ring, thick, thick, 12, paint);
 }
 /** Steering wheel on its column. The angles of the spokes are in turns, 0 is to the right. */
@@ -109,7 +109,7 @@ void Mug(Shape &s, V3 at, uint32_t rgb) { const Paint p = Made(Surface::Plain, r
 /** Wall beside the driver, from `front` back. `k`: 1 left, -1 right. Its windows are given by how far they begin and end behind `front`. */
 void Side(Shape &s, double k, double y, double front, double low, double back, double high, std::vector<Hole> holes, const Paint &paint, const Paint &seal)
 {
-	Frame f; f.o = {front, k * y, low}; f = f.Turned(k * Pi / 2);
+	Frame f; f.o = {front, k * (y + .008), low}; f = f.Turned(k * Pi / 2); // A little outside, so that no edge lies exactly in one of another wall.
 	if (k < 0) for (Hole &h : holes) { std::swap(h.u0, h.u1); h.u0 = -h.u0; h.u1 = -h.u1; }
 	Wall(s, f, k > 0 ? 0 : -back, k > 0 ? back : 0, 0, high, std::move(holes), paint, seal);
 }
@@ -223,7 +223,7 @@ void SteamCab(Shape &s, const CabPlan &p)
 	for (double y : {-.14, .14}) { const V3 pipe[] = {{-2.15, y, 3.28}, {-2.16, y * .8, 3.16}, {-2.22, y * .5, 3.08}, {-2.3, y * .5, 2.9}}; s.Tube(pipe, .014, .014, 10, Made(Surface::Metal, 0xC97B4A, .28)); }
 	for (double y : {-.36, .44}) { s.Bar({-2.40, y, 2.62}, {-2.40, y, 2.96}, .010, .010, 12, Made(Surface::Glass, 0x8FC7C4, .1)); for (double z : {2.60, 2.97}) s.Box({-2.44, y - .03, z - .025}, {-2.28, y + .03, z + .025}, Brass, .008); }
 	s.Bar({-2.38, 0, 2.66}, {-2.32, 0, 2.66}, .05, .05, 20, Brass);
-	{ Frame w; w.o = {-2.42, -.18, 2.80}; w.z = {-1, 0, 0}; w.x = {0, -1, 0}; w.y = {0, 0, 1}; Ring(s, w, .07, .010, Tomato); s.Bar({-2.42, -.18, 2.80}, {-2.3, -.18, 2.80}, .012, .012, 10, Brass); for (int i = 0; i < 3; i++) { const double t = i * Pi / 3; s.Bar({-2.42, -.18 - .07 * std::cos(t), 2.80 - .07 * std::sin(t)}, {-2.42, -.18 + .07 * std::cos(t), 2.80 + .07 * std::sin(t)}, .006, .006, 8, Tomato); } }
+	{ Frame w; w.o = {-2.42, -.18, 2.80}; w.z = {-1, 0, 0}; w.x = {0, -1, 0}; w.y = {0, 0, 1}; Ring(s, w, .07, .010, Tomato); s.Bar({-2.42, -.18, 2.80}, {-2.3, -.18, 2.80}, .012, .012, 10, Brass); for (int i = 0; i < 3; i++) { const double t = i * Pi / 3; s.Bar({-2.42, -.18 - .066 * std::cos(t), 2.80 - .066 * std::sin(t)}, {-2.42, -.18 + .066 * std::cos(t), 2.80 + .066 * std::sin(t)}, .006, .006, 8, Tomato); } }
 	{ const V3 cord[] = {{-2.2, .62, 3.78}, {-2.6, .62, 3.70}, {-3.0, .62, 3.74}}; s.Tube(cord, .008, .008, 8, Leather); }
 }
 
