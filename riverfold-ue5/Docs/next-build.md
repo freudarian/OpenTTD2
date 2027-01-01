@@ -328,6 +328,16 @@ Not built in Unreal yet. Join it only after 42. **All assets again** (`dev.sh as
 | More people in streets with doors, most near offices, and there fewer thick coats over the suits in winter | [near.md](near.md), "People who fit the place" | `look 42-offices`: fails with fewer than 15 people or 4 in suits within 60 m. To measure: a street between offices from 10 m with and without `-RvPeople=0`, because twice as many people are drawn there as in 42 |
 | A whole line before it is built: both ways are seen from far away, the window has the prices on its buttons ("Cheap: $...", "Flat: $...", "Build it for $..."), and "Cheap" is never dearer than "Flat" | [bars.md](bars.md), "A whole line from two clicks" | `look 42-whole-line`: waits for both ways and both prices. To measure: 20 seconds with the line on the land, and once with the mouse moving; with `-RvSlow` when it stays below 40 pictures a second |
 
+What the PC should look at, from the review of 43 (people and hedges are repaired since then):
+
+- The line in the log about the deer of the pack stands before "loading is done", and there is no still picture at the first deer.
+- A street between offices from 10 m, with and without `-RvPeople=0`, at Low, Medium and High, for a minute: people far away go and come one by one, never a whole pavement at once. Near offices they are seen to about 90 to 130 m, elsewhere to 140 m. Posing them takes 2 to 3 times as long as in 42 (0.3 to 0.4 ms a frame in the cloud).
+- A city street with and without `-RvNoCityDust` at High.
+- A low flight over fields with and without `-RvNoHedges`, and at Low and Medium: where the hedges end, the painted strip begins to get wider (materials again).
+- 20 seconds with a long whole line shown, also while the mouse moves.
+- `look 43`, and `look 42-village` with and without `-RvNoon=0`.
+- A town that passes 1,000 people: no long frame.
+
 Still coming: industries that always take cargo.
 
 ## Version 42

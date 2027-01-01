@@ -933,6 +933,7 @@ void ARvWorld::UpdateSky(float Delta)
 	static const bool bWear = RvHas(TEXT("StreetWear"));
 	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("PlainStreets"), bWear && !bPlainStreets ? 0.f : 1.f);
 	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("Grit"), Showing.bCalm || Showing.Detail < 0.8 ? 0.f : 1.f); // The rough stone and plaster of towns, from close by.
+	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("Reach"), float(Showing.Detail)); // How far hedges stand: RvNear.cpp.
 	/* A test that asks for an hour gets its light. The sky does not fall asleep again in this game: after that it holds an hour with about the same sun, in fine weather. */
 	if (bFixed && Pose && Pose->hour >= 0) bAwake = true;
 	if (bFixed && !bAwake && Mist) SetMist(*Mist, Pose ? rvui::WeatherFor(*Pose, {}) : Weather{}, 0); // Pictures of a test have the mist of the game as well.
