@@ -2,7 +2,7 @@
 """Everything that Riverfold says, as the beginning of a translation. For translators.
 
 python3 Scripts/words.py                    all English sentences, each after "en", with an empty "to" as a note
-python3 Scripts/words.py nl.txt             only those that nl.txt does not have yet
+python3 Scripts/words.py nl.txt             only those that nl.txt does not have yet, without the names in Languages/same.txt
 """
 import pathlib, re, sys
 
@@ -190,8 +190,10 @@ class Code:
 
 def sentences(text):
     text = "\n".join("" if re.match(r"\s*(//|\*|/\*|#|static_assert)", line) else line for line in text.split("\n"))
+    lines = []
     for s, added in Code(text).all():
-        s = s.replace("%%", "%").replace('\\"', '"').replace("\\n", " ").replace("@", GAP)
+        lines += [(x, added) for x in s.replace("%%", "%").replace('\\"', '"').replace("@", GAP).split("\\n")]  # Each line is said by itself.
+    for s, added in lines:
         # What is put behind something else: the end of a sentence, or one more.
         if re.match(r" ?[a-z][^\0]* .*\.$", s) or re.match(r"[ ,.:;]\s*\w", s) or (added and s.startswith(" ")):
             s = GAP + ("" if re.match(r"[ ,.:;]", s) else " ") + s
@@ -206,20 +208,24 @@ def sentences(text):
             yield s
 
 
+GAP_SIGN = re.compile(r"\{\d\}")
+
+
 def wanted(s):
-    words = re.sub(r"\{\d\}|%\S*", "", s).strip()
+    words = re.sub(r"\{\d\}|%\S*", "", s).strip(" ,.:;()?!\"")
     if len(words) < 3 or re.search(r"\{[1-9]\d|[_<>=\\]|\.(cpp|h|ogg)\b", s):
         return False
     if re.search(r"\{\d\}\{\d\}", s):
         return False  # Two gaps that touch: nobody could tell what stands in which.
     if re.fullmatch(r"\S*[a-z][A-Z]\S*|[A-Z0-9]{4,}", s):
         return False  # The name of an icon, such as DepotRoad, or a word in a file, such as RIFF.
-    return words[0].isupper() or (" " in words and re.match(r"[a-z]", words) is not None)
+    return words[0].isupper() or ((" " in words or GAP_SIGN.search(s) is not None) and re.match(r"[a-z]", words) is not None)
 
 
 def main():
     have = set()
-    for name in sys.argv[1:]:
+    same = [ROOT / "Languages" / "same.txt"] if sys.argv[1:] else []  # Names, the same everywhere.
+    for name in sys.argv[1:] + same:
         have |= {line[3:].strip() for line in open(name, encoding="utf-8") if line.startswith("en ")}
     game = ROOT / "Game" / "Source" / "Riverfold" / "Private"
     for name in ("joints.txt",):

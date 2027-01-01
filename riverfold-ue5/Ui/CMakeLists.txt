@@ -124,8 +124,10 @@ endforeach()
 # Every text can be translated: Languages/english.txt holds them all, made by Scripts/words.py.
 add_executable(words tests/words.cpp)
 target_link_libraries(words PRIVATE rvui Threads::Threads)
-target_compile_definitions(words PRIVATE ICONS="${RVUI_ICONS}" WORDS="${CMAKE_CURRENT_SOURCE_DIR}/../Languages/english.txt")
-add_test(NAME ui_words COMMAND words)
+target_compile_definitions(words PRIVATE ICONS="${RVUI_ICONS}" WORDS="${CMAKE_CURRENT_SOURCE_DIR}/../Languages/english.txt" SAME="${CMAKE_CURRENT_SOURCE_DIR}/../Languages/same.txt" TONGUES="${CMAKE_CURRENT_SOURCE_DIR}/../Game/Content/Languages")
+foreach(part RANGE 1 4)
+    add_test(NAME ui_words_${part} COMMAND words ${part} 4)
+endforeach()
 # Every window has a button that leads to it.
 add_executable(reach tests/reach.cpp)
 target_link_libraries(reach PRIVATE rvui Threads::Threads)

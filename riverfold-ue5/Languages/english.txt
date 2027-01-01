@@ -344,9 +344,173 @@ en Which houses can reach a stop.
 # to
 en Who owns what.
 # to
+en depot
+# to
+en hangar
+# to
+en shipyard
+# to
+en train
+# to
+en ship
+# to
+en bus
+# to
+en truck
+# to
+en tram
+# to
+en vehicle
+# to
+en road vehicle
+# to
+en station
+# to
+en stop
+# to
+en waypoint
+# to
+en buoy
+# to
+en airport
+# to
+en dock
+# to
+en wagon
+# to
+en engine
+# to
+en bank
+# to
+en factory
+# to
+en farm
+# to
+en forest
+# to
+en mill
+# to
+en quarry
+# to
+en refinery
+# to
+en sawmill
+# to
+en steelworks
+# to
+en coal mine
+# to
+en power station
+# to
+en Start {1}?
+# to
+en Stop {1}?
+# to
+en Send {1} to a depot for service, and then go on?
+# to
+en {1}: {2}?
+# to
+en a {1}
+# to
+en an {1}
+# to
+en Search for {1}
+# to
+en in {1}
+# to
+en {1} seconds
+# to
+en {1} second
+# to
+en {1} minutes
+# to
+en {1} minute
+# to
+en {1} hours
+# to
+en {1} hour
+# to
+en {1} bay
+# to
+en {1} bays
+# to
+en {1} tracks
+# to
+en {1} trees
+# to
+en {1} tree
+# to
+en {1} industries
+# to
+en {1} industry
+# to
+en {1} to {2}
+# to
+en {1} stops
+# to
+en {1}, $ {2}
+# to
+en {1}, € {2}
+# to
+en {1} January {2}
+# to
+en {1} February {2}
+# to
+en {1} March {2}
+# to
+en {1} April {2}
+# to
+en {1} June {2}
+# to
+en {1} July {2}
+# to
+en {1} August {2}
+# to
+en {1} September {2}
+# to
+en {1} October {2}
+# to
+en {1} November {2}
+# to
+en {1} December {2}
+# to
+en {1}st of {2}
+# to
+en {1}nd of {2}
+# to
+en {1}rd of {2}
+# to
+en {1}th of {2}
+# to
+en Loading at {1}, {2} of {3}.
+# to
+en {1} ends with a profit of {2}.
+# to
+en {1} ends with a loss of {2}.
+# to
+en 100 units over 10 km, by minutes of travel
+# to
+en Size {1} m
+# to
+en Depth {1} m
+# to
+en Width {1} m
+# to
+en Search for a waypoint
+# to
+en Search for a buoy
+# to
+en Search for a point
+# to
 
 # Sim cipher
 en Riverfold
+# to
+
+# Sim multiplayer
+en game {1}
+# to
+en player {1}
 # to
 
 # Sim planes
@@ -410,6 +574,10 @@ en Write: setting, a new key, the normal value, the lowest, the highest, the ste
 # to
 en Write: file, what it is, its key, and its path inside the folder of the add-on.
 # to
+en "{1} {2}" is not known here.
+# to
+en "{1}" is not known here.
+# to
 en Names cannot be changed. Make a new list.
 # to
 en Which one is changed?
@@ -424,6 +592,8 @@ en This text is empty, or longer than {1} letters.
 # to
 en There is no setting "{1}".
 # to
+en "{1}" can be from {2} to {3}.
+# to
 en After "{1}" comes one number, without a point.
 # to
 en After "{1}" comes one number.
@@ -433,6 +603,8 @@ en After "{1}" come {2} numbers, without a point.
 en After "{1}" come {2} numbers.
 # to
 en After "{1}" comes one of these: {2}.
+# to
+en "{1}" is not one of these: {2}.
 # to
 en After "years" comes the first year, and the last one if there is one.
 # to
@@ -514,11 +686,21 @@ en This must be the path of a file inside the folder of the add-on.
 # to
 en The partner must be this one itself, or one that stands before it.
 # to
+en "{1}" is not known for an {2}.
+# to
+en "{1}" is not known for {2}.
+# to
+en "{1}" is not known for a {2}.
+# to
+en {1}, line {2}: {3}.
+# to
 en leaves out {1}, because of a setting
 # to
 en People and their mail know where they want to go. New cargo must be like something else.
 # to
 en There is no year yet for this track. Write before it: change track {1}, and below that: from 1964.
+# to
+en changes {1}
 # to
 en brings {1}, number {2}, like {3}
 # to
@@ -534,7 +716,13 @@ en A lighthouse
 # to
 en A transmitter
 # to
+en preset {1}
+# to
+en use {1} {2}
+# to
 en The add-on "{1}", version {2}, is not on this computer.
+# to
+en "{1}" has version {2} here, and version {3} was used before.
 # to
 
 # Sim addon_files
@@ -552,9 +740,17 @@ en It cannot be read, or is too large.
 # to
 en All add-ons together have too many files.
 # to
+en "{1}" (version {2})
+# to
+en {1} file
+# to
+en {1} files
+# to
 en The add-on {1} misses {2} on this computer, such as {3}. What is built in is used instead.
 # to
 en The add-on {1} is not on this computer. The game works, but its pictures and sounds are missing ({2}).
+# to
+en {1}.part
 # to
 en {1}It does not belong to this add-on.
 # to
@@ -627,6 +823,12 @@ en A hill is {1} m too high here for aircraft that come down or go up.
 en {1} has {2} airports already, and wants no more.
 # to
 en Too loud for {1}: {2} here, and at most {3} is allowed
+# to
+en {1}, with {2} from other airports
+# to
+en {1}. No airport is possible near this town now.
+# to
+en {1}. About {2} m further out it would work.
 # to
 
 # Sim building
@@ -1060,6 +1262,12 @@ en Waits for {1}.
 # to
 en The headquarters of {1} is in the way.
 # to
+en {1} near {2}
+# to
+en {1} closes. {2}
+# to
+en {1} opens.
+# to
 en The store for {1} is full: {2}.
 # to
 en This cargo wants to go somewhere else.
@@ -1111,6 +1319,10 @@ en Demand is a little lower
 en Too little of its cargo is carried away
 # to
 en Nobody carries its cargo away
+# to
+en {1}: production rises by {2}%.
+# to
+en {1}: production falls by {2}%.
 # to
 en Business is good, so it builds {1}.
 # to
@@ -1342,6 +1554,8 @@ en {1} can only be chosen before the game starts, because the world was made wit
 # to
 en This setting does not exist.
 # to
+en {1}: choose a number from {2} to {3}.
+# to
 en After the disaster.
 # to
 en {1} is bankrupt. Its property disappears.
@@ -1356,7 +1570,13 @@ en Stop the vehicle that loses money
 # to
 en Stop the {1} vehicles that lose money
 # to
+en {1}, stop the vehicle that loses money
+# to
+en {1}, stop the {2} vehicles that lose money
+# to
 en Sell what you do not need
+# to
+en {1}, or sell what you do not need
 # to
 en Find somebody who gives you money
 # to
@@ -1698,6 +1918,8 @@ en The world could not be loaded. {1}
 # to
 en Version {1}, step {2}, piece {3}: here {4}, host {5}. Before it:
 # to
+en {1}  {2} player {3} {4}
+# to
 en {1} was building here just before you. {2}
 # to
 en Somebody else was building here just before you. {1}
@@ -1707,6 +1929,8 @@ en The world is not there yet.
 en There is no connection with the host at this moment.
 # to
 en This is too long, or has letters that are not possible.
+# to
+en company {1}
 # to
 
 # Sim harbour
@@ -1800,6 +2024,10 @@ en {1} would like to join your company.
 # to
 en Only the host can look after this game.
 # to
+en {1} ({2}) gave a wrong password for managers.
+# to
+en {1} ({2}) can look after the game now.
+# to
 en You can look after this game now. To see what you can type here: server help
 # to
 en You have no company.
@@ -1892,15 +2120,11 @@ en The host has ended the game.
 # to
 
 # Sim industry
-en coal mine
-# to
 en iron ore mine
 # to
 en fishing ground
 # to
 en oil field
-# to
-en power station
 # to
 en food works
 # to
@@ -3280,7 +3504,15 @@ en Monorail
 # to
 en Maglev
 # to
+en {1}: not before {2}.
+# to
+en {1}: at most {2} m long. This bridge is {3} m.
+# to
+en {1}: at most {2} m high. This bridge is {3} m.
+# to
 en The arch or the cables of the bridge beside it are in the way. Keep about {1} m more distance.
+# to
+en {1}: needs {2} m more room beside it.
 # to
 en Draw a canal by itself, not along another one.
 # to
@@ -3509,6 +3741,8 @@ en the age is
 en the years left are
 # to
 en the best reliability is
+# to
+en {1}, go on with order {2}
 # to
 en Go on with order {1}
 # to
@@ -3742,6 +3976,8 @@ en Something to be proud of in {1}
 # to
 en Scaffolding down in {1}
 # to
+en {1} builds
+# to
 en Mind the hole in {1}
 # to
 en Shovels out in {1}
@@ -3781,6 +4017,8 @@ en {1} will have to do a little longer
 en News of {1}
 # to
 en A letter from the reader of {1}
+# to
+en {1}: the story goes on
 # to
 en {1} does it
 # to
@@ -4786,6 +5024,8 @@ en Let {1} grow to {2} people
 # to
 en Reach a performance of {1}
 # to
+en {1} before {2}
+# to
 
 # Sim scenario_world
 en There are no scenarios here.
@@ -5000,9 +5240,19 @@ en The sign "?" means nothing here.
 # to
 en A function needs a name.
 # to
+en "{1}" is a word of the language. Choose another name.
+# to
 en There is already something with the name "{1}".
 # to
 en Here should be "{1}"{2}
+# to
+en {1}, not the end of the line.
+# to
+en {1}, not the end of the script.
+# to
+en {1}, not a number.
+# to
+en {1}, not "{2}".
 # to
 en The line should end here{1}
 # to
@@ -5012,9 +5262,17 @@ en Too many things inside each other. Make a function of a part.
 # to
 en A script can keep at most 200 things. Use lists.
 # to
+en "{1}" never happens here. There are: {2}.
+# to
 en There is already an "on {1}".
 # to
+en "on {1}" gives only: {2}.
+# to
+en "on {1}" gives nothing between brackets.
+# to
 en Here a part should begin, with "on", "function" or "keep"{1}
+# to
+en "{1}" is there twice.
 # to
 en Something that begins here has no "end".
 # to
@@ -5034,6 +5292,8 @@ en Compare two things, and join that with "and" or "or".
 # to
 en This is too long. Divide it.
 # to
+en "{1}" needs brackets: {2}()
+# to
 en Something is missing here{1}
 # to
 en Behind something with a name, everything needs its name.
@@ -5042,9 +5302,15 @@ en Only the words of the game have parameters with a name.
 # to
 en There is no function with the name "{1}".
 # to
+en "{1}" is only for a rival.
+# to
+en "{1}" is only for a story.
+# to
 en That is too much for {1}.
 # to
 en There is no "{1}" in {2}.
+# to
+en "{1}" is missing in {2}.
 # to
 en Functions call each other too deep.
 # to
@@ -5064,9 +5330,17 @@ en The list has {1} things, and no number {2}.
 # to
 en This is not a list.
 # to
+en "for" needs a list.
+# to
 en This text becomes too long.
 # to
 en Nothing can be divided by 0.
+# to
+en "{1}" in {2}() must be a list.
+# to
+en "{1}" in {2}() must be a text.
+# to
+en "{1}" in {2}() must be a number.
 # to
 en A list can hold at most 1,000 things.
 # to
@@ -5079,6 +5353,8 @@ en There is nothing in this list to pick.
 en A script can have at most 3,000 lines and 100,000 letters.
 # to
 en This line has a sign that cannot be used.
+# to
+en "{1}" needs {2} things between its brackets, not {3}.
 # to
 en Too many faults: this script has stopped.
 # to
@@ -5438,6 +5714,8 @@ en There is a platform or a stop here. Remove that first.
 # to
 en Some money comes back.
 # to
+en {1}, built in {2}
+# to
 en It stands empty
 # to
 en Room for {1} people, and work for {2}
@@ -5460,6 +5738,8 @@ en {1} with tram rails, one way
 # to
 en {1} with tram rails
 # to
+en {1}, one way
+# to
 en At most {1} km/h
 # to
 en A low toll
@@ -5475,6 +5755,8 @@ en Climbs {1}%
 en A lock in a canal
 # to
 en A canal
+# to
+en {1}, {2} m above the ground
 # to
 en In a tunnel, {1} m deep
 # to
@@ -5926,6 +6208,8 @@ en WSAPoll
 # to
 en reached itself
 # to
+en {1}.local
+# to
 en The line was disturbed. Join again.
 # to
 en line {1} ends: {2}
@@ -6132,14 +6416,14 @@ en Info
 # Ui loop
 en last game
 # to
+en {1}.riverfold
+# to
 
 # Ui together
 en Player
 # to
 
 # Ui addons
-en road vehicle
-# to
 en set of names
 # to
 en kind of track
@@ -6596,9 +6880,13 @@ en A name for this design
 # to
 en Keep this design for later, also for other games
 # to
+en "{1}" is kept
+# to
 en Seen along the line
 # to
 en Left to right
+# to
+en {1}, {2} wide
 # to
 en The line
 # to
@@ -6627,6 +6915,8 @@ en Another
 en Put something else here
 # to
 en Look
+# to
+en {1} wide
 # to
 en How wide it is
 # to
@@ -6690,6 +6980,8 @@ en Beside the line
 # to
 en Footpath, Trees, Trees, Footpath
 # to
+en "{1}" is gone
+# to
 en Throw this design away
 # to
 en Paths, trees, tracks, walls and houses that come with each new road or track
@@ -6698,13 +6990,23 @@ en Paths, trees, tracks, walls and houses that come with each new road or track
 # Ui black_box
 en Riverfold report
 # to
-en Nobody got this file: it only stands on your own computer. You can send it to who makes the game, or throw it away. It tells which program and computer this was, and what was built and clicked last. Names that you gave to companies, stations and vehicles can stand in it. Your own name, messages to others and addresses do not.
+en {1}.txt
+# to
+en Nobody got this file: it only stands on your own computer. You can send it to who makes the game, or throw it away.
+# to
+en It tells which program and computer this was, and what was built and clicked last. Names that you gave to companies, stations and vehicles can stand in it. Your own name, messages to others and addresses do not.
+# to
+en ... of {1} bytes
 # to
 en onedrive -
+# to
+en {1}.left
 # to
 en The game stopped without saying goodbye.
 # to
 en Started at {1} UTC
+# to
+en {1}.old
 # to
 en {1} s  Something was asked for that was not there: {2} time, first in {3}, line {4}
 # to
@@ -6716,7 +7018,7 @@ en Refused: {1}
 # to
 en The player asked for this report.
 # to
-en {1} The program broke down:
+en The program broke down:
 # to
 en Reports
 # to
@@ -6811,6 +7113,8 @@ en Graphs
 en All companies through the years
 # to
 en No year yet.
+# to
+en {1}. Click to see what it is from
 # to
 en Income
 # to
@@ -7258,6 +7562,8 @@ en Keep some for bad times
 # to
 en Full without a loan
 # to
+en {1}: {2} of 1,000
+# to
 en Part
 # to
 en Now, and needed
@@ -7440,6 +7746,10 @@ en A game comes into this list after its last year, or when the company is bankr
 # to
 
 # Ui console
+en {1}, script {2}, line {3}: {4}
+# to
+en {1}, script {2}: {3}
+# to
 en server password
 # to
 en help, or help with the name of a command
@@ -7518,6 +7828,14 @@ en From now on everything here goes to a file too, on this computer only.
 # to
 en No add-on noted anything.
 # to
+en {1}, version {2}: {3}
+# to
+en {1}, version {2}: {3}, {4}
+# to
+en {1}, version {2}: {3}, by {4}
+# to
+en {1}, version {2}: {3}, by {4}, {5}
+# to
 en There are: {1}
 # to
 en There are none.
@@ -7544,13 +7862,25 @@ en Size: {1} by {2} km, climate: {3}, first year: {4}
 # to
 en {1} towns, {2} industries, {3} stations.
 # to
+en {1}: {2} (usual: {3})
+# to
 en No setting has "{1}" in its name.
+# to
+en {1}. {2} ({3}, computer): {4}, loan {5}, worth {6}
+# to
+en {1}. {2} ({3}): {4}, loan {5}, worth {6}
+# to
+en , {1} road vehicle
+# to
+en , {1} road vehicles
 # to
 en That lies beyond the map: it goes from {1} to {2} and from {3} to {4}.
 # to
 en Nothing is called "{1}".
 # to
 en And {1} more.
+# to
+en {1}, {2}. {3} more have a name like that: use find to see them.
 # to
 en Script {1}, for company {2}, switched off, {3} fault
 # to
@@ -7568,6 +7898,8 @@ en Script {1}, {2} fault
 # to
 en Script {1}, {2} faults
 # to
+en {1}, line {2}: {3}
+# to
 en This game has no scripts.
 # to
 en Type help, or press the key again to close this
@@ -7579,6 +7911,8 @@ en Older lines. Page Down goes back
 en Group
 # to
 en Orders
+# to
+en {1} wagons
 # to
 en A group can't go into itself.
 # to
@@ -7642,7 +7976,11 @@ en {1} and {2} other town
 # to
 en {1} and {2} other towns
 # to
+en {1} with {2}
+# to
 en This drawing no longer fits here: {1}
+# to
+en {1}, {2} together
 # to
 en A whole line
 # to
@@ -7655,6 +7993,8 @@ en Click where it begins.
 en The cheap way
 # to
 en The flat way
+# to
+en {1}, at most {2}
 # to
 en Price of the cheap way
 # to
@@ -7694,13 +8034,19 @@ en Click on your track, where it begins.
 # to
 en Click where the bridge begins.
 # to
+en {1} track
+# to
 en {1} of tram track
 # to
 en Kind of bridge
 # to
+en {1}, {2} km/h
+# to
 en Beside it
 # to
 en your design, not in this price
+# to
+en {1}, not in this price
 # to
 en Only planned: {1}
 # to
@@ -7731,6 +8077,10 @@ en Lines are kept as a drawing. You build them later, all at once
 en Another drawing
 # to
 en The next line begins a new one
+# to
+en {1} piece
+# to
+en {1} pieces
 # to
 en Build all of {1} now?
 # to
@@ -8074,6 +8424,10 @@ en Length
 # to
 en Late
 # to
+en {1}, no stops
+# to
+en {1}, and {2} more
+# to
 en No vehicle fits this choice.
 # to
 en Same orders
@@ -8146,6 +8500,8 @@ en Renew old vehicles and replace models
 # to
 en Only vehicles that stop here. Click to show all
 # to
+en {1}. Click to show all
+# to
 en Only vehicles with this depot in their orders
 # to
 en Only vehicles that go over this point
@@ -8211,6 +8567,8 @@ en all your {1}
 en There is no vehicle here.
 # to
 en Choose vehicles first: click before their names.
+# to
+en {1} chosen
 # to
 en Start {1}
 # to
@@ -8293,12 +8651,18 @@ en Choose everything in this list, also on its other pages
 en They are chosen already.
 # to
 
+# Ui frames
+en window {1} {2} {3}
+# to
+
 # Ui garage
 en Helicopter
 # to
 en {1} has hardly any room for more {2}. {3}
 # to
 en Airport, hangar
+# to
+en {1}, hangar
 # to
 
 # Ui groups
@@ -8440,7 +8804,11 @@ en The same
 # to
 en Not for sale any more
 # to
+en {1}, when old
+# to
 en Not for sale
+# to
+en {1}. Better: {2}
 # to
 en Click to compare them, and to replace all of them at once
 # to
@@ -8449,6 +8817,8 @@ en By the rule of the group {1}
 en By the rule for the whole company
 # to
 en What comes in the place of the {1}?
+# to
+en {1}, {2} km/h, {3}
 # to
 en Choose what comes in its place
 # to
@@ -8519,6 +8889,8 @@ en Already yours to buy
 en An offer for you alone
 # to
 en Others can buy it
+# to
+en from {1}
 # to
 en The maker waits
 # to
@@ -8701,6 +9073,8 @@ en Made last month
 en Who takes it: {1}
 # to
 en Who takes it: towns
+# to
+en {1}, towns
 # to
 en Made and taken away
 # to
@@ -9054,6 +9428,8 @@ en Has a statue
 # to
 en Advertising goes on for
 # to
+en {1}, rating {2}
+# to
 en Last vehicle {1} ago. This month {2} came, usually {3}. Lost: {4}, usually {5}.
 # to
 en Came this month, and usually
@@ -9183,6 +9559,8 @@ en Who holds it
 en The train that has claimed this track
 # to
 en Locks
+# to
+en {1} {2}, at {3} m
 # to
 en On this line
 # to
@@ -9426,6 +9804,8 @@ en How long everything takes
 # to
 
 # Ui kept
+en {1}.new
+# to
 en This cannot be kept.
 # to
 en This name cannot be used.
@@ -9980,6 +10360,8 @@ en Nothing with these letters.
 # to
 en About
 # to
+en {1}. It works while you hold the key
+# to
 en {1} is for "{2}" now
 # to
 en Press a key for "{1}". Escape: leave it as it is
@@ -10081,6 +10463,10 @@ en Roads and tracks
 en Platforms and stops
 # to
 en Stays
+# to
+en {1} thing. {2}
+# to
+en {1} things. {2}
 # to
 en This takes away {1} part of a station or depot and . Go on?
 # to
@@ -10350,8 +10736,6 @@ en Krone
 # to
 en Złoty
 # to
-en Fr.
-# to
 en Franc
 # to
 en What a new stop in the orders does
@@ -10598,6 +10982,10 @@ en The pictures per second, small in the corner
 # to
 
 # Ui loop
+en {1}.players
+# to
+en {1}.world
+# to
 en This saved game can't get another name.
 # to
 en The new file can't be written.
@@ -10734,6 +11122,8 @@ en Names of towns, stations and industries
 # to
 
 # Ui measure
+en {1}.{2} hectares
+# to
 en Area
 # to
 en {1} below the sea
@@ -10742,15 +11132,25 @@ en {1} above the sea
 # to
 en Height difference
 # to
+en {1} down
+# to
 en Steepest
 # to
 en A ride over it
+# to
+en {1} for {2}
 # to
 en Slowest place
 # to
 en Too steep: only at walking speed
 # to
 en Scenic
+# to
+en {1}, passengers pay {2} more
+# to
+en {1}, nothing extra
+# to
+en {1}, {2} high
 # to
 en New station
 # to
@@ -11016,6 +11416,8 @@ en Click one after another on the map: stations, waypoints and depots. They come
 # to
 en Click one after another on the map: stations, waypoints and depots
 # to
+en {1}. They come after the chosen order
+# to
 en Choose a station by its name
 # to
 en Which station? The nearest to the last stop come first
@@ -11138,6 +11540,10 @@ en At least
 # to
 en The value to compare with
 # to
+en {1}: less than
+# to
+en {1}: at least
+# to
 en This is the question itself.
 # to
 en Order {1}
@@ -11171,14 +11577,6 @@ en {1} to {2}: {3}, {4}% full
 en {1} to {2}: not known yet, {3} with a free way, {4}% full
 # to
 en {1} to {2}: not known yet, {3}% full
-# to
-en {1} {2} to {3}: {4}, {5} with a free way, {6}% full
-# to
-en {1} {2} to {3}: {4}, {5}% full
-# to
-en {1} {2} to {3}: not known yet, {4} with a free way, {5}% full
-# to
-en {1} {2} to {3}: not known yet, {4}% full
 # to
 en One round
 # to
@@ -11263,6 +11661,8 @@ en Click on a dock, a buoy or a shipyard.
 en Click on a station, a waypoint or a depot.
 # to
 en Click on a stop, a waypoint or a depot.
+# to
+en {1}, as order {2}
 # to
 en Only
 # to
@@ -11372,12 +11772,20 @@ en It is larger than its numbers say, or not in the middle. It would stick into 
 # to
 en It is so small that nobody would see it. One unit in the model is one metre.
 # to
+en {1}, {2}: The game has no sound with this name.
+# to
 en Only a .glb can be the look of a thing.
 # to
 en All add-ons together need too much memory.
 # to
 
 # Ui own_music
+en {1}.com
+# to
+en {1}.net
+# to
+en {1}.org
+# to
 en free download
 # to
 en Unknown song
@@ -11644,6 +12052,8 @@ en A click
 # to
 en opens it. There you buy vehicles
 # to
+en {1}.{2} m deep
+# to
 en Only the look
 # to
 en One track
@@ -11657,6 +12067,8 @@ en One click. On your own track it becomes a platform beside that track.
 en Elsewhere it comes with new tracks. Pull to give another length and direction.
 # to
 en Number of tracks
+# to
+en {1}, beside this track
 # to
 en Moved
 # to
@@ -11778,6 +12190,10 @@ en Kind of signal
 # to
 en Distance in a row
 # to
+en {1} signal
+# to
+en {1} signals
+# to
 en Without a signal
 # to
 en {1} single track
@@ -11824,6 +12240,8 @@ en Not built any more since {1}.
 # to
 en Runway
 # to
+en {1}, later up to {2}
+# to
 en none: buy helicopters elsewhere
 # to
 en Noise for the town
@@ -11848,11 +12266,15 @@ en Nearest place
 # to
 en none within {1}
 # to
+en {1}, turned by {2} degrees
+# to
 en here, turned by {1} degrees
 # to
 en Price there
 # to
 en To your nearest airport
+# to
+en {1}. Too far: aircraft fly {2} now
 # to
 en Higher, as long as you hold the button
 # to
@@ -11923,6 +12345,8 @@ en Rules
 en How this game is played together
 # to
 en Not on this computer
+# to
+en {1}, version {2}
 # to
 en Comes from the host
 # to
@@ -12126,6 +12550,8 @@ en Connection
 # to
 en is loading
 # to
+en {1} (you)
+# to
 en This game runs on their computer
 # to
 en Looks after this game too
@@ -12201,6 +12627,8 @@ en Nothing has been done yet.
 en Ago
 # to
 en Hours and minutes that were played since then
+# to
+en {1}, {2} times
 # to
 en Look after this game
 # to
@@ -12354,6 +12782,8 @@ en Change the plot
 # to
 en The house stands differently now.
 # to
+en {1}. About {2}.
+# to
 en How many floors?
 # to
 en Make it higher or lower
@@ -12411,6 +12841,8 @@ en Draw an area and say what it should become. The town follows it when it build
 en Draw a new one
 # to
 en Click on the corners of the area, near a town
+# to
+en {1}. Draw the area on the map
 # to
 en The town knows what you want here.
 # to
@@ -12578,9 +13010,27 @@ en All settings of this game
 # to
 
 # Ui saves
-en {1} {2}s ago
-# to
 en just now
+# to
+en {1} minute ago
+# to
+en {1} minutes ago
+# to
+en {1} hour ago
+# to
+en {1} hours ago
+# to
+en {1} day ago
+# to
+en {1} week ago
+# to
+en {1} weeks ago
+# to
+en {1} month ago
+# to
+en {1} months ago
+# to
+en {1} min
 # to
 en {1} h {2} min
 # to
@@ -12627,6 +13077,8 @@ en Can't be loaded
 en Played
 # to
 en {1} x {2} km
+# to
+en {1}, with {2} people
 # to
 en Play this game
 # to
@@ -13064,9 +13516,15 @@ en Each load wants to go to a certain station. Otherwise any place that takes it
 # to
 en {1} minutes a year
 # to
+en {1}, in hundredths of a per cent
+# to
+en {1}, in per cent
+# to
 en No setting with these letters.
 # to
 en Setting
+# to
+en {1}: off
 # to
 en Windows, keys and language
 # to
@@ -13107,6 +13565,8 @@ en Dark windows, for the evening
 en Windows of light paper
 # to
 en How large must windows and their texts be?
+# to
+en {1}%, small
 # to
 en {1}%, as usual
 # to
@@ -13202,6 +13662,32 @@ en They stand here already
 # to
 en Put the chosen wagons here
 # to
+en {1}, room for {2}, {3} kW, {4} km/h, {5} t, {6} year old
+# to
+en {1}, room for {2}, {3} kW, {4} km/h, {5} t, {6} years old
+# to
+en {1}, room for {2}, {3} kW, {4} t, {5} year old
+# to
+en {1}, room for {2}, {3} kW, {4} t, {5} years old
+# to
+en {1}, room for {2}, {3} t, {4} year old
+# to
+en {1}, room for {2}, {3} t, {4} years old
+# to
+en {1}, {2} kW, {3} km/h, {4} t, {5} year old
+# to
+en {1}, {2} kW, {3} km/h, {4} t, {5} years old
+# to
+en {1}, {2} kW, {3} t, {4} year old
+# to
+en {1}, {2} kW, {3} t, {4} years old
+# to
+en {1}, {2} t, {3} year old
+# to
+en {1}, {2} t, {3} years old
+# to
+en {1}, worth {2}
+# to
 en Keep it here
 # to
 en Buy more wagons for {1}
@@ -13227,6 +13713,14 @@ en Turn round
 en The other end to the front
 # to
 en What must the chosen wagons carry?
+# to
+en {1}, {2} wagon, {3}
+# to
+en {1}, {2} wagon
+# to
+en {1}, {2} wagons, {3}
+# to
+en {1}, {2} wagons
 # to
 en Change the chosen wagons for another cargo
 # to
@@ -13509,8 +14003,6 @@ en Plush
 en Jam
 # to
 en Show only names with these letters
-# to
-en Search for {1}
 # to
 
 # Ui start
@@ -13846,11 +14338,17 @@ en What usually gives up or spoils in a month
 # to
 en A better rating brings more
 # to
+en {1}: what makes the rating
+# to
 en Where it goes
 # to
 en Look at the goals of what waits, or at where it came from
 # to
 en Where it came from
+# to
+en {1}: where it came from
+# to
+en {1}: where it wants to go
 # to
 en Nothing waits.
 # to
@@ -13861,6 +14359,10 @@ en With waiting and changing, at normal speed
 en Here
 # to
 en no way
+# to
+en {1}: rating
+# to
+en {1}: waiting
 # to
 en Your lines
 # to
@@ -14024,6 +14526,10 @@ en This brings a new goal
 # to
 en Your answer
 # to
+en {1}. It costs {2}
+# to
+en {1}. You get {2}
+# to
 en Choose the text of a story or a rival
 # to
 en The text works.
@@ -14046,6 +14552,10 @@ en Waits for a company
 # to
 en Stopped by faults
 # to
+en {1} fault
+# to
+en {1} faults
+# to
 en Tells
 # to
 en Waits for the start
@@ -14064,7 +14574,25 @@ en The story of this game
 # to
 
 # Ui style
+en {1} mph
+# to
 en {1} sq ft
+# to
+en {1} lbf
+# to
+en {1} acres
+# to
+en {1} tons
+# to
+en {1} metres
+# to
+en {1} feet
+# to
+en {1} kilometres
+# to
+en {1} miles
+# to
+en {1} and
 # to
 
 # Ui subsidies
@@ -14107,6 +14635,8 @@ en Timetable of {1} and {2} more
 en Timetable of {1}
 # to
 en It has no orders yet.
+# to
+en {1} short
 # to
 en Measure
 # to
@@ -14174,6 +14704,8 @@ en Distance between the {1}
 # to
 en With these orders
 # to
+en {1}, {2} of them drive
+# to
 en One round takes
 # to
 en Not known before the first round is done
@@ -14226,6 +14758,10 @@ en Measures now
 # to
 en No times yet
 # to
+en {1} late
+# to
+en {1} early
+# to
 en On time from now
 # to
 en Forget how late {1} is
@@ -14269,6 +14805,8 @@ en This is no invitation, and no address either. An invitation begins with RF. A
 en The host offers pictures and sounds of add-ons that you do not have. You can get them in "Play together".
 # to
 en The host has stopped, or cannot be reached. Looking for who goes on with the game.
+# to
+en {1}, you
 # to
 en There is no world to go on with.
 # to
@@ -14446,6 +14984,8 @@ en Your name is nearly good enough for this. Good service and trees near the tow
 # to
 en For this your name must be at least {1}. It is {2}. Good service and trees near the town help.
 # to
+en great {1}
+# to
 en The town plans a {1} and looks for a sponsor. When it opens, everybody here likes the sponsor for good, large adverts are free, and the town grows twice as fast for a while.
 # to
 en The sponsor is gone. Another company can take over the project. If nobody does, the town clears the plot in {1} months.
@@ -14522,6 +15062,10 @@ en As the crow flies
 # to
 en What it thinks
 # to
+en {1}, until {2}
+# to
+en until {1}
+# to
 en Passengers and mail that left, with all companies
 # to
 en Live here
@@ -14573,6 +15117,18 @@ en {1} cannot change here.
 
 # Ui vehicle
 en It must stand still in a {1} first.
+# to
+en {1}, room for {2}, {3} wagon, {4}
+# to
+en {1}, room for {2}, {3} wagon
+# to
+en {1}, room for {2}, {3} wagons, {4}
+# to
+en {1}, room for {2}, {3} wagons
+# to
+en {1}, room for {2}, {3}
+# to
+en {1}, room for {2}
 # to
 en What must {1} carry?
 # to
@@ -14720,6 +15276,8 @@ en As all others: each {1} days
 # to
 en Which platform is only for trains with these orders? Choose it again to open it for all
 # to
+en {1}, platform {2}
+# to
 en It is kept for another line.
 # to
 en Own platform
@@ -14751,6 +15309,10 @@ en This is as reliable as a service can make it now. It becomes less when it is 
 en At best
 # to
 en Last service
+# to
+en {1}, {2} defect since then
+# to
+en {1}, {2} defects since then
 # to
 
 # Ui vehicles
@@ -14868,13 +15430,19 @@ en in trouble
 # to
 en For trains
 # to
+en The waypoints that trains can go by
+# to
 en On roads
+# to
+en The waypoints that road vehicles can go by
 # to
 en Buoys
 # to
+en The buoys that ships can go by
+# to
 en In the air
 # to
-en The {1}s that {2} can go by
+en The points that aircraft can go by
 # to
 en There are none yet. The tool for waypoints makes them.
 # to
@@ -15010,6 +15578,8 @@ en As it comes
 # to
 en Click on a crossing of roads.
 # to
+en "As it comes": the larger road goes first, and lights appear when vehicles wait long.
+# to
 en Everybody will drive on the right, on all roads. Go on?
 # to
 en Everybody will drive on the left, on all roads. Go on?
@@ -15115,6 +15685,10 @@ en All that the game knows about this, for makers
 en the static objects of the game go
 # to
 en BROKEN: error %08lx at
+# to
+en {1}   thrown: {2}
+# to
+en .?AVexception{1}std{2}
 # to
 en {1}   it says: {2}
 # to
@@ -15228,6 +15802,8 @@ en Close the map (M)
 # Game RvOwn
 en a picture on a model cannot be unpacked
 # to
+en {1}: this sound cannot be unpacked
+# to
 en Cover
 # to
 
@@ -15277,8 +15853,6 @@ en back over the region
 en Canal   (K: back to roads)
 # to
 en Height of the end
-# to
-en {1} m   ({2}, {3})
 # to
 en Shape
 # to
@@ -15342,6 +15916,8 @@ en Looking which quality your computer can show. You can change it in the settin
 # to
 en Your graphics card gets ready. This takes longer the first time, and after an update.
 # to
+en (Escape: stop)
+# to
 en Escape: the windows come back
 # to
 en {1} new in the chat
@@ -15379,6 +15955,10 @@ en None of your vehicles is in the box
 en Opens window {1}, about {2}
 # to
 en Scenario {1}
+# to
+en {1}.png
+# to
+en {1} {2}.png
 # to
 en The list is kept
 # to
@@ -15483,6 +16063,8 @@ en international airport   (B)
 en field for helicopters   (B)
 # to
 en helicopters with a hangar   (B)
+# to
+en {1}   (R, F)
 # to
 en trams, at a road with rails   (Y)
 # to

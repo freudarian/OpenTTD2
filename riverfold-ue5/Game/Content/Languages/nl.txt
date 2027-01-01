@@ -778,6 +778,8 @@ to schepen
 
 en aircraft
 to vliegtuigen
+kind n
+form one vliegtuig
 
 # to
 
@@ -899,10 +901,418 @@ to Welke huizen een halte kunnen bereiken.
 en Who owns what.
 to Wie wat bezit.
 
+# to
+
+en depot
+to depot
+kind n
+
+# to
+
+en hangar
+to hangaar
+
+# to
+
+en shipyard
+to scheepswerf
+
+# to
+
+en train
+to trein
+
+# to
+
+en ship
+to schip
+kind n
+
+# to
+
+en bus
+to bus
+
+# to
+
+en truck
+to vrachtwagen
+
+# to
+
+en tram
+to tram
+
+# to
+
+en vehicle
+to voertuig
+kind n
+
+# to
+
+en road vehicle
+to wegvoertuig
+kind n
+
+# to
+
+en station
+to station
+kind n
+
+# to
+
+en stop
+to halte
+
+# to
+
+en waypoint
+to routepunt
+kind n
+
+# to
+
+en buoy
+to boei
+
+# to
+
+en airport
+to vliegveld
+kind n
+
+# to
+
+en dock
+to aanlegplaats
+
+# to
+
+en wagon
+to wagon
+
+# to
+
+en engine
+to locomotief
+
+# to
+
+en bank
+to bank
+
+# to
+
+en factory
+to fabriek
+
+# to
+
+en farm
+to boerderij
+
+# to
+
+en forest
+to bos
+kind n
+
+# to
+
+en mill
+to meelfabriek
+
+# to
+
+en quarry
+to steengroeve
+
+# to
+
+en refinery
+to raffinaderij
+
+# to
+
+en sawmill
+to zagerij
+
+# to
+
+en steelworks
+to staalfabriek
+
+# to
+
+en coal mine
+to kolenmijn
+
+# to
+
+en power station
+to energiecentrale
+
+# to
+
+en Start {1}?
+to {1} starten?
+
+# to
+
+en Stop {1}?
+to {1} stoppen?
+
+# to
+
+en Send {1} to a depot for service, and then go on?
+to {1} voor een onderhoudsbeurt naar een depot sturen, en dan weer verder?
+
+# to
+
+en a {1}
+to een {1}
+
+# to
+
+en an {1}
+to een {1}
+
+# to
+
+en Search for {1}
+to Zoek {1}
+
+# to
+
+en in {1}
+to in {1}
+
+# to
+
+en {1} seconds
+to {1} seconden
+
+# to
+
+en {1} second
+to {1} seconde
+
+# to
+
+en {1} minutes
+to {1} minuten
+
+# to
+
+en {1} minute
+to {1} minuut
+
+# to
+
+en {1} hours
+to {1} uur
+
+# to
+
+en {1} hour
+to {1} uur
+
+# to
+
+en {1} bay
+to {1} vak
+
+# to
+
+en {1} bays
+to {1} vakken
+
+# to
+
+en {1} tracks
+to {1} sporen
+
+# to
+
+en {1} trees
+to {1} bomen
+
+# to
+
+en {1} tree
+to {1} boom
+
+# to
+
+en {1} industries
+to {1} industrieën
+
+# to
+
+en {1} industry
+to {1} industrie
+
+# to
+
+en {1} to {2}
+to {1} naar {2}
+
+# to
+
+en {1} stops
+to {1} haltes
+
+# to
+
+en {1}, $ {2}
+to {1}, $ {2}
+
+# to
+
+en {1}, € {2}
+to {1}, € {2}
+
+# to
+
+en {1} January {2}
+to {1} januari {2}
+
+# to
+
+en {1} February {2}
+to {1} februari {2}
+
+# to
+
+en {1} March {2}
+to {1} maart {2}
+
+# to
+
+en {1} April {2}
+to {1} april {2}
+
+# to
+
+en {1} June {2}
+to {1} juni {2}
+
+# to
+
+en {1} July {2}
+to {1} juli {2}
+
+# to
+
+en {1} August {2}
+to {1} augustus {2}
+
+# to
+
+en {1} September {2}
+to {1} september {2}
+
+# to
+
+en {1} October {2}
+to {1} oktober {2}
+
+# to
+
+en {1} November {2}
+to {1} november {2}
+
+# to
+
+en {1} December {2}
+to {1} december {2}
+
+# to
+
+en {1}st of {2}
+to {1}e van {2}
+
+# to
+
+en {1}nd of {2}
+to {1}e van {2}
+
+# to
+
+en {1}rd of {2}
+to {1}e van {2}
+
+# to
+
+en {1}th of {2}
+to {1}e van {2}
+
+# to
+
+en Loading at {1}, {2} of {3}.
+to Laadt in {1}, {2} van {3}.
+
+# to
+
+en {1} ends with a profit of {2}.
+to {1} eindigt met een winst van {2}.
+
+# to
+
+en {1} ends with a loss of {2}.
+to {1} eindigt met een verlies van {2}.
+
+# to
+
+en 100 units over 10 km, by minutes of travel
+to 100 eenheden over 10 km, naar minuten reistijd
+
+# to
+
+en Size {1} m
+to Grootte {1} m
+
+# to
+
+en Depth {1} m
+to Diepte {1} m
+
+# to
+
+en Width {1} m
+to Breedte {1} m
+
+# to
+
+en Search for a waypoint
+to Zoek een routepunt
+
+# to
+
+en Search for a buoy
+to Zoek een boei
+
+# to
+
+en Search for a point
+to Zoek een punt
+
 # Sim cipher
 
 en Riverfold
 to Riverfold
+
+# Sim multiplayer
+
+en game {1}
+to spel {1}
+
+# to
+
+en player {1}
+to speler {1}
 
 # Sim planes
 
@@ -1031,6 +1441,16 @@ to Schrijf: file, wat het is, de sleutel en het pad binnen de map van de add-on.
 
 # to
 
+en "{1} {2}" is not known here.
+to "{1} {2}" is hier niet bekend.
+
+# to
+
+en "{1}" is not known here.
+to "{1}" is hier niet bekend.
+
+# to
+
 en Names cannot be changed. Make a new list.
 to Namen kun je niet veranderen. Maak een nieuwe lijst.
 
@@ -1066,6 +1486,11 @@ to Er is geen instelling "{1}".
 
 # to
 
+en "{1}" can be from {2} to {3}.
+to "{1}" kan van {2} tot {3} zijn.
+
+# to
+
 en After "{1}" comes one number, without a point.
 to Na "{1}" komt één getal, zonder punt.
 
@@ -1088,6 +1513,11 @@ to Na "{1}" komen {2} getallen.
 
 en After "{1}" comes one of these: {2}.
 to Na "{1}" komt een van deze: {2}.
+
+# to
+
+en "{1}" is not one of these: {2}.
+to "{1}" is niet een van deze: {2}.
 
 # to
 
@@ -1291,6 +1721,26 @@ to De partner moet deze zelf zijn, of een die ervoor staat.
 
 # to
 
+en "{1}" is not known for an {2}.
+to "{1}" is niet bekend voor een {2}.
+
+# to
+
+en "{1}" is not known for {2}.
+to "{1}" is niet bekend voor {2}.
+
+# to
+
+en "{1}" is not known for a {2}.
+to "{1}" is niet bekend voor een {2}.
+
+# to
+
+en {1}, line {2}: {3}.
+to {1}, regel {2}: {3}.
+
+# to
+
 en leaves out {1}, because of a setting
 to laat {1} weg, door een instelling
 
@@ -1303,6 +1753,11 @@ to Mensen en hun post weten waar ze heen willen. Nieuwe lading moet op iets ande
 
 en There is no year yet for this track. Write before it: change track {1}, and below that: from 1964.
 to Er is nog geen jaar voor dit spoor. Schrijf ervoor: change track {1}, en daaronder: from 1964.
+
+# to
+
+en changes {1}
+to verandert {1}
 
 # to
 
@@ -1344,6 +1799,11 @@ to Een zendmast
 en The add-on "{1}", version {2}, is not on this computer.
 to De add-on "{1}", versie {2}, staat niet op deze computer.
 
+# to
+
+en "{1}" has version {2} here, and version {3} was used before.
+to "{1}" heeft hier versie {2}, en eerder werd versie {3} gebruikt.
+
 # Sim addon_files
 
 en Its name is not possible on every computer.
@@ -1378,6 +1838,21 @@ to Het kan niet gelezen worden, of het is te groot.
 
 en All add-ons together have too many files.
 to Alle add-ons samen hebben te veel bestanden.
+
+# to
+
+en "{1}" (version {2})
+to "{1}" (versie {2})
+
+# to
+
+en {1} file
+to {1} bestand
+
+# to
+
+en {1} files
+to {1} bestanden
 
 # to
 
@@ -1565,6 +2040,21 @@ one {1} heeft al {2} vliegveld, en wil er geen meer.
 
 en Too loud for {1}: {2} here, and at most {3} is allowed
 to Te veel lawaai voor {1}: {2} hier, en hooguit {3} mag
+
+# to
+
+en {1}, with {2} from other airports
+to {1}, met {2} van andere vliegvelden
+
+# to
+
+en {1}. No airport is possible near this town now.
+to {1}. Bij deze stad kan nu geen vliegveld komen.
+
+# to
+
+en {1}. About {2} m further out it would work.
+to {1}. Ongeveer {2} m verder weg zou het lukken.
 
 # Sim building
 
@@ -2618,6 +3108,21 @@ to Het hoofdkantoor van {1} staat in de weg.
 
 # to
 
+en {1} near {2}
+to {1} bij {2}
+
+# to
+
+en {1} closes. {2}
+to {1} gaat dicht. {2}
+
+# to
+
+en {1} opens.
+to {1} gaat open.
+
+# to
+
 en The store for {1} is full: {2}.
 to De opslag voor {1} is vol: {2}.
 
@@ -2745,6 +3250,16 @@ to Er wordt te weinig lading weggebracht
 
 en Nobody carries its cargo away
 to Niemand brengt de lading weg
+
+# to
+
+en {1}: production rises by {2}%.
+to {1}: de productie stijgt met {2}%.
+
+# to
+
+en {1}: production falls by {2}%.
+to {1}: de productie daalt met {2}%.
 
 # to
 
@@ -3128,6 +3643,11 @@ to Deze instelling bestaat niet.
 
 # to
 
+en {1}: choose a number from {2} to {3}.
+to {1}: kies een getal van {2} tot {3}.
+
+# to
+
 en After the disaster.
 to Na de ramp.
 
@@ -3163,8 +3683,23 @@ to Stop de {1} voertuigen die geld verliezen
 
 # to
 
+en {1}, stop the vehicle that loses money
+to {1}, stop het voertuig dat geld verliest
+
+# to
+
+en {1}, stop the {2} vehicles that lose money
+to {1}, stop de {2} voertuigen die geld verliezen
+
+# to
+
 en Sell what you do not need
 to Verkoop wat je niet nodig hebt
+
+# to
+
+en {1}, or sell what you do not need
+to {1}, of verkoop wat je niet nodig hebt
 
 # to
 
@@ -3225,7 +3760,7 @@ to verlies van {1}
 
 en This {1}
 to Deze {1}
-when 1 n Dit {1}
+when 1 n Dit {1.one}
 
 # to
 
@@ -3307,7 +3842,7 @@ to De slechtste lijn is {1}: {2}, samen {3}.
 
 en This {1} has no orders.
 to Deze {1} heeft geen opdrachten.
-when 1 n Dit {1} heeft geen opdrachten.
+when 1 n Dit {1.one} heeft geen opdrachten.
 
 # to
 
@@ -3318,7 +3853,7 @@ to Deze opdracht bestaat niet meer.
 
 en This {1} no longer exists.
 to Deze {1} bestaat niet meer.
-when 1 n Dit {1} bestaat niet meer.
+when 1 n Dit {1.one} bestaat niet meer.
 
 # to
 
@@ -3334,13 +3869,13 @@ to Iemand anders heeft deze opdrachten net vóór jou veranderd. Dit is de nieuw
 
 en That {1} no longer exists.
 to Die {1} bestaat niet meer.
-when 1 n Dat {1} bestaat niet meer.
+when 1 n Dat {1.one} bestaat niet meer.
 
 # to
 
 en That {1} belongs to another company.
 to Die {1} is van een ander bedrijf.
-when 1 n Dat {1} is van een ander bedrijf.
+when 1 n Dat {1.one} is van een ander bedrijf.
 
 # to
 
@@ -3351,7 +3886,7 @@ to Ze delen hun opdrachten al.
 
 en Another {1} has this name.
 to Een andere {1} heeft deze naam.
-when 1 n Een ander {1} heeft deze naam.
+when 1 n Een ander {1.one} heeft deze naam.
 
 # to
 
@@ -4018,6 +4553,11 @@ to Er is op dit moment geen verbinding met de host.
 en This is too long, or has letters that are not possible.
 to Dit is te lang, of heeft letters die niet kunnen.
 
+# to
+
+en company {1}
+to bedrijf {1}
+
 # Sim harbour
 
 en Landing
@@ -4237,6 +4777,16 @@ to {1} wil graag bij je bedrijf komen.
 
 en Only the host can look after this game.
 to Alleen de host kan dit spel beheren.
+
+# to
+
+en {1} ({2}) gave a wrong password for managers.
+to {1} ({2}) gaf een verkeerd wachtwoord voor beheerders.
+
+# to
+
+en {1} ({2}) can look after the game now.
+to {1} ({2}) kan het spel nu beheren.
 
 # to
 
@@ -4465,11 +5015,6 @@ to De host heeft het spel beëindigd.
 
 # Sim industry
 
-en coal mine
-to kolenmijn
-
-# to
-
 en iron ore mine
 to ijzermijn
 
@@ -4482,11 +5027,6 @@ to visgrond
 
 en oil field
 to olieveld
-
-# to
-
-en power station
-to elektriciteitscentrale
 
 # to
 
@@ -5454,25 +5994,25 @@ to Hij zou aan het eind van dit spoor moeten keren, maar daar is hij te lang voo
 
 en {1} has no stop for people and mail where this {2} can halt. The stops there are of another kind.
 to {1} heeft geen halte voor mensen en post waar deze {2} kan stoppen. De haltes daar zijn van een ander soort.
-when 2 n {1} heeft geen halte voor mensen en post waar dit {2} kan stoppen. De haltes daar zijn van een ander soort.
+when 2 n {1} heeft geen halte voor mensen en post waar dit {2.one} kan stoppen. De haltes daar zijn van een ander soort.
 
 # to
 
 en {1} has no stop for people and mail where this {2} can halt.
 to {1} heeft geen halte voor mensen en post waar deze {2} kan stoppen.
-when 2 n {1} heeft geen halte voor mensen en post waar dit {2} kan stoppen.
+when 2 n {1} heeft geen halte voor mensen en post waar dit {2.one} kan stoppen.
 
 # to
 
 en {1} has no stop for cargo where this {2} can halt. The stops there are of another kind.
 to {1} heeft geen halte voor lading waar deze {2} kan stoppen. De haltes daar zijn van een ander soort.
-when 2 n {1} heeft geen halte voor lading waar dit {2} kan stoppen. De haltes daar zijn van een ander soort.
+when 2 n {1} heeft geen halte voor lading waar dit {2.one} kan stoppen. De haltes daar zijn van een ander soort.
 
 # to
 
 en {1} has no stop for cargo where this {2} can halt.
 to {1} heeft geen halte voor lading waar deze {2} kan stoppen.
-when 2 n {1} heeft geen halte voor lading waar dit {2} kan stoppen.
+when 2 n {1} heeft geen halte voor lading waar dit {2.one} kan stoppen.
 
 # to
 
@@ -5513,13 +6053,13 @@ to Geen {1} kan hier van de ene weg de andere in draaien.
 
 en A new {1} can be bought: the {2}. {3}
 to Er is een nieuwe {1} te koop: de {2}. {3}
-when 1 n Er is een nieuw {1} te koop: de {2}. {3}
+when 1 n Er is een nieuw {1.one} te koop: de {2}. {3}
 
 # to
 
 en You can have the new {1} before everybody else: the {2}. {3} The maker waits {4} days for an answer.
 to Je kunt de nieuwe {1} eerder krijgen dan alle anderen: de {2}. {3} De maker wacht {4} dagen op een antwoord.
-when 1 n Je kunt het nieuwe {1} eerder krijgen dan alle anderen: de {2}. {3} De maker wacht {4} dagen op een antwoord.
+when 1 n Je kunt het nieuwe {1.one} eerder krijgen dan alle anderen: de {2}. {3} De maker wacht {4} dagen op een antwoord.
 
 # to
 
@@ -6788,8 +7328,28 @@ to Magneetbaan
 
 # to
 
+en {1}: not before {2}.
+to {1}: niet vóór {2}.
+
+# to
+
+en {1}: at most {2} m long. This bridge is {3} m.
+to {1}: hooguit {2} m lang. Deze brug is {3} m.
+
+# to
+
+en {1}: at most {2} m high. This bridge is {3} m.
+to {1}: hooguit {2} m hoog. Deze brug is {3} m.
+
+# to
+
 en The arch or the cables of the bridge beside it are in the way. Keep about {1} m more distance.
 to De boog of de kabels van de brug ernaast zitten in de weg. Houd ongeveer {1} m meer afstand.
+
+# to
+
+en {1}: needs {2} m more room beside it.
+to {1}: heeft {2} m meer ruimte ernaast nodig.
 
 # to
 
@@ -7301,7 +7861,7 @@ to Deze opdrachten komen nergens aan: de vragen verwijzen naar elkaar.
 
 en There is nothing to load for this {1} at any of its stops.
 to Voor deze {1} valt er bij geen van de haltes iets te laden.
-when 1 n Voor dit {1} valt er bij geen van de haltes iets te laden.
+when 1 n Voor dit {1.one} valt er bij geen van de haltes iets te laden.
 
 # to
 
@@ -7358,6 +7918,11 @@ to de jaren die resten zijn
 
 en the best reliability is
 to de beste betrouwbaarheid is
+
+# to
+
+en {1}, go on with order {2}
+to {1}, ga verder met opdracht {2}
 
 # to
 
@@ -7936,6 +8501,11 @@ to De steigers zijn weg in {1}
 
 # to
 
+en {1} builds
+to {1} bouwt
+
+# to
+
 en Mind the hole in {1}
 to Pas op voor de kuil in {1}
 
@@ -8033,6 +8603,11 @@ to Nieuws over {1}
 
 en A letter from the reader of {1}
 to Een brief van de lezer van {1}
+
+# to
+
+en {1}: the story goes on
+to {1}: het verhaal gaat verder
 
 # to
 
@@ -10326,6 +10901,11 @@ to Laat {1} groeien tot {2} mensen
 en Reach a performance of {1}
 to Haal {1} prestatiepunten
 
+# to
+
+en {1} before {2}
+to {1} voor {2}
+
 # Sim scenario_world
 
 en There are no scenarios here.
@@ -10798,6 +11378,11 @@ to Een functie heeft een naam nodig.
 
 # to
 
+en "{1}" is a word of the language. Choose another name.
+to "{1}" is een woord van de taal. Kies een andere naam.
+
+# to
+
 en There is already something with the name "{1}".
 to Er is al iets met de naam "{1}".
 
@@ -10805,6 +11390,26 @@ to Er is al iets met de naam "{1}".
 
 en Here should be "{1}"{2}
 to Hier hoort "{1}" te staan{2}
+
+# to
+
+en {1}, not the end of the line.
+to {1}, niet het eind van de regel.
+
+# to
+
+en {1}, not the end of the script.
+to {1}, niet het eind van het script.
+
+# to
+
+en {1}, not a number.
+to {1}, geen getal.
+
+# to
+
+en {1}, not "{2}".
+to {1}, niet "{2}".
 
 # to
 
@@ -10828,13 +11433,33 @@ to Een script kan hooguit 200 dingen bewaren. Gebruik lijsten.
 
 # to
 
+en "{1}" never happens here. There are: {2}.
+to "{1}" gebeurt hier nooit. Er zijn: {2}.
+
+# to
+
 en There is already an "on {1}".
 to Er is al een "on {1}".
 
 # to
 
+en "on {1}" gives only: {2}.
+to "on {1}" geeft alleen: {2}.
+
+# to
+
+en "on {1}" gives nothing between brackets.
+to "on {1}" geeft niets tussen haakjes.
+
+# to
+
 en Here a part should begin, with "on", "function" or "keep"{1}
 to Hier zou een deel moeten beginnen, met "on", "function" of "keep"{1}
+
+# to
+
+en "{1}" is there twice.
+to "{1}" staat er twee keer.
 
 # to
 
@@ -10883,6 +11508,11 @@ to Dit is te lang. Verdeel het.
 
 # to
 
+en "{1}" needs brackets: {2}()
+to "{1}" heeft haakjes nodig: {2}()
+
+# to
+
 en Something is missing here{1}
 to Hier ontbreekt iets{1}
 
@@ -10903,6 +11533,16 @@ to Er is geen functie met de naam "{1}".
 
 # to
 
+en "{1}" is only for a rival.
+to "{1}" is alleen voor een concurrent.
+
+# to
+
+en "{1}" is only for a story.
+to "{1}" is alleen voor een verhaal.
+
+# to
+
 en That is too much for {1}.
 to Dat is te veel voor {1}.
 
@@ -10910,6 +11550,11 @@ to Dat is te veel voor {1}.
 
 en There is no "{1}" in {2}.
 to Er is geen "{1}" in {2}.
+
+# to
+
+en "{1}" is missing in {2}.
+to "{1}" ontbreekt in {2}.
 
 # to
 
@@ -10958,6 +11603,11 @@ to Dit is geen lijst.
 
 # to
 
+en "for" needs a list.
+to "for" heeft een lijst nodig.
+
+# to
+
 en This text becomes too long.
 to Deze tekst wordt te lang.
 
@@ -10965,6 +11615,21 @@ to Deze tekst wordt te lang.
 
 en Nothing can be divided by 0.
 to Je kunt niets door 0 delen.
+
+# to
+
+en "{1}" in {2}() must be a list.
+to "{1}" in {2}() moet een lijst zijn.
+
+# to
+
+en "{1}" in {2}() must be a text.
+to "{1}" in {2}() moet een tekst zijn.
+
+# to
+
+en "{1}" in {2}() must be a number.
+to "{1}" in {2}() moet een getal zijn.
 
 # to
 
@@ -10995,6 +11660,11 @@ to Een script kan hooguit 3.000 regels en 100.000 letters hebben.
 
 en This line has a sign that cannot be used.
 to Deze regel heeft een teken dat niet kan.
+
+# to
+
+en "{1}" needs {2} things between its brackets, not {3}.
+to "{1}" heeft {2} dingen tussen de haakjes nodig, niet {3}.
 
 # to
 
@@ -11291,6 +11961,41 @@ to Er liggen schepen in deze scheepswerf. Verkoop ze of stuur ze eerst weg.
 en {1} is here. Try again when it has passed.
 to {1} is hier. Probeer het nog eens als het voorbij is.
 
+# Sim station
+
+en {1} Harbour
+to {1} Haven
+
+# to
+
+en {1} Docks
+to {1} Dok
+
+# to
+
+en {1} Quay
+to {1} Kade
+
+# to
+
+en {1} Landing
+to {1} Steiger
+
+# to
+
+en {1} Airport
+to {1} Vliegveld
+
+# to
+
+en {1} Airfield
+to {1} Vliegbasis
+
+# to
+
+en {1} Skyport
+to {1} Luchthaven
+
 # to
 
 en {1} Market Square
@@ -11319,7 +12024,7 @@ to {1} Bos
 # to
 
 en {1} Glade
-to {1} Open Plek
+to {1} Weide
 
 # to
 
@@ -11343,8 +12048,83 @@ to {1} Weiden
 
 # to
 
+en {1} East
+to {1} Oost
+
+# to
+
+en {1} North East
+to {1} Noordoost
+
+# to
+
+en {1} North
+to {1} Noord
+
+# to
+
+en {1} North West
+to {1} Noordwest
+
+# to
+
+en {1} West
+to {1} West
+
+# to
+
+en {1} South West
+to {1} Zuidwest
+
+# to
+
+en {1} South
+to {1} Zuid
+
+# to
+
+en {1} South East
+to {1} Zuidoost
+
+# to
+
 en {1} Halt
 to {1} Halte
+
+# to
+
+en {1} Lane
+to {1} Laan
+
+# to
+
+en {1} Junction
+to {1} Splitsing
+
+# to
+
+en {1} Gardens
+to {1} Tuinen
+
+# to
+
+en {1} Corner
+to {1} Hoek
+
+# to
+
+en {1} Parkside
+to {1} Parkzicht
+
+# to
+
+en {1} Mill Road
+to {1} Molenweg
+
+# to
+
+en {1} Green
+to {1} Brink
 
 # to
 
@@ -11683,6 +12463,11 @@ to Je krijgt wat geld terug.
 
 # to
 
+en {1}, built in {2}
+to {1}, gebouwd in {2}
+
+# to
+
 en It stands empty
 to Het staat leeg
 
@@ -11738,6 +12523,11 @@ to {1} met tramrails
 
 # to
 
+en {1}, one way
+to {1}, één richting
+
+# to
+
 en At most {1} km/h
 to Hooguit {1} km/u
 
@@ -11775,6 +12565,11 @@ to Een sluis in een kanaal
 
 en A canal
 to Een kanaal
+
+# to
+
+en {1}, {2} m above the ground
+to {1}, {2} m boven de grond
 
 # to
 
@@ -12859,6 +13654,11 @@ to De andere kant heeft de verbinding gesloten.
 
 # to
 
+en line {1}: {2}
+to regel {1}: {2}
+
+# to
+
 en This computer does not answer.
 to Deze computer antwoordt niet.
 
@@ -13299,11 +14099,6 @@ en Player
 to Speler
 
 # Ui addons
-
-en road vehicle
-to wegvoertuig
-
-# to
 
 en set of names
 to set namen
@@ -14431,6 +15226,11 @@ to Bewaar dit ontwerp voor later, ook voor andere spellen
 
 # to
 
+en "{1}" is kept
+to "{1}" is bewaard
+
+# to
+
 en Seen along the line
 to Gezien langs de lijn
 
@@ -14438,6 +15238,11 @@ to Gezien langs de lijn
 
 en Left to right
 to Van links naar rechts
+
+# to
+
+en {1}, {2} wide
+to {1}, {2} breed
 
 # to
 
@@ -14503,6 +15308,11 @@ to Zet hier iets anders neer
 
 en Look
 to Uiterlijk
+
+# to
+
+en {1} wide
+to {1} breed
 
 # to
 
@@ -14662,6 +15472,11 @@ to Voetpad, Bomen, Bomen, Voetpad
 
 # to
 
+en "{1}" is gone
+to "{1}" is weg
+
+# to
+
 en Throw this design away
 to Gooi dit ontwerp weg
 
@@ -14677,8 +15492,18 @@ to Riverfold-verslag
 
 # to
 
-en Nobody got this file: it only stands on your own computer. You can send it to who makes the game, or throw it away. It tells which program and computer this was, and what was built and clicked last. Names that you gave to companies, stations and vehicles can stand in it. Your own name, messages to others and addresses do not.
-to Niemand heeft dit bestand gekregen: het staat alleen op je eigen computer. Je kunt het naar de maker van het spel sturen, of weggooien. Het vertelt welk programma en welke computer dit waren, en wat er het laatst gebouwd en aangeklikt is. Namen die je aan bedrijven, stations en voertuigen gaf, kunnen erin staan. Je eigen naam, berichten aan anderen en adressen niet.
+en Nobody got this file: it only stands on your own computer. You can send it to who makes the game, or throw it away.
+to Niemand heeft dit bestand gekregen: het staat alleen op je eigen computer. Je kunt het naar de maker van het spel sturen, of weggooien.
+
+# to
+
+en It tells which program and computer this was, and what was built and clicked last. Names that you gave to companies, stations and vehicles can stand in it. Your own name, messages to others and addresses do not.
+to Het vertelt welk programma en welke computer dit waren, en wat er het laatst gebouwd en aangeklikt is. Namen die je aan bedrijven, stations en voertuigen gaf, kunnen erin staan. Je eigen naam, berichten aan anderen en adressen niet.
+
+# to
+
+en ... of {1} bytes
+to ... van {1} bytes
 
 # to
 
@@ -14717,8 +15542,8 @@ to De speler vroeg om dit verslag.
 
 # to
 
-en {1} The program broke down:
-to {1} Het programma liep vast:
+en The program broke down:
+to Het programma liep vast:
 
 # to
 
@@ -14844,7 +15669,7 @@ to Een voertuig
 
 en A {1} that is gone
 to Een {1} die weg is
-when 1 n Een {1} dat weg is
+when 1 n Een {1.one} dat weg is
 
 # to
 
@@ -14950,6 +15775,11 @@ to Alle bedrijven door de jaren heen
 
 en No year yet.
 to Nog geen jaar.
+
+# to
+
+en {1}. Click to see what it is from
+to {1}. Klik om te zien waar het van komt
 
 # to
 
@@ -16039,6 +16869,11 @@ to Vol zonder lening
 
 # to
 
+en {1}: {2} of 1,000
+to {1}: {2} van de 1,000
+
+# to
+
 en Part
 to Onderdeel
 
@@ -16482,6 +17317,16 @@ to Er is nog geen spel afgelopen.
 en A game comes into this list after its last year, or when the company is bankrupt. The last year is one of the rules of a new game.
 to Een spel komt in deze lijst na zijn laatste jaar, of als het bedrijf failliet is. Het laatste jaar is een van de regels van een nieuw spel.
 
+# Ui console
+
+en {1}, script {2}, line {3}: {4}
+to {1}, script {2}, regel {3}: {4}
+
+# to
+
+en {1}, script {2}: {3}
+to {1}, script {2}: {3}
+
 # to
 
 en help, or help with the name of a command
@@ -16664,6 +17509,26 @@ to Geen add-on heeft iets genoteerd.
 
 # to
 
+en {1}, version {2}: {3}
+to {1}, versie {2}: {3}
+
+# to
+
+en {1}, version {2}: {3}, {4}
+to {1}, versie {2}: {3}, {4}
+
+# to
+
+en {1}, version {2}: {3}, by {4}
+to {1}, versie {2}: {3}, van {4}
+
+# to
+
+en {1}, version {2}: {3}, by {4}, {5}
+to {1}, versie {2}: {3}, van {4}, {5}
+
+# to
+
 en There are: {1}
 to Er zijn: {1}
 
@@ -16729,8 +17594,23 @@ to {1} steden, {2} industrieën, {3} stations.
 
 # to
 
+en {1}: {2} (usual: {3})
+to {1}: {2} (gewoonlijk: {3})
+
+# to
+
 en No setting has "{1}" in its name.
 to Geen instelling heeft "{1}" in zijn naam.
+
+# to
+
+en {1}. {2} ({3}, computer): {4}, loan {5}, worth {6}
+to {1}. {2} ({3}, computer): {4}, lening {5}, waard {6}
+
+# to
+
+en {1}. {2} ({3}): {4}, loan {5}, worth {6}
+to {1}. {2} ({3}): {4}, lening {5}, waard {6}
 
 # to
 
@@ -16746,6 +17626,11 @@ to Niets heet "{1}".
 
 en And {1} more.
 to En nog {1}.
+
+# to
+
+en {1}, {2}. {3} more have a name like that: use find to see them.
+to {1}, {2}. Nog {3} hebben zo'n naam: gebruik find om ze te zien.
 
 # to
 
@@ -16789,6 +17674,11 @@ to Script {1}, {2} fouten
 
 # to
 
+en {1}, line {2}: {3}
+to {1}, regel {2}: {3}
+
+# to
+
 en This game has no scripts.
 to Dit spel heeft geen scripts.
 
@@ -16811,6 +17701,11 @@ to Groep
 
 en Orders
 to Opdrachten
+
+# to
+
+en {1} wagons
+to {1} wagons
 
 # to
 
@@ -16964,8 +17859,18 @@ to {1} en {2} andere steden
 
 # to
 
+en {1} with {2}
+to {1} met {2}
+
+# to
+
 en This drawing no longer fits here: {1}
 to Deze tekening past hier niet meer: {1}
+
+# to
+
+en {1}, {2} together
+to {1}, {2} samen
 
 # to
 
@@ -16996,6 +17901,11 @@ to De goedkope weg
 
 en The flat way
 to De vlakke weg
+
+# to
+
+en {1}, at most {2}
+to {1}, hooguit {2}
 
 # to
 
@@ -17095,6 +18005,11 @@ to Klik waar de brug begint.
 
 # to
 
+en {1} track
+to {1} spoor
+
+# to
+
 en {1} of tram track
 to {1} trambaan
 
@@ -17105,6 +18020,11 @@ to Soort brug
 
 # to
 
+en {1}, {2} km/h
+to {1}, {2} km/u
+
+# to
+
 en Beside it
 to Ernaast
 
@@ -17112,6 +18032,11 @@ to Ernaast
 
 en your design, not in this price
 to jouw ontwerp, niet in deze prijs
+
+# to
+
+en {1}, not in this price
+to {1}, niet in deze prijs
 
 # to
 
@@ -17187,6 +18112,16 @@ to Nog een tekening
 
 en The next line begins a new one
 to De volgende lijn begint een nieuwe
+
+# to
+
+en {1} piece
+to {1} stuk
+
+# to
+
+en {1} pieces
+to {1} stukken
 
 # to
 
@@ -18029,6 +18964,16 @@ to Te laat
 
 # to
 
+en {1}, no stops
+to {1}, geen haltes
+
+# to
+
+en {1}, and {2} more
+to {1}, en nog {2}
+
+# to
+
 en No vehicle fits this choice.
 to Geen voertuig past bij deze keuze.
 
@@ -18209,6 +19154,11 @@ to Alleen voertuigen die hier stoppen. Klik om alles te zien
 
 # to
 
+en {1}. Click to show all
+to {1}. Klik om alles te tonen
+
+# to
+
 en Only vehicles with this depot in their orders
 to Alleen voertuigen met dit depot in hun opdrachten
 
@@ -18366,6 +19316,11 @@ to Hier is geen voertuig.
 
 en Choose vehicles first: click before their names.
 to Kies eerst voertuigen: klik voor hun namen.
+
+# to
+
+en {1} chosen
+to {1} gekozen
 
 # to
 
@@ -18581,6 +19536,11 @@ to {1} heeft nauwelijks ruimte voor meer {2}. {3}
 
 en Airport, hangar
 to Vliegveld, hangaar
+
+# to
+
+en {1}, hangar
+to {1}, hangaar
 
 # Ui groups
 
@@ -18929,8 +19889,18 @@ to Niet meer te koop
 
 # to
 
+en {1}, when old
+to {1}, als het oud is
+
+# to
+
 en Not for sale
 to Niet te koop
+
+# to
+
+en {1}. Better: {2}
+to {1}. Beter: {2}
 
 # to
 
@@ -18951,6 +19921,11 @@ to Door de regel voor het hele bedrijf
 
 en What comes in the place of the {1}?
 to Wat komt er in de plaats van de {1}?
+
+# to
+
+en {1}, {2} km/h, {3}
+to {1}, {2} km/u, {3}
 
 # to
 
@@ -19121,6 +20096,11 @@ to Een aanbod voor jou alleen
 
 en Others can buy it
 to Anderen kunnen het kopen
+
+# to
+
+en from {1}
+to van {1}
 
 # to
 
@@ -19546,6 +20526,11 @@ to Wie neemt het aan: {1}
 
 en Who takes it: towns
 to Wie neemt het aan: steden
+
+# to
+
+en {1}, towns
+to {1}, steden
 
 # to
 
@@ -20425,6 +21410,11 @@ to Reclame loopt nog
 
 # to
 
+en {1}, rating {2}
+to {1}, waardering {2}
+
+# to
+
 en Last vehicle {1} ago. This month {2} came, usually {3}. Lost: {4}, usually {5}.
 to Laatste voertuig {1} geleden. Deze maand kwam er {2}, gewoonlijk {3}. Verloren: {4}, gewoonlijk {5}.
 
@@ -20747,6 +21737,11 @@ to De trein die dit spoor geclaimd heeft
 
 en Locks
 to Sluizen
+
+# to
+
+en {1} {2}, at {3} m
+to {1} {2}, op {3} m
 
 # to
 
@@ -21348,7 +22343,7 @@ to Zet al deze namen en waarden op het klembord
 en How long everything takes
 to Hoe lang alles duurt
 
-# Ui kept
+# to
 
 en This cannot be kept.
 to Dit kan niet bewaard worden.
@@ -22730,6 +23725,11 @@ to Over
 
 # to
 
+en {1}. It works while you hold the key
+to {1}. Het werkt zolang je de toets vasthoudt
+
+# to
+
 en {1} is for "{2}" now
 to {1} is nu voor "{2}"
 
@@ -22977,6 +23977,16 @@ to Perrons en haltes
 
 en Stays
 to Blijft
+
+# to
+
+en {1} thing. {2}
+to {1} ding. {2}
+
+# to
+
+en {1} things. {2}
+to {1} dingen. {2}
 
 # to
 
@@ -23610,11 +24620,6 @@ to Złoty
 
 # to
 
-en Fr.
-to Fr.
-
-# to
-
 en Franc
 to Frank
 
@@ -24223,7 +25228,7 @@ to Toon de snelheid
 en The pictures per second, small in the corner
 to De beelden per seconde, klein in de hoek
 
-# Ui loop
+# to
 
 en This saved game can't get another name.
 to Dit bewaarde spel kan geen andere naam krijgen.
@@ -24555,6 +25560,11 @@ to Namen van steden, stations en industrieën
 
 # Ui measure
 
+en {1}.{2} hectares
+to {1}.{2} hectare
+
+# to
+
 en Area
 to Oppervlakte
 
@@ -24575,6 +25585,11 @@ to Hoogteverschil
 
 # to
 
+en {1} down
+to {1} omlaag
+
+# to
+
 en Steepest
 to Steilste stuk
 
@@ -24582,6 +25597,11 @@ to Steilste stuk
 
 en A ride over it
 to Een rit eroverheen
+
+# to
+
+en {1} for {2}
+to {1} voor {2}
 
 # to
 
@@ -24597,6 +25617,21 @@ to Te steil: alleen stapvoets
 
 en Scenic
 to Mooie route
+
+# to
+
+en {1}, passengers pay {2} more
+to {1}, reizigers betalen {2} meer
+
+# to
+
+en {1}, nothing extra
+to {1}, niets extra
+
+# to
+
+en {1}, {2} high
+to {1}, {2} hoog
 
 # to
 
@@ -24995,7 +26030,7 @@ to is van iemand
 
 en a {1} that is gone
 to een {1} die weg is
-when 1 n een {1} dat weg is
+when 1 n een {1.one} dat weg is
 
 # to
 
@@ -25244,6 +26279,11 @@ to Klik de een na de ander aan op de kaart: stations, routepunten en depots
 
 # to
 
+en {1}. They come after the chosen order
+to {1}. Ze komen na de gekozen opdracht
+
+# to
+
 en Choose a station by its name
 to Kies een station bij naam
 
@@ -25322,13 +26362,13 @@ to Voeg eerst een halte toe. Een vraag wijst naar een andere opdracht.
 
 en Share the orders of which {1}? Click on it, or choose
 to De opdrachten van welke {1} delen? Klik erop, of kies
-when 1 n De opdrachten van welk {1} delen? Klik erop, of kies
+when 1 n De opdrachten van welk {1.one} delen? Klik erop, of kies
 
 # to
 
 en Copy the orders of which {1}? Click on it, or choose
 to De opdrachten van welke {1} kopiëren? Klik erop, of kies
-when 1 n De opdrachten van welk {1} kopiëren? Klik erop, of kies
+when 1 n De opdrachten van welk {1.one} kopiëren? Klik erop, of kies
 
 # to
 
@@ -25354,7 +26394,7 @@ to Opdrachten gekopieerd
 
 en No other {1} of yours has orders.
 to Geen andere {1} van jou heeft opdrachten.
-when 1 n Geen ander {1} van jou heeft opdrachten.
+when 1 n Geen ander {1.one} van jou heeft opdrachten.
 
 # to
 
@@ -25555,6 +26595,16 @@ to De waarde om mee te vergelijken
 
 # to
 
+en {1}: less than
+to {1}: minder dan
+
+# to
+
+en {1}: at least
+to {1}: minstens
+
+# to
+
 en This is the question itself.
 to Dit is de vraag zelf.
 
@@ -25637,26 +26687,6 @@ to {1} naar {2}: nog niet bekend, {3} met vrije baan, {4}% vol
 
 en {1} to {2}: not known yet, {3}% full
 to {1} naar {2}: nog niet bekend, {3}% vol
-
-# to
-
-en {1} {2} to {3}: {4}, {5} with a free way, {6}% full
-to {1} {2} naar {3}: {4}, {5} met vrije baan, {6}% vol
-
-# to
-
-en {1} {2} to {3}: {4}, {5}% full
-to {1} {2} naar {3}: {4}, {5}% vol
-
-# to
-
-en {1} {2} to {3}: not known yet, {4} with a free way, {5}% full
-to {1} {2} naar {3}: nog niet bekend, {4} met vrije baan, {5}% vol
-
-# to
-
-en {1} {2} to {3}: not known yet, {4}% full
-to {1} {2} naar {3}: nog niet bekend, {4}% vol
 
 # to
 
@@ -25870,6 +26900,11 @@ to Klik op een halte, een routepunt of een depot.
 
 # to
 
+en {1}, as order {2}
+to {1}, als opdracht {2}
+
+# to
+
 en Only
 to Alleen
 
@@ -25917,7 +26952,7 @@ to Ctrl en een klik zet een nieuw punt op de kaart, om overheen te vliegen.
 
 en Ctrl and a click takes only that {1}.
 to Ctrl en een klik neemt alleen die {1}.
-when 1 n Ctrl en een klik neemt alleen dat {1}.
+when 1 n Ctrl en een klik neemt alleen dat {1.one}.
 
 # to
 
@@ -26136,6 +27171,11 @@ to Het is zo klein dat niemand het zou zien. Eén eenheid in het model is één 
 
 # to
 
+en {1}, {2}: The game has no sound with this name.
+to {1}, {2}: Het spel heeft geen geluid met deze naam.
+
+# to
+
 en Only a .glb can be the look of a thing.
 to Alleen een .glb kan het uiterlijk van iets zijn.
 
@@ -26144,7 +27184,7 @@ to Alleen een .glb kan het uiterlijk van iets zijn.
 en All add-ons together need too much memory.
 to Alle add-ons samen hebben te veel geheugen nodig.
 
-# Ui own_music
+# to
 
 en free download
 to gratis download
@@ -26791,6 +27831,11 @@ to opent het. Daar koop je voertuigen
 
 # to
 
+en {1}.{2} m deep
+to {1}.{2} m diep
+
+# to
+
 en Only the look
 to Alleen het uiterlijk
 
@@ -26824,6 +27869,11 @@ to Ergens anders komen er nieuwe sporen bij. Trek voor een andere lengte en rich
 
 en Number of tracks
 to Aantal sporen
+
+# to
+
+en {1}, beside this track
+to {1}, naast dit spoor
 
 # to
 
@@ -27127,6 +28177,16 @@ to Afstand in een rij
 
 # to
 
+en {1} signal
+to {1} sein
+
+# to
+
+en {1} signals
+to {1} seinen
+
+# to
+
 en Without a signal
 to Zonder sein
 
@@ -27242,6 +28302,11 @@ to Landingsbaan
 
 # to
 
+en {1}, later up to {2}
+to {1}, later tot {2}
+
+# to
+
 en none: buy helicopters elsewhere
 to geen: koop helikopters ergens anders
 
@@ -27302,6 +28367,11 @@ to geen binnen {1}
 
 # to
 
+en {1}, turned by {2} degrees
+to {1}, {2} graden gedraaid
+
+# to
+
 en here, turned by {1} degrees
 to hier, {1} graden gedraaid
 
@@ -27314,6 +28384,11 @@ to Prijs daar
 
 en To your nearest airport
 to Naar je dichtstbijzijnde vliegveld
+
+# to
+
+en {1}. Too far: aircraft fly {2} now
+to {1}. Te ver: vliegtuigen vliegen nu {2}
 
 # to
 
@@ -27484,6 +28559,11 @@ to Hoe dit spel samen gespeeld wordt
 
 en Not on this computer
 to Niet op deze computer
+
+# to
+
+en {1}, version {2}
+to {1}, versie {2}
 
 # to
 
@@ -27987,6 +29067,11 @@ to is aan het laden
 
 # to
 
+en {1} (you)
+to {1} (jij)
+
+# to
+
 en This game runs on their computer
 to Dit spel draait op deze computer
 
@@ -28174,6 +29259,11 @@ to Geleden
 
 en Hours and minutes that were played since then
 to Uren en minuten die sindsdien gespeeld zijn
+
+# to
+
+en {1}, {2} times
+to {1}, {2} keer
 
 # to
 
@@ -28552,6 +29642,11 @@ to Het huis staat nu anders.
 
 # to
 
+en {1}. About {2}.
+to {1}. Ongeveer {2}.
+
+# to
+
 en How many floors?
 to Hoeveel verdiepingen?
 
@@ -28694,6 +29789,11 @@ to Teken een nieuwe
 
 en Click on the corners of the area, near a town
 to Klik op de hoeken van het gebied, bij een stad
+
+# to
+
+en {1}. Draw the area on the map
+to {1}. Teken het gebied op de kaart
 
 # to
 
@@ -29096,10 +30196,60 @@ to Maak een scenario van dit spel
 en All settings of this game
 to Alle instellingen van dit spel
 
-# to
+# Ui saves
 
 en just now
 to zojuist
+
+# to
+
+en {1} minute ago
+to {1} minuut geleden
+
+# to
+
+en {1} minutes ago
+to {1} minuten geleden
+
+# to
+
+en {1} hour ago
+to {1} uur geleden
+
+# to
+
+en {1} hours ago
+to {1} uur geleden
+
+# to
+
+en {1} day ago
+to {1} dag geleden
+
+# to
+
+en {1} week ago
+to {1} week geleden
+
+# to
+
+en {1} weeks ago
+to {1} weken geleden
+
+# to
+
+en {1} month ago
+to {1} maand geleden
+
+# to
+
+en {1} months ago
+to {1} maanden geleden
+
+# to
+
+en {1} min
+to {1} min
 
 # to
 
@@ -29210,6 +30360,11 @@ to Gespeeld
 
 en {1} x {2} km
 to {1} x {2} km
+
+# to
+
+en {1}, with {2} people
+to {1}, met {2} mensen
 
 # to
 
@@ -30288,6 +31443,16 @@ to {1} minuten per jaar
 
 # to
 
+en {1}, in hundredths of a per cent
+to {1}, in honderdsten van een procent
+
+# to
+
+en {1}, in per cent
+to {1}, in procenten
+
+# to
+
 en No setting with these letters.
 to Geen instelling met deze letters.
 
@@ -30295,6 +31460,11 @@ to Geen instelling met deze letters.
 
 en Setting
 to Instelling
+
+# to
+
+en {1}: off
+to {1}: uit
 
 # to
 
@@ -30395,6 +31565,11 @@ to Vensters van licht papier
 
 en How large must windows and their texts be?
 to Hoe groot moeten vensters en hun teksten zijn?
+
+# to
+
+en {1}%, small
+to {1}%, klein
 
 # to
 
@@ -30628,6 +31803,71 @@ to Zet de gekozen wagons hier
 
 # to
 
+en {1}, room for {2}, {3} kW, {4} km/h, {5} t, {6} year old
+to {1}, ruimte voor {2}, {3} kW, {4} km/u, {5} t, {6} jaar oud
+
+# to
+
+en {1}, room for {2}, {3} kW, {4} km/h, {5} t, {6} years old
+to {1}, ruimte voor {2}, {3} kW, {4} km/u, {5} t, {6} jaar oud
+
+# to
+
+en {1}, room for {2}, {3} kW, {4} t, {5} year old
+to {1}, ruimte voor {2}, {3} kW, {4} t, {5} jaar oud
+
+# to
+
+en {1}, room for {2}, {3} kW, {4} t, {5} years old
+to {1}, ruimte voor {2}, {3} kW, {4} t, {5} jaar oud
+
+# to
+
+en {1}, room for {2}, {3} t, {4} year old
+to {1}, ruimte voor {2}, {3} t, {4} jaar oud
+
+# to
+
+en {1}, room for {2}, {3} t, {4} years old
+to {1}, ruimte voor {2}, {3} t, {4} jaar oud
+
+# to
+
+en {1}, {2} kW, {3} km/h, {4} t, {5} year old
+to {1}, {2} kW, {3} km/u, {4} t, {5} jaar oud
+
+# to
+
+en {1}, {2} kW, {3} km/h, {4} t, {5} years old
+to {1}, {2} kW, {3} km/u, {4} t, {5} jaar oud
+
+# to
+
+en {1}, {2} kW, {3} t, {4} year old
+to {1}, {2} kW, {3} t, {4} jaar oud
+
+# to
+
+en {1}, {2} kW, {3} t, {4} years old
+to {1}, {2} kW, {3} t, {4} jaar oud
+
+# to
+
+en {1}, {2} t, {3} year old
+to {1}, {2} t, {3} jaar oud
+
+# to
+
+en {1}, {2} t, {3} years old
+to {1}, {2} t, {3} jaar oud
+
+# to
+
+en {1}, worth {2}
+to {1}, waard {2}
+
+# to
+
 en Keep it here
 to Houd het hier
 
@@ -30690,6 +31930,26 @@ to Het andere eind naar voren
 
 en What must the chosen wagons carry?
 to Wat moeten de gekozen wagons vervoeren?
+
+# to
+
+en {1}, {2} wagon, {3}
+to {1}, {2} wagon, {3}
+
+# to
+
+en {1}, {2} wagon
+to {1}, {2} wagon
+
+# to
+
+en {1}, {2} wagons, {3}
+to {1}, {2} wagons, {3}
+
+# to
+
+en {1}, {2} wagons
+to {1}, {2} wagons
 
 # to
 
@@ -30788,7 +32048,7 @@ to Koop een nieuwe tram
 
 en Buy a new {1}
 to Koop een nieuwe {1}
-when 1 n Koop een nieuw {1}
+when 1 n Koop een nieuw {1.one}
 
 # to
 
@@ -30829,7 +32089,7 @@ to Hier staat niets op het punt te vertrekken.
 
 en Copy which {1}? Click on it, or choose. The new one stands here
 to Welke {1} kopiëren? Klik erop, of kies. De nieuwe komt hier te staan
-when 1 n Welk {1} kopiëren? Klik erop, of kies. Het nieuwe komt hier te staan
+when 1 n Welk {1.one} kopiëren? Klik erop, of kies. Het nieuwe komt hier te staan
 
 # to
 
@@ -31391,11 +32651,6 @@ to Jam
 
 en Show only names with these letters
 to Toon alleen namen met deze letters
-
-# to
-
-en Search for {1}
-to Zoek {1}
 
 # Ui start
 
@@ -32219,6 +33474,11 @@ to Een betere waardering brengt meer
 
 # to
 
+en {1}: what makes the rating
+to {1}: waar de waardering uit bestaat
+
+# to
+
 en Where it goes
 to Waar het heen gaat
 
@@ -32231,6 +33491,16 @@ to Kijk naar het doel van wat wacht, of naar waar het vandaan kwam
 
 en Where it came from
 to Waar het vandaan kwam
+
+# to
+
+en {1}: where it came from
+to {1}: waar het vandaan kwam
+
+# to
+
+en {1}: where it wants to go
+to {1}: waar het heen wil
 
 # to
 
@@ -32256,6 +33526,16 @@ to Hier
 
 en no way
 to geen weg
+
+# to
+
+en {1}: rating
+to {1}: waardering
+
+# to
+
+en {1}: waiting
+to {1}: wacht
 
 # to
 
@@ -32649,6 +33929,16 @@ to Jouw antwoord
 
 # to
 
+en {1}. It costs {2}
+to {1}. Het kost {2}
+
+# to
+
+en {1}. You get {2}
+to {1}. Je krijgt {2}
+
+# to
+
 en Choose the text of a story or a rival
 to Kies de tekst van een verhaal of een concurrent
 
@@ -32704,6 +33994,16 @@ to Gestopt door fouten
 
 # to
 
+en {1} fault
+to {1} fout
+
+# to
+
+en {1} faults
+to {1} fouten
+
+# to
+
 en Tells
 to Vertelt
 
@@ -32744,8 +34044,53 @@ to Het verhaal van dit spel
 
 # Ui style
 
+en {1} mph
+to {1} mijl/u
+
+# to
+
 en {1} sq ft
 to {1} vierkante voet
+
+# to
+
+en {1} lbf
+to {1} lbf
+
+# to
+
+en {1} acres
+to {1} acre
+
+# to
+
+en {1} tons
+to {1} ton
+
+# to
+
+en {1} metres
+to {1} meter
+
+# to
+
+en {1} feet
+to {1} voet
+
+# to
+
+en {1} kilometres
+to {1} kilometer
+
+# to
+
+en {1} miles
+to {1} mijl
+
+# to
+
+en {1} and
+to {1} en
 
 # Ui subsidies
 
@@ -32836,6 +34181,11 @@ to Dienstregeling van {1}
 
 en It has no orders yet.
 to Het heeft nog geen opdrachten.
+
+# to
+
+en {1} short
+to {1} te kort
 
 # to
 
@@ -33004,6 +34354,12 @@ to Met deze opdrachten
 
 # to
 
+en {1}, {2} of them drive
+to {1}, {2} ervan rijden
+one {1}, {2} ervan rijdt
+
+# to
+
 en One round takes
 to Eén ronde duurt
 
@@ -33134,6 +34490,16 @@ to Nog geen tijden
 
 # to
 
+en {1} late
+to {1} te laat
+
+# to
+
+en {1} early
+to {1} te vroeg
+
+# to
+
 en On time from now
 to Vanaf nu op tijd
 
@@ -33236,6 +34602,11 @@ to De host biedt afbeeldingen en geluiden aan van add-ons die jij niet hebt. Je 
 
 en The host has stopped, or cannot be reached. Looking for who goes on with the game.
 to De host is gestopt, of niet te bereiken. Er wordt gezocht wie verdergaat met het spel.
+
+# to
+
+en {1}, you
+to {1}, jij
 
 # to
 
@@ -33664,6 +35035,11 @@ to Hiervoor moet je naam minstens {1} zijn. Hij is {2}. Een goede dienst en bome
 
 # to
 
+en great {1}
+to groot {1}
+
+# to
+
 en The town plans a {1} and looks for a sponsor. When it opens, everybody here likes the sponsor for good, large adverts are free, and the town grows twice as fast for a while.
 to De stad plant een {1} en zoekt een sponsor. Als het opengaat, mag iedereen hier de sponsor voorgoed graag, is grote reclame gratis, en groeit de stad een tijd twee keer zo snel.
 
@@ -33854,6 +35230,16 @@ to Wat die vindt
 
 # to
 
+en {1}, until {2}
+to {1}, tot {2}
+
+# to
+
+en until {1}
+to tot {1}
+
+# to
+
 en Passengers and mail that left, with all companies
 to Reizigers en post die vertrokken, met alle bedrijven
 
@@ -33971,6 +35357,36 @@ to {1} kan hier niet veranderen.
 
 en It must stand still in a {1} first.
 to Het moet eerst stilstaan in een {1}.
+
+# to
+
+en {1}, room for {2}, {3} wagon, {4}
+to {1}, ruimte voor {2}, {3} wagon, {4}
+
+# to
+
+en {1}, room for {2}, {3} wagon
+to {1}, ruimte voor {2}, {3} wagon
+
+# to
+
+en {1}, room for {2}, {3} wagons, {4}
+to {1}, ruimte voor {2}, {3} wagons, {4}
+
+# to
+
+en {1}, room for {2}, {3} wagons
+to {1}, ruimte voor {2}, {3} wagons
+
+# to
+
+en {1}, room for {2}, {3}
+to {1}, ruimte voor {2}, {3}
+
+# to
+
+en {1}, room for {2}
+to {1}, ruimte voor {2}
 
 # to
 
@@ -34338,6 +35754,11 @@ to Welk perron is alleen voor treinen met deze opdrachten? Kies het nog eens om 
 
 # to
 
+en {1}, platform {2}
+to {1}, perron {2}
+
+# to
+
 en It is kept for another line.
 to Het is voor een andere lijn.
 
@@ -34415,6 +35836,16 @@ to Hooguit
 
 en Last service
 to Laatste beurt
+
+# to
+
+en {1}, {2} defect since then
+to {1}, sindsdien {2} keer pech
+
+# to
+
+en {1}, {2} defects since then
+to {1}, sindsdien {2} keer pech
 
 # Ui vehicles
 
@@ -34693,8 +36124,18 @@ to Voor treinen
 
 # to
 
+en The waypoints that trains can go by
+to De routepunten waar treinen over kunnen rijden
+
+# to
+
 en On roads
 to Op wegen
+
+# to
+
+en The waypoints that road vehicles can go by
+to De routepunten waar wegvoertuigen over kunnen rijden
 
 # to
 
@@ -34703,8 +36144,18 @@ to Boeien
 
 # to
 
+en The buoys that ships can go by
+to De boeien waar schepen langs kunnen varen
+
+# to
+
 en In the air
 to In de lucht
+
+# to
+
+en The points that aircraft can go by
+to De punten waar vliegtuigen overheen kunnen vliegen
 
 # to
 
@@ -35036,6 +36487,11 @@ to Zoals het komt
 
 en Click on a crossing of roads.
 to Klik op een kruispunt van wegen.
+
+# to
+
+en "As it comes": the larger road goes first, and lights appear when vehicles wait long.
+to "Zoals het komt": de grotere weg gaat eerst, en er komen stoplichten als voertuigen lang wachten.
 
 # to
 
@@ -35474,6 +36930,11 @@ to een afbeelding op een model kan niet uitgepakt worden
 
 # to
 
+en {1}: this sound cannot be unpacked
+to {1}: dit geluid kan niet uitgepakt worden
+
+# to
+
 en Cover
 to Hoes
 
@@ -35561,11 +37022,6 @@ to Kanaal   (K: terug naar wegen)
 
 en Height of the end
 to Hoogte van het eind
-
-# to
-
-en {1} m   ({2}, {3})
-to {1} m   ({2}, {3})
 
 # to
 
@@ -35721,6 +37177,11 @@ to Er wordt gekeken welke kwaliteit je computer aankan. Je kunt het veranderen i
 
 en Your graphics card gets ready. This takes longer the first time, and after an update.
 to Je videokaart maakt zich klaar. Dit duurt langer de eerste keer, en na een update.
+
+# to
+
+en (Escape: stop)
+to (Escape: stop)
 
 # to
 
@@ -36041,6 +37502,11 @@ to veld voor helikopters   (B)
 
 en helicopters with a hangar   (B)
 to helikopters met een hangaar   (B)
+
+# to
+
+en {1}   (R, F)
+to {1}   (R, F)
 
 # to
 
