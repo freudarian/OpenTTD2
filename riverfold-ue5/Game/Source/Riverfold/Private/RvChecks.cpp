@@ -848,8 +848,8 @@ void ARvPlayer::PressChecks(float Delta)
 					const bool bLevel = GRvTaste.display != Usual.display;
 					GRvTaste.wash = Usual.wash; GRvTaste.from = Usual.from; GRvTaste.display = Usual.display; GRvTaste.first_line = Usual.first_line;
 					if (bLevel) RvShowScreen();
-					HeldAt.Reset(); PoseInTest.Reset(); bHelpInTest = false;
-					bHidden = Act == TEXT("clean") || Act == TEXT("near") || Act == TEXT("quality") || Act == TEXT("follow") || Act == TEXT("mist") || Act == TEXT("hour"); // Only the land.
+					HeldAt.Reset(); PoseInTest.Reset(); bHelpInTest = World->bTame = false;
+					bHidden = Act == TEXT("clean") || Act == TEXT("near") || Act == TEXT("quality") || Act == TEXT("follow") || Act == TEXT("mist") || Act == TEXT("hour") || Act == TEXT("birds"); // Only the land.
 				});
 				auto Open = [this](rvui::Window Which, uint32 About = 0, uint8 Sort = 0, int32 Tab = 0) {
 					rvui::Ask Next = Who(); Next.window = Which; Next.about = About; Next.kind = Sort; Next.tab = Tab;
@@ -898,6 +898,45 @@ void ARvPlayer::PressChecks(float Delta)
 				{
 					Do([this, Hour = Number(10)] { rvui::Photo Photo; Photo.hour = Hour; PoseInTest = Photo; });
 					Wait(8); // Smoke has to rise first.
+					/* How many people there must be within 60 m, and how many of them in suits. */
+					if (const int32 Least = int32(Number(11)), Suits = int32(Number(12)); Least > 0) return [this, Check, Name, Least, Suits, At = FVector2D(Number(2), Number(3))] {
+						int32 All = 0, Fine = 0;
+						for (int32 k = 0; k < art::piece::BODY_KINDS; k++) for (const int32 Piece : {art::piece::BodyOf(k), art::piece::BODY_CHEST + k}) // From far away, and from close by.
+						{
+							const int32 Here = World->ShownOf(Piece, At, 60).Num();
+							All += Here;
+							if (const int32 Body = art::piece::BodyOf(k); Body >= art::piece::BODY_SUIT_A && Body <= art::piece::BODY_SMART) Fine += Here;
+						}
+						const bool bOk = All >= Least && Fine >= Suits;
+						if (!bOk) Check(false, Name + FString::Printf(TEXT(": %d people, %d of them in suits"), All, Fine));
+						return bOk;
+					};
+				}
+				else if (Act == TEXT("birds")) // Name of the piece, hour, how many at least, and within how many metres. It waits for them, goes to their middle, and they must be in the picture.
+				{
+					int32 Piece = INDEX_NONE;
+					for (int32 k = 0; k < art::piece::COUNT; k++) if (Scene.IsValidIndex(10) && Scene[10] == UTF8_TO_TCHAR(art::PieceAt(k).name.c_str())) Piece = k;
+					const int32 Least = FMath::Max(1, int32(Number(12)));
+					const double Wide = Number(13);
+					Do([this, Hour = Number(11)] { rvui::Photo Photo; Photo.hour = Hour; PoseInTest = Photo; World->bTame = true; });
+					auto There = [this, Piece, Least, Wide, At = FVector2D(Number(2), Number(3))] { return World->ShownOf(Piece, At, Wide).Num() >= Least; };
+					Until(90, There);
+					Do([this, Check, There, Name, Piece, Wide, Turn, At = FVector2D(Number(2), Number(3))] {
+						const TArray<FVector> Birds = World->ShownOf(Piece, At, Wide);
+						Check(There(), Name + FString::Printf(TEXT(": %d birds are drawn there"), Birds.Num()));
+						FVector Sum(0, 0, 0);
+						for (const FVector& P : Birds) Sum += P / Birds.Num();
+						Run().Mark = Birds.Num() ? FVector(Sum.X, Sum.Y, Turn) : FVector(At.X, At.Y, Turn);
+					});
+					LookAt([] { return Run().Mark; }, Far, Slope);
+					return [this, Piece, Least, Wide, At = FVector2D(Number(2), Number(3))] {
+						const auto* Hand = Cast<APlayerController>(GetController());
+						int32 W = 0, H = 0, Seen = 0;
+						if (Hand) Hand->GetViewportSize(W, H);
+						FVector2D On;
+						for (const FVector& P : World->ShownOf(Piece, At, Wide)) Seen += Hand && Hand->ProjectWorldLocationToScreen(P * 100, On) && On.X > 0 && On.Y > 0 && On.X < W && On.Y < H;
+						return Seen >= Least;
+					};
 				}
 				else if (Act == TEXT("near"))
 				{
@@ -959,9 +998,9 @@ void ARvPlayer::PressChecks(float Delta)
 				Until(Most, [Happens] { FRun& Is = Run(); if (Is.Time - Is.Turned < 0.25) return false; Is.Turned = Is.Time; return Happens(); });
 				Do([Check, Happens, Name, What = Scene[1]] { Check(Happens(), Name + TEXT(": ") + What); });
 				Wait(2);
-				Do([Check, Stands, Name] { const bool bOk = Stands(); Check(bOk, Name + (bOk ? TEXT(": ready for the picture") : TEXT(": the window, line, strip or colours did not come"))); });
+				Do([Check, Stands, Name] { const bool bOk = Stands(); Check(bOk, Name + (bOk ? TEXT(": ready for the picture") : TEXT(": the window, line, strip, colours or birds did not come"))); });
 				Snap(*Name);
-				Do([Check, Stands, Name] { if (!Stands()) Check(false, Name + TEXT(": the window, line, strip or colours went away before the picture was taken")); });
+				Do([Check, Stands, Name] { if (!Stands()) Check(false, Name + TEXT(": the window, line, strip, colours or birds went away before the picture was taken")); });
 			}
 			First({}, FString()); // The next world begins as usual.
 			if (Games.IsValidIndex(Here + 1))

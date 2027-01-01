@@ -826,6 +826,8 @@ static void SetTones(FPostProcessSettings& S, float Night)
 static bool Deeper() { static const bool bOn = NewLook() && RvHas(TEXT("DeeperDay")); return bOn; }
 static float DayWarmth() { return NewLook() ? 6400 : 6700; }
 static float DayBias() { return Deeper() ? 0.25f : NewLook() ? 0.5f : 0.3f; }
+/* The pictures of version 42: with a high sun pavements read 216 of 255 and lost their pattern, and at nine in the morning 150. So the eye closes a bit at noon, in stops, and the sky gives the shade back what it loses. -RvNoon=0: as in 42. */
+static float NoonLess() { static const float Stops = [] { float S = 0.33f; FParse::Value(FCommandLine::Get(), TEXT("RvNoon="), S); return Deeper() ? S : 0.f; }(); return Stops; }
 static float SkyShare(float Night) { return NewLook() ? FMath::Lerp(1.6f, 1.1f, Night) : 1.1f; }
 
 void ARvWorld::BuildSky()
@@ -1055,14 +1057,15 @@ void ARvWorld::UpdateSky(float Delta)
 
 	/* The eye gets used to the dark, but not all the way: a night must look like one. With a tool in the hand it is as clear as by day. */
 	const float Night = FMath::Max(float(1 - Light.day), 1 - float(FMath::SmoothStep(0.0, 0.4, Light.sun.z)));
-	if (SkyLight) SkyLight->SetIntensity(FMath::Lerp(SkyShare(Night), 2.f, Grey));
+	const float Noon = NoonLess() * float(FMath::SmoothStep(0.5, 0.75, Light.sun.z)) * (1 - Grey) * (1 - float(Sky.white)); // Snow keeps its light.
+	if (SkyLight) SkyLight->SetIntensity(FMath::Lerp(SkyShare(Night) * FMath::Pow(2.f, Noon), 2.f, Grey));
 	static float Clear = 0;
 	Clear = FMath::FInterpTo(Clear, bBuilding ? 1.f : 0.f, Delta, 3);
 	FPostProcessSettings& S = Grade->Settings;
 	/* The clouds themselves take most of the light away, so the eye must be able to follow. */
 	S.AutoExposureMinBrightness = FMath::Lerp(12.6f, 7.4f, Night) - 5 * Grey;
 	S.AutoExposureMaxBrightness = FMath::Lerp(14.2f, 9.4f, Night);
-	S.AutoExposureBias = FMath::Lerp(DayBias(), FMath::Lerp(-1.0f, 0.2f, Clear), Night) - 0.55f * Grey * (1 - Clear);
+	S.AutoExposureBias = FMath::Lerp(DayBias(), FMath::Lerp(-1.0f, 0.2f, Clear), Night) - 0.55f * Grey * (1 - Clear) - Noon;
 	S.WhiteTemp = FMath::Lerp(DayWarmth(), 7600.f, Night * (1 - Clear));
 	if (NewLook())
 	{

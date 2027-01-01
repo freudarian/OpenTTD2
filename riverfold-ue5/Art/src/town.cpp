@@ -1714,6 +1714,29 @@ TownLook BuildTown(const TownArt &art)
 	return out;
 }
 
+double FlockSpot(const TownArt &square, V3 &middle)
+{
+	TownArt art = square;
+	art.trade = 1;
+	const Frame &f = art.frame;
+	struct Thing { double x, y, wide; };
+	std::vector<Thing> things;
+	for (const Placement &p : MakeTown(art).still) {
+		if (p.piece == piece::PAVING) continue;
+		const V3 d = p.frame.o - f.o;
+		const bool big = p.piece == piece::BANDSTAND || p.piece == piece::FOUNTAIN;
+		things.push_back({Dot(d, f.x), Dot(d, f.y), big ? 3.6 : p.piece == piece::STALL || p.piece == piece::KIOSK ? 1.9 : p.piece == piece::STREET_LAMP ? .3 : 1.2});
+	}
+	double best = 0, x = 0, y = 0;
+	for (double u = -art.depth / 2 + 1; u < art.depth / 2 - 1; u += .5) for (double v = -art.width / 2 + 1; v < art.width / 2 - 1; v += .5) {
+		double room = std::min({2.8, art.depth / 2 + std::min(u, -2 - u), art.width / 2 - std::abs(v)}); // Not close to the street, or every car would chase them up.
+		for (const Thing &t : things) room = std::min(room, std::hypot(t.x - u, t.y - v) - t.wide);
+		if (room > best + 1e-6) { best = room; x = u; y = v; }
+	}
+	middle = f.At({x, y, (art.ground ? art.ground(x, y) : 0) + .03});
+	return best < .8 ? 0 : best;
+}
+
 TownLook BuildHead(const HeadArt &a)
 {
 	TownArt art;

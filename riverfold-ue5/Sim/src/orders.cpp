@@ -397,7 +397,7 @@ std::string Dispatch::AtStopText(const Unit &t, const Scene &scene) const
 	std::string name = "a station";
 	if (auto s = scene.stations.all.find(t.caller.station); s != scene.stations.all.end()) name = s->second.name;
 	if (t.stopped && t.caller.phase == Caller::Phase::Done) return "Stopped at " + name + ".";
-	if (t.caller.phase == Caller::Phase::Unloading) return "Unloading at " + name + ".";
+	if (t.caller.phase == Caller::Phase::Unloading && !t.caller.idle) return "Unloading at " + name + ".";
 	if (t.caller.phase == Caller::Phase::Done) return t.late < 0 ? Text("Waiting at %s until it is time, in %d seconds.", name.c_str(), std::max(1, -t.late / 20)) : "Waiting at " + name + " until it is time.";
 	int32_t have = 0, room = 0;
 	Cargo kind = NOTHING;

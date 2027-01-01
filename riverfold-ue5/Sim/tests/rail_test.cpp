@@ -533,6 +533,14 @@ static void TestArea()
 	Check(!level, "so none is made");
 }
 
+/** Tracks touch only what is there. */
+static bool Forgotten(const World &w)
+{
+	const Tracks &map = *w.Rail()->Map();
+	for (uint32_t id = 1; id < w.Net()->edges.size(); id++) for (const Foul &f : map.FoulsOf(id)) if (!map.Get(f.other)) return false;
+	return true;
+}
+
 /** Players who build, dig and take away while trains drive. */
 static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool check)
 {
@@ -575,11 +583,11 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 			d.one_way = r.Below(4) == 0; d.both = r.Below(3) == 0;
 			if (r.Below(4) == 0) { d.drag = true; d.bx = d.ax + int32_t(r.Below(400000)) - 200000; d.by = d.ay + int32_t(r.Below(400000)) - 200000; d.every = int32_t(80 + r.Below(200)); }
 			c.what = BuildRails{d};
-		} else if (what < 55 && std::any_of(w.Rail()->Plan()->depots.begin(), w.Rail()->Plan()->depots.end(), [](auto &d) { return d.second.company == 1; }) && w.Rail()->trains.size() < 8) {
-			auto d = w.Rail()->Plan()->depots.begin();
-			std::advance(d, r.Below(uint32_t(w.Rail()->Plan()->depots.size())));
-			while (d->second.company != 1) if (++d == w.Rail()->Plan()->depots.end()) d = w.Rail()->Plan()->depots.begin(); // Not one of a rival.
-			if (Result bought_now = w.Do({1, TrainCommand{BuyTrain{d->first, models, 0}}}, parallel); bought_now.ok) {
+		} else if (std::vector<uint32_t> own; what < 55 && w.Rail()->trains.size() < 8) {
+			/* Rivals have depots too. */
+			for (auto &[id, d] : w.Rail()->Plan()->depots) if (d.company == 1) own.push_back(id);
+			if (own.empty()) continue;
+			if (Result bought_now = w.Do({1, TrainCommand{BuyTrain{own[r.Below(uint32_t(own.size()))], models, 0}}}, parallel); bought_now.ok) {
 				bought++;
 				w.Do({1, TrainCommand{SetOrders{bought_now.id, {there, back}}}}, parallel);
 				c.what = TrainCommand{RunTrain{bought_now.id, true}};
@@ -608,6 +616,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 		if (!check) continue;
 		bool sound = FitsOn(*w.Rail()->Plan(), *w.Net()) && w.Rail()->Map()->net == w.Net();
 		if (!sound) why = "a signal or depot without its track";
+		if (sound && !Forgotten(w)) { sound = false; why = "a track touches one that is gone"; }
 		if (sound && i % 4 == 0) sound = Healthy(w, why);
 		if (sound && i % 25 == 0) { auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, map); sound = copy && copy->Digest() == w.Digest(); if (copy && !sound) why = "another game after loading"; }
 		if (!sound) { Check(false, "wild building with trains, step " + std::to_string(i) + ": " + why); return 0; }
@@ -621,7 +630,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x743070176d111e64;
+	constexpr uint64_t EXPECTED = 0xcb4fb00f40b1c657;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);
@@ -1065,6 +1074,9 @@ static void TestJunction()
 	Check(clean, "a train that waits there stands on no switch");
 	Check(!click({250, 2}, false).ok, "a second click finds nothing to do: " + r.message);
 	clear();
+	/* A track that crosses them is forgotten when it is undone. */
+	track({-600, -300}, {-600, 300});
+	Check((r = w.Do({1, Undo{}}, Threads)).ok && Forgotten(w), "a track that is undone touches nothing " + r.message);
 	Check(click({250, 2}, true).ok && signals() == "EW", "for one direction each track gets its own: " + signals() + r.message);
 	clear();
 

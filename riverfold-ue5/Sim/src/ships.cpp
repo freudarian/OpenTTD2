@@ -890,7 +890,7 @@ std::vector<std::string> Ships::CutOff(const ChartPtr &next, const Layout &layou
 		for (const Order &o : list->second.orders) {
 			if (o.kind == OrderKind::Station) {
 				bool could = false, can = false;
-				for (auto &[n, b] : layout.berths) if (b.station == o.target && b.kind == StopKind::Dock) { const Vec2 to = MooringAt(b, DockLength(b) / 2, s.Beam(), s.Body()).before; could |= joined(*now, to); can |= joined(*then, to); }
+				for (auto &[n, b] : layout.berths) if (b.station == o.target && b.kind == StopKind::Dock) { const Vec2 to = MooringAt(b, DockLength(b) / 2, s.Beam(), s.Body()).before; could |= joined(*now, to) && DockFits(*now, b, s.Body()); can |= joined(*then, to) && DockFits(*then, b, s.Body()); }
 				bad |= could && !can;
 			} else {
 				Vec2 to;
