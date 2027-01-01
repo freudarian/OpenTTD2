@@ -688,7 +688,7 @@ return col;
 	Ground(TEXT("M_Pavement"), TEXT(R"(
 float2 P = RvD(WP).xy * 0.01;
 float2 cell = float2(floor(UV.y / 0.6), floor(UV.x / 0.6));
-float3 col = lerp(float3(0.33, 0.30, 0.255), float3(0.43, 0.395, 0.34), RvHash(cell)) * (0.9 + 0.2 * RvFbm(P));
+float3 col = lerp(float3(0.285, 0.26, 0.22), float3(0.37, 0.34, 0.29), RvHash(cell)) * (0.9 + 0.2 * RvFbm(P)); // Brighter stones are white at noon.
 float2 g = abs(frac(float2(UV.y, UV.x) / 0.6) - 0.5) * 0.6;
 float joint = saturate((max(g.x, g.y) - 0.285) / max(fwidth(UV.y) + fwidth(UV.x), 0.004)) * saturate(0.05 / max(fwidth(UV.y), 1e-3));
 col = lerp(col, float3(0.16, 0.145, 0.12), joint * 0.7);
@@ -696,6 +696,7 @@ col = lerp(col, float3(0.16, 0.145, 0.12), joint * 0.7);
 float away = length(RvD(Cam) - RvD(WP)) * 0.01, city = round(VC.g * 255) * 0.25, used = (1 - Plain) * step(World, 2.5) * saturate(2 - away / 70);
 [branch] if (used > 0)
 {
+	float3 clean = col;
 	float edge = max(VC.r * 10.2 - UV.x, 0), n = RvNoise(P * 1.9) * 0.6 + RvNoise(P * 7) * 0.4;
 	float dust = saturate(1 - edge / ((0.25 + 1.7 * n * n) * (1 + 0.5 * city))), moss = smoothstep(0.45, 0.75, RvNoise(P * 0.7 + 20));
 	col *= 1 - used * ((0.12 + 0.10 * city) * step(0.90 - 0.08 * city, RvHash(cell + 71)) + (0.16 + 0.20 * city) * smoothstep(0.50 - 0.12 * city, 0.80 - 0.10 * city, RvNoise(P * 0.45 + 9)));
@@ -714,8 +715,9 @@ float away = length(RvD(Cam) - RvD(WP)) * 0.01, city = round(VC.g * 255) * 0.25,
 	col = lerp(col, float3(0.215, 0.185, 0.140), used * (0.35 + 0.45 * city) * n * saturate(1 - (UV.x - 0.18) / (0.35 + 0.45 * city)));
 	col = lerp(col, float3(0.080, 0.115, 0.035), used * joint * moss * (0.25 + 0.75 * saturate(1.3 - edge)));
 	col = lerp(col, float3(0.085, 0.120, 0.038) * (0.7 + 0.6 * n), used * moss * smoothstep(0.55, 0.95, dust) * (0.7 - 0.28 * city));
+	col = max(lerp(clean, col, 1.4), clean * 0.35); // As strong as on walls: see M_Art.
 }
-col = lerp(col, float3(0.50, 0.48, 0.44) * (1 - (0.18 + 0.30 * city) * used * RvNoise(P * 2.7)), step(UV.x, 0.18));
+col = lerp(col, float3(0.43, 0.41, 0.375) * (1 - (0.25 + 0.40 * city) * used * RvNoise(P * 2.7)), step(UV.x, 0.18));
 Rough = 0.85; Metal = 0;
 col *= 1 - 0.38 * Wet; Rough = lerp(Rough, 0.22, Wet);
 float snowed = smoothstep(0.3, 0.7, White + (RvNoise(P * 1.3) - 0.5) * 0.4);
@@ -930,6 +932,7 @@ int worn = int(Kind + 0.5) / 8;
 		float city = (worn >> 17) * 0.25, wear = lerp((worn & 7) / 7.0, 1, 0.25 * city), up = q.z - (((worn >> 3) & 16383) / 8.0 - 1024), along = dot(q.xy, float2(-n.y, n.x)), painted = saturate(UV.x);
 		float2 w = float2(along, q.z);
 		float fine = RvNoise(w * 9), coarse = RvNoise(w * float2(1.7, 0.9) + 11);
+		float3 clean = col;
 		/* Paint that the sun has bleached, in large soft patches, and in old houses a few flakes that are gone. */
 		float pale = smoothstep(0.40, 0.75, RvNoise(w * 0.55 + 40) * 0.65 + coarse * 0.35) * wear * painted * near;
 		col = lerp(col, lerp(dot(col, float3(0.3, 0.6, 0.1)).xxx, col, 0.62) * 1.12 + 0.02, pale * 0.6);
@@ -945,6 +948,8 @@ int worn = int(Kind + 0.5) / 8;
 		float foot = saturate(1 - max(up, 0) / ((0.22 + 0.75 * RvNoise(float2(along * 1.3, 5)) * (0.5 + 0.5 * wear)) * (1 + 0.4 * city))), damp = smoothstep(0.52, 0.80, RvNoise(float2(along * 0.4, 23)));
 		col = lerp(col, lerp(col * 0.45, float3(0.150, 0.120, 0.080), 0.5), saturate(foot * near * (0.40 + 0.45 * wear) * (0.65 + 0.7 * fine) * (1 + 0.2 * city)));
 		col = lerp(col, float3(0.085, 0.115, 0.040), foot * foot * damp * near * wear * (0.35 + 0.5 * fine));
+		/* All of it 1.4 times as strong: the sun of the game is so bright that its film shows half the difference. 1 is as in version 42. */
+		col = max(lerp(clean, col, 1.4), clean * 0.35);
 		Rough = lerp(Rough, 0.92, near * wear * 0.5);
 	}
 }

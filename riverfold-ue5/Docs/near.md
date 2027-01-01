@@ -215,6 +215,8 @@ Three new pieces, `WALL_GRASS`, `WALL_WEEDS` and `VINE`, 1449 in all with the fo
 
 Look at this in Unreal: an old street from 5 m at noon and after rain, the same in snow, a wall with a vine in summer, autumn and winter, a new district, and the toy world, which must be as clean as before. If dirt begins too high or too low on walls at a slope, the height of the foot in `FBuilder::Add` is the place.
 
+**Stronger since version 43.** The first real picture (look-42-worn) showed much less of it than the chosen one (lived-in.png). Everything was there, but at noon the sun is so bright that the film shows only half of each difference: a slab that is 20 percent darker went from 215 to 206 of 255, and in the chosen picture from 180 to 163. So dirt and dust are 1.4 times as strong (the number 1.4 in `M_Art` and in `M_Pavement`; 1 is as before), and the stones of pavements and kerbs are 14 percent darker, because in the sun they were nearly white. Materials again. Look at the same place, and at a city towards evening, where it must not be too much. When noon itself becomes darker, go back to about 1.2.
+
 shortcut: a pavement does not know the age of its street, so it is equally dusty in old and new districts. Change this when streets keep the year they were built.
 
 Picture: project file riverfold-art/unreal-life/lived-in.png. It was drawn in Blender from a saved game, with the same sums as the materials.
