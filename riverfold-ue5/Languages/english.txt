@@ -15540,6 +15540,8 @@ en Very slow
 # to
 en Everything costs three times as much. Each line has to be planned well
 # to
+en Pace of building
+# to
 en What industries take
 # to
 en Take everything
