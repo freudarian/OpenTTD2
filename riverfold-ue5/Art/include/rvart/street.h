@@ -194,8 +194,11 @@ namespace piece {
 		LANE_CLOTH = LOCAL_LAST + 1, LANE_ARCH, ///< Across a narrow lane in the desert: see BuildLane in yard.h. x lies along the lane.
 		STAIRS_COLD, STAIRS_DESERT, STAIRS_RAIN, STAIRS_TOY, FOOTBRIDGE_COLD, FOOTBRIDGE_DESERT, FOOTBRIDGE_RAIN, FOOTBRIDGE_TOY, ///< In the order of PortLook(): see OfWorld().
 		STATUE_COLD, STATUE_DESERT, STATUE_RAIN, STATUE_TOY, OWNER_STATUE_COLD, OWNER_STATUE_DESERT, OWNER_STATUE_RAIN, OWNER_STATUE_TOY, ///< The last four have their own ring, so they need no STATUE_BED.
+		CAB_BRASS, CAB_ROUND, CAB_MODERN, CAB_TRAM, CAB_STEAM, CAB_DESK, CAB_WHEELHOUSE, CAB_BRIDGE, CAB_COCKPIT, CAB_TOY, ///< The inside around a driver, in the order of Cab. See seat.h.
+		CAB_NEEDLE, CAB_WHEEL_BRASS, CAB_WHEEL_ROUND, CAB_WHEEL_MODERN, CAB_WHEEL_TOY, CAB_HELM, CAB_CRANK, CAB_REGULATOR, CAB_LEVER, CAB_YOKE, ///< What moves in it.
+		DRIVER_HOOD, DRIVER_HOODS = 86, ///< What a driver sees of the own vehicle: its bonnet, boiler, bow or wings, without the walls around the seat. See HoodOf in seat.h.
 		BODY_KINDS = 19,
-		BODY_CHEST = OWNER_STATUE_TOY + 1, BODY_HEAD = BODY_CHEST + BODY_KINDS, ///< The same people in two, for near the camera. Plus BodyKind().
+		BODY_CHEST = DRIVER_HOOD + DRIVER_HOODS, BODY_HEAD = BODY_CHEST + BODY_KINDS, ///< The same people in two, for near the camera. Plus BodyKind().
 		COUNT = BODY_HEAD + BODY_KINDS
 	};
 	/** Foundation for a wall that shows `down` metres above the land. From 1.3 m it is still over two pixels where small things end at Low, 1,750 m away. */

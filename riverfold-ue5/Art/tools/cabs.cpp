@@ -1,5 +1,6 @@
-// Riverfold: sketches of the view from the driver's place, for the concept in Docs/driver-view.md. Not for the game.
-// rvart_cabs NAME out.bin   writes a place, the vehicle as it is seen from inside, and its cab, for preview.py. It prints the camera.
+// Riverfold: looks out of the seat of every driver. Not for the game. See Docs/driver-view.md.
+// rvart_cabs NAME out.bin          writes a place with the vehicle and its cab, for preview.py. It prints the camera.
+// rvart_cabs sheet KIND out.ppm [YAW]   draws the view from every seat of a kind (road, train, ship, plane) beside each other, in a second. It prints how much of it is free. YAW: degrees to the left.
 #include "../src/hull.h"
 #include "rvart/airport.h"
 #include "rvart/fence.h"
@@ -7,6 +8,7 @@
 #include "rvart/line.h"
 #include "rvart/plane.h"
 #include "rvart/road.h"
+#include "rvart/seat.h"
 #include "rvart/roadside.h"
 #include "rvart/ship.h"
 #include "rvart/station.h"
@@ -17,109 +19,14 @@
 #include <cstring>
 #include <set>
 #include <string>
+#include <thread>
 
 using namespace rv::art;
 using namespace rv::art::colour;
-using namespace rv::art::vehicle;
 
 namespace {
 
-/* ---- Parts of a cab. In the axes of the vehicle: x forward, y left, z up. ---- */
-
-const Paint Lining = Made(Surface::Metal, 0xEFE3C8, .6), Walnut = Made(Surface::Wood, 0x8A5A38, .5), Bakelite = Made(Surface::Plain, 0x2A2422, .35), Face = Made(Surface::Lamp, 0xF7EFD8, .5), Ink = Made(Surface::Plain, 0x1E1C1C, .6), Needle = Made(Surface::Plain, 0xC8321E, .4), Leather = Made(Surface::Cloth, 0x6E4630, .7), Padding = Made(Surface::Plain, 0x3A3D42, .85);
-
-Frame On(const Shape &s, const Frame &f) { return {s.at.At(f.o), s.at.Way(f.x), s.at.Way(f.y), s.at.Way(f.z)}; }
-/** Axes on a surface that leans: z runs up along it, y to the left and x away from the driver. */
-Frame Lean(V3 at, double back) { Frame f; f.o = at; f.z = Norm({-back, 0, 1}); f.x = Cross(f.y, f.z); return f; }
-
-struct Hole { double u0, u1, v0, v1, round = .08; };
-/** Wall in y and z with openings beside each other, .05 m thick, with round corners and a seal around each. */
-void Wall(Shape &s, const Frame &f, double u0, double u1, double v0, double v1, std::vector<Hole> holes, const Paint &paint, const Paint &seal, double thick = .05)
-{
-	const Placed p(s, On(s, f));
-	std::sort(holes.begin(), holes.end(), [](const Hole &a, const Hole &b) { return a.u0 < b.u0; });
-	double from = u0;
-	for (const Hole &h : holes) {
-		s.Box({-thick, from, v0}, {0, h.u0, v1}, paint, .004);
-		s.Box({-thick, h.u0, v0}, {0, h.u1, h.v0}, paint, .004); s.Box({-thick, h.u0, h.v1}, {0, h.u1, v1}, paint, .004);
-		from = h.u1;
-		std::vector<V3> ring;
-		for (int c = 0; c < 4; c++) {
-			const double cu = c == 0 || c == 3 ? h.u1 : h.u0, cv = c < 2 ? h.v1 : h.v0, mu = cu + (cu == h.u1 ? -h.round : h.round), mv = cv + (cv == h.v1 ? -h.round : h.round);
-			V3 before;
-			for (int i = 0; i <= 8; i++) {
-				const double a = Pi / 2 * (c + i / 8.0); const V3 q{0, mu + h.round * std::cos(a), mv + h.round * std::sin(a)};
-				ring.push_back({-thick, q.y, q.z});
-				if (i) { const V3 o[] = {{0, cu, cv}, before, q}; s.Plate(o, -thick, 0, paint); }
-				before = q;
-			}
-		}
-		ring.push_back(ring[0]); ring.push_back(ring[1]);
-		s.Tube(ring, .016, .016, 8, seal);
-	}
-	s.Box({-thick, from, v0}, {0, u1, v1}, paint, .004);
-}
-/** Shape in x and z, drawn out along y. */
-void Along(Shape &s, std::initializer_list<V3> outline, double y0, double y1, const Paint &paint)
-{
-	Frame f; f.x = {0, 1, 0}; f.y = {-1, 0, 0};
-	std::vector<V3> o; for (V3 p : outline) o.push_back({0, -p.x, p.z});
-	const Placed p(s, On(s, f));
-	s.Plate(o, y0, y1, paint);
-}
-/** Axes of something flat that looks at the driver: z comes out of it, y is its top and x its right. `lie`: 0 upright, 1 flat. */
-Frame Desk(V3 at, double lie) { Frame f; f.o = at; f.z = Norm({-(1 - lie), 0, lie}); f.x = {0, -1, 0}; f.y = Cross(f.z, f.x); return f; }
-
-void Dial(Shape &s, const Frame &f, double r, double value, const Paint &rim, const Paint &face = Face, const Paint &ink = Ink)
-{
-	const Placed p(s, On(s, f));
-	s.Lathe({0, 0, 0}, {{r * 1.14, -.02}, {r * 1.14, .012}, {r * 1.05, .022}, {r, .016}, {r, .006}}, 40, rim);
-	s.Lathe({0, 0, .0}, {{r * 1.01, .006}, {0, .0061}}, 40, face);
-	for (int i = 0; i <= 10; i++) { const double a = Pi * (1.25 - 1.5 * i / 10), c = std::cos(a), q = std::sin(a), l = i % 5 ? .84 : .74; s.Beam({c * r * l, q * r * l, .008}, {c * r * .94, q * r * .94, .008}, {-q, c, 0}, r * (i % 5 ? .03 : .055), .002, ink, 0); }
-	const double a = Pi * (1.25 - 1.5 * value);
-	s.Beam({-std::cos(a) * r * .18, -std::sin(a) * r * .18, .012}, {std::cos(a) * r * .8, std::sin(a) * r * .8, .012}, {-std::sin(a), std::cos(a), 0}, r * .06, .003, Needle, 0);
-	s.Lathe({0, 0, .01}, {{r * .11, 0}, {r * .1, .008}, {0, .009}}, 16, rim);
-}
-void Ring(Shape &s, const Frame &f, double r, double thick, const Paint &paint)
-{
-	const Placed p(s, On(s, f));
-	std::vector<V3> ring; for (int i = 0; i <= 41; i++) ring.push_back({r * std::cos(2 * Pi * i / 40), r * std::sin(2 * Pi * i / 40), 0});
-	s.Tube(ring, thick, thick, 12, paint);
-}
-/** Steering wheel on its column. The angles of the spokes are in turns, 0 is to the right. */
-void Wheel(Shape &s, const Frame &f, double r, double thick, std::initializer_list<double> spokes, const Paint &rim, const Paint &spoke, const Paint &hub, double column = .5)
-{
-	Ring(s, f, r, thick, rim);
-	const Placed p(s, On(s, f));
-	for (double t : spokes) s.Beam({std::cos(2 * Pi * t) * .03, std::sin(2 * Pi * t) * .03, -.035}, {std::cos(2 * Pi * t) * r, std::sin(2 * Pi * t) * r, 0}, {-std::sin(2 * Pi * t), std::cos(2 * Pi * t), 0}, .032, .012, spoke, .004);
-	s.Lathe({0, 0, -.05}, {{.065, 0}, {.07, .02}, {.055, .04}, {.03, .047}, {0, .048}}, 24, hub);
-	s.Bar({0, 0, -.05}, {0, 0, -.05 - column}, .03, .035, 14, Bakelite);
-}
-void Lever(Shape &s, V3 foot, V3 top, const Paint &rod, const Paint &knob, double r = .03)
-{
-	s.Bar(foot, top, .011, .010, 10, rod); s.Blob(top, {r, r, r}, 16, knob);
-	s.Lathe({foot.x, foot.y, foot.z - .005}, {{.045, 0}, {.04, .015}, {.015, .02}, {0, .02}}, 18, Bakelite);
-}
-/** Lamps and switches in a row, from left to right. */
-void Row(Shape &s, const Frame &f, double step, std::initializer_list<uint32_t> lamps, double r = .012)
-{
-	const Placed p(s, On(s, f)); double x = 0;
-	for (uint32_t c : lamps) { s.Lathe({x, 0, 0}, {{r * 1.5, 0}, {r * 1.4, .006}, {r, .007}}, 16, Chrome); s.Blob({x, 0, .006}, {r, r, r * .7}, 12, Made(Surface::Lamp, c, .3)); x += step; }
-}
-/** Screen with bars instead of words. */
-void Screen(Shape &s, const Frame &f, double w, double h, std::initializer_list<std::array<double, 4>> bars, uint32_t back = 0x12303A)
-{
-	const Placed p(s, On(s, f));
-	s.Box({-w / 2 - .015, -h / 2 - .015, -.02}, {w / 2 + .015, h / 2 + .015, .008}, Bakelite, .006); s.Box({-w / 2, -h / 2, .0}, {w / 2, h / 2, .010}, Made(Surface::Lamp, back, .2), .001);
-	int i = 0; for (const auto &b : bars) { static const uint32_t C[] = {0x8FE0D0, 0xF3C65A, 0xF4EEE0, 0x6FB7E8}; s.Box({b[0] * w, b[1] * h, .010}, {b[2] * w, b[3] * h, .0115}, Made(Surface::Lamp, C[i++ % 4], .3), 0); }
-}
-/** A flower in a small vase. */
-void Vase(Shape &s, V3 at)
-{
-	s.Lathe(at, {{.016, 0}, {.026, .02}, {.022, .05}, {.011, .075}, {.015, .085}}, 16, Made(Surface::Plain, 0x4F8FA8, .25));
-	for (int i = 0; i < 3; i++) { const V3 top = at + V3{.01 * i - .01, .035 * (i - 1), .15 + .018 * (i % 2)}; s.Bar(at + V3{0, 0, .08}, top, .0025, .002, 6, colour::Green); Bloom(s, top, {-.5, .25 * (i - 1), .7}, .030, Made(Surface::Plain, i == 1 ? 0xF2C53D : 0xE8674E, .6)); }
-}
-void Mug(Shape &s, V3 at, uint32_t rgb) { const Paint p = Made(Surface::Plain, rgb, .35); s.Lathe(at, {{.036, 0}, {.040, .01}, {.040, .09}, {.035, .09}, {.034, .07}, {0, .07}}, 24, p); s.Lathe(at, {{.034, .072}, {0, .0721}}, 20, Made(Surface::Plain, 0x6B3F22, .2)); const V3 ear[] = {at + V3{0, .038, .075}, at + V3{0, .068, .07}, at + V3{0, .07, .035}, at + V3{0, .038, .02}}; s.Tube(ear, .006, .006, 8, p); }
+const Paint Ink = Made(Surface::Plain, 0x1E1C1C, .6);
 
 /* ---- Places. ---- */
 
@@ -151,27 +58,31 @@ void Street(Scene &c, uint64_t seed, int year, bool rails)
 }
 void Car(Scene &c, int look, int year, double x, double nose, double way) { std::vector<V3> h; for (double d : CAR_HOLDS) h.push_back({x, nose - way * d, .02}); PoseCar(static_cast<uint8_t>(look), year, h, 1, c.all); }
 
-/** What is seen of the own vehicle from inside: only what looks at the driver. So its walls are open, and its bonnet, bow or boiler is there. */
-template <typename Keep> void Own(Scene &c, const std::vector<Placement> &parts, Keep &&keep)
+/**
+ * The own vehicle as it is seen from inside, and its cab. Of its body only what looks at the driver is there, as in the game: so its walls are open, and its bonnet, bow or boiler is there.
+ * The game shows every model as in a mirror, so here the vehicle is turned over, and the place around it is not.
+ */
+void Ride(Scene &c, const Seat &seat, const CabArt &art, const std::vector<Placement> &own)
 {
-	const V3 eye = c.at.At(c.eye);
-	for (const Placement &p : parts) {
+	std::vector<Placement> parts = own;
+	PoseRide(seat, art, {}, parts);
+	for (size_t n = 0; n < parts.size(); n++) {
+		const Placement &p = parts[n];
 		if (p.piece < 0) continue;
-		for (const Triangle &t : MakePiece(p.piece).triangles) {
-			Triangle q = t;
-			const V3 k = p.stretch * p.scale;
-			for (int i = 0; i < 3; i++) { q.p[i] = p.frame.At({t.p[i].x * k.x, t.p[i].y * k.y, t.p[i].z * k.z}); q.n[i] = Norm(p.frame.Way({t.n[i].x / k.x, t.n[i].y / k.y, t.n[i].z / k.z})); }
-			if (Dot(Cross(q.p[1] - q.p[0], q.p[2] - q.p[0]), eye - q.p[0]) <= 0) continue;
-			const V3 d = (q.p[0] + q.p[1] + q.p[2]) * (1 / 3.0) - c.at.o, in{Dot(d, c.at.x), Dot(d, c.at.y), Dot(d, c.at.z)};
-			if (!keep(in, p.piece)) continue;
-			if (q.paint.tinted) { q.paint.rgb = {q.paint.rgb.x * p.tint.x, q.paint.rgb.y * p.tint.y, q.paint.rgb.z * p.tint.z}; q.paint.tinted = false; }
-			c.body.triangles.push_back(q);
+		const V3 k = p.stretch * p.scale;
+		for (Triangle t : MakePiece(p.piece).triangles) {
+			for (int i = 0; i < 3; i++) { t.p[i] = p.frame.At({t.p[i].x * k.x, t.p[i].y * k.y, t.p[i].z * k.z}); t.n[i] = Norm(p.frame.Way({t.n[i].x / k.x, t.n[i].y / k.y, t.n[i].z / k.z})); }
+			if (Dot(Cross(t.p[1] - t.p[0], t.p[2] - t.p[0]), seat.eye - t.p[0]) <= 0) continue;
+			if (t.paint.tinted) { t.paint.rgb = {t.paint.rgb.x * p.tint.x, t.paint.rgb.y * p.tint.y, t.paint.rgb.z * p.tint.z}; t.paint.tinted = false; }
+			for (int i = 0; i < 3; i++) { t.p[i].y = -t.p[i].y; t.n[i].y = -t.n[i].y; t.p[i] = c.at.At(t.p[i]); t.n[i] = c.at.Way(t.n[i]); }
+			std::swap(t.p[1], t.p[2]); std::swap(t.n[1], t.n[2]);
+			c.body.triangles.push_back(t);
 		}
 	}
-	c.cab = c.body.triangles.size();
+	c.eye = {seat.eye.x, -seat.eye.y, seat.eye.z}; c.look = c.eye + V3{10 * std::cos(seat.down), 0, -10 * std::sin(seat.down)};
 }
-Paint In(const Scene &c, double f = 1, double rough = .4) { Paint p = Made(Surface::Metal, 0xFFFFFF, rough); p.rgb = c.company * f; return p; }
-std::vector<Placement> RoadParts(const Scene &c, Road road, Goods goods = Goods::People, double fill = 0) { RoadArt a; a.road = road; a.company = c.company; a.goods = goods; a.fill = fill; std::vector<V3> h; for (double d : HoldsOf(road)) h.push_back(c.at.At({-d, 0, 0})); std::vector<Placement> out; PoseRoad(a, h, .3, out); return out; }
+std::vector<Placement> RoadParts(const Scene &c, Road road, Goods goods = Goods::People, double fill = 0) { RoadArt a; a.road = road; a.company = c.company; a.goods = goods; a.fill = fill; std::vector<V3> h; for (double d : HoldsOf(road)) h.push_back({-d, 0, 0}); std::vector<Placement> out; PoseRoad(a, h, .3, out); return out; }
+std::vector<Placement> CarParts(const CarArt &a) { const double v = SizeOf(a.car).pivot; std::vector<Placement> out; PoseCar(a, Frame{}.Moved({v, 0, 0}), Frame{}.Moved({-v, 0, 0}), .4, out); return out; }
 
 /* ---- The vehicles. ---- */
 
@@ -180,25 +91,9 @@ void Bus55(Scene &c)
 {
 	Street(c, 7, 1955, false);
 	c.company = Rgb(0x2E5E93); c.at.o = {1.5, 6, .02}; c.at = c.at.Turned(Pi / 2);
-	c.eye = {-1.72, .40, 2.08}; c.look = {10, .05, -.35};
+	
 	Car(c, 3, 1955, -1.5, 22, -1); Car(c, 8, 1955, -1.5, 44, -1); Car(c, 5, 1955, 1.5, 36, 1);
-	Own(c, RoadParts(c, Road::Dragonfly), [](V3, int) { return true; });
-	Shape &s = c.body; const Placed placed(s, c.at);
-	Wall(s, Lean({-.16, 0, 1.28}, .26), -1.24, 1.24, 0, 1.30, {{-1.10, -.035, .15, 1.08, .14}, {.035, 1.10, .15, 1.08, .14}}, Lining, Rubber);
-	s.Box({-1.9, -1.25, 2.50}, {-.35, 1.25, 2.56}, Lining, .01);
-	for (double k : {-1.0, 1.0}) s.Box({-3.2, k * 1.24 - .03, .6}, {-.35, k * 1.24 + .03, 1.42}, In(c), .02);
-	Along(s, {{-.10, 0, .6}, {-.10, 0, 1.40}, {-.52, 0, 1.42}, {-.66, 0, 1.30}, {-.66, 0, .6}}, -1.22, 1.22, In(c));
-	s.Bar({-.60, -1.22, 1.375}, {-.60, 1.22, 1.375}, .012, .012, 10, Chrome);
-	/* Hood over the instruments. */
-	Along(s, {{-.25, 0, 1.38}, {-.34, 0, 1.64}, {-.56, 0, 1.64}, {-.60, 0, 1.38}}, .12, .72, Lining);
-	const Frame d = Desk({-.585, .42, 1.51}, .12);
-	Dial(s, d, .092, .42, Chrome); Dial(s, d.Moved({-.205, .03, 0}), .05, .7, Chrome); Dial(s, d.Moved({.205, .03, 0}), .05, .55, Chrome);
-	Row(s, d.Moved({-.235, -.07, 0}), .045, {0x58C26A, 0xF0B43C}); Row(s, d.Moved({.19, -.07, 0}), .045, {0xE0503A, 0x5AA9E0});
-	Wheel(s, Desk({-.92, .42, 1.42}, .55), .27, .016, {.25, .58, .92}, Made(Surface::Plain, 0xF3EBD6, .3), Chrome, Chrome);
-	/* Where the money goes, a clock, and a flower. */
-	s.Box({-.60, -.42, 1.40}, {-.36, -.14, 1.56}, Bakelite, .02); for (int i = 0; i < 4; i++) s.Bar({-.56, -.37 + i * .06, 1.56}, {-.56, -.37 + i * .06, 1.66}, .022, .022, 14, Chrome);
-	Vase(s, {-.44, -.72, 1.41}); Dial(s, Desk({-.43, 0, 2.43}, 0), .07, .15, Chrome);
-	for (double y : {-.55, .58}) { const Placed v(s, On(s, Lean({-.45, y, 2.33}, .1))); s.Box({-.05, -.30, .04}, {-.035, .30, .16}, Made(Surface::Cloth, 0x7FA06A, .8), .01); }
+	Ride(c, SeatOf(Road::Dragonfly), {c.company, .42, .5, .2, 0, 10.2}, RoadParts(c, Road::Dragonfly));
 }
 
 /** Land with hills beside a way along y, `middle` its x and `half` what stays level. */
@@ -243,23 +138,8 @@ void Truck06(Scene &c)
 	for (int side = 0; side < 2; side++) { VergeArt a; a.kind = VergeArt::Kind::Country; a.length = 330; a.strip = 1.1; a.seed = 5; a.side = side; a.year = 1925; a.ground = [](double, double) { return -.3; }; a.along = [=](double q) { Frame f; const double y = side ? 310 - q : -20 + q, k = side ? 1 : -1; f.o = {middle(y) + k * 4.4, y, -.06}; f.x = {k, 0, 0}; f.y = {0, k, 0}; return f; }; Add(c, BuildVerge(a)); }
 	Join(c, SampleWorks(4, 5.3, true, 3, Clime::Mild), {62, 175, .3}, Pi);
 	Car(c, 4, 1920, middle(62) - 1.6, 62, -1);
-	c.at.o = {1.3, 2, 0}; c.at = c.at.Turned(Pi / 2 - .01); c.eye = {-2.45, -.34, 2.13}; c.look = {10, .25, -1.5};
-	Own(c, RoadParts(c, Road::Donkey, Goods::Sacks, .8), [](V3 p, int) { return p.x > -1.6 && !(p.x < -1.36 && p.z > 1.5); });
-	Shape &s = c.body; const Placed placed(s, c.at);
-	/* Brass frame of the windscreen, in two parts, and the cloth roof on its posts. */
-	for (double y : {-.84, 0.0, .84}) s.Bar({-1.50, y, 1.40}, {-1.50, y, 2.46}, .019, .019, 12, Brass);
-	for (double z : {1.52, 2.10, 2.45}) s.Bar({-1.50, -.84, z}, {-1.50, .84, z}, z == 2.10 ? .012 : .019, .018, 12, Brass);
-	s.Box({-3, -.95, 2.50}, {-1.30, .95, 2.53}, Made(Surface::Cloth, 0xE6D8B8, .9), .01); for (double x : {-1.45, -1.9}) s.Bar({x, -.94, 2.48}, {x, .94, 2.48}, .02, .02, 10, Oak);
-	for (int i = 0; i < 9; i++) s.Box({-1.315, -.94 + i * .21, 2.40 + .0 * i}, {-1.30, -.94 + i * .21 + .17, 2.52}, Made(Surface::Cloth, 0xE6D8B8, .9), .006);
-	/* A board of wood with few instruments, a horn and the levers outside. */
-	s.Box({-1.64, -.86, 1.18}, {-1.58, .86, 1.50}, Walnut, .02);
-	s.Bar({-1.655, -.86, 1.50}, {-1.655, .86, 1.50}, .016, .016, 10, Brass);
-	Dial(s, Desk({-1.66, .02, 1.42}, .2), .085, .25, Brass); Dial(s, Desk({-1.66, .30, 1.41}, .2), .060, .6, Brass); Row(s, Desk({-1.655, .62, 1.38}, .15), .06, {0xE0A83A, 0xD8452E}, .014);
-	Wheel(s, Desk({-1.90, -.36, 1.45}, .55), .25, .017, {0, .25, .5, .75}, Oak, Brass, Brass, .6);
-	{ const V3 horn[] = {{-1.66, -.80, 1.66}, {-1.60, -.86, 1.74}, {-1.45, -.90, 1.78}, {-1.25, -.90, 1.78}}; s.Tube(horn, .012, .018, 12, Brass); const Placed q(s, FaceForward(s.at.Moved({-1.25, -.90, 1.78}))); s.Lathe({0, 0, 0}, {{.018, 0}, {.03, .07}, {.075, .13}, {.07, .13}, {.02, .06}}, 24, Brass); }
-	s.Blob({-1.70, -.79, 1.62}, {.05, .045, .045}, 16, Leather);
-	Lever(s, {-1.80, -.98, 1.0}, {-1.86, -1.0, 1.72}, Brass, Walnut);
-	Mug(s, {-1.56, .55, 1.50}, 0xE9E2D0);
+	c.at.o = {1.3, 2, 0}; c.at = c.at.Turned(Pi / 2 - .01); 
+	Ride(c, SeatOf(Road::Donkey), {c.company, .25, .8, .2, .1, 9.1}, RoadParts(c, Road::Donkey, Goods::Sacks, .8));
 }
 
 /** Linden, a tram of 1926. */
@@ -267,27 +147,12 @@ void Tram26(Scene &c)
 {
 	Street(c, 21, 1930, true);
 	c.company = Rgb(0x2F6B45); c.at.o = {1.5, 6, 0}; c.at = c.at.Turned(Pi / 2);
-	c.eye = {-1.85, .12, 2.10}; c.look = {10, 0, -.30};
+	
 	RoadArt other; other.road = Road::Linden; other.company = Rgb(0xA8342E); std::vector<V3> h; for (double d : HoldsOf(other.road)) h.push_back({-1.5, 40 + d, 0}); PoseRoad(other, h, 0, c.all);
 	Car(c, 2, 1930, 1.5, 48, 1);
 	c.body.Bar({1.5, -20, TRAM_WIRE}, {1.5, 250, TRAM_WIRE}, .012, .012, 6, Ink); c.body.Bar({-1.5, -20, TRAM_WIRE}, {-1.5, 250, TRAM_WIRE}, .012, .012, 6, Ink);
 	for (double y = 12; y < 90; y += 26) c.body.Bar({-8, y, 6.2}, {8, y, 6.2}, .008, .008, 6, Ink);
-	Own(c, RoadParts(c, Road::Linden), [](V3, int) { return true; });
-	Shape &s = c.body; const Placed placed(s, c.at);
-	/* Three windows of oak, the outer ones turned around the corner. */
-	Wall(s, Lean({-.28, 0, 1.20}, .10), -.46, .46, 0, 1.45, {{-.37, .37, .28, 1.17, .10}}, Oak, Brass, .07);
-	for (double k : {-1.0, 1.0}) { Frame f = Lean({-.50, k * .80, 1.20}, .10).Turned(k * .56); Wall(s, f, -.43, .43, 0, 1.45, {{-.34, .34, .28, 1.17, .10}}, Oak, Brass, .07); }
-	s.Box({-2.0, -1.15, 2.60}, {-.2, 1.15, 2.66}, Made(Surface::Wood, 0xC99A63, .6), .01); for (int i = -4; i <= 4; i++) s.Box({-2.0, i * .24 - .012, 2.585}, {-.25, i * .24 + .012, 2.61}, Oak, .004);
-	Along(s, {{-.25, 0, .6}, {-.25, 0, 1.42}, {-.66, 0, 1.44}, {-.66, 0, .6}}, -1.08, 1.08, Walnut); s.Bar({-.66, -1.08, 1.45}, {-.66, 1.08, 1.45}, .016, .016, 10, Brass);
-	/* The controller: a drum with a crank. */
-	s.Box({-1.08, .22, .6}, {-.70, .58, 1.50}, In(c), .04); s.Lathe({-.89, .40, 1.50}, {{.17, 0}, {.17, .03}, {.15, .05}, {.06, .06}, {.05, .09}, {0, .10}}, 32, Brass);
-	for (int i = 0; i < 9; i++) { const double a = .4 + i * .5; s.Blob({-.89 + .135 * std::cos(a), .40 + .135 * std::sin(a), 1.548}, {.011, .011, .006}, 8, Ink); }
-	s.Beam({-.89, .40, 1.61}, {-1.08, .28, 1.62}, {0, 0, 1}, .03, .035, Brass, .006); s.Bar({-1.08, .28, 1.62}, {-1.08, .28, 1.75}, .020, .026, 14, Walnut);
-	/* The wheel of the brake, a bell, and a gauge for the air. */
-	{ Frame w; w.o = {-.95, -.42, 1.56}; Ring(s, w, .21, .016, Brass); for (int i = 0; i < 5; i++) { const double a = 2 * Pi * i / 5; s.Bar({-.95, -.42, 1.53}, {-.95 + .21 * std::cos(a), -.42 + .21 * std::sin(a), 1.56}, .010, .010, 8, Brass); } s.Bar({-.95, -.42, .6}, {-.95, -.42, 1.56}, .025, .025, 14, Iron); s.Bar({-1.13, -.52, 1.57}, {-1.13, -.52, 1.68}, .02, .024, 14, Walnut); }
-	Dial(s, Desk({-.62, -.03, 1.56}, .1), .075, .65, Brass); s.Box({-.60, -.12, 1.42}, {-.54, .06, 1.60}, Walnut, .01);
-	s.Lathe({-.75, -.86, 1.45}, {{.10, .02}, {.095, .06}, {.07, .09}, {.02, .11}, {.02, .13}, {0, .135}}, 28, Brass);
-	{ const V3 cord[] = {{-.9, .78, 2.60}, {-.9, .78, 2.32}, {-.9, .78, 2.24}}; s.Tube(cord, .006, .006, 6, Leather); s.Blob({-.9, .78, 2.22}, {.02, .02, .03}, 12, Oak); }
+	Ride(c, SeatOf(Road::Linden), {c.company, .5, .5, .6, 0, 8.3}, RoadParts(c, Road::Linden));
 }
 
 /** Kestrel, a steam locomotive, through the window beside its boiler. */
@@ -302,25 +167,8 @@ void Steam(Scene &c)
 	for (double q : {70.0, 200.0}) { SignalArt a; a.clear = q < 100 ? 1 : 0; Frame f = own(q).Moved({-SIGNAL_BESIDE - .2, 0, -.5}); PoseSignal(a, f.Turned(-Pi / 2), c.all); }
 	TownArt church; church.kind = Town::Church; church.seed = 9; church.width = 24; church.depth = 32; church.frame.o = {-95, 260, 2}; Add(c, BuildTown(church).still);
 	for (int i = 0; i < 9; i++) { TownArt h; h.kind = i % 3 == 0 ? Town::Cottage : i % 3 == 1 ? Town::Farmhouse : Town::WingHouse; h.seed = 50 + i; h.width = 12; h.depth = 11; h.floors = 2; h.frame.o = {-62.0 - i % 3 * 24, 205.0 + i / 3 * 24 + (i % 2) * 7, 1.2}; h.frame = h.frame.Turned(i * .9); Add(c, BuildTown(h).still); }
-	c.at = Ahead(own(0)); c.eye = {-3.06, .84, 3.20}; c.look = {10, .40, 1.9};
-	CarArt a; a.car = Car::Kestrel; a.company = c.company; std::vector<Placement> parts; { const CarSize z = SizeOf(a.car); PoseCar(a, Ahead(own(z.pivot)), Ahead(own(-z.pivot)), .4, parts); }
-	Own(c, parts, [](V3 p, int) { return p.x > -1.93; });
-	Shape &s = c.body; const Placed placed(s, c.at);
-	/* Front wall with a window on each side of the boiler. */
-	{ Frame f; f.o = {-1.95, 0, 1.7}; Wall(s, f, -1.36, 1.36, 0, 2.05, {{-1.26, -.34, .98, 1.88, .30}, {.34, 1.26, .98, 1.88, .30}}, In(c, .9), Brass, .06); }
-	{
-		std::vector<V3> o; for (int i = 0; i <= 18; i++) { const double t = Pi * i / 18; o.push_back({0, 1.45 * std::cos(t), 3.44 + .50 * std::pow(std::sin(t), .75)}); }
-		for (size_t i = 0; i + 1 < o.size(); i++) { V3 p = o[i], q = o[i + 1]; s.Quad({-3.3, p.y, p.z}, {-1.6, p.y, p.z}, {-1.6, q.y, q.z}, {-3.3, q.y, q.z}, Made(Surface::Plain, 0xF4EAD2, .5)); s.Quad({-3.3, q.y, q.z + .03}, {-1.6, q.y, q.z + .03}, {-1.6, p.y, p.z + .03}, {-3.3, p.y, p.z + .03}, Ink); }
-	}
-	for (double k : {-1.0, 1.0}) { s.Box({-2.08, k * 1.36 - .03, 1.7}, {-1.95, k * 1.36 + .03, 3.44}, In(c, .9), .01); s.Box({-4, k * 1.36 - .04, 1.7}, {-1.95, k * 1.36 + .04, 2.64}, In(c, .9), .01); }
-	/* The back of the boiler, with its gauges, pipes, the glass for the water, and the lever that lets the steam in. */
-	{ const Placed p(s, FaceForward(s.at.Moved({-2.30, 0, 2.48}))); s.Lathe({0, 0, 0}, {{0, 0}, {.60, 0}, {.68, .05}, {.70, .12}, {.70, .36}}, 40, Made(Surface::Metal, 0x33363A, .45)); for (int i = 0; i < 20; i++) { const double t = 2 * Pi * i / 20; s.Blob({.63 * std::cos(t), .63 * std::sin(t), .0}, {.018, .018, .014}, 8, Iron); } }
-	Dial(s, Desk({-2.34, .20, 3.00}, .25), .105, .66, Brass); Dial(s, Desk({-2.20, -.14, 3.30}, .12), .085, .5, Brass); Dial(s, Desk({-2.20, .14, 3.34}, .12), .07, .3, Brass);
-	for (double y : {-.14, .14}) { const V3 pipe[] = {{-2.15, y, 3.28}, {-2.16, y * .8, 3.16}, {-2.22, y * .5, 3.08}, {-2.3, y * .5, 2.9}}; s.Tube(pipe, .014, .014, 10, Made(Surface::Metal, 0xC97B4A, .28)); }
-	for (double y : {-.36, .44}) { s.Bar({-2.40, y, 2.62}, {-2.40, y, 2.96}, .010, .010, 12, Made(Surface::Glass, 0x8FC7C4, .1)); for (double z : {2.60, 2.97}) s.Box({-2.44, y - .03, z - .025}, {-2.28, y + .03, z + .025}, Brass, .008); }
-	s.Bar({-2.38, 0, 2.66}, {-2.32, 0, 2.66}, .05, .05, 20, Brass); s.Beam({-2.42, 0, 2.66}, {-2.44, .34, 2.84}, {1, 0, 0}, .02, .04, Made(Surface::Metal, 0xD2372A, .4), .006); s.Bar({-2.44, .34, 2.84}, {-2.52, .36, 2.86}, .02, .022, 14, Brass);
-	{ Frame w; w.o = {-2.42, -.18, 2.80}; w.z = {-1, 0, 0}; w.x = {0, -1, 0}; w.y = {0, 0, 1}; Ring(s, w, .07, .010, Made(Surface::Metal, 0xD2372A, .4)); s.Bar({-2.42, -.18, 2.80}, {-2.3, -.18, 2.80}, .012, .012, 10, Brass); for (int i = 0; i < 3; i++) { const double t = i * Pi / 3; s.Bar({-2.42, -.18 - .07 * std::cos(t), 2.80 - .07 * std::sin(t)}, {-2.42, -.18 + .07 * std::cos(t), 2.80 + .07 * std::sin(t)}, .006, .006, 8, Made(Surface::Metal, 0xD2372A, .4)); } }
-	{ const V3 cord[] = {{-2.2, .62, 3.78}, {-2.6, .62, 3.70}, {-3.0, .62, 3.74}}; s.Tube(cord, .008, .008, 8, Leather); }
+	c.at = Ahead(own(0)); 
+	Ride(c, SeatOf(Car::Kestrel), {c.company, .6, .5, .6, 0, 9}, CarParts({Car::Kestrel, c.company}));
 }
 
 /** Tundra, a modern diesel, before a station. */
@@ -338,23 +186,8 @@ void Diesel(Scene &c)
 	LifeView v; v.eye = {-4, 20, 2}; v.far = 200; v.fine = 60; v.seconds = 90; v.year = 2005;
 	for (int i = 0; i < 24; i++) { Errand e; const double a = (6 + i * 3.7 - 55) / 300, q = 296.2 - EdgeDistance(300) * 1 - (i % 3) * .7; e.line = {{q * std::cos(a) - 300, q * std::sin(a) + 55, .30 + PLATFORM_HEIGHT}, {q * std::cos(a + .02) - 300, q * std::sin(a + .02) + 55, .30 + PLATFORM_HEIGHT}}; e.begun = 88 - i % 2; e.seed = 77 + i; PoseErrand(e, v, c.all); }
 	{ SignalArt a; a.look = SignalArt::Look::Lights; a.clear = 1; PoseSignal(a, on(112).Moved({-2.3, 0, -.3}).Turned(-Pi / 2), c.all); }
-	c.at = Ahead(on(-22)); c.eye = {7.62, .30, 3.02}; c.look = {20, .55, 1.35};
-	CarArt a; a.car = Car::Tundra; a.company = c.company; std::vector<Placement> parts; { const CarSize z = SizeOf(a.car); PoseCar(a, Ahead(on(-22 + z.pivot)), Ahead(on(-22 - z.pivot)), .4, parts); }
-	Own(c, parts, [](V3 p, int) { return p.x > 8.6; });
-	Shape &s = c.body; const Placed placed(s, c.at);
-	const Paint grey = Made(Surface::Plain, 0xD2D2CA, .6), dark = Made(Surface::Plain, 0x34383E, .7);
-	Wall(s, Lean({9.26, 0, 2.06}, .48), -1.42, 1.42, 0, 1.55, {{-1.20, -.03, .30, 1.27, .12}, {.03, 1.20, .30, 1.27, .12}}, grey, Rubber, .07);
-	s.Box({7.2, -1.42, 3.36}, {8.75, 1.42, 3.42}, grey, .01); for (double y : {-.6, .6}) s.Box({7.4, y - .25, 3.345}, {7.8, y + .25, 3.365}, Made(Surface::Lamp, 0xFFF6DE, .3), .004);
-	for (double k : {-1.0, 1.0}) s.Box({6, k * 1.42 - .03, 1.2}, {9.2, k * 1.42 + .03, 2.46}, grey, .01);
-	Along(s, {{9.25, 0, 1.3}, {9.15, 0, 2.38}, {8.85, 0, 2.44}, {8.42, 0, 2.30}, {8.40, 0, 1.3}}, -1.38, 1.38, dark);
-	s.Box({8.36, -1.38, 2.27}, {8.44, 1.38, 2.32}, In(c), .02);
-	Screen(s, Desk({8.72, .34, 2.56}, .22), .34, .21, {{-.42, -.38, -.30, .20}, {-.22, -.38, -.10, .36}, {-.02, -.38, .10, .05}, {.18, .10, .44, .34}});
-	Screen(s, Desk({8.72, -.10, 2.56}, .22), .34, .21, {{-.42, .22, .42, .34}, {-.42, .0, .18, .12}, {-.42, -.22, .30, -.10}, {.26, .0, .42, .12}});
-	Screen(s, Desk({8.72, .74, 2.55}, .22), .24, .19, {{-.36, -.3, .36, -.2}, {-.36, -.02, .1, .08}, {-.36, .22, .24, .32}}, 0x1C2733);
-	Lever(s, {8.58, .80, 2.37}, {8.50, .80, 2.55}, Chrome, Made(Surface::Plain, 0xD2372A, .4), .035); Lever(s, {8.58, -.34, 2.37}, {8.64, -.34, 2.55}, Chrome, Bakelite, .035);
-	Row(s, Desk({8.56, .12, 2.365}, .85), .055, {0x58C26A, 0xF0B43C, 0xF4EEE0, 0xF4EEE0, 0xE0503A}, .015);
-	{ const V3 neck[] = {{8.80, -.62, 2.42}, {8.74, -.62, 2.60}, {8.62, -.62, 2.68}}; s.Tube(neck, .008, .007, 8, Ink); s.Blob({8.61, -.62, 2.685}, {.022, .018, .018}, 12, Ink); }
-	Mug(s, {8.66, -.92, 2.40}, 0xE0A83A);
+	c.at = Ahead(on(-22)); 
+	Ride(c, SeatOf(Car::Tundra), {c.company, .35, .5, .4, 0, 14.3}, CarParts({Car::Tundra, c.company}));
 }
 
 /** Narwhal, a cargo ship, into a harbour. */
@@ -373,22 +206,10 @@ void Ship(Scene &c)
 	{ TownArt t; t.kind = Town::Church; t.seed = 6; t.width = 26; t.depth = 34; t.frame.o = {-118, 118, 3.5}; Add(c, BuildTown(t).still); }
 	{ BoatArt b; b.boat = Boat::Otter; b.company = Rgb(0xD9962E); b.look = Goods::Logs; b.fill = .8; Frame f; f.o = {74, 30, -DOCK_ABOVE}; PoseBoat(b, f.Turned(-1.2), c.all); }
 	{ BoatArt b; b.boat = Boat::Puffin; b.company = Rgb(0xA8342E); Frame f; f.o = {42, 112, -DOCK_ABOVE}; PoseBoat(b, f.Turned(2.4), c.all); }
-	c.at.o = {128, -78, -DOCK_ABOVE}; c.at = c.at.Turned(Pi - .62); c.eye = {-29.35, 1.72, 14.90}; c.look = {60, 1.2, -1.5}; c.lens = 84;
+	c.at.o = {128, -78, -DOCK_ABOVE}; c.at = c.at.Turned(Pi - .62);  c.lens = 84;
 	{ LifeView v; v.far = 400; v.seconds = 40; Wake w; w.ship = c.at; w.speed = 0; w.length = 60; w.count = 8; w.size = 1.5; w.height = 9; PoseFollowers(w, v, c.all); }
-	BoatArt a; a.boat = Boat::Narwhal; a.company = c.company; a.look = Goods::Crates; a.goods = Rgb(0xC08A55); a.fill = .8; std::vector<Placement> parts; PoseBoat(a, c.at, parts);
-	Own(c, parts, [](V3 p, int) { return p.x > -25.5 && p.z < 30; });
-	Shape &s = c.body; const Placed placed(s, c.at);
-	const Paint white = Made(Surface::Metal, 0xF3EEDF, .5);
-	Wall(s, Lean({-27.45, 0, 12.9}, -.10), -4.4, 4.4, 0, 2.95, {{-4.0, -2.80, 1.28, 2.42, .12}, {-2.65, -.90, 1.28, 2.42, .12}, {-.75, .75, 1.28, 2.42, .12}, {.90, 2.65, 1.28, 2.42, .12}, {2.80, 4.0, 1.28, 2.42, .12}}, white, Brass, .07);
-	s.Box({-33, -4.4, 15.68}, {-27.1, 4.4, 15.75}, Made(Surface::Wood, 0xC99A63, .6), .01); for (int i = -8; i <= 8; i++) s.Box({-33, i * .5 - .05, 15.60}, {-27.25, i * .5 + .05, 15.69}, white, .01);
-	Along(s, {{-27.5, 0, 12.9}, {-27.5, 0, 14.02}, {-27.95, 0, 14.0}, {-28.05, 0, 13.9}, {-28.05, 0, 12.9}}, -4.3, 4.3, Walnut); s.Bar({-28.04, -4.3, 13.97}, {-28.04, 4.3, 13.97}, .022, .022, 12, Brass);
-	/* The wheel. */
-	{ Frame f = Desk({-28.42, 1.72, 14.02}, .0); Ring(s, f, .36, .026, Walnut); Ring(s, f, .28, .010, Brass); const Placed p(s, On(s, f)); for (int i = 0; i < 8; i++) { const double t = Pi / 4 * i; s.Bar({.05 * std::cos(t), .05 * std::sin(t), 0}, {.42 * std::cos(t), .42 * std::sin(t), 0}, .016, .018, 12, Walnut); s.Blob({.48 * std::cos(t), .48 * std::sin(t), 0}, {.024 + .04 * std::abs(std::cos(t)), .024 + .04 * std::abs(std::sin(t)), .024}, 12, Walnut); } s.Lathe({0, 0, -.04}, {{.08, 0}, {.085, .05}, {.05, .09}, {0, .10}}, 28, Brass); }
-	s.Box({-28.40, 1.62, 12.9}, {-28.15, 1.82, 14.05}, Walnut, .02);
-	/* The telegraph to the engine room, a compass, and a round radar. */
-	{ s.Lathe({-28.45, 2.64, 12.9}, {{.16, 0}, {.10, .1}, {.07, .25}, {.07, .85}, {.12, .95}}, 28, Brass); const Placed p(s, On(s, Desk({-28.45, 2.64, 14.06}, .0))); s.Lathe({0, 0, -.08}, {{.19, 0}, {.20, .02}, {.20, .14}, {.18, .16}, {.17, .15}}, 40, Brass); s.Lathe({0, 0, .066}, {{.172, 0}, {0, .001}}, 40, Face); for (int i = 0; i < 7; i++) { const double t = Pi * (.5 + (i - 3) * .26); s.Beam({.06 * std::cos(t), .06 * std::sin(t), .07}, {.165 * std::cos(t), .165 * std::sin(t), .07}, {-std::sin(t), std::cos(t), 0}, .006, .002, Ink, 0); } s.Beam({0, 0, .085}, {.10, .25, .085}, {1, -.4, 0}, .022, .01, Brass, .003); s.Blob({.11, .27, .085}, {.03, .03, .03}, 14, Walnut); }
-	{ s.Lathe({-28.5, .80, 12.9}, {{.20, 0}, {.17, .1}, {.15, .85}, {.19, .92}, {.20, 1.0}, {.19, 1.02}}, 32, Walnut); s.Lathe({-28.5, .80, 13.9}, {{.19, 0}, {.19, .05}, {.17, .06}, {.165, .05}}, 32, Brass); s.Lathe({-28.5, .80, 13.94}, {{.165, 0}, {0, .001}}, 32, Face); s.Beam({-28.62, .77, 13.945}, {-28.38, .83, 13.945}, {0, 1, 0}, .03, .004, Needle, 0); for (double k : {-1.0, 1.0}) s.Blob({-28.5, .80 + k * .27, 14.0}, {.07, .07, .07}, 18, k > 0 ? Made(Surface::Metal, 0xB43328, .4) : Made(Surface::Metal, 0x2F8F55, .4)); }
-	Dial(s, Desk({-27.80, -.4, 14.18}, .2), .13, .6, Brass); Dial(s, Desk({-27.80, -.0, 14.16}, .2), .10, .35, Brass); Mug(s, {-27.78, .25, 14.02}, 0x2E5E93); Dial(s, Desk({-27.42, 1.0, 15.50}, 0), .11, .2, Brass);
+	BoatArt a; a.boat = Boat::Narwhal; a.company = c.company; a.look = Goods::Crates; a.goods = Rgb(0xC08A55); a.fill = .8; std::vector<Placement> parts; PoseBoat(a, {}, parts);
+	Ride(c, SeatOf(Boat::Narwhal), {c.company, .3, .8, .3, .2, 11.4}, parts);
 }
 
 /** Curlew, an aircraft with two propellers, just before it lands. */
@@ -406,23 +227,9 @@ void Aeroplane(Scene &c)
 	for (int i = 0; i < 52000; i++) { const double y = r.In(-850, 2600), x = run + r.Around(1300); const bool port = x > run - 75 && x < 190 && y > -700 && y < 360; if (port || (x > run - 50 && x < run + 50) || river(x, y) || river(x + 12, y) || river(x - 12, y)) continue; const bool wood = std::sin(x * .0062 + 2) * std::sin(y * .0051 + 1) > .45; const bool edge = field(x + 4, y) != field(x - 4, y) || field(x, y + 4) != field(x, y - 4); if (!wood && !(edge && r.Chance(.5)) && !r.Chance(.004)) continue; Tree(c, {x, y, high(x, y) - .2}, r.Below(5), r); }
 	for (int k = 0; k < 3; k++) Join(c, SampleQuarter(true, 30 + k, Clime::Mild, 1955, true), {run + std::array{-190.0, -188.0, -84.0}[k], std::array{-60.0, 60.0, 430.0}[k], 0}, 0);
 	{ TownArt t; t.kind = Town::Church; t.seed = 4; t.width = 26; t.depth = 34; t.frame.o = {run - 150, 120, 0}; Add(c, BuildTown(t).still); }
-	c.at.o = {run, -560, 47}; c.at = c.at.Turned(Pi / 2).Rolled(-.035).Tipped(.075); c.eye = {8.74, .44, 4.08}; c.look = {40, .30, -2.5}; c.lens = 84;
-	PlaneArt a; a.plane = Plane::Curlew; a.company = c.company; a.ground = 0; a.turns = .7; std::vector<Placement> parts; PosePlane(a, c.at, parts);
-	Own(c, parts, [](V3, int) { return true; });
-	Shape &s = c.body; const Placed placed(s, c.at);
-	const Paint green = Made(Surface::Metal, 0xB4C4AC, .6), panel = Made(Surface::Plain, 0x2C2F33, .6), glare = Made(Surface::Cloth, 0x24262A, .95);
-	Wall(s, Lean({10.15, 0, 3.40}, .42), -.92, .92, 0, 1.25, {{-.84, -.03, .22, 1.02, .10}, {.03, .84, .22, 1.02, .10}}, green, Rubber, .05);
-	for (double k : {-1.0, 1.0}) Wall(s, Lean({9.90, k * 1.12, 3.40}, .30).Turned(k * 1.02), -.42, .42, 0, 1.25, {{-.36, .36, .22, 1.00, .10}}, green, Rubber, .05);
-	s.Box({8.5, -1.3, 4.56}, {9.70, 1.3, 4.62}, green, .01);
-	{ const Frame f = Desk({9.35, 0, 4.48}, -.35); const Placed p(s, On(s, f)); s.Box({-.36, -.10, -.03}, {.36, .12, .01}, panel, .01); for (int i = 0; i < 9; i++) s.Bar({-.29 + i * .072, .03, .01}, {-.29 + i * .072, .03 + (i % 3 ? .02 : -.02), .05}, .007, .009, 8, Chrome); }
-	/* Panel below a hood, with the same instruments for both pilots. */
-	Along(s, {{9.95, 0, 3.66}, {9.95, 0, 3.76}, {9.56, 0, 3.80}, {9.53, 0, 3.765}, {9.64, 0, 3.66}}, -1.12, 1.12, glare);
-	Along(s, {{9.95, 0, 2.6}, {9.90, 0, 3.70}, {9.64, 0, 3.76}, {9.56, 0, 2.6}}, -1.10, 1.10, panel);
-	for (double k : {-1.0, 1.0}) for (int i = 0; i < 6; i++) { const Frame d = Desk({9.60 - (i / 3) * .014, k * .46 + (i % 3 - 1) * .185, 3.675 - i / 3 * .17}, .06); if (i == 1) { Dial(s, d, .072, .5, Bakelite, Made(Surface::Lamp, 0x6FB7E8, .4), Face); const Placed p(s, On(s, d)); s.Box({-.066, -.036, .007}, {.066, .0, .0085}, Made(Surface::Lamp, 0x9A6B3E, .4), 0); s.Box({-.05, -.003, .009}, {.05, .003, .011}, Made(Surface::Lamp, 0xF3C65A, .3), 0); } else Dial(s, d, .072, .2 + .13 * i, Bakelite, Made(Surface::Plain, 0x191A1C, .5), Made(Surface::Lamp, 0xF7EFD8, .4)); }
-	for (int i = 0; i < 2; i++) Dial(s, Desk({9.60, (i - .5) * .13, 3.66}, .06), .05, .55, Bakelite, Made(Surface::Plain, 0x191A1C, .5), Made(Surface::Lamp, 0xF7EFD8, .4));
-	for (double k : {-1.0, 1.0}) { const double y = k * .46; s.Bar({9.5, y, 2.7}, {9.22, y, 3.42}, .025, .022, 14, panel); const V3 horn[] = {{9.20, y - .17, 3.60}, {9.20, y - .18, 3.48}, {9.20, y - .10, 3.42}, {9.20, y + .10, 3.42}, {9.20, y + .18, 3.48}, {9.20, y + .17, 3.60}}; s.Tube(horn, .017, .017, 12, Bakelite); s.Lathe({9.18, y, 3.39}, {{.04, 0}, {.04, .06}, {0, .065}}, 16, Chrome); }
-	s.Box({9.0, -.15, 2.6}, {9.55, .15, 3.30}, panel, .03); for (int i = 0; i < 4; i++) Lever(s, {9.32, -.105 + i * .07, 3.30}, {9.24 + (i % 2) * .05, -.105 + i * .07, 3.47}, Chrome, i < 2 ? Made(Surface::Plain, 0xF0ECE0, .4) : Made(Surface::Plain, 0xD2372A, .4), .022);
-	s.Blob({9.72, 0, 3.80}, {.045, .045, .05}, 18, Bakelite); { Dial(s, Desk({9.675, 0, 3.81}, .05), .034, .1, Bakelite); }
+	c.at.o = {run, -560, 47}; c.at = c.at.Turned(Pi / 2).Rolled(-.035).Tipped(.075);  c.lens = 84;
+	PlaneArt a; a.plane = Plane::Curlew; a.company = c.company; a.ground = 0; a.turns = .7; std::vector<Placement> parts; PosePlane(a, {}, parts);
+	Ride(c, SeatOf(Plane::Curlew), {c.company, .5, .6, .3, -.1, 10.8}, parts);
 }
 
 /** Firefly, a bus of 1996. */
@@ -430,24 +237,9 @@ void Bus96(Scene &c)
 {
 	Street(c, 7, 1996, false);
 	c.company = Rgb(0x2F6B45); c.at.o = {1.5, 6, .02}; c.at = c.at.Turned(Pi / 2);
-	c.eye = {-1.78, .40, 2.02}; c.look = {10, .0, -.30};
+	
 	Car(c, 3, 1996, -1.5, 22, -1); Car(c, 8, 1996, -1.5, 44, -1); Car(c, 5, 1996, 1.5, 36, 1);
-	Own(c, RoadParts(c, Road::Firefly), [](V3, int) { return true; });
-	Shape &s = c.body; const Placed placed(s, c.at);
-	const Paint grey = Made(Surface::Plain, 0xC9CDCB, .6), dark = Made(Surface::Plain, 0x3B3F45, .75);
-	Wall(s, Lean({-.12, 0, 1.00}, .24), -1.24, 1.24, 0, 1.72, {{-1.14, 1.14, .18, 1.34, .18}}, grey, Rubber);
-	s.Box({-2.0, -1.25, 2.56}, {-.35, 1.25, 2.62}, grey, .01);
-	for (double k : {-1.0, 1.0}) s.Box({-2.0, k * 1.24 - .03, .6}, {-.3, k * 1.24 + .03, 1.16}, grey, .02);
-	Along(s, {{-.14, 0, .6}, {-.16, 0, 1.14}, {-.40, 0, 1.26}, {-.66, 0, 1.24}, {-.74, 0, 1.12}, {-.74, 0, .6}}, -1.22, 1.22, dark);
-	Along(s, {{-.30, 0, 1.22}, {-.40, 0, 1.56}, {-.62, 0, 1.54}, {-.68, 0, 1.18}}, -.02, .84, dark);
-	const Frame d = Desk({-.672, .41, 1.43}, .20);
-	Dial(s, d.Moved({-.125, 0, 0}), .075, .40, Chrome, Made(Surface::Plain, 0x17191C, .4), Face); Dial(s, d.Moved({.125, 0, 0}), .075, .7, Chrome, Made(Surface::Plain, 0x17191C, .4), Face);
-	Screen(s, d, .11, .13, {{-.3, .1, .3, .35}, {-.3, -.3, .1, -.15}}); Row(s, d.Moved({-.33, .05, 0}), .05, {0x58C26A, 0xF0B43C}); Row(s, d.Moved({.27, .05, 0}), .05, {0xE0503A, 0x5AA9E0});
-	Wheel(s, Desk({-.98, .41, 1.28}, .70), .275, .018, {0, .5, .75}, Bakelite, dark, In(c));
-	Screen(s, Desk({-.62, -.28, 1.48}, .15).Turned(-.2), .26, .18, {{-.4, -.35, -.25, .3}, {-.1, .1, .4, .3}, {-.1, -.2, .3, -.05}}); s.Bar({-.56, -.28, 1.22}, {-.58, -.28, 1.42}, .018, .018, 10, Bakelite);
-	s.Box({-.62, -.84, 1.20}, {-.40, -.58, 1.46}, Made(Surface::Plain, 0xE0A83A, .5), .03); s.Box({-.635, -.80, 1.32}, {-.615, -.62, 1.42}, Made(Surface::Lamp, 0x8FE0D0, .3), .004);
-	s.Box({-.60, -1.14, 2.20}, {-.52, -.80, 2.48}, Bakelite, .03); s.Box({-.61, -1.11, 2.23}, {-.598, -.83, 2.45}, Made(Surface::Glass, 0x9FB4BE, .05), .004);
-	Vase(s, {-.45, .98, 1.25});
+	Ride(c, SeatOf(Road::Firefly), {c.company, .40, .6, .2, 0, 16.6}, RoadParts(c, Road::Firefly));
 }
 /** The camera that rides along in version 43: before the front, 3.1 m high, and nothing of the vehicle. */
 void Now(Scene &c)
@@ -456,11 +248,94 @@ void Now(Scene &c)
 	Car(c, 3, 1955, -1.5, 22, -1); Car(c, 8, 1955, -1.5, 44, -1); Car(c, 5, 1955, 1.5, 36, 1);
 }
 
+/* ---- All of them beside each other, drawn without a light or a shadow. ---- */
+
+struct View { std::string name; Seat seat; std::vector<Placement> own; int place = 0; }; ///< place: 0 a road, 1 a track, 2 the sea, 3 in the air.
+
+constexpr int WIDE = 400, HIGH = 225;
+void Draw(const View &v, double yaw, std::vector<uint8_t> &out, std::string &says)
+{
+	std::vector<float> depth(WIDE * HIGH, 1e9f); std::vector<V3> colour(WIDE * HIGH); std::vector<uint8_t> what(WIDE * HIGH, 0);
+	const double lens = 1 / std::tan(25 * Pi / 180), c = std::cos(v.seat.down), q = std::sin(v.seat.down);
+	const V3 x = V3{c * std::cos(yaw), c * std::sin(-yaw), -q}, left = Norm(Cross({0, 0, 1}, x)), up = Cross(x, left);
+	/* In the mirror, as in the game: what lies to y is on the right. */
+	const double low = v.place == 3 ? -60 : v.place == 1 ? -.3 : 0;
+	for (int j = 0; j < HIGH; j++) for (int i = 0; i < WIDE; i++) {
+		const double a = (i + .5 - WIDE / 2.0) / (HIGH / 2.0) / lens, b = -(j + .5 - HIGH / 2.0) / (HIGH / 2.0) / lens;
+		const V3 d = x + left * a + up * b;
+		V3 &to = colour[j * WIDE + i];
+		if (d.z > -.002) { to = Mix({.62, .78, .92}, {.25, .47, .78}, std::min(1.0, d.z * 2)); continue; }
+		const double t = (low - v.seat.eye.z) / d.z; const V3 g = v.seat.eye + d * t;
+		const bool odd = (static_cast<int>(std::floor(g.x / 10)) + static_cast<int>(std::floor(g.y / 10))) & 1;
+		to = v.place == 2 ? V3{.10, .30, .36} : V3{.25, .40, .12}; if (odd) to = to * 1.12;
+		if (v.place == 0 && g.y < 1.9 && g.y > -5) to = std::abs(g.y + 1.55) < .08 && std::fmod(g.x + 1000, 5) < 2.5 ? V3{.85, .82, .7} : V3{.16, .16, .17};
+		if (v.place == 1 && std::abs(g.y) < 1.8) to = std::abs(std::abs(g.y) - .75) < .06 ? V3{.6, .6, .6} : std::fmod(g.x + 1000, .7) < .25 ? V3{.12, .08, .05} : V3{.3, .27, .23};
+		to = Mix(to, {.62, .78, .92}, 1 - std::exp(-t / 900));
+	}
+	std::vector<Placement> parts = v.own; PoseRide(v.seat, {Rgb(0xB8392C), .4, .6, .5, .15, 10.15}, {}, parts);
+	const size_t cab = v.own.size();
+	double close = 1e9;
+	const auto flat = [&](V3 p) { const V3 d = p - v.seat.eye; return V3{Dot(d, x), Dot(d, left), Dot(d, up)}; };
+	for (size_t n = 0; n < parts.size(); n++) {
+		const Placement &p = parts[n]; if (p.piece < 0) continue;
+		const V3 k = p.stretch * p.scale;
+		for (const Triangle &t : MakePiece(p.piece).triangles) {
+			V3 w[3], s[4]; for (int i = 0; i < 3; i++) { w[i] = p.frame.At({t.p[i].x * k.x, t.p[i].y * k.y, t.p[i].z * k.z}); s[i] = flat(w[i]); }
+			const V3 face = Cross(w[1] - w[0], w[2] - w[0]);
+			if (Dot(face, v.seat.eye - w[0]) <= 0) continue;
+			for (const V3 &e : w) if (n >= cab) close = std::min(close, Len(e - v.seat.eye));
+			V3 rgb = t.paint.rgb; if (t.paint.tinted) rgb = {rgb.x * p.tint.x, rgb.y * p.tint.y, rgb.z * p.tint.z};
+			const V3 nn = Norm(face); rgb = rgb * (t.paint.surface == Surface::Lamp ? 1.0 : .55 + .25 * nn.z + .2 * std::max(0.0, Dot(nn, Norm(V3{-.5, .4, .6}))));
+			/* Cut off what lies behind the eye. */
+			constexpr double NEAR = .1; V3 cut[4]; int m = 0;
+			for (int i = 0; i < 3; i++) { const V3 a = s[i], b = s[(i + 1) % 3]; if (a.x >= NEAR) cut[m++] = a; if ((a.x >= NEAR) != (b.x >= NEAR)) cut[m++] = Mix(a, b, (NEAR - a.x) / (b.x - a.x)); }
+			for (int f = 2; f < m; f++) {
+				const V3 tri[3] = {cut[0], cut[f - 1], cut[f]}; double px[3], py[3];
+				for (int i = 0; i < 3; i++) { px[i] = WIDE / 2.0 + tri[i].y / tri[i].x * lens * HIGH / 2; py[i] = HIGH / 2.0 - tri[i].z / tri[i].x * lens * HIGH / 2; }
+				const double area = (px[1] - px[0]) * (py[2] - py[0]) - (px[2] - px[0]) * (py[1] - py[0]); if (std::abs(area) < 1e-9) continue;
+				const int i0 = std::max(0, static_cast<int>(std::min({px[0], px[1], px[2]}))), i1 = std::min(WIDE - 1, static_cast<int>(std::max({px[0], px[1], px[2]}))), j0 = std::max(0, static_cast<int>(std::min({py[0], py[1], py[2]}))), j1 = std::min(HIGH - 1, static_cast<int>(std::max({py[0], py[1], py[2]})));
+				for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) {
+					const double ax = i + .5, ay = j + .5, u = ((px[1] - ax) * (py[2] - ay) - (px[2] - ax) * (py[1] - ay)) / area, o = ((px[2] - ax) * (py[0] - ay) - (px[0] - ax) * (py[2] - ay)) / area, r = 1 - u - o;
+					if (u < 0 || o < 0 || r < 0) continue;
+					const float z = static_cast<float>(1 / (u / tri[0].x + o / tri[1].x + r / tri[2].x)); const int at = j * WIDE + i;
+					if (z < depth[at]) { depth[at] = z; colour[at] = rgb; what[at] = n >= cab ? 1 : 2; }
+				}
+			}
+		}
+	}
+	int free = 0, own = 0, middle = 0, all = 0;
+	for (int j = 0; j < HIGH; j++) for (int i = 0; i < WIDE; i++) {
+		const int at = j * WIDE + i; free += what[at] == 0; own += what[at] == 2;
+		if (std::abs(i - WIDE / 2) < 45 && j > 55 && j < 105) { middle += what[at] == 0; all++; }
+		const double rgb[] = {colour[at].x, colour[at].y, colour[at].z}; for (int k = 0; k < 3; k++) out[at * 3 + k] = static_cast<uint8_t>(255 * std::pow(std::clamp(rgb[k], 0.0, 1.0), 1 / 2.2));
+	}
+	char text[200]; std::snprintf(text, sizeof text, "%-14s outside %2d%%  its own front %2d%%  middle free %3d%%  nearest %.2f m", v.name.c_str(), 100 * free / (WIDE * HIGH), 100 * own / (WIDE * HIGH), 100 * middle / all, close); says = text;
+}
+int Sheet(const std::string &kind, const char *file, double yaw)
+{
+	std::vector<View> all;
+	if (kind == "road") for (int i = 0; i < static_cast<int>(Road::End); i++) { RoadArt a; a.road = static_cast<Road>(i); a.company = Rgb(0xB8392C); a.fill = .7; if (i >= static_cast<int>(Road::Magpie)) a.goods = Goods::Sacks; std::vector<V3> h; for (double d : HoldsOf(a.road)) h.push_back({-d, 0, 0}); View v; PoseRoad(a, h, .3, v.own); v.seat = SeatOf(a.road); for (const Placement &p : v.own) if (p.piece >= 0) { v.name = PieceAt(p.piece).name; break; } all.push_back(v); }
+	if (kind == "train") for (int i = 0; i < static_cast<int>(Car::End); i++) { const auto car = static_cast<enum Car>(i); View v; v.seat = SeatOf(car); if (v.seat.cab == Cab::None && i != static_cast<int>(Car::Coach) && i != static_cast<int>(Car::Coal)) continue; CarArt a; a.car = car; a.company = Rgb(0xB8392C); v.own = CarParts(a); v.place = 1; v.name = PieceAt(v.own[0].piece).name; all.push_back(v); }
+	if (kind == "ship") for (int i = 0; i < static_cast<int>(Boat::End); i++) { BoatArt a; a.boat = static_cast<Boat>(i); a.company = Rgb(0xB8392C); a.look = Goods::Crates; a.fill = .8; View v; PoseBoat(a, {}, v.own); v.seat = SeatOf(a.boat); v.place = 2; v.name = PieceAt(BodyPiece(a.boat)).name; all.push_back(v); }
+	if (kind == "plane") for (int i = 0; i < static_cast<int>(Plane::End); i++) { PlaneArt a; a.plane = static_cast<Plane>(i); a.company = Rgb(0xB8392C); a.ground = 0; a.turns = .5; View v; PosePlane(a, {}, v.own); v.seat = SeatOf(a.plane); v.place = 3; v.name = PieceAt(BodyPiece(a.plane)).name; all.push_back(v); }
+	const int across = 4, rows = (static_cast<int>(all.size()) + across - 1) / across, w = across * (WIDE + 4), h = rows * (HIGH + 4);
+	std::vector<uint8_t> sheet(static_cast<size_t>(w) * h * 3, 255);
+	std::vector<std::string> says(all.size());
+	std::vector<std::thread> crew;
+	for (size_t t = 0; t < 4; t++) crew.emplace_back([&, t] { for (size_t n = t; n < all.size(); n += 4) { std::vector<uint8_t> one(WIDE * HIGH * 3); Draw(all[n], yaw * Pi / 180, one, says[n]); for (int j = 0; j < HIGH; j++) std::memcpy(&sheet[((n / across * (HIGH + 4) + j) * w + n % across * (WIDE + 4)) * 3], &one[j * WIDE * 3], WIDE * 3); } });
+	for (std::thread &t : crew) t.join();
+	for (size_t n = 0; n < all.size(); n++) std::printf("%2zu %s\n", n, says[n].c_str());
+	FILE *f = std::fopen(file, "wb"); if (!f) return 1;
+	std::fprintf(f, "P6\n%d %d\n255\n", w, h); std::fwrite(sheet.data(), 1, sheet.size(), f); std::fclose(f);
+	return 0;
+}
+
 } // namespace
 
 int main(int argc, char **argv)
 {
 	if (argc < 3) return 1;
+	if (std::strcmp(argv[1], "sheet") == 0) return argc > 3 ? Sheet(argv[2], argv[3], argc > 4 ? std::atof(argv[4]) : 0) : 1;
 	const std::string name = argv[1];
 	Scene c;
 	if (name == "bus55") Bus55(c);
