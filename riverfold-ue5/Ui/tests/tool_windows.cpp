@@ -358,6 +358,23 @@ static void TestSteps()
 	Check(grey, "only the host chooses the side of the road");
 }
 
+/** A dock at a refinery says where ships can fetch its oil: an oil rig has no shore that a player would try. */
+static void TestRigs()
+{
+	MapChoices c;
+	c.seed = 1; c.sea = 45; c.first_year = 1955; c.width = c.depth = 12;
+	NewGame g;
+	g.settings[Setting::FirstYear] = 1955; g.settings[Setting::Rivals] = 0;
+	g.map = MapPlan::Make(c, Threads);
+	World w(g, Threads);
+	Hand h = Take(w, With(1, Window::PlaceDock));
+	h.at = h.from = {459, -5141}; h.over = true;
+	const Preview p = See(w, h);
+	std::string sends;
+	for (const Row &x : p.facts) if (x.cells[0].text == "Works on this water that send what it takes") sends = x.cells[1].text;
+	Check(p.ok && sends.find("il rig (2.8 km)") != std::string::npos, "a dock at a refinery names the oil rigs: " + sends);
+}
+
 /** A dock and an airport say where their vehicles can go, before the first one is paid. */
 static void TestReach()
 {
@@ -623,6 +640,7 @@ int main(int argc, char **argv)
 	if (part.empty() || part == "plans") rvui::TestPlans();
 	if (part.empty() || part == "money") rvui::TestMoney();
 	if (part.empty() || part == "reach") rvui::TestReach();
+	if (part.empty() || part == "rigs") rvui::TestRigs();
 	if (part.empty() || part == "designs") rvui::TestDesigns();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
