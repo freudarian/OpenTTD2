@@ -97,7 +97,7 @@ std::vector<Knob> KnobsOf(const World *w, const Settings &settings, const TownRu
 			out.push_back(std::move(k));
 			return out.back();
 		};
-		Knob &cars = more(110, SettingsTab::Roads, "Private cars", "Per cent of the usual number.", w->Roads()->cars_percent, 100, [](int32_t v) { return TrafficCommand{CarsRule{v}}; });
+		Knob &cars = more(110, SettingsTab::Roads, "Private cars", "Per cent of the usual number, also of the horse carts before 1940.", w->Roads()->cars_percent, 100, [](int32_t v) { return TrafficCommand{CarsRule{v}}; });
 		cars.most = 300; cars.step = 10; cars.shown = Shown::Percent;
 		Knob &side = more(111, SettingsTab::Roads, "Drive on the left", "Only while there are no vehicles.", w->Roads()->Plan()->left_hand, 0, [](int32_t v) { return DriveSide{v != 0}; });
 		if (side.why.empty() && !w->Roads()->vehicles.empty()) side.why = "There are vehicles already.";

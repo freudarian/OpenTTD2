@@ -189,10 +189,10 @@ struct City : Test {
 	int nx, ny;
 	double block;
 	std::map<std::pair<int, int>, uint32_t> across, along; ///< From a corner to the next one in x, and in y.
-	City(int nx, int ny, double block = 70, int32_t people = 0, uint64_t seed = 7, Settings s = Quiet()) : Test(seed, s), nx(nx), ny(ny), block(block)
+	City(int nx, int ny, double block = 70, int32_t people = 0, uint64_t seed = 7, Settings s = Quiet(), int rails = -1) : Test(seed, s), nx(nx), ny(ny), block(block)
 	{
 		for (int y = 0; y <= ny; y++) for (int x = 0; x <= nx; x++) {
-			if (x < nx) across[{x, y}] = Road({x * block, y * block}, {(x + 1) * block, y * block}, y == ny / 2 ? RoadKind::Avenue : RoadKind::Street);
+			if (x < nx) across[{x, y}] = Road({x * block, y * block}, {(x + 1) * block, y * block}, y == ny / 2 ? RoadKind::Avenue : RoadKind::Street, 0, y == rails);
 			if (y < ny) along[{x, y}] = Road({x * block, y * block}, {x * block, (y + 1) * block});
 		}
 		Ready();
@@ -260,6 +260,34 @@ static void TestCity()
 	std::printf("      %d crossings with lights, %.3f ms a step, worst %.2f\n", lights, t.total / 24000, t.worst);
 }
 
+/** Horse carts in the same town, and how far buses and trams get among them. */
+static void TestCarts()
+{
+	double way[2][2] = {}; // With and without carts; buses and trams.
+	for (int without = 0; without < 2; without++) {
+		City t(12, 12, 70, 9000, 7, Quiet(1904), 3);
+		if (without) t.Do(CarsRule{0});
+		std::vector<uint32_t> stops, buses, trams;
+		for (int i = 0; i < 6; i++) stops.push_back(t.Stop(t.across.at({1 + i * 2 % 11, 1 + i * 2}), 35));
+		const uint32_t yard = t.Shed(t.across.at({5, 11}), 35), rails = t.Shed(t.across.at({5, 3}), 35, 1, true), west = t.Stop(t.across.at({0, 3}), 35), east = t.Stop(t.across.at({11, 3}), 35);
+		for (int i = 0; i < 20; i++) buses.push_back(t.Buy(yard, "Cricket", {t.To(stops[i % 6]), t.To(stops[(i + 2) % 6])}));
+		for (int i = 0; i < 4; i++) trams.push_back(t.Buy(rails, "Hazel", {t.To(west), t.To(east)}));
+		size_t most = 0, drive = 0, count = 0; // The year 1905 begins on the way, with two cars.
+		double fastest = 0;
+		Check(t.Run(24000, [&] { size_t carts = 0; for (auto &[id, c] : t.tr.cars) if (c.Cart()) { carts++; drive += c.waiting < 0; fastest = std::max(fastest, c.speed); } count += carts; most = std::max(most, carts); }), without ? "the same without them" : "twenty minutes among horse carts, and nobody touches");
+		for (uint32_t id : buses) way[without][0] += t.V(id).Mover::travelled / 20 / 1200;
+		for (uint32_t id : trams) way[without][1] += t.V(id).Mover::travelled / 4 / 1200;
+		if (without) { Check(most == 0, "without private cars there are no carts either"); continue; }
+		Check(most == 100, "one for 90 people", double(most));
+		Check(fastest < 3.8, "all of them trot, in metres a second", fastest);
+		Check(double(drive) / double(count) > 0.6, "and most of them drive", double(drive) / double(count));
+		Traffic copy(1);
+		Check(copy.Restore(t.tr.Save(), t.tr.Map()->net) && copy.cars.begin()->second.top == t.tr.cars.begin()->second.top, "a saved cart stays a cart");
+	}
+	Check(way[0][0] > way[1][0] * 0.8, "buses get on nearly as well", way[0][0] / way[1][0]);
+	Check(way[0][1] > way[1][1] * 0.8, "and trams, which cannot pass them", way[0][1] / way[1][1]);
+	std::printf("      buses %.2f and %.2f m/s, trams %.2f and %.2f\n", way[0][0], way[1][0], way[0][1], way[1][1]);
+}
 static void TestStops()
 {
 	/* One stop for many, and a mine with a power station. */
@@ -1219,7 +1247,7 @@ static void TestAcross()
 
 int main(int argc, char **argv)
 {
-	const std::map<std::string, void (*)()> parts{{"drive", TestDrive}, {"city", TestCity}, {"stops", TestStops}, {"clear", TestClear}, {"lanes", TestLanes}, {"pass", TestPass}, {"gates", TestGates}, {"trams", TestTrams}, {"ring", TestRing}, {"yard", TestYard}, {"tramyard", TestTramYard}, {"layby", TestLayby}, {"gate", TestGate}, {"keeper", TestKeeper}, {"across", TestAcross}, {"build", TestBuild}, {"change", TestChange}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
+	const std::map<std::string, void (*)()> parts{{"drive", TestDrive}, {"city", TestCity}, {"carts", TestCarts}, {"stops", TestStops}, {"clear", TestClear}, {"lanes", TestLanes}, {"pass", TestPass}, {"gates", TestGates}, {"trams", TestTrams}, {"ring", TestRing}, {"yard", TestYard}, {"tramyard", TestTramYard}, {"layby", TestLayby}, {"gate", TestGate}, {"keeper", TestKeeper}, {"across", TestAcross}, {"build", TestBuild}, {"change", TestChange}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
 	for (auto &[name, test] : parts) if (argc < 2 || name == argv[1]) test();
 	std::printf(failures ? "%d FAILED\n" : "All good.\n", failures);
 	return failures != 0;

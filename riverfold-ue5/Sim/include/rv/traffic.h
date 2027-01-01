@@ -96,6 +96,8 @@ constexpr uint32_t NOBODY = ~0u;            ///< In `passes`: it is on the other
 struct Car : Mover {
 	int32_t left = 0;                      ///< Metres that it still wants to drive.
 	uint8_t look = 0;                      ///< For the picture.
+	bool Cart() const { return this->body > 5; } ///< With a horse, CART_LONG with it. A car has 4.5 m.
+	void Made();                           ///< Its speed and power, from its look.
 	template <class S, class A> static void Fields(S &s, A &a) { Moving(s, a); a(s.left, s.look); }
 };
 
@@ -142,7 +144,7 @@ struct RoadWreck {
 	Vec3 p;
 	Vec2 along;                            ///< The direction in which it drove.
 	uint32_t vehicle = 0;                  ///< 0: somebody's car.
-	uint16_t model = 0;
+	uint16_t model = 0;                    ///< Without a vehicle: 1 for a cart with a horse.
 	uint8_t look = 0;
 	int32_t dead = 0;
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.tick, s.p.x, s.p.y, s.p.z, s.along.x, s.along.y, s.vehicle, s.model, s.look, s.dead); }
