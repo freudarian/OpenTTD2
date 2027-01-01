@@ -14,7 +14,7 @@ const SettingSpec &SpecOf(Setting setting)
 	static const SettingSpec specs[SETTINGS] = {
 		{"Climate", "Mild, north, south or toy world.", 0, 3, false, {0, 0, 0}},
 		{"First year", "The year in which the game starts.", 1850, 2100, false, {1925, 1925, 1925}},
-		{"Last year", "The final result is shown after this year. You can go on after it. 0: never.", 0, 3000, true, {2050, 2050, 2050}},
+		{"Final year", "The final result is shown after this year. You can go on after it. 0: never.", 0, 3000, true, {2050, 2050, 2050}},
 		{"Number of industries", "Per cent of the normal number.", 0, 400, true, {120, 100, 80}},
 		{"Changes of production", "Frozen, smooth, or lively with jumps.", 0, 2, true, {1, 1, 1}},
 		{"New industries by companies", "Not possible, on a place that you choose, mines only by searching, or both.", 0, 3, true, {3, 3, 2}},

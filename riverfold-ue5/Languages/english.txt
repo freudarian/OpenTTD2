@@ -1136,7 +1136,7 @@ en First year
 # to
 en The year in which the game starts.
 # to
-en Last year
+en Final year
 # to
 en The final result is shown after this year. You can go on after it. 0: never.
 # to
@@ -6962,6 +6962,8 @@ en For people on foot, and bicycles
 # to
 en Hall
 # to
+en Roof over bays
+# to
 en Over the bays of a yard
 # to
 en Draw a track for trams, or a street with rails
@@ -7094,7 +7096,7 @@ en The kind of road for all buttons here
 # to
 en Bin
 # to
-en Take away
+en Remove mode
 # to
 en While this is on, each tool takes away what it otherwise builds, and only that
 # to
@@ -7677,6 +7679,8 @@ en Money, headquarters and manager
 en How well the company does, part by part
 # to
 en The colours of the company and its vehicles
+# to
+en Rename
 # to
 en The name of your company
 # to
@@ -8656,6 +8660,8 @@ en Take {1} away? Saved games that use it still open, without its pictures and s
 # to
 en Take {1} away?
 # to
+en Take away
+# to
 en Take it off this computer
 # to
 en You put it there yourself, so the game leaves it alone.
@@ -8954,7 +8960,7 @@ en Your vehicle does not know yet where to go. Click on your depot, and then on 
 # Ui fleet
 en Reliable
 # to
-en Number
+en Vehicle number
 # to
 en Model
 # to
@@ -8981,6 +8987,8 @@ en This year
 en Each
 # to
 en This year, on average for one vehicle
+# to
+en Last year
 # to
 en Their orders
 # to
@@ -9066,7 +9074,7 @@ en Service
 # to
 en Speed
 # to
-en What it does
+en Status
 # to
 en Profit last year
 # to
@@ -10405,6 +10413,8 @@ en Place in the circles
 en Wants to land since
 # to
 en Waits on the ground since
+# to
+en Number
 # to
 en Wagon {1} of {2}
 # to
@@ -12190,6 +12200,8 @@ en Who owns what
 # to
 en Where a council decides, and what it thinks of you
 # to
+en Coverage
+# to
 en Which houses can reach a stop
 # to
 en Traffic
@@ -12197,6 +12209,8 @@ en Traffic
 en Where vehicles lose time
 # to
 en How much of their products is taken away
+# to
+en Transport flows
 # to
 en What travels from station to station in a month
 # to
@@ -14662,6 +14676,8 @@ en No setting with these letters.
 # to
 en Setting
 # to
+en What it does
+# to
 en {1}: off
 # to
 en Windows, keys and language
@@ -15614,8 +15630,6 @@ en Your vehicles that stop here
 # to
 en Name of the station
 # to
-en Rename
-# to
 en Click where the name should stand
 # to
 en Move the name
@@ -16404,6 +16418,8 @@ en Live here
 # to
 en Work here
 # to
+en Passengers
+# to
 en After the first month there is something to see here.
 # to
 en The new name
@@ -16511,6 +16527,8 @@ en Let it stop
 en The camera goes with it
 # to
 en See the world as its driver does
+# to
+en Camera window
 # to
 en A small window that keeps looking at it
 # to

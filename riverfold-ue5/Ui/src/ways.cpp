@@ -345,7 +345,7 @@ static Preview PointWork(const Ground &g, const Terrain &land, const Hand &h)
 		p.facts = {Fact("A click", Say("changes its name, or takes it away"))};
 		Input in;
 		in.need = Need::Text; in.question = "Another name. Leave it empty to take the point away"; in.text = old.name;
-		p.ask = Press(1, old.on == Point::On::Water ? "Buoy" : old.on == Point::On::Air ? "Aircraft" : "Waypoint", "Name", "Give it another name, or take it away", in, [ask = h.ask, old](const Given &given) {
+		p.ask = Press(1, old.on == Point::On::Water ? "Buoy" : old.on == Point::On::Air ? "Aircraft" : "Waypoint", "Rename", "Give it another name, or take it away", in, [ask = h.ask, old](const Given &given) {
 			const int32_t x = Mm(old.p.x), y = Mm(old.p.y);
 			if (given.text.empty() && old.on == Point::On::Air) return Send(ask, {By(ask, PlaneCommand{DropPoint{old.id}})}, old.name + " is gone");
 			if (given.text.empty()) {

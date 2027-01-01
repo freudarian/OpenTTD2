@@ -73,7 +73,7 @@ const rv::Kept *DrawingOf(const rv::World &world, const Ask &ask); ///< Null: no
 Reply UseLine(const rv::World &world, const Hand &hand, const Mouse &mouse); ///< Use(), for the tool Draw.
 void WarnOfWater(const Ground &g, const rv::Terrain &land, Vec2 at, double radius, std::optional<double> down_to, Preview &p); ///< What a brush that digs lets in, with the land that would drown. @param down_to: no deeper than this height.
 Preview DemolishWork(const Ground &g, const rv::Terrain &land, const Hand &hand); ///< What the tool Demolish does.
-Preview TakeAway(const Ground &g, const rv::Terrain &land, const Hand &hand); ///< The same, but only for what this tool builds: when the switch "Take away" of its bar is on (Ask::kind is 1).
+Preview TakeAway(const Ground &g, const rv::Terrain &land, const Hand &hand); ///< The same, but only for what this tool builds: when the switch "Remove mode" of its bar is on (Ask::kind is 1).
 /** The way of the nearest road or track, or nothing: what is placed lies along it by itself. */
 std::optional<Vec2> WayNear(const rv::Network &net, Vec2 p, double reach = 120);
 constexpr double SEARCH_AFTER = 0.4;      ///< Seconds that the mouse rests before a tool looks for a better place, because that takes some tenths of a second.

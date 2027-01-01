@@ -303,7 +303,7 @@ Sheet MakeTown(const World &w, const Ask &ask)
 		Part out = graph;
 		out.title = "Passengers and mail that left, with all companies";
 		graph.lines = {{"Live here", Tone::Good, 0, {}}, {"Work here", Tone::Dim, 0, {}}};
-		out.lines = {{"People", Tone::Good, 0, {}}, {"Mail", Tone::Warning, 0, {}}};
+		out.lines = {{"Passengers", Tone::Good, 0, {}}, {"Mail", Tone::Warning, 0, {}}};
 		int32_t back = int32_t(t.past.size());
 		for (const TownData::Month &m : t.past) {
 			const std::string when = back % 12 == 0 ? std::to_string(back / 12) + (back == 12 ? " year ago" : " years ago") : "";

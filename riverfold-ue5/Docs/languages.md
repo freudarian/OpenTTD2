@@ -107,7 +107,7 @@ Examples of the second Dutch round:
 
 ### English words with two meanings
 
-The translation can't see where a word stands, so these get one word where the language needs two. Each needs another English word in the code. The Dutch for it is ready at the end of `nl.txt`.
+The translation can't see where a word stands, so these get one word where the language needs two. Since version 48 each has another English word in the code. The Dutch for it is ready at the end of `nl.txt`.
 
 | English | Where | Better English | Dutch now, and then |
 |---|---|---|---|
