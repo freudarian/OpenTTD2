@@ -358,6 +358,48 @@ static void TestSteps()
 	Check(grey, "only the host chooses the side of the road");
 }
 
+/** A dock and an airport say where their vehicles can go, before the first one is paid. */
+static void TestReach()
+{
+	MapChoices c;
+	c.seed = 3; c.first_year = 1925;
+	NewGame g;
+	g.settings[Setting::FirstYear] = 1925; g.settings[Setting::Rivals] = 0; g.settings[Setting::Unlimited] = 1;
+	g.map = MapPlan::Make(c, Threads);
+	World w(g, Threads);
+	Hand h;
+	auto fact = [&](Vec2 at, const char *name) { h.at = h.from = at; h.over = true; const Preview p = See(w, h); for (const Row &x : p.facts) if (x.cells[0].text == name) return x.cells[1].text; return std::string(p.ok ? "" : "it can't stand there: " + p.problem); };
+	auto build = [&](Vec2 at) { const Reply r = Use(w, h, {at, true, true, 200, 0.05}); h = Use(w, r.hand, {at, true, false, 200, 0.05}).hand; bool ok = !r.act.commands.empty(); for (const Command &x : r.act.commands) ok &= w.Do(x, Threads).ok; return ok; };
+	const std::vector<TownSpot> towns = w.Here().towns;
+	/* Two shores of one water, and one of another. */
+	const Vec2 first{667, -2764}, same{-2291, -3110}, other{3613, -917};
+	h = Take(w, With(1, Window::PlaceDock));
+	const std::string shores = fact(first, "Towns on this water");
+	Check(shores.find(" km)") != std::string::npos && build(first), "the first dock names towns on the same water: " + shores);
+	Check(fact(same, "To your other docks").empty() && !fact(other, "To your other docks").empty(), "one shore is joined, and one is not");
+	int named = 0, right = 0;
+	for (const TownSpot &t : towns) if (shores.find(t.name + " (") != std::string::npos) {
+		named++;
+		bool found = false;
+		for (int k = 0; k < 24 * 30 && !found; k++) { const Vec2 p = t.centre + Vec2{rv::Cos(k * 0.2618), rv::Sin(k * 0.2618)} * (k / 24 * 20.0 + 60); found = fact(p, "Water").find("deep") != std::string::npos && fact(p, "To your other docks").empty(); }
+		right += found;
+	}
+	Check(named == 3 && right >= 2, "and ships can come there", right); // One has only a street and houses at that water.
+	/* Airports. */
+	h = Take(w, With(1, Window::PlaceAirport));
+	std::string range;
+	for (const Part &p : Make(w, h.ask).parts) for (const Row &r : p.rows) if (r.cells[0].text == "The longest flight now") range = r.cells[1].text;
+	Check(range.find("Dandelion") != std::string::npos, "how far aircraft of 1925 fly: " + range);
+	std::vector<Vec2> fields;
+	for (const TownSpot &t : towns) for (int k = 0; k < 60; k++) if (const Vec2 p = t.centre + Vec2{rv::Cos(k * 0.5236), rv::Sin(k * 0.5236)} * (300 + k / 12 * 250.0); fact(p, "").empty()) { fields.push_back(p); break; }
+	Vec2 a, b;
+	double far = 0;
+	for (Vec2 p : fields) for (Vec2 q : fields) if ((p - q).Length() > far) { far = (p - q).Length(); a = p; b = q; }
+	Check(far > 6100 && fact(a, "To your nearest airport").empty() && build(a), "an airport, with a place far from it", far);
+	Check(fact(b, "To your nearest airport").find("Too far") != std::string::npos, "the second one says that nobody can fly there: " + fact(b, "To your nearest airport"));
+	for (Vec2 p : fields) if (const double d = (p - a).Length(); d > 2000 && d < 5500) { Check(!fact(p, "To your nearest airport").empty() && fact(p, "To your nearest airport").find("Too far") == std::string::npos, "and a nearer one that it is fine", d); break; }
+}
+
 /** What costs more than there is says so before the click, for the tools of the bars and for those of the game. */
 static void TestMoney()
 {
@@ -580,6 +622,7 @@ int main(int argc, char **argv)
 	if (part.empty() || part == "steps") rvui::TestSteps();
 	if (part.empty() || part == "plans") rvui::TestPlans();
 	if (part.empty() || part == "money") rvui::TestMoney();
+	if (part.empty() || part == "reach") rvui::TestReach();
 	if (part.empty() || part == "designs") rvui::TestDesigns();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

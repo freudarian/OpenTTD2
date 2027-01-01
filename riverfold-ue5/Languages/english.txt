@@ -1642,6 +1642,10 @@ en A hill on this line is too steep for a full vehicle.
 # to
 en One place holds up everybody: only {1} km/h, where {2} would be possible.
 # to
+en It goes empty: nothing that it carries waits at its stops.
+# to
+en It leaves {1} only {2}% full. Choose that order and let it wait until all is full, or use a smaller model.
+# to
 
 # Sim great
 en {1} plans a great {2} and looks for a sponsor. The project costs {3}, in {4} payments.
@@ -11350,6 +11354,10 @@ en No way to your other docks for
 # to
 en No way to your docks for
 # to
+en Towns on this water
+# to
+en Works on this water that take it
+# to
 en At the end of a track, or beside one: the switch comes with it
 # to
 en Buses and trucks
@@ -11582,6 +11590,8 @@ en none: buy helicopters elsewhere
 # to
 en Noise for the town
 # to
+en The longest flight now
+# to
 en The building on the other side of the runway
 # to
 en Click on level land. Towns do not like the noise.
@@ -11601,6 +11611,8 @@ en Nearest place
 en none within {1}
 # to
 en Price there
+# to
+en To your nearest airport
 # to
 en Higher, as long as you hold the button
 # to
