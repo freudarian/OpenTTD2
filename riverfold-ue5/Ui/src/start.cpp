@@ -99,6 +99,9 @@ std::shared_ptr<const Sketch> DrawSketch(const MapChoices &choices, const Parall
 		dot(p.x, p.y, size + 1.2, {255, 250, 236}, 1); dot(p.x, p.y, size, {188, 74, 48}, 1);
 		out->towns++; out->people += t.people; out->cities += t.size == TownPlace::Size::City;
 	}
+	out->missed = int32_t(plan->MissedTowns().size());
+	for (size_t i = 0; i < std::min<size_t>(5, plan->MissedTowns().size()); i++) out->missing += (i ? ", " : "") + plan->MissedTowns()[i].name;
+	if (out->missed > 5) out->missing += " ...";
 	out->works = int32_t(plan->Sites().size());
 	return out;
 }
@@ -124,7 +127,7 @@ static Knob MapKnob(const MapChoices &map, int32_t id, const char *name, const c
 	k.id = id; k.name = name; k.help = help; k.value = value; k.normal = normal;
 	k.shown = words.empty() ? Knob::Shown::Percent : Knob::Shown::Words;
 	k.most = words.empty() ? 100 : int32_t(words.size()) - 1; k.step = 5; k.words = std::move(words);
-	k.put = [map, change](int32_t v) { Act a; a.map = map; change(*a.map, v); return a; };
+	k.put = [map, change](int32_t v) { Act a; a.map = map; change(*a.map, v); KeepTowns(*a.map, map); return a; };
 	return k;
 }
 
@@ -215,6 +218,7 @@ Sheet MakeNewGame(const Shelf &shelf, const Ask &given)
 		const Sketch &k = *shelf.sketch;
 		auto many = [](int32_t n, const char *one, const char *more) { return Count(n) + " " + (n == 1 ? one : more); };
 		about.rows.push_back(Sentence(many(k.towns, "town", "towns") + " with " + many(k.people, "person", "people") + ", " + many(k.works, "place for an industry", "places for industries") + ". " + Percent(k.water) + " is water. The highest point lies at " + Count(int64_t(std::max(0.0, k.highest))) + " m."));
+		if (k.missed > 0) about.rows.push_back(Sentence(many(k.missed, "town", "towns") + " of your list cannot be there, because of water, the edge or another town: " + k.missing + ".", Tone::Warning));
 	}
 	/* The game with the largest map took 5 GB at most, an old full world takes nearly one more, and Windows needs its share: Docs/quality.md. */
 	if (wrong.empty() && shelf.memory > 0 && shelf.memory < 11 && m.width * m.depth > 256) about.rows.push_back(Sentence("This computer has " + Count(int64_t(shelf.memory + 0.5)) + " GB of memory. That is little for so large a map: the game may become slow after many years. Up to 16 by 16 km is safer.", Tone::Warning));
@@ -249,7 +253,18 @@ Sheet MakeNewGame(const Shelf &shelf, const Ask &given)
 	});
 	heights.pressed = m.picture != nullptr;
 	go.buttons.push_back(std::move(heights));
-	if (m.picture) { Act made; made.map = m; made.map->picture = nullptr; go.buttons.push_back(Press(7, "Bin", "Without the picture", "The game makes the land again", made)); }
+	if (m.picture) { Act made; made.map = m; made.map->picture = nullptr; made.map->town_wishes.clear(); go.buttons.push_back(Press(7, "Bin", "Without the picture", "The game makes the land again", made)); }
+	Input names;
+	names.need = Need::File; names.question = "Choose a text with a town on each line: name, percent from the left, percent from the top, people"; names.text = "txt";
+	Button towns = Press(8, "Towns", m.town_wishes.empty() ? "Real towns" : "Other towns", "Put towns at their real places in the picture, from a list that you wrote", names, [m](const Given &g) {
+		Act a;
+		MapChoices with = m;
+		if (const std::string no = UseTowns(with, g.text); !no.empty()) a.run = [no] { return no; }; else a.map = std::move(with);
+		return a;
+	});
+	towns.pressed = !m.town_wishes.empty();
+	go.buttons.push_back(Grey(std::move(towns), m.picture ? "" : "First choose a picture of heights."));
+	if (!m.town_wishes.empty()) { Act made; made.map = m; made.map->town_wishes.clear(); made.map->towns = usual.towns; go.buttons.push_back(Press(9, "Bin", "Without the list", "The game chooses the towns again", made)); }
 	s.parts.push_back(go);
 
 	/* Measured with whole lines, see Docs/economy.md. The setting itself is under "All rules". */

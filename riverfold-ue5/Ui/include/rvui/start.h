@@ -9,6 +9,8 @@ namespace rvui {
 struct Sketch {
 	Image image;                           ///< From above, 720 by 330: north at the top. Around the map the land goes on, paler.
 	int32_t towns = 0, cities = 0, people = 0, works = 0;
+	int32_t missed = 0;                    ///< Towns of the player's own list that cannot be there,
+	std::string missing;                   ///< and the names of the first five.
 	double water = 0, highest = 0;         ///< From 0 to 1, and metres.
 	uint64_t key = 0;                      ///< KeyOf() of the choices that it was made from.
 };

@@ -188,7 +188,7 @@ endforeach()
 
 add_executable(story_test tests/story_test.cpp)
 target_link_libraries(story_test PRIVATE rv Threads::Threads)
-foreach(part story sandbox disasters same)
+foreach(part story sandbox disasters same tales_same)
     add_test(NAME story_${part} COMMAND story_test ${part})
 endforeach()
 
