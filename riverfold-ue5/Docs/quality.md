@@ -84,6 +84,22 @@ What they taught, and what version 39 does about it (not measured yet):
 - **A brush worked in each frame.** That took 6 ms, and up to 40 when the rules were just working out a step: 22 of the 40 long frames of Low. It works 30 times in a second now, and rather between two steps (`MayBrush`). Most of the others of Low come right after a jump, when much has to be shown for the first time.
 - **8 GB is just enough, 6 GB is not.** Windows and other programs need about 1 GB of a card. A game that asks for more than there is gets frames of 200 ms ([report about 5.5, with an answer of Epic](https://forums.unrealengine.com/t/unrecoverable-200ms-gpu-frame-time-after-nearing-local-vram-budget-pc-d3d12-resources-appear-to-page-to-shared-and-not-page-back-when-local-is-available-possibly-related-to-r-rdg-transientallocator/2642549)). The list at the end of each test's log tells what else is large. Known: Nanite 560 MB at every level; pages of shadows 512 MB at Ultra, 256 at High, 192 at Medium; the history of the smooth edges 420 MB at Ultra and about 100 below it.
 
+## The memory of the graphics card
+
+Version 42, the game for players, the full world of 2020, 3440 x 1440, one sample each two seconds (M). Without the 2.9 to 3.3 GB that Windows and other programs had on Aurora before; about 1 GB on an ordinary PC (E).
+
+| | In a town, street, train, GB | For 10 to 20 s in and after a flight over the whole map, GB |
+| --- | --- | --- |
+| Low | 2.9 to 3.2 | 5.5 |
+| Medium | 3.5 to 4.0 | 6.0 |
+| Ultra | 4.9 to 5.4 | 7.5 |
+
+So a card of 8 GB holds Low and Medium always, and Ultra except in such a flight. A card of 6 GB holds Low, except in such a flight. Nothing has to go from Low for it; the peak has to.
+
+- **The peak, 2.1 to 2.4 GB at every level.** Land that nobody saw was kept for 1,200 frames: 15 seconds at 80 pictures a second. Counted along the flight, it came to 0.9 GB at Low and 1.5 at Ultra, and 0.2 are needed. From 44 on it goes after 3 seconds: 0.6 at both (`-RvKeepLand`: as before). About 1.5 GB of the peak are not explained; `-RvCardList` writes the largest things to the log before the two long flights and at their end.
+- **Always there.** Roads and tracks of the whole full map: 490 MB at every level, 12 million points in 2,476 squares (counted with `MakeLines`). That is the next thing to make lighter if 6 GB must be better.
+- **A smaller card for a test:** `-dpcvars=D3D12.ResidencyDebugBudgetMB=7000` (8 GB) or `5000` (6 GB). It is an option of the engine and is in the game for players too. It limits what the game keeps on the card, without other programs. Do one run with 2000 first: if that is as smooth as without, the option does nothing and the other runs say nothing.
+
 **What Ultra could still win.** `r.TSR.History.ScreenPercentage=100` saves 1.4 ms (1.3 to 1.7) in the flight and about 300 MB; High and Medium have it already. The still picture is 8% less sharp, about as much as two usual pictures differ anyway, and leaves and thin lines may flicker a little more in movement. Not changed: Ultra is the best picture, and Joris decides. The pair: project files, `riverfold-measure/history-ultra`.
 
 ## For tests

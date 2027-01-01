@@ -298,6 +298,13 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
+## Version 44, so far
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| Land that nobody sees leaves the graphics card after 3 seconds, not after 1,200 frames | [quality.md](quality.md), "The memory of the graphics card" | the usual flight in the full world at Low and Ultra: the highest number in `-card.txt` is about 0.3 and 0.9 GB lower than in 42. Look back after a fast flight: no holes, no land that comes late. As before with `-RvKeepLand` |
+| `-RvCardList`: what fills the card before and after the two long flights, in the log (build for tests) | the same | one run at Low: `-RvTest=card -RvQuality=0 -RvOpen=full-2020 -RvCardList` |
+
 ## Version 43, so far
 
 Not built in Unreal yet. Join it only after 42. **All assets again** (`dev.sh assets`). Its last line must be "SAVED all 1639 files": 1510 pieces, 68 of them once more as calm plants, 11 without leaves in two kinds, and 39 materials, trees and others. With "COULD NOT SAVE" something is old or missing, and the program ends with 1. The sounds stay as they are; when they are made again, "SAVED 117 of 117 sounds and 12 of 12 songs". A world of 42 need not open (Joris, 2026-12-31: "we can start fresh").
