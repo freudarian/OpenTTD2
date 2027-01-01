@@ -115,6 +115,7 @@ void URvEvening::Init()
 	FString Open;
 	/* For tests: -RvOpen=NAME opens that saved game of the test folder at once. */
 	if (FParse::Value(Line, TEXT("RvOpen="), Open)) { Game->Start(); Game->Load(TCHAR_TO_UTF8(*Open)); }
+	else if (FCString::Strifind(Line, TEXT("RvMenu="))) Game->Start(); // For tests: in the main menu as for a player, with the newest saved game of the test folder behind it. The name is for the check.
 	else if (FParse::Param(Line, TEXT("RvRegion")))
 	{
 		/* The test region has no towns and no money, and can't be saved. */

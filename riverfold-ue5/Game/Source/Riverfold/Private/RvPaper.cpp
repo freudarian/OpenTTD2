@@ -170,7 +170,7 @@ void ARvHud::DrawPlain(const rvui::Page& Page, const FVector2D& At, const FLinea
 		else if (Item.kind == Kind::Icon) { if (const int32 Which = RvIconNumber(Item.name); Which >= 0 && End - Top > Item.h * 0.9) Icon(Which, X, Y, W, Item.alpha * Tint.A, true); }
 		else if (Item.kind == Kind::Glyph)
 		{
-			static const TCHAR* Signs[] = {TEXT("<"), TEXT(">"), TEXT("^"), TEXT("v"), TEXT("||"), TEXT("...")};
+			static const TCHAR* Signs[] = {TEXT("<"), TEXT(">"), TEXT("^"), TEXT("v"), TEXT("||"), TEXT("..."), TEXT(">")};
 			const int32 Which = int32(Item.glyph);
 			if (Which >= int32(UE_ARRAY_COUNT(Signs)) || End - Top < Item.h * 0.9) continue;
 			float Wide = 0, High = 0;
@@ -266,6 +266,7 @@ void ARvHud::DrawMesh(ARvPlayer& P, FRvDrawn& Drawn, const FVector2D& Place)
 		switch (Piece.kind)
 		{
 			case rvui::Element::Kind::Face: if (Piece.face) Show(FacePicture(*Piece.face, Each.w < 60)); break;
+			case rvui::Element::Kind::Ride: if (Piece.ride) Show(RidePicture(*P.World, *Piece.ride, FMath::RoundToInt32(Each.w))); break;
 			case rvui::Element::Kind::Picture:
 				/* Without a file of that name: the icon of the button, large. */
 				if (bool bComes = false; !Show(Choice(Piece.name, bComes)) && !bComes) if (const int32 Which = RvIconNumber(Piece.text.c_str()); Which >= 0 && Each.vh > 0.99f) { const float Side = FMath::Min(Each.h * 0.8f, 64 * float(Look->Unit)); Icon(Which, X + (Each.w - Side) / 2, Y + (Each.h - Side) / 2, Side, Piece.alpha); }

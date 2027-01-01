@@ -255,12 +255,12 @@ one {1} krat
 # to
 
 en {1} cubic metres of {2}
-to {1} kubieke meter {2}
+to {1} m³ {2}
 
 # to
 
 en {1} cubic metres
-to {1} kubieke meter
+to {1} m³
 
 # to
 
@@ -1583,6 +1583,11 @@ to Alles naar onderhoud
 en Goods, grain, steel, chemicals
 to Goederen, graan, staal e.a.
 
+# to
+
+en Loading at {1}, {2} of {3} crates of goods.
+to Laadt {2}/{3} kratten in {1}.
+
 # Sim cipher
 
 en Riverfold
@@ -2150,6 +2155,21 @@ to De add-on {1} staat niet op deze computer. Het spel werkt, maar de beelden en
 
 # to
 
+en Scenario
+to Scenario
+
+# to
+
+en Its folder leads somewhere else.
+to De map verwijst naar een andere plek.
+
+# to
+
+en It cannot be written. Perhaps the disk is full.
+to Opslaan is mislukt. Misschien is de schijf vol.
+
+# to
+
 en {1}It does not belong to this add-on.
 to {1}Het hoort niet bij deze add-on.
 
@@ -2212,6 +2232,16 @@ to Helihaven
 
 en Helicopter field with a hangar
 to Helihaven met hangaar
+
+# to
+
+en Commuter airport
+to Regionaal vliegveld
+
+# to
+
+en Intercontinental airport
+to Intercontinentale luchthaven
 
 # to
 
@@ -2443,7 +2473,7 @@ to ton
 # to
 
 en cubic metres of
-to kubieke meter
+to m³
 
 # to
 
@@ -2787,8 +2817,8 @@ to Het jaar waarin het spel begint.
 
 # to
 
-en Last year
-to Vorig jaar
+en Final year
+to Laatste jaar
 
 # to
 
@@ -2803,7 +2833,7 @@ to In procenten van het normale aantal.
 # to
 
 en Changes of production
-to Productieschommelingen
+to Productiewijzigingen
 
 # to
 
@@ -2873,7 +2903,7 @@ to Onbeperkt geld
 # to
 
 en You can always pay, also without money.
-to Je kunt altijd bouwen en kopen, ook zonder geld.
+to Bouwen en kopen kan ook zonder geld.
 
 # to
 
@@ -3008,7 +3038,7 @@ to Overwegen
 # to
 
 en Whether new roads and tracks may cross at the same height. 0: only with a bridge or a tunnel.
-to Of nieuwe wegen en sporen elkaar gelijkvloers mogen kruisen. 0: alleen met een brug of tunnel.
+to Nieuwe wegen en sporen mogen elkaar gelijkvloers kruisen. 0: alleen met brug of tunnel.
 
 # to
 
@@ -3103,7 +3133,7 @@ to Snelheid van vliegtuigen
 # to
 
 en How many times slower than on paper they fly, of what is above 150 km/h. 1: as on paper.
-to Hoeveel keer langzamer ze vliegen dan op papier, voor alles boven 150 km/u. 1: zoals op papier.
+to Vertraging boven 150 km/u, zodat vluchten niet te kort duren. 1: werkelijke snelheid.
 
 # to
 
@@ -3123,7 +3153,7 @@ to Beperkt vliegbereik
 # to
 
 en Whether an order can be too far away.
-to Of een opdracht te ver weg kan zijn.
+to Vliegtuigen hebben een maximaal vliegbereik.
 
 # to
 
@@ -3133,7 +3163,7 @@ to Oude wagons remmen treinen
 # to
 
 en Whether a train is only as fast as its slowest wagon. Otherwise only the engine counts.
-to Of een trein maar zo snel is als zijn langzaamste wagon. Anders telt alleen de locomotief.
+to De langzaamste wagon bepaalt de snelheid van een trein. Anders telt alleen de locomotief.
 
 # to
 
@@ -3168,7 +3198,7 @@ to Gewicht van vracht
 # to
 
 en For the engines, in per cent. More asks for stronger engines or shorter trains.
-to Voor de locomotieven, in procenten. Meer vraagt om sterkere locomotieven of kortere treinen.
+to In procenten. Hoger vraagt om sterkere locomotieven of kortere treinen.
 
 # to
 
@@ -3593,7 +3623,7 @@ to {1} kan niet groeien zonder {2}.
 # to
 
 en The shops of {1} have no {2} to sell.
-to De winkels van {1} hebben geen {2} te koop.
+to {1} heeft geen {2}.
 
 # to
 
@@ -4648,6 +4678,16 @@ en It leaves {1} only {2}% full. Choose that order and let it wait until all is 
 to Het vertrekt uit {1} maar {2}% vol. Kies die opdracht en laat het wachten tot alles vol is, of neem een kleiner model.
 
 # Sim great
+
+en botanical garden
+to botanische tuin
+
+# to
+
+en observation tower
+to uitkijktoren
+
+# to
 
 en {1} plans a great {2} and looks for a sponsor. The project costs {3}, in {4} payments.
 to {1} plant een {2} als pronkstuk en zoekt een sponsor. Het project kost {3}, in {4} betalingen.
@@ -6375,6 +6415,16 @@ to Een aandeel moet tussen 0 en 100 liggen.
 
 # to
 
+en A map has at most {1} towns.
+to Een kaart heeft maximaal {1} steden.
+
+# to
+
+en A map has at most {1} places for industries.
+to Een kaart heeft maximaal {1} plekken voor industrieën.
+
+# to
+
 en This map was made by a newer version of Riverfold.
 to Deze kaart is gemaakt met een nieuwere versie van Riverfold.
 
@@ -7020,6 +7070,111 @@ to Twee kleuren tegelijk, nooit gemengd.
 
 # to
 
+en Two electric coaches with a cab at each end, always together. Needs wires.
+to Twee elektrische rijtuigen met aan beide kanten een cabine, altijd samen. Heeft bovenleiding nodig.
+
+# to
+
+en Electric, for fast coaches by day and heavy goods by night. Needs wires.
+to Elektrisch. Overdag voor snelle reizigerstreinen, 's nachts voor zware goederen. Heeft bovenleiding nodig.
+
+# to
+
+en Very fast, with a nose like a bird. Needs wires.
+to Razendsnel, met een neus als een vogelsnavel. Heeft bovenleiding nodig.
+
+# to
+
+en Pulls a mountain over a mountain. Needs wires.
+to Trekt een berg over een berg. Heeft bovenleiding nodig.
+
+# to
+
+en Clover
+to Klavergroen
+
+# to
+
+en Two coaches that run on hydrogen, and leave only steam behind.
+to Twee rijtuigen op waterstof. Ze laten alleen waterdamp achter.
+
+# to
+
+en Hydrogen and batteries, for lines without wires.
+to Op waterstof en accu's, voor lijnen zonder bovenleiding.
+
+# to
+
+en Arrow coach
+to Pijlrijtuig
+
+# to
+
+en Pressed tight, so that tunnels do not hurt the ears.
+to Drukdicht, zodat je oren in een tunnel niet dichtklappen.
+
+# to
+
+en Quick hopper
+to Snelle trechterwagon
+
+# to
+
+en Empties itself while it rolls, and runs faster than any before.
+to Lost rijdend zijn lading, en is sneller dan al zijn voorgangers.
+
+# to
+
+en Quick silo
+to Snelle silowagon
+
+# to
+
+en For grain. A pipe takes it out without a crumb.
+to Voor graan. Een slang zuigt hem leeg tot op de laatste korrel.
+
+# to
+
+en Quick van
+to Snelle gesloten wagon
+
+# to
+
+en High and smooth, with walls that vanish.
+to Hoog en glad, met wanden die helemaal wegschuiven.
+
+# to
+
+en Quick flat
+to Snelle platte wagon
+
+# to
+
+en Low and light, for containers, wood and steel.
+to Laag en licht, voor containers, hout en staal.
+
+# to
+
+en Quick tank
+to Snelle tankwagon
+
+# to
+
+en Wide and low, and never in a hurry to leak.
+to Breed en laag, en lekken doet hij nooit.
+
+# to
+
+en Quick stable
+to Snelle veewagon
+
+# to
+
+en Water, fans and straw on both floors.
+to Water, ventilatoren en stro op beide verdiepingen.
+
+# to
+
 en This train is empty.
 to Deze trein is leeg.
 
@@ -7082,6 +7237,21 @@ to plant bomen
 
 en fells trees
 to kapt bomen
+
+# to
+
+en paints the ground
+to verandert de ondergrond
+
+# to
+
+en fills the map with towns
+to vult de kaart met steden
+
+# to
+
+en fills the map with industries
+to vult de kaart met industrieën
 
 # to
 
@@ -7684,9 +7854,6 @@ en No {1} goes from the first place to this one.
 to Er gaat geen {1} van de eerste plek naar deze.
 
 # to
-
-en A piece of this line would be too short here.
-to Een stuk van deze lijn zou hier te kort worden.
 
 en Too short. Make it at least {1} m long.
 to Te kort. Maak het minstens {1} m lang.
@@ -9659,6 +9826,181 @@ to Gaat van onderen open, dus niemand heeft een hamer nodig.
 en A helicopter from the end of a stick.
 to Een helikopter van het eind van een stokje.
 
+# to
+
+en Carries letters through wind and rain, with its pilot outside.
+to Brengt brieven door weer en wind, met de piloot in de buitenlucht.
+
+# to
+
+en mail plane
+to postvliegtuig
+
+# to
+
+en Two propellers and shiny skin. Lands on any meadow.
+to Twee propellers en een glimmende romp. Landt op elk weiland.
+
+# to
+
+en Opens its nose, so that a whole car can drive in.
+to De neus klapt open, zodat er een hele auto in kan rijden.
+
+# to
+
+en Four propellers, for the longest way.
+to Vier propellers, voor de langste afstanden.
+
+# to
+
+en Propeller turbines. A coin stays on its edge on the table.
+to Turbopropmotoren. Zo stil dat een muntje op zijn kant blijft staan.
+
+# to
+
+en Carries many people to rigs and roofs, above two boats for the worst day.
+to Brengt veel mensen naar booreilanden en daken, met twee reddingsboten voor het geval dat.
+
+# to
+
+en Small, quick and discreet, for letters and everything that glitters.
+to Klein, vlug en discreet, voor brieven en alles wat glimt.
+
+# to
+
+en courier jet
+to koeriersjet
+
+# to
+
+en Needs hardly any runway, and no good weather.
+to Heeft nauwelijks landingsbaan nodig, en mooi weer ook niet.
+
+# to
+
+en small airliner
+to klein verkeersvliegtuig
+
+# to
+
+en Two jets and short legs, for short ways.
+to Twee straalmotoren en korte pootjes, voor korte afstanden.
+
+# to
+
+en Two aisles, and a third engine in its tail.
+to Twee gangpaden, en een derde motor in de staart.
+
+# to
+
+en Six blades on each side, and a small thirst.
+to Zes propellerbladen aan elke kant, en weinig dorst.
+
+# to
+
+en A jet for places where nobody expected one.
+to Een straalvliegtuig voor plekken waar niemand er een verwacht.
+
+# to
+
+en small jet
+to klein straalvliegtuig
+
+# to
+
+en Two engines, and not a single window.
+to Twee motoren, en geen enkel raampje.
+
+# to
+
+en Two enormous engines do the work of four.
+to Twee enorme motoren doen het werk van vier.
+
+# to
+
+en Fast and smooth, with its wheels tucked in.
+to Snel en gestroomlijnd, met ingetrokken wielen.
+
+# to
+
+en No seat in the middle, so everybody likes it.
+to Zonder middelste stoel, dus iedereen zit er graag in.
+
+# to
+
+en Woven and not riveted. Flies around the world on very little.
+to Geweven in plaats van geklonken. Vliegt op bijna niets de wereld rond.
+
+# to
+
+en Takes the heaviest loads to the other end of the map.
+to Brengt de zwaarste ladingen naar de andere kant van de kaart.
+
+# to
+
+en Large slow fans. Half as loud as the jets before it.
+to Grote, trage fans. Half zo luid als eerdere straalvliegtuigen.
+
+# to
+
+en Flies on batteries, and hums.
+to Vliegt op accu's, en zoemt.
+
+# to
+
+en electric aircraft
+to elektrisch vliegtuig
+
+# to
+
+en Faster than its own sound, and polite enough to slow down over towns.
+to Sneller dan zijn eigen geluid, en zo beleefd om boven steden vaart te minderen.
+
+# to
+
+en Nobody on board. It knows the way.
+to Niemand aan boord. Hij weet de weg.
+
+# to
+
+en pilotless cargo aircraft
+to onbemand vrachtvliegtuig
+
+# to
+
+en Goes up like a helicopter, and then tilts its rotors forward.
+to Stijgt op als een helikopter, en kantelt dan zijn rotors naar voren.
+
+# to
+
+en tilting rotors
+to kantelrotors
+
+# to
+
+en Burns hydrogen, and leaves only water behind.
+to Vliegt op waterstof, en laat alleen water achter.
+
+# to
+
+en hydrogen airliner
+to verkeersvliegtuig op waterstof
+
+# to
+
+en All wing and no tail. Nobody hears it come.
+to Een en al vleugel, zonder staart. Niemand hoort hem aankomen.
+
+# to
+
+en flying wing
+to vliegende vleugel
+
+# to
+
+en The Siskin without windows. It brings what has to be there tomorrow.
+to De Siskin zonder ramen. Brengt wat er morgen moet zijn.
+
 # Sim planes
 
 en {1} had to leave the oil rig, because others were waiting.
@@ -10468,6 +10810,26 @@ to Er is geen soort "{1}".
 
 # Sim river
 
+en A river has to end in the sea, a lake or another river. Let go there.
+to Een rivier moet uitkomen in zee, een meer of een andere rivier. Laat de muis daar los.
+
+# to
+
+en Too long. Draw the lower part first, and then the part that runs into it.
+to Te lang. Teken eerst het onderste deel, en dan het deel dat erin uitkomt.
+
+# to
+
+en Too short. Make it at least 30 m long.
+to Te kort. Maak het minstens 30 m lang.
+
+# to
+
+en A hill is in the way: the water would lie more than 30 m below the land. Begin on this side of it.
+to Er ligt een heuvel in de weg: het water zou meer dan 30 m onder het land liggen. Begin aan deze kant van de heuvel.
+
+# to
+
 en There are no rivers to work on here.
 to Hier zijn geen rivieren om aan te werken.
 
@@ -10480,6 +10842,11 @@ to Een rivier kan {1} tot {2} m breed worden.
 
 en A river can be made 1 to {1} m deep.
 to Een rivier kan 1 tot {1} m diep worden.
+
+# to
+
+en New rivers can only be drawn in Creative.
+to Nieuwe rivieren tekenen kan alleen in de creatieve modus.
 
 # to
 
@@ -10500,11 +10867,6 @@ to De rivier valt hier te snel voor schepen. Graaf er een kanaal met sluizen naa
 
 en Too long for one part. Do at most 3 km at once.
 to Te lang voor één deel. Doe maximaal 3 km tegelijk.
-
-# to
-
-en Too short. Make it at least 30 m long.
-to Te kort. Maak het minstens 30 m lang.
 
 # to
 
@@ -10715,6 +11077,101 @@ to Domino
 
 en Long and dotted. It has never been knocked over.
 to Lang en gestippeld. Hij is nog nooit omgegooid.
+
+# to
+
+en Two floors and a winding staircase. The best seat is above the driver.
+to Twee verdiepingen en een wenteltrap. De beste plek is boven de chauffeur.
+
+# to
+
+en Coach with soft seats, for long ways on fast roads.
+to Touringcar met zachte stoelen, voor lange ritten over snelle wegen.
+
+# to
+
+en Runs on batteries. At night you only see its lights.
+to Rijdt op accu's. 's Nachts zie je alleen zijn lichten.
+
+# to
+
+en Long, electric, and soft in the bends.
+to Lang, elektrisch en soepel in de bocht.
+
+# to
+
+en Small, without a driver. Where there is one, more will come.
+to Klein, zonder chauffeur. Waar er één is, volgen er meer.
+
+# to
+
+en All glass, without a driver, and doors on its whole side.
+to Helemaal van glas, zonder chauffeur, met deuren over de hele zijkant.
+
+# to
+
+en High roof and a sliding door. Always double parked.
+to Hoog dak en een schuifdeur. Staat altijd dubbel geparkeerd.
+
+# to
+
+en Electric mail van. The dogs no longer hear it come.
+to Elektrische postauto. De honden horen hem niet meer aankomen.
+
+# to
+
+en Knows every door, and needs nobody to drive it.
+to Kent elke voordeur, en heeft geen chauffeur nodig.
+
+# to
+
+en Light and quick, for small loads in a hurry.
+to Licht en vlug, voor kleine vrachtjes met haast.
+
+# to
+
+en Four axles and no trailer. Turns where others have to back up.
+to Vier assen en geen aanhanger. Draait waar anderen achteruit moeten.
+
+# to
+
+en Smooth all around, with a bed behind the seats.
+to Rondom gestroomlijnd, met een bed achter de stoelen.
+
+# to
+
+en Electric tractor and trailer. Dear to buy, cheap to drive.
+to Elektrische trekker met oplegger. Duur in aanschaf, goedkoop in gebruik.
+
+# to
+
+en No cab, no driver, and it finds its way in the dark.
+to Geen cabine, geen chauffeur, en hij vindt de weg in het donker.
+
+# to
+
+en Goods tram with a joint, made from an old idea and new parts.
+to Gelede goederentram: een oud idee met nieuwe onderdelen.
+
+# to
+
+en Low from end to end, with as many doors as windows.
+to Lage vloer van voor tot achter, met evenveel deuren als ramen.
+
+# to
+
+en Willow
+to Wilg
+
+# to
+
+en Batteries on the roof. It crosses old squares without a wire.
+to Accu's op het dak. Steekt oude pleinen over zonder bovenleiding.
+
+# to
+
+en Without a cab: everybody can sit in front.
+to Zonder cabine: iedereen kan voorin zitten.
 
 # Sim road_world
 
@@ -10960,6 +11417,16 @@ to Deze weg buigt te ver terug.
 
 en Click where it begins, and then where it ends.
 to Klik op het beginpunt, en dan op het eindpunt.
+
+# to
+
+en Too short
+to Te kort
+
+# to
+
+en A piece of this line would be too short here.
+to Een stuk van deze lijn zou hier te kort worden.
 
 # to
 
@@ -12211,6 +12678,71 @@ to Fles
 en Tanker with a cork. Paint in, message out.
 to Tanker met een kurk. Verf erin, boodschap eruit.
 
+# to
+
+en Motor coaster with one long hold.
+to Kustvaarder met één lang ruim.
+
+# to
+
+en Small motor tanker, for harbours where others run aground.
+to Kleine motortanker, voor havens waar andere schepen vastlopen.
+
+# to
+
+en Very large tanker. Takes a mile to stop.
+to Zeer grote tanker. Heeft ruim anderhalve kilometer nodig om te stoppen.
+
+# to
+
+en Long motor barge that lives on rivers.
+to Lange binnenvaarder die op de rivier thuis is.
+
+# to
+
+en Container ship, as quick as its cranes.
+to Containerschip, zo snel als zijn kranen.
+
+# to
+
+en Two slim hulls and very much wind.
+to Twee slanke rompen en heel veel wind.
+
+# to
+
+en Electric ferry. It drinks from the quay at every stop.
+to Elektrische veerboot. Laadt aan de kade op, bij elke stop.
+
+# to
+
+en electric ferry
+to elektrische veerboot
+
+# to
+
+en Small electric cargo ship that steers itself.
+to Klein elektrisch vrachtschip dat zichzelf bestuurt.
+
+# to
+
+en pilotless cargo ship
+to onbemand vrachtschip
+
+# to
+
+en Electric boat that stands up on wings under water.
+to Elektrische boot die op vleugels onder water boven de golven uitkomt.
+
+# to
+
+en Tall stiff sails and a quiet engine. The wind is free.
+to Hoge, starre zeilen en een stille motor. De wind is gratis.
+
+# to
+
+en Tanker that burns ammonia, with two turning towers on deck.
+to Tanker op ammoniak, met twee draaiende torens op het dek.
+
 # Sim ship_world
 
 en {1} of another company could not reach its harbour any more. Leave a way for ships: 8 m of air, or a bridge that opens.
@@ -13156,6 +13688,316 @@ to Open, maar afgesloten van de rest
 en Too shallow, narrow or low
 to Te ondiep, smal of laag
 
+# Sim tales
+
+en River
+to Rivier
+
+# to
+
+en The River Bend
+to De rivierbocht
+
+# to
+
+en A farm, a mill and one small town beside a wide river. A good place to learn the trade.
+to Een boerderij, een meelfabriek en een stadje aan een brede rivier. Een goede plek om het vak te leren.
+
+# to
+
+en Feed the mill, and bring people to Alderbend.
+to Breng graan naar de meelfabriek, en reizigers naar Alderbend.
+
+# to
+
+en Islands
+to Eilanden
+
+# to
+
+en Three islands
+to Drie eilanden
+
+# to
+
+en Three islands with a town each, and no bridge is long enough. Whoever has a ship has friends everywhere.
+to Drie eilanden met elk een stad, en geen brug is lang genoeg. Wie een schip heeft, heeft overal vrienden.
+
+# to
+
+en Connect the three islands by ship.
+to Verbind de drie eilanden met schepen.
+
+# to
+
+en Winter
+to Winter
+
+# to
+
+en The long winter
+to De lange winter
+
+# to
+
+en The stoves of the largest town go out one by one, and the coal lies in the hills.
+to In de grootste stad gaat de ene na de andere kachel uit, en de kolen liggen in de heuvels.
+
+# to
+
+en Bring coal before the second winter is over.
+to Lever kolen voordat de tweede winter voorbij is.
+
+# to
+
+en Pass
+to Bergpas
+
+# to
+
+en Over the pass
+to Over de bergpas
+
+# to
+
+en The ore lies west of the mountains and the steelworks stands east of them. Everybody says that a railway cannot cross.
+to Het erts ligt ten westen van de bergen, de staalfabriek staat ten oosten ervan. Iedereen zegt dat er geen spoorlijn overheen kan.
+
+# to
+
+en Bring iron ore through the mountains.
+to Vervoer ijzererts door de bergen.
+
+# to
+
+en Roses in the desert
+to Rozen in de woestijn
+
+# to
+
+en A town in the desert dreams of gardens. Without water and food nobody stays.
+to Een stad in de woestijn droomt van tuinen. Zonder water en voedsel blijft er niemand.
+
+# to
+
+en Make the town in the desert grow.
+to Laat de woestijnstad groeien.
+
+# to
+
+en Newcomer
+to Nieuwkomer
+
+# to
+
+en Carrier
+to Vervoerder
+
+# to
+
+en Director
+to Directeur
+
+# to
+
+en Legend
+to Legende
+
+# to
+
+en The farm has more grain than it can store, and the mill stands still. Somebody has to bring them together.
+to De boerderij heeft meer graan dan er in de schuur past, en de meelfabriek staat stil. Iemand moet ze met elkaar verbinden.
+
+# to
+
+en Build a stop for trucks at both, and a road depot between them. Then buy two or three trucks.
+to Bouw bij allebei een laadplaats, en een wegdepot ertussen. Koop daarna twee of drie vrachtwagens.
+
+# to
+
+en The mill turns
+to De meelfabriek draait
+
+# to
+
+en The miller waves from the window, white from head to foot.
+to De molenaar zwaait uit het raam, wit van top tot teen.
+
+# to
+
+en Alderbend hears of it. Its people would like to go somewhere too: a bus through the town is a good beginning.
+to In Alderbend gaat het als een lopend vuurtje. De mensen daar willen ook weleens ergens heen: een bus door de stad is een goed begin.
+
+# to
+
+en A town that travels
+to Een stad op reis
+
+# to
+
+en Nobody in Alderbend walks any more when it rains.
+to Als het regent, loopt er in Alderbend niemand meer.
+
+# to
+
+en A good start
+to Een goede start
+
+# to
+
+en You know the trade now. The whole river lies open: go on here, or try something harder.
+to Je kent het vak nu. De hele rivier ligt voor je open: speel hier verder, of probeer iets moeilijkers.
+
+# to
+
+en From {1} one can see the lights of {2} and {3}. Nobody has ever been there and back in one day.
+to Vanuit {1} zie je de lichtjes van {2} en {3}. Nog nooit is iemand in één dag heen en weer geweest.
+
+# to
+
+en Begin with one ferry between two towns: a landing in each of them, a ship depot in the water and two ships. Build close to the houses, for people do not walk far.
+to Begin met een veerdienst tussen twee steden: in elke stad een aanlegplaats, een scheepswerf in het water en twee schepen. Bouw dicht bij de huizen, want mensen lopen niet ver.
+
+# to
+
+en The first crossing
+to De eerste overtocht
+
+# to
+
+en Half of {1} stood on the quay. The other half was on board.
+to Half {1} stond op de kade. De andere helft was aan boord.
+
+# to
+
+en One town on three islands
+to Eén stad op drie eilanden
+
+# to
+
+en They share a football club now, and quarrel about its name.
+to Ze hebben nu samen één voetbalclub, en ruzie over de naam.
+
+# to
+
+en The stoves of {1} go out one by one.
+to In {1} gaat de ene na de andere kachel uit.
+
+# to
+
+en There is coal in the hills. Bring it to any power station that you like, before the second winter is over. Trucks are ready sooner than a railway.
+to In de heuvels liggen kolen. Breng ze naar een centrale naar keuze, voordat de tweede winter voorbij is. Met vrachtwagens begin je sneller dan met een spoorlijn.
+
+# to
+
+en Warm hands
+to Warme handen
+
+# to
+
+en Children skate on the pond again, and the mayor of {1} takes off a glove to shake your hand.
+to Er schaatsen weer kinderen op de vijver, en de burgemeester van {1} trekt een handschoen uit om je de hand te schudden.
+
+# to
+
+en The other towns have heard of it. They need six times as much, and have five years.
+to De andere steden hebben ervan gehoord. Ze hebben zes keer zoveel nodig, binnen vijf jaar.
+
+# to
+
+en Too late
+to Te laat
+
+# to
+
+en Spring came by itself. Nobody says anything about it, and that is worse.
+to Het werd vanzelf weer lente. Niemand zegt er iets over, en dat is nog erger.
+
+# to
+
+en The end of the winter
+to Het einde van de winter
+
+# to
+
+en Everybody is warm. There will be a statue of a coal wagon.
+to Iedereen zit er warmpjes bij. Er komt een standbeeld van een kolenwagon.
+
+# to
+
+en Three engineers have looked at these mountains, and three went home.
+to Drie ingenieurs hebben deze bergen bekeken, en alle drie gingen ze weer naar huis.
+
+# to
+
+en There is one low place in the wall, and where that is not low enough there are tunnels. Choose a strong engine and keep the slopes gentle. You have eight years.
+to Er is één laag punt in de bergwand, en waar dat niet laag genoeg is, helpen tunnels. Kies een sterke locomotief en houd de hellingen flauw. Je hebt acht jaar.
+
+# to
+
+en The first ore
+to Het eerste erts
+
+# to
+
+en The steelworks is black with smoke, and everybody is happy about it.
+to De staalfabriek ziet zwart van de rook, en iedereen is er blij mee.
+
+# to
+
+en Now there is steel. Somebody will want it.
+to Nu is er staal. Daar is vast iemand blij mee.
+
+# to
+
+en Three went home
+to Drie gingen naar huis
+
+# to
+
+en And now there are four. The mountains do not mind.
+to En nu zijn het er vier. De bergen malen er niet om.
+
+# to
+
+en In {1} a glass of water costs more than a glass of wine.
+to In {1} is een glas water duurder dan een glas wijn.
+
+# to
+
+en Bring water from a spring to the water tower, and food to the town. Only then it can grow. Buses help as well: a town grows where people can travel.
+to Breng water van een bron naar de watertoren, en voedsel naar de stad. Pas dan kan de stad groeien. Ook bussen helpen: waar mensen kunnen reizen, groeit een stad.
+
+# to
+
+en The fountain
+to De fontein
+
+# to
+
+en There is water in the fountain of {1}. The oldest people say that they remember it, but nobody believes them.
+to Er staat weer water in de fontein van {1}. De oudste bewoners zeggen dat ze het nog van vroeger kennen, maar niemand gelooft ze.
+
+# to
+
+en The first market
+to De eerste markt
+
+# to
+
+en Melons, bread and a queue around the corner. Keep it coming, every month.
+to Meloenen, brood en een rij tot om de hoek. Blijf leveren, elke maand.
+
+# to
+
+en Roses
+to Rozen
+
+# to
+
+en Behind each new house is a small garden, and in each garden stands a rose. They named one after you.
+to Achter elk nieuw huis ligt een tuintje, en in elk tuintje staat een roos. Eentje is naar jou vernoemd.
+
 # Sim town
 
 en small advertising
@@ -13581,6 +14423,61 @@ to Hier is geen stad.
 
 en There is no room for more.
 to Er is geen ruimte voor meer.
+
+# to
+
+en Fill a map with 1 to 50 at a time.
+to Voeg er 1 tot 50 tegelijk toe.
+
+# to
+
+en There is no place left for another town.
+to Er is geen plek meer voor nog een stad.
+
+# to
+
+en There is no place left for another industry.
+to Er is geen plek meer voor nog een industrie.
+
+# to
+
+en {1} new town. There is no room for more.
+to {1} nieuwe stad. Voor meer is geen ruimte.
+
+# to
+
+en {1} new town.
+to {1} nieuwe stad.
+
+# to
+
+en {1} new towns. There is no room for more.
+to {1} nieuwe steden. Voor meer is geen ruimte.
+
+# to
+
+en {1} new towns.
+to {1} nieuwe steden.
+
+# to
+
+en {1} new industry. There is no room for more.
+to {1} nieuwe industrie. Voor meer is geen ruimte.
+
+# to
+
+en {1} new industry.
+to {1} nieuwe industrie.
+
+# to
+
+en {1} new industries. There is no room for more.
+to {1} nieuwe industrieën. Voor meer is geen ruimte.
+
+# to
+
+en {1} new industries.
+to {1} nieuwe industrieën.
 
 # to
 
@@ -14245,6 +15142,11 @@ to Hier is geen ruimte voor meer bomen.
 
 # to
 
+en The ground can only be painted in Creative.
+to De ondergrond veranderen kan alleen in de creatieve modus.
+
+# to
+
 en There are no trees here.
 to Hier zijn geen bomen.
 
@@ -14745,11 +15647,6 @@ to Concurrenten
 
 # to
 
-en Scenario
-to Scenario
-
-# to
-
 en Goal
 to Doel
 
@@ -14842,6 +15739,21 @@ to Passeerspoor
 
 en A second track that leaves yours and comes back, so that trains can pass
 to Een tweede spoor dat aftakt en weer terugkomt, zodat treinen elkaar kunnen passeren
+
+# to
+
+en Join
+to Voeg samen
+
+# to
+
+en Slip
+to Engelse wissel
+
+# to
+
+en Curves where two tracks cross, so that trains can change from one to the other
+to Bogen waar twee sporen kruisen, zodat treinen van het ene naar het andere spoor kunnen
 
 # to
 
@@ -15025,6 +15937,11 @@ to Kap
 
 # to
 
+en Roof over bays
+to Overkapping
+
+# to
+
 en Over the bays of a yard
 to Boven de perrons van een busstation of laadplein
 
@@ -15077,16 +15994,6 @@ to Waar schepen laden en lossen
 
 en A place on the water, for orders
 to Een punt op het water om in opdrachten te gebruiken
-
-# to
-
-en River
-to Rivier
-
-# to
-
-en Deepen a river
-to Rivier uitdiepen
 
 # to
 
@@ -15365,8 +16272,8 @@ to Prullenbak
 
 # to
 
-en Take away
-to Slopen
+en Remove mode
+to Sloopmodus
 
 # to
 
@@ -16697,11 +17604,6 @@ to Kastanjebruin
 
 # to
 
-en Clover
-to Klavergroen
-
-# to
-
 en Slate
 to Leigrijs
 
@@ -16754,6 +17656,11 @@ to Hoe goed het bedrijf presteert, per onderdeel
 
 en The colours of the company and its vehicles
 to Kleuren van het bedrijf en de voertuigen
+
+# to
+
+en Rename
+to Naam wijzigen
 
 # to
 
@@ -18314,8 +19221,33 @@ to Klik waar de brug begint.
 
 # to
 
+en A slip
+to Een Engelse wissel
+
+# to
+
+en For the other half: {1} Or choose One way, and draw each half by itself.
+to Voor de andere helft: {1} Of kies Eenrichting, en teken elke helft apart.
+
+# to
+
+en only one half joins the road there: end it on the side of a road, and both do
+to daar sluit maar één rijbaan aan: laat hem uitkomen op de zijkant van een weg, dan sluiten ze allebei aan
+
+# to
+
 en {1} track
 to {1} spoor
+
+# to
+
+en A slip: {1} curve
+to Engelse wissel: {1} boog
+
+# to
+
+en A slip: {1} curves
+to Engelse wissel: {1} bogen
 
 # to
 
@@ -18599,6 +19531,11 @@ to Eenrichting
 
 # to
 
+en Only one half of the highway. Otherwise both directions beside each other
+to Alleen één rijbaan van de snelweg. Anders beide richtingen naast elkaar
+
+# to
+
 en Traffic only goes in the direction in which you draw
 to Verkeer rijdt alleen in de richting waarin je tekent
 
@@ -18626,6 +19563,36 @@ to Andere kant
 
 en On the other side of that track
 to Aan de andere kant van dat spoor
+
+# to
+
+en Both curves
+to Beide bogen
+
+# to
+
+en Trains can change from each track to the other
+to Treinen kunnen aan beide kanten van spoor wisselen
+
+# to
+
+en One curve
+to Eén boog
+
+# to
+
+en Trains can change on one side of the crossing
+to Treinen kunnen aan één kant van de kruising van spoor wisselen
+
+# to
+
+en The other curve
+to De andere boog
+
+# to
+
+en Trains can change on the other side of the crossing
+to Treinen kunnen aan de andere kant van de kruising van spoor wisselen
 
 # to
 
@@ -18774,6 +19741,16 @@ to Een eind op een spoor of weg sluit daarop aan. Er wordt niets gebouwd voordat
 
 # to
 
+en Click where two of your tracks cross at the same height. You see the curves before you click.
+to Klik waar twee van je sporen elkaar gelijkvloers kruisen. Je ziet de bogen voordat je klikt.
+
+# to
+
+en The tracks must cross at a small angle, with no switch near by.
+to De sporen moeten elkaar onder een kleine hoek kruisen, zonder wissel in de buurt.
+
+# to
+
 en Click on your track where the loop leaves it, and then where it comes back. Trains can pass each other there.
 to Klik op je spoor waar het passeerspoor aftakt, en dan waar het terugkomt. Daar kunnen treinen elkaar passeren.
 
@@ -18796,6 +19773,546 @@ to Dit bestand is te groot.
 
 en This file cannot be read.
 to Dit bestand kan niet gelezen worden.
+
+# Ui finds
+
+en Choose it under "Add-ons" in a new game.
+to Kies dit bij "Add-ons" in een nieuw spel.
+
+# to
+
+en Scenarios
+to Scenario's
+
+# to
+
+en It stands with your saved games.
+to Het staat bij je opgeslagen spellen.
+
+# to
+
+en Choose it under "From a picture" in a new game.
+to Kies dit bij "Hoogtekaart gebruiken" in een nieuw spel.
+
+# to
+
+en Music
+to Muziek
+
+# to
+
+en It plays with your own songs.
+to Het staat bij je eigen muziek.
+
+# to
+
+en Story
+to Verhaal
+
+# to
+
+en Story or rival
+to Verhaal of concurrent
+
+# to
+
+en Stories
+to Verhalen
+
+# to
+
+en Load it in a game, under "Written by players".
+to Laad dit in een spel, bij "Gemaakt door spelers".
+
+# to
+
+en {1} its key is not possible.
+to {1} ongeldige sleutel.
+
+# to
+
+en {1} a text is missing, or too long.
+to {1} een tekst ontbreekt of is te lang.
+
+# to
+
+en {1} its version is not possible.
+to {1} ongeldige versie.
+
+# to
+
+en {1} it has no files, too many, or too large ones.
+to {1} geen bestanden, te veel, of te grote.
+
+# to
+
+en {1} a file is too large.
+to {1} een bestand is te groot.
+
+# to
+
+en {1} a file stands there twice.
+to {1} een bestand komt twee keer voor.
+
+# to
+
+en {1} a file is of another kind.
+to {1} een bestand is van een ander type.
+
+# to
+
+en {1} its file must be called {2}.
+to {1} het bestand moet {2} heten.
+
+# to
+
+en {1} its addon.txt is missing.
+to {1} de addon.txt ontbreekt.
+
+# to
+
+en {1} its picture is too large.
+to {1} de afbeelding is te groot.
+
+# to
+
+en {1} it stands there twice.
+to {1} komt twee keer voor.
+
+# to
+
+en {1} the list is too long.
+to {1} de lijst is te lang.
+
+# to
+
+en {1} a line is no text.
+to {1} een regel bevat geen tekst.
+
+# to
+
+en {1} this game doesn't know such a thing.
+to {1} dit type is onbekend.
+
+# to
+
+en {1} what it needs is not clear.
+to {1} onduidelijk wat er nodig is.
+
+# to
+
+en {1} a file is not clear.
+to {1} een bestand is onduidelijk.
+
+# to
+
+en It can't be used: {1}
+to Niet te gebruiken: {1}
+
+# to
+
+en It is not complete.
+to Het is niet compleet.
+
+# to
+
+en It arrived damaged.
+to Het is beschadigd aangekomen.
+
+# to
+
+en This game can't read it.
+to Dit spel kan het niet lezen.
+
+# to
+
+en This game can't read it: {1}
+to Dit spel kan het niet lezen: {1}
+
+# to
+
+en It is another add-on than the list says.
+to Dit is een andere add-on dan in de lijst staat.
+
+# to
+
+en Its files are not those that its text names.
+to De bestanden kloppen niet met de beschrijving.
+
+# to
+
+en It is damaged.
+to Het is beschadigd.
+
+# to
+
+en It is no MP3.
+to Dit is geen MP3.
+
+# to
+
+en This game doesn't know such a thing.
+to Dit spel kent dit type niet.
+
+# to
+
+en It is not there.
+to Het is er niet.
+
+# to
+
+en It is larger than the list says.
+to Het is groter dan de lijst aangeeft.
+
+# to
+
+en It cannot be read.
+to Het kan niet worden gelezen.
+
+# to
+
+en Scenario {1}
+to Scenario {1}
+
+# to
+
+en There is no folder for it.
+to Er is geen map voor.
+
+# to
+
+en The disk is full.
+to De schijf is vol.
+
+# to
+
+en There is a file of your own with this name already: {1}. Move it away first.
+to Je hebt zelf al een bestand met deze naam: {1}. Verplaats dat eerst.
+
+# to
+
+en This song can't be played: {1}
+to Dit nummer kan niet worden afgespeeld: {1}
+
+# to
+
+en It did not come from here, so the game leaves it alone.
+to Dit is niet hier gedownload, dus het spel blijft eraf.
+
+# to
+
+en A file that you changed stays where it is.
+to Een bestand dat je hebt aangepast, blijft staan.
+
+# to
+
+en {1} is taken away.
+to {1} is verwijderd.
+
+# to
+
+en {1} is here. {2}
+to {1} is gedownload. {2}
+
+# to
+
+en What came is no list of Riverfold.
+to Het antwoord is geen lijst van Riverfold.
+
+# to
+
+en This needs a newer Riverfold.
+to Hiervoor is een nieuwere versie van Riverfold nodig.
+
+# to
+
+en It needs the add-on {1}, and that is not in the list.
+to Dit heeft de add-on {1} nodig, en die staat niet in de lijst.
+
+# to
+
+en Search
+to Zoeken
+
+# to
+
+en Find more
+to Meer downloaden
+
+# to
+
+en Look on the web for {1}
+to Zoek online naar {1}
+
+# to
+
+en Close
+to Sluiten
+
+# to
+
+en Stop
+to Stoppen
+
+# to
+
+en Stop this download
+to Download annuleren
+
+# to
+
+en Update, {1}
+to Bijwerken, {1}
+
+# to
+
+en Get, {1}
+to Downloaden, {1}
+
+# to
+
+en Get the new version in the place of yours
+to Vervang jouw versie door de nieuwe
+
+# to
+
+en Get this, and what it needs
+to Download dit, met alles wat ervoor nodig is
+
+# to
+
+en It is being written on the disk.
+to Het wordt op de schijf opgeslagen.
+
+# to
+
+en You have it.
+to Dit heb je al.
+
+# to
+
+en Take {1} away? Saved games that use it still open, without its pictures and sounds.
+to {1} verwijderen? Opgeslagen spellen die het gebruiken blijven werken, maar zonder de afbeeldingen en geluiden.
+
+# to
+
+en Take {1} away?
+to {1} verwijderen?
+
+# to
+
+en Take away
+to Slopen
+
+# to
+
+en Take it off this computer
+to Verwijder het van deze computer
+
+# to
+
+en You put it there yourself, so the game leaves it alone.
+to Dit heb je zelf toegevoegd, dus het spel blijft eraf.
+
+# to
+
+en You don't have it.
+to Dit heb je niet.
+
+# to
+
+en a player, not Riverfold
+to een speler, niet Riverfold zelf
+
+# to
+
+en {1}, a player and not Riverfold
+to {1}, een speler en niet Riverfold zelf
+
+# to
+
+en Made by
+to Maker
+
+# to
+
+en Version
+to Versie
+
+# to
+
+en {1}, {2} (you have {3})
+to {1}, {2} (jij hebt {3})
+
+# to
+
+en {1} (you have {2})
+to {1} (jij hebt {2})
+
+# to
+
+en License
+to Licentie
+
+# to
+
+en Needs
+to Heeft nodig
+
+# to
+
+en Use it
+to Gebruiken
+
+# to
+
+en Something is wrong with this: tell it on the page of Riverfold
+to Probleem melden op de pagina van Riverfold
+
+# to
+
+en Rules
+to Spelregels
+
+# to
+
+en What may be in this list
+to Wat wil je in deze lijst zien?
+
+# to
+
+en Only this: {1}
+to Alleen {1}
+
+# to
+
+en Everything that can be found
+to Alles wat beschikbaar is
+
+# to
+
+en a name or a maker
+to een naam of maker
+
+# to
+
+en Only what you have already
+to Alleen wat je al hebt
+
+# to
+
+en Update all
+to Alles bijwerken
+
+# to
+
+en Update all: {1}
+to Alles bijwerken: {1}
+
+# to
+
+en Get the new version of everything that you have
+to Download de nieuwste versie van alles wat je hebt
+
+# to
+
+en You have the newest of everything.
+to Alles is bijgewerkt.
+
+# to
+
+en Look again
+to Vernieuwen
+
+# to
+
+en There is no list on the web yet.
+to Er is nog geen online lijst.
+
+# to
+
+en It is looking now.
+to Er wordt al gezocht.
+
+# to
+
+en The list could not be read. {1}
+to De lijst kon niet worden geladen. {1}
+
+# to
+
+en Looking on the web.
+to Online zoeken.
+
+# to
+
+en This game lacks
+to Dit spel mist
+
+# to
+
+en {1}, version {2}
+to {1}, versie {2}
+
+# to
+
+en On its way
+to Onderweg
+
+# to
+
+en Not in the list
+to Niet in de lijst
+
+# to
+
+en Get them
+to Downloaden
+
+# to
+
+en Get them, {1}
+to Downloaden, {1}
+
+# to
+
+en Get the pictures and sounds that this game uses
+to Download de afbeeldingen en geluiden van dit spel
+
+# to
+
+en They are on their way.
+to Ze worden al gedownload.
+
+# to
+
+en They are not in the list.
+to Ze staan niet in de lijst.
+
+# to
+
+en Nothing with these letters, or of this kind.
+to Niets gevonden.
+
+# to
+
+en Nothing here yet.
+to Hier is nog niets.
+
+# to
+
+en Size
+to Grootte
+
+# to
+
+en New version
+to Nieuwe versie
+
+# to
+
+en Here
+to Hier
 
 # Ui firm
 
@@ -18944,6 +20461,76 @@ to Breng mensen van de ene plek naar de andere, en verdien er geld mee. Een busl
 
 # to
 
+en And now where it ends, beside the mill.
+to En nu waar het eindigt, naast de meelfabriek.
+
+# to
+
+en Click where the track begins, beside the farm.
+to Klik waar het spoor begint, naast de boerderij.
+
+# to
+
+en Click where the road begins, beside the farm.
+to Klik waar de weg begint, naast de boerderij.
+
+# to
+
+en Click on Track.
+to Klik op Spoor.
+
+# to
+
+en Click on Road.
+to Klik op Weg.
+
+# to
+
+en The road needs a stop at both ends. Click on Truck stop.
+to Aan beide uiteinden van de weg moet een laadplaats komen. Klik op Laadplaats.
+
+# to
+
+en Click on the road, beside the farm.
+to Klik op de weg, naast de boerderij.
+
+# to
+
+en Click on Passing loop. That is a second track, which leaves yours and comes back.
+to Klik op Passeerspoor. Dat is een tweede spoor dat zich van je spoor afsplitst en er verderop weer op aansluit.
+
+# to
+
+en And now where it comes back to your track.
+to En nu waar het weer op je spoor aansluit.
+
+# to
+
+en Click on your track, where the loop begins.
+to Klik op je spoor, waar het passeerspoor begint.
+
+# to
+
+en Signals divide the track into pieces, and a train only goes on when the next piece is free. Click on Signals.
+to Seinen verdelen het spoor in blokken. Een trein rijdt pas door als het volgende blok vrij is. Klik op Seinen.
+
+# to
+
+en Click on the switch. A train that waits must stand before it, and never on it.
+to Klik op de wissel. Een wachtende trein moet ervoor stoppen, nooit erop.
+
+# to
+
+en Click on Around a junction. Then one click puts all the signals that a switch needs.
+to Klik op Rond een splitsing. Dan zet je met één klik alle seinen die bij een wissel nodig zijn.
+
+# to
+
+en Now look: the second train leaves the depot. Each waits at a signal until its way is free, and they pass each other in the loop. Wait until both have brought grain to the mill.
+to Kijk, de tweede trein vertrekt uit het depot. Elke trein wacht bij een sein tot het spoor vrij is, en op het passeerspoor gaan ze langs elkaar. Wacht tot ze allebei graan bij de meelfabriek hebben afgeleverd.
+
+# to
+
 en Well done, this line earns money. Now a railway: a train can bring {1} from the {2} to the {3}. Click on Railway.
 to Goed gedaan, deze lijn verdient geld. Nu een spoorlijn: een trein kan {1} van de {2} naar de {3} brengen. Klik op Spoorlijn.
 when 2 n Goed gedaan, deze lijn verdient geld. Nu een spoorlijn: een trein kan {1} van het {2} naar de {3} brengen. Klik op Spoorlijn.
@@ -19078,6 +20665,11 @@ to Klik naast een weg. Het depot draait er automatisch naartoe.
 
 # to
 
+en Not every truck carries grain. Click on All cargo, and choose Grain.
+to Niet elke vrachtwagen kan graan vervoeren. Klik op Alle lading, en kies Graan.
+
+# to
+
 en Not every model carries people. Click on All cargo, and choose Passengers.
 to Niet elk model vervoert mensen. Klik op Alle lading, en kies Reizigers.
 
@@ -19090,6 +20682,11 @@ to Inwoners
 
 en A train begins with an engine. Click on one, and then on Add.
 to Een trein begint met een locomotief. Klik op een locomotief, en dan op Toevoegen.
+
+# to
+
+en Now wagons for grain: click on one, and then on Add, some times. After that click on Buy.
+to Nu wagons voor het graan: klik op een wagon, en dan een paar keer op Toevoegen. Klik daarna op Kopen.
 
 # to
 
@@ -19238,8 +20835,8 @@ to Betrouwbaar
 
 # to
 
-en Number
-to Aantal
+en Vehicle number
+to Voertuignummer
 
 # to
 
@@ -19305,6 +20902,11 @@ to Per voertuig
 
 en This year, on average for one vehicle
 to Dit jaar, gemiddeld per voertuig
+
+# to
+
+en Last year
+to Vorig jaar
 
 # to
 
@@ -19518,7 +21120,7 @@ to Snelheid
 
 # to
 
-en What it does
+en Status
 to Status
 
 # to
@@ -19640,11 +21242,6 @@ to {1} starten
 
 en They drive already.
 to Ze zijn al gestart.
-
-# to
-
-en Stop
-to Stoppen
 
 # to
 
@@ -20433,11 +22030,6 @@ to Je kunt het nu kopen
 
 # to
 
-en Close
-to Sluiten
-
-# to
-
 en No, thank you
 to Nee, bedankt
 
@@ -20556,6 +22148,51 @@ to Deze afbeelding heeft maar één grijstint, dus er zouden geen heuvels zijn.
 en Land {1}
 to Land {1}
 
+# to
+
+en First choose a picture.
+to Kies eerst een afbeelding.
+
+# to
+
+en This text is too long for a list of towns.
+to Deze tekst is te lang voor een stedenlijst.
+
+# to
+
+en A map can have 2,000 towns at most.
+to Een kaart kan maximaal 2.000 steden hebben.
+
+# to
+
+en Line {1} cannot be read. Write for each town: name, percent from the left, percent from the top, people.
+to Regel {1} is onleesbaar. Schrijf per stad: naam, procent vanaf links, procent vanaf boven, inwoners.
+
+# to
+
+en The size of the picture is too small.
+to De afbeelding is te klein.
+
+# to
+
+en There are no towns in this text.
+to Er staan geen steden in deze tekst.
+
+# to
+
+en The names must be saved as UTF-8.
+to De namen moeten als UTF-8 zijn opgeslagen.
+
+# to
+
+en {1} lies outside the picture.
+to {1} ligt buiten de afbeelding.
+
+# to
+
+en {1} needs at least 20 people.
+to {1} heeft minstens 20 inwoners nodig.
+
 # Ui help
 
 en Your first bus line
@@ -20619,7 +22256,7 @@ to rood, wachten, vast, passeerspoor, inhaalspoor, stoplicht
 # to
 
 en How far they reach, and what makes them good
-to Hoe ver ze reiken, en wat ze goed maakt
+to Hun bereik, en hoe je ze verbetert
 
 # to
 
@@ -21015,11 +22652,6 @@ to Een station bedient de huizen en industrieën eromheen. Tijdens het bouwen zi
 
 en More comes to a station where vehicles stop often, are fast and are not old.
 to Er komt meer naar een station waar voertuigen vaak stoppen, snel zijn en niet oud.
-
-# to
-
-en Join
-to Voeg samen
 
 # to
 
@@ -21563,11 +23195,6 @@ to Houd de rechtermuisknop ingedrukt om de camera te draaien, en de middelste om
 
 # to
 
-en Search
-to Zoeken
-
-# to
-
 en The wheel goes nearer or farther, to the point under the mouse.
 to Met het muiswiel zoom je in en uit op het punt onder de muis.
 
@@ -21713,11 +23340,6 @@ to De hele lijst, waar je toetsen kunt aanpassen
 
 # to
 
-en Here
-to Hier
-
-# to
-
 en a word
 to een zoekwoord
 
@@ -21725,6 +23347,16 @@ to een zoekwoord
 
 en No page has these letters. Try another word.
 to Geen pagina gevonden. Probeer een ander woord.
+
+# to
+
+en Lesson
+to Les
+
+# to
+
+en Learn it by doing it, in a world of its own
+to Leer het stap voor stap, in een aparte oefenwereld
 
 # to
 
@@ -22163,11 +23795,6 @@ to Maanbessenbos
 
 # to
 
-en Needs
-to Heeft nodig
-
-# to
-
 en Iron ore, coal
 to IJzererts, kolen
 
@@ -22589,11 +24216,6 @@ to Pech sindsdien
 
 # to
 
-en On its way
-to Onderweg
-
-# to
-
 en Mass
 to Massa
 
@@ -22776,6 +24398,11 @@ to Wil landen sinds
 
 en Waits on the ground since
 to Wacht op de grond sinds
+
+# to
+
+en Number
+to Aantal
 
 # to
 
@@ -23409,11 +25036,6 @@ to Struik
 
 # to
 
-en Willow
-to Wilg
-
-# to
-
 en Spruce
 to Spar
 
@@ -23545,7 +25167,7 @@ to Af
 # to
 
 en How far it is
-to Hoe ver het is
+to Afstand
 
 # to
 
@@ -23780,7 +25402,7 @@ to Kies iets
 # to
 
 en How long each part of the game takes
-to Hoe lang elk deel van het spel duurt
+to Rekentijd per onderdeel van het spel
 
 # to
 
@@ -23835,7 +25457,7 @@ to Zet al deze namen en waarden op het klembord
 # to
 
 en How long everything takes
-to Hoe lang alles duurt
+to Rekentijd per onderdeel
 
 # to
 
@@ -24744,11 +26366,6 @@ to Snel opgeslagen spel laden
 
 # to
 
-en Music
-to Muziek
-
-# to
-
 en Music player
 to Muziekspeler
 
@@ -25544,13 +27161,58 @@ to Een flauw aflopend zandstrand
 
 # to
 
-en Size
-to Grootte
+en Ground
+to Ondergrond
+
+# to
+
+en Paint desert, rocks or green land
+to Maak er woestijn, rotsgrond of groen land van
+
+# to
+
+en Only possible in Creative.
+to Alleen in de creatieve modus.
+
+# to
+
+en What to paint
+to Welke ondergrond?
+
+# to
+
+en Rocks
+to Rotsgrond
+
+# to
+
+en Rainforest
+to Regenwoud
+
+# to
+
+en Green land
+to Groen land
+
+# to
+
+en As the map was
+to Zoals oorspronkelijk
 
 # to
 
 en How wide the brush is. Ctrl and the wheel do the same
 to Breedte van de kwast. Ook met Ctrl + muiswiel
+
+# to
+
+en Keep the button down and move.
+to Houd de muisknop ingedrukt en sleep.
+
+# to
+
+en Trees go where you paint desert or rocks. In the south a town in the desert needs water and food to grow.
+to Op woestijn en rotsgrond verdwijnen de bomen. In het zuiden heeft een woestijnstad water en voedsel nodig om te groeien.
 
 # to
 
@@ -25586,6 +27248,36 @@ to Houd de muisknop ingedrukt en sleep langs de waterkant.
 
 en Moving earth costs more, the higher or deeper you go.
 to Hoe hoger of dieper je gaat, hoe duurder het grondwerk.
+
+# to
+
+en a little deeper, and
+to iets dieper, en
+
+# to
+
+en {1} m deeper, and
+to {1} m dieper, en
+
+# to
+
+en {1}the water would run away over the land. The ground stays as it is then
+to {1}het water zou over het land weglopen. De grond blijft dan zoals die is
+
+# to
+
+en {1}water runs in, also over {2} hectares beside it
+to {1}er stroomt water in, ook over {2} hectare ernaast
+
+# to
+
+en {1}water runs in
+to {1}er stroomt water in
+
+# to
+
+en Paint the ground
+to Ondergrond veranderen
 
 # to
 
@@ -25909,8 +27601,33 @@ to Een bordje op deze plek
 
 # to
 
+en Deepen
+to Uitdiepen
+
+# to
+
+en Make a river wider and deeper, for ships
+to Maak een rivier breder en dieper, voor schepen
+
+# to
+
+en New river
+to Nieuwe rivier
+
+# to
+
+en Draw a river where there is none
+to Teken een nieuwe rivier
+
+# to
+
 en Width
 to Breedte
+
+# to
+
+en How wide the river becomes. It begins as a small stream
+to Breedte van de rivier. Hij begint als een beekje
 
 # to
 
@@ -25929,6 +27646,16 @@ to Nieuwe diepte. Grote schepen hebben dieper water nodig
 
 # to
 
+en Pull from the spring to the sea, a lake or another river.
+to Sleep van de bron naar zee, een meer of een andere rivier.
+
+# to
+
+en The river finds its own way through the valleys.
+to De rivier zoekt zelf zijn weg door de dalen.
+
+# to
+
 en Pull along a river, from one place to another.
 to Sleep langs een rivier, van de ene plek naar de andere.
 
@@ -25939,8 +27666,33 @@ to Daarna kunnen er grotere schepen door. De bruggen worden niet hoger.
 
 # to
 
+en A new river
+to Een nieuwe rivier
+
+# to
+
+en Deepen a river
+to Rivier uitdiepen
+
+# to
+
 en Pull along a river.
 to Sleep langs een rivier.
+
+# to
+
+en A river of {1}
+to Een rivier van {1}
+
+# to
+
+en A river of {1} of river
+to Een rivier van {1}
+
+# to
+
+en Deepen {1}
+to {1} uitdiepen
 
 # to
 
@@ -26046,6 +27798,156 @@ to Zet losse objecten in het landschap
 
 en Place a building of a chosen kind, in Creative
 to Plaats een gebouw naar keuze (creatieve modus)
+
+# Ui lessons
+
+en Lessons
+to Lessen
+
+# to
+
+en Two stops, a depot and a bus. This is the easiest beginning.
+to Twee haltes, een depot en een bus. De makkelijkste manier om te beginnen.
+
+# to
+
+en Bring people from one end of this town to the other, and earn money with it. Click on Roads.
+to Breng mensen van de ene kant van deze stad naar de andere, en verdien er geld mee. Klik op Wegen.
+
+# to
+
+en Well done, your first bus line earns money. Longer ways pay more, and a stop where buses come often gets more people.
+to Goed gedaan, je eerste buslijn verdient geld. Langere ritten leveren meer op, en een halte waar vaak een bus komt, trekt meer reizigers.
+
+# to
+
+en Your first freight
+to Je eerste vracht
+
+# to
+
+en A road from a farm to a mill, and a truck that brings the grain.
+to Een weg van een boerderij naar een meelfabriek, en een vrachtwagen voor het graan.
+
+# to
+
+en This farm grows grain, and the mill behind the town needs it. A truck can bring it there. Click on Roads.
+to Deze boerderij verbouwt graan, en de meelfabriek achter de stad heeft dat nodig. Een vrachtwagen kan het brengen. Klik op Wegen.
+
+# to
+
+en Well done, your truck earns money. The mill makes food of the grain. Bring that to a town, and it pays once more.
+to Goed gedaan, je vrachtwagen verdient geld. De meelfabriek maakt voedsel van het graan. Breng dat naar een stad, en je verdient er nog een keer aan.
+
+# to
+
+en A track with two stations, and a train with an engine and wagons.
+to Een spoor met twee stations, en een trein met een locomotief en wagons.
+
+# to
+
+en This farm grows grain, and the mill behind the town needs it. A train brings more of it than many trucks. Click on Railway.
+to Deze boerderij verbouwt graan, en de meelfabriek achter de stad heeft dat nodig. Eén trein vervoert meer dan een hele rij vrachtwagens. Klik op Spoorlijn.
+
+# to
+
+en Well done, your railway earns money. When there is more grain than one train can take, it needs a second one. The lesson about signals shows how.
+to Goed gedaan, je spoorlijn verdient geld. Is er meer graan dan één trein aankan, zet dan een tweede in. In de les over seinen leer je hoe.
+
+# to
+
+en Two trains on one track
+to Twee treinen op één spoor
+
+# to
+
+en The second train never gets out of the depot. Give it a place to pass, and signals.
+to De tweede trein komt het depot niet uit. Bouw een passeerspoor en plaats seinen.
+
+# to
+
+en One train drives here. A second one waits in the depot until the whole track is free, and that is never. They need a place to pass. Click on Railway.
+to Hier rijdt één trein. Een tweede wacht in het depot tot het hele spoor vrij is, en dat gebeurt nooit. Ze moeten elkaar kunnen passeren. Klik op Spoorlijn.
+
+# to
+
+en Well done, the trains passed each other, and both earn money. With more places to pass, more trains can use the same track.
+to Goed gedaan, de treinen zijn elkaar gepasseerd en verdienen allebei geld. Met meer passeersporen kunnen er meer treinen op hetzelfde spoor rijden.
+
+# to
+
+en Your first ship
+to Je eerste schip
+
+# to
+
+en Two docks, a shipyard and a ship. The water needs no road.
+to Twee aanlegplaatsen, een scheepswerf en een schip. Een weg is niet nodig.
+
+# to
+
+en Ships carry much and need no road, only a dock on each side. Click on Water.
+to Schepen vervoeren veel en hebben geen weg nodig, alleen een aanlegplaats aan elke kant. Klik op Water.
+
+# to
+
+en Well done, your ship is on its way. People only come to a dock after a ship was there, so the first money takes a while. The buttons beside the date let the time go faster.
+to Goed gedaan, je schip is onderweg. Reizigers komen pas naar een aanlegplaats als er een schip is geweest, dus je eerste inkomsten laten even op zich wachten. Met de knoppen naast de datum versnel je het spel.
+
+# to
+
+en Your first aircraft
+to Je eerste vliegtuig
+
+# to
+
+en Two airports and an aircraft that flies between them.
+to Twee vliegvelden, en een vliegtuig dat ertussen vliegt.
+
+# to
+
+en Aircraft are fast and dear. They earn most with many people and long ways. Click on Air.
+to Vliegtuigen zijn snel en duur. Ze verdienen het meest met veel reizigers en lange afstanden. Klik op Lucht.
+
+# to
+
+en Well done, your aircraft is on its way. The first flights are nearly empty, because people only come to an airport after an aircraft was there. The buttons beside the date let the time go faster.
+to Goed gedaan, je vliegtuig is onderweg. De eerste vluchten zijn bijna leeg, want reizigers komen pas naar een vliegveld als er een vliegtuig is geweest. Met de knoppen naast de datum versnel je het spel.
+
+# to
+
+en No trains are sold in this year.
+to Dit jaar zijn er geen treinen te koop.
+
+# to
+
+en In a world of its own
+to In een aparte oefenwereld
+
+# to
+
+en Leave this game? It is saved first.
+to Dit spel verlaten? Het wordt eerst opgeslagen.
+
+# to
+
+en Leave this game? It goes on without you.
+to Dit spel verlaten? Het gaat zonder jou verder.
+
+# to
+
+en Learn by doing: a light shows each step. A lesson has a world of its own, with as much money as you need.
+to Leer al doende: bij elke stap licht op waar je moet klikken. Elke les heeft een eigen oefenwereld, met genoeg geld.
+
+# to
+
+en You have finished this lesson
+to Deze les heb je afgerond
+
+# to
+
+en Begin this lesson
+to Les starten
 
 # Ui likes
 
@@ -26874,6 +28776,11 @@ to Gemeentegrenzen, en je reputatie per stad
 
 # to
 
+en Coverage
+to Bereik
+
+# to
+
 en Which houses can reach a stop
 to Welke huizen binnen bereik van een halte liggen
 
@@ -26891,6 +28798,11 @@ to Waar voertuigen vertraging oplopen
 
 en How much of their products is taken away
 to Hoeveel van de productie wordt opgehaald
+
+# to
+
+en Transport flows
+to Vervoersstromen
 
 # to
 
@@ -27653,7 +29565,7 @@ to Resterende levensduur in jaren
 # to
 
 en Whether a service is due
-to Of onderhoud nodig is
+to Onderhoud nodig
 
 # to
 
@@ -28531,6 +30443,11 @@ to Het is groter dan een kilometer. Eén eenheid in het model is één meter.
 
 # to
 
+en It has wheels only.
+to Het heeft alleen wielen.
+
+# to
+
 en Its sound must have one or two channels, from 8,000 to 96,000 points in a second, and last at most a minute.
 to Het geluid moet een of twee kanalen hebben, van 8.000 tot 96.000 punten per seconde, en maximaal een minuut duren.
 
@@ -28983,6 +30900,21 @@ to Er staat nog geen geschikt bestand in de map
 
 en Click on the map, or choose:
 to Klik op de kaart, of kies:
+
+# to
+
+en Look there
+to Toon de plek
+
+# to
+
+en All lessons
+to Alle lessen
+
+# to
+
+en End this lesson. You can go on playing here
+to Les beëindigen. Je kunt hier gewoon verder spelen
 
 # to
 
@@ -29847,11 +31779,6 @@ to Strijkt oneffenheden glad
 
 # to
 
-en Keep the button down and move.
-to Houd de muisknop ingedrukt en sleep.
-
-# to
-
 en Point at {1}.
 to Wijs {1} aan.
 
@@ -29982,11 +31909,6 @@ to Chatten met anderen
 
 # to
 
-en Rules
-to Spelregels
-
-# to
-
 en How this game is played together
 to Regels voor samen spelen
 
@@ -29994,11 +31916,6 @@ to Regels voor samen spelen
 
 en Not on this computer
 to Niet op deze computer
-
-# to
-
-en {1}, version {2}
-to {1}, versie {2}
 
 # to
 
@@ -30019,11 +31936,6 @@ to {1} bestand ({2}) van deze host downloaden? Doe dit alleen als je de host ver
 
 en Get {1} files ({2}) from this host? Only do this with a host that you trust.
 to {1} bestanden ({2}) van deze host downloaden? Doe dit alleen als je de host vertrouwt.
-
-# to
-
-en Get them, {1}
-to Downloaden, {1}
 
 # to
 
@@ -31443,11 +33355,6 @@ to Het maximum van de instelling hieronder is bereikt.
 
 # to
 
-en Story
-to Verhaal
-
-# to
-
 en Written rivals
 to Zelfgemaakte concurrenten
 
@@ -31585,6 +33492,66 @@ to Een gebouw naar keuze, langs een straat
 
 en First choose All free.
 to Zet eerst Alles gratis aan.
+
+# to
+
+en Make the world
+to Wereld bewerken
+
+# to
+
+en Draw a river from its spring to the sea, a lake or another river
+to Teken een rivier van de bron naar zee, een meer of een andere rivier
+
+# to
+
+en Paint ground
+to Ondergrond
+
+# to
+
+en Desert, rocks or green land
+to Woestijn, rotsgrond of groen land
+
+# to
+
+en How many new towns
+to Hoeveel nieuwe steden?
+
+# to
+
+en How many new industries
+to Hoeveel nieuwe industrieën?
+
+# to
+
+en More towns
+to Steden toevoegen
+
+# to
+
+en More industries
+to Industrieën toevoegen
+
+# to
+
+en Put new towns of all sizes at good places, everywhere on the map
+to Verspreid nieuwe steden van elke grootte over de kaart
+
+# to
+
+en Put new industries everywhere on the map, those that are missed most first
+to Verspreid nieuwe industrieën over de kaart, eerst de soorten die het meest ontbreken
+
+# to
+
+en The new towns are there. Undo takes them away.
+to De nieuwe steden staan er. Je kunt dit ongedaan maken.
+
+# to
+
+en The new industries are there. Undo takes them away.
+to De nieuwe industrieën staan er. Je kunt dit ongedaan maken.
 
 # to
 
@@ -31794,7 +33761,7 @@ to {1} x {2} km
 # to
 
 en {1}, with {2} people
-to {1}, met {2} mensen
+to {1}, met {2} inwoners
 
 # to
 
@@ -31940,11 +33907,6 @@ to Via een knop
 
 en The title of the scenario
 to De titel van het scenario
-
-# to
-
-en Made by
-to Maker
 
 # to
 
@@ -32589,7 +34551,7 @@ to Water stroomt laag land in als je de oever afgraaft.
 # to
 
 en What new rivals build.
-to Wat nieuwe concurrenten bouwen.
+to Voor nieuwe concurrenten.
 
 # to
 
@@ -32609,7 +34571,7 @@ to Zuid
 # to
 
 en Toy world
-to Speelgoedwereld
+to Speelgoed
 
 # to
 
@@ -32769,7 +34731,7 @@ to Stratenplan van steden
 # to
 
 en The pattern in which new streets are laid.
-to Patroon waarin nieuwe straten worden aangelegd.
+to Stratenpatroon van nieuwe wijken.
 
 # to
 
@@ -32895,6 +34857,11 @@ to Geen instelling gevonden.
 
 en Setting
 to Instelling
+
+# to
+
+en What it does
+to Uitleg
 
 # to
 
@@ -34074,6 +36041,316 @@ to Zoek op naam
 
 # Ui start
 
+en Green valleys
+to Groene dalen
+
+# to
+
+en Hills, rivers and a coast. Names from England
+to Heuvels, rivieren en een kust. Engelse plaatsnamen
+
+# to
+
+en Low country
+to Laagland
+
+# to
+
+en Flat, with much water and many towns. Names from the Netherlands
+to Vlak, met veel water en veel steden. Nederlandse plaatsnamen
+
+# to
+
+en River land
+to Rivierenland
+
+# to
+
+en Long rivers for ships between gentle hills. Names from France
+to Lange rivieren voor schepen tussen glooiende heuvels. Franse plaatsnamen
+
+# to
+
+en High valleys
+to Hooggebergte
+
+# to
+
+en Tall mountains and no sea: railways need tunnels. Names from Austria
+to Hoge bergen en geen zee: spoorlijnen hebben tunnels nodig. Oostenrijkse plaatsnamen
+
+# to
+
+en Fjords
+to Fjorden
+
+# to
+
+en Deep water between snowy mountains. Names from Norway
+to Diep water tussen besneeuwde bergen. Noorse plaatsnamen
+
+# to
+
+en Northern lakes
+to Merengebied
+
+# to
+
+en Flat snowy woods, full of lakes. Names from Finland
+to Vlakke, besneeuwde bossen vol meren. Finse plaatsnamen
+
+# to
+
+en Dry coast
+to Droge kust
+
+# to
+
+en Half of it is desert, with towns at the sea. Names from Spain
+to Voor de helft woestijn, met steden aan zee. Spaanse plaatsnamen
+
+# to
+
+en Great plains
+to Grote vlakte
+
+# to
+
+en Wide and flat, with towns in groups: for long and fast lines. Names from America
+to Weids en vlak, met steden in groepen: voor lange, snelle lijnen. Amerikaanse plaatsnamen
+
+# to
+
+en More sea than land: for ships and aircraft. Names from Indonesia
+to Meer zee dan land: voor schepen en vliegtuigen. Indonesische plaatsnamen
+
+# to
+
+en Sweets, toys and colours. Names that we made up
+to Snoep, speelgoed en kleur. Verzonnen plaatsnamen
+
+# to
+
+en This is not the text of a world, or a part of it is missing.
+to Dit is geen geldige wereldcode, of er ontbreekt een deel.
+
+# to
+
+en This world comes from a newer version of Riverfold.
+to Deze wereld komt uit een nieuwere versie van Riverfold.
+
+# to
+
+en This world needs an add-on or a version of Riverfold that is not here.
+to Deze wereld heeft een add-on of een versie van Riverfold nodig die je niet hebt.
+
+# to
+
+en England
+to Engeland
+
+# to
+
+en Scotland
+to Schotland
+
+# to
+
+en Wales
+to Wales
+
+# to
+
+en Ireland
+to Ierland
+
+# to
+
+en Netherlands
+to Nederland
+
+# to
+
+en Belgium
+to België
+
+# to
+
+en Germany
+to Duitsland
+
+# to
+
+en Austria
+to Oostenrijk
+
+# to
+
+en Switzerland
+to Zwitserland
+
+# to
+
+en France
+to Frankrijk
+
+# to
+
+en Spain
+to Spanje
+
+# to
+
+en Catalonia
+to Catalonië
+
+# to
+
+en Portugal
+to Portugal
+
+# to
+
+en Italy
+to Italië
+
+# to
+
+en Norway
+to Noorwegen
+
+# to
+
+en Sweden
+to Zweden
+
+# to
+
+en Denmark
+to Denemarken
+
+# to
+
+en Finland
+to Finland
+
+# to
+
+en Poland
+to Polen
+
+# to
+
+en Czechia
+to Tsjechië
+
+# to
+
+en Slovakia
+to Slowakije
+
+# to
+
+en Hungary
+to Hongarije
+
+# to
+
+en Romania
+to Roemenië
+
+# to
+
+en Turkey
+to Turkije
+
+# to
+
+en United States
+to Verenigde Staten
+
+# to
+
+en Latin America
+to Latijns-Amerika
+
+# to
+
+en Brazil
+to Brazilië
+
+# to
+
+en Australia
+to Australië
+
+# to
+
+en Japan
+to Japan
+
+# to
+
+en Indonesia
+to Indonesië
+
+# to
+
+en Invented
+to Verzonnen
+
+# to
+
+en English, made up
+to Engels, verzonnen
+
+# to
+
+en Dutch, made up
+to Nederlands, verzonnen
+
+# to
+
+en German, made up
+to Duits, verzonnen
+
+# to
+
+en French, made up
+to Frans, verzonnen
+
+# to
+
+en Nordic, made up
+to Scandinavisch, verzonnen
+
+# to
+
+en Spanish, made up
+to Spaans, verzonnen
+
+# to
+
+en From an add-on
+to Van een add-on
+
+# to
+
+en Your own
+to Aangepast
+
+# to
+
+en Ready-made land
+to Landschap
+
+# to
+
+en All of the land and its names at once. What you choose below it changes that.
+to Kiest het hele landschap met plaatsnamen in één keer. Daaronder kun je het aanpassen.
+
+# to
+
 en From west to east
 to Breedte (west-oost)
 
@@ -34264,6 +36541,36 @@ to Aantal bij het begin.
 
 # to
 
+en Towns, exactly
+to Exact aantal steden
+
+# to
+
+en As far as there is room. 0: the choice above.
+to Zolang er ruimte is. 0: de keuze hierboven geldt.
+
+# to
+
+en Towns lie
+to Spreiding
+
+# to
+
+en In groups, first lines are short.
+to In groepen zijn je eerste lijnen kort.
+
+# to
+
+en Everywhere
+to Overal
+
+# to
+
+en In groups
+to In groepen
+
+# to
+
 en Large towns
 to Grote steden
 
@@ -34284,38 +36591,13 @@ to Plaatsnamen
 
 # to
 
-en In which language towns have their names.
-to Taal van de plaatsnamen.
+en The country that they come from.
+to Uit welk land de plaatsnamen komen.
 
 # to
 
-en Dutch
-to Nederlands
-
-# to
-
-en German
-to Duits
-
-# to
-
-en French
-to Frans
-
-# to
-
-en Nordic
-to Scandinavisch
-
-# to
-
-en Spanish
-to Spaans
-
-# to
-
-en Invented
-to Verzonnen
+en Industries, exactly
+to Exact aantal industrieën
 
 # to
 
@@ -34359,8 +36641,98 @@ to De afbeelding bepaalt dit.
 
 # to
 
-en From an add-on
-to Van een add-on
+en Choose a land
+to Kies een landschap
+
+# to
+
+en Make it your own
+to Pas het aan
+
+# to
+
+en {1}% of the map
+to {1}% van de kaart
+
+# to
+
+en No sea
+to Geen zee
+
+# to
+
+en About how much of the map is sea
+to Hoeveel van de kaart ongeveer zee is
+
+# to
+
+en How high the land is
+to Hoe hoog het landschap is
+
+# to
+
+en How many there are in the beginning
+to Aantal bij de start
+
+# to
+
+en In groups the next town is near, with open land between the groups
+to In groepen ligt de volgende stad dichtbij, met open land tussen de groepen
+
+# to
+
+en Woods
+to Bossen
+
+# to
+
+en Woods, and trees between the fields
+to Bossen, en bomen tussen de akkers
+
+# to
+
+en {1} by {2} km
+to {1} bij {2} km
+
+# to
+
+en From west to east, and from south to north
+to Van west naar oost, en van zuid naar noord
+
+# to
+
+en Toys
+to Speelgoed
+
+# to
+
+en Spring
+to Lente
+
+# to
+
+en Fields and woods, with a little snow in winter
+to Akkers en bossen, met wat sneeuw in de winter
+
+# to
+
+en Snow on the hills, and other industries
+to Sneeuw op de heuvels, en andere industrieën
+
+# to
+
+en Desert and rainforest, and other industries
+to Woestijn en regenwoud, en andere industrieën
+
+# to
+
+en A land of toys, with sweets to carry
+to Een speelgoedwereld, met snoep als lading
+
+# to
+
+en The country that towns have their names from
+to Uit welk land de plaatsnamen komen
 
 # to
 
@@ -34369,48 +36741,98 @@ to Nieuw spel
 
 # to
 
-en Drawing the land.
-to Het landschap wordt getekend.
+en Your world
+to Jouw wereld
 
 # to
 
-en {1} town with {2} person, {3} place for an industry. {4} is water. The highest point lies at {5} m.
-to {1} stad met {2} mens, {3} plek voor een industrie. {4} is water. Het hoogste punt ligt op {5} m.
+en Nature
+to Natuur
 
 # to
 
-en {1} town with {2} person, {3} places for industries. {4} is water. The highest point lies at {5} m.
-to {1} stad met {2} mens, {3} plekken voor industrieën. {4} is water. Het hoogste punt ligt op {5} m.
+en Towns and industries
+to Steden en industrieën
 
 # to
 
-en {1} town with {2} people, {3} place for an industry. {4} is water. The highest point lies at {5} m.
-to {1} stad met {2} mensen, {3} plek voor een industrie. {4} is water. Het hoogste punt ligt op {5} m.
+en Game and rivals
+to Spel en concurrenten
 
 # to
 
-en {1} town with {2} people, {3} places for industries. {4} is water. The highest point lies at {5} m.
-to {1} stad met {2} mensen, {3} plekken voor industrieën. {4} is water. Het hoogste punt ligt op {5} m.
+en What matters most
+to De belangrijkste keuzes
 
 # to
 
-en {1} towns with {2} person, {3} place for an industry. {4} is water. The highest point lies at {5} m.
-to {1} steden met {2} mens, {3} plek voor een industrie. {4} is water. Het hoogste punt ligt op {5} m.
+en Size, hills and climate
+to Grootte, heuvels en klimaat
 
 # to
 
-en {1} towns with {2} person, {3} places for industries. {4} is water. The highest point lies at {5} m.
-to {1} steden met {2} mens, {3} plekken voor industrieën. {4} is water. Het hoogste punt ligt op {5} m.
+en Sea, rivers, lakes and woods
+to Zee, rivieren, meren en bossen
 
 # to
 
-en {1} towns with {2} people, {3} place for an industry. {4} is water. The highest point lies at {5} m.
-to {1} steden met {2} mensen, {3} plek voor een industrie. {4} is water. Het hoogste punt ligt op {5} m.
+en How many there are, and how towns grow
+to Aantallen, en hoe steden groeien
 
 # to
 
-en {1} towns with {2} people, {3} places for industries. {4} is water. The highest point lies at {5} m.
-to {1} steden met {2} mensen, {3} plekken voor industrieën. {4} is water. Het hoogste punt ligt op {5} m.
+en Years, money, and companies of the computer
+to Jaren, geld en concurrenten
+
+# to
+
+en In the beginning. They grow with good transport
+to Bij de start. Met goed vervoer groeien ze
+
+# to
+
+en In the beginning
+to Bij de start
+
+# to
+
+en To the next larger town
+to Afstand tussen steden
+
+# to
+
+en There are no two
+to Maar één stad
+
+# to
+
+en For half of the towns with more than 800 people. Near ones make the first line easy and cheap
+to Voor de helft van de steden met meer dan 800 inwoners. Liggen ze dichtbij, dan is je eerste lijn makkelijk en goedkoop
+
+# to
+
+en Highest point
+to Hoogste punt
+
+# to
+
+en {1} m, and {2} is water
+to {1} m, en {2} is water
+
+# to
+
+en Ground that is high is often steep
+to Hoog land is vaak steil
+
+# to
+
+en {1} town of your list cannot be there, because of water, the edge or another town: {2}.
+to {1} stad uit je lijst past er niet, door water, de rand of een andere stad: {2}.
+
+# to
+
+en {1} towns of your list cannot be there, because of water, the edge or another town: {2}.
+to {1} steden uit je lijst passen er niet, door water, de rand of een andere stad: {2}.
 
 # to
 
@@ -34454,6 +36876,31 @@ to Voer het nummer van een bekende wereld in
 
 # to
 
+en Copy a short text for a friend. With it they get this same land, and choose their own rules
+to Kopieer een wereldcode voor een vriend. Die krijgt hetzelfde landschap, en kiest zelf de spelregels
+
+# to
+
+en A picture does not fit in so short a text.
+to Een hoogtekaart past niet in een wereldcode.
+
+# to
+
+en Paste the text of a world that a friend shared
+to Plak de wereldcode van een vriend
+
+# to
+
+en From a friend
+to Wereldcode
+
+# to
+
+en Make the land that a friend shared with you as a text
+to Maak het landschap dat een vriend met je heeft gedeeld
+
+# to
+
 en All rules
 to Alle spelregels
 
@@ -34494,6 +36941,41 @@ to Het spel maakt het landschap weer zelf
 
 # to
 
+en Choose a text with a town on each line: name, percent from the left, percent from the top, people
+to Kies een tekstbestand met op elke regel een stad: naam, procent vanaf links, procent vanaf boven, inwoners
+
+# to
+
+en Real towns
+to Echte steden
+
+# to
+
+en Other towns
+to Andere steden
+
+# to
+
+en Put towns at their real places in the picture, from a list that you wrote
+to Zet steden op hun echte plek op de hoogtekaart, met je eigen lijst
+
+# to
+
+en First choose a picture of heights.
+to Kies eerst een hoogtekaart.
+
+# to
+
+en Without the list
+to Zonder lijst
+
+# to
+
+en The game chooses the towns again
+to Het spel kiest de steden weer zelf
+
+# to
+
 en A good railway earns its price back in about 3 to 5 years
 to Een goede spoorlijn verdient de prijs in ongeveer 3 tot 5 jaar terug
 
@@ -34514,6 +36996,16 @@ to Alles kost drie keer zoveel. Elke lijn moet je goed plannen
 
 # to
 
+en Pace of building
+to Opbouwtempo
+
+# to
+
+en What industries take
+to Werking van industrieën
+
+# to
+
 en Take everything
 to Alles aannemen
 
@@ -34526,41 +37018,6 @@ to Moeilijker: een fabriek heeft alle grondstoffen tegelijk nodig, en neemt niet
 
 en A works always takes and pays what you bring, and makes something of each supply by itself
 to Een fabriek neemt alles aan en betaalt altijd. Elke grondstof levert apart iets op
-
-# to
-
-en Nature
-to Natuur
-
-# to
-
-en Towns and industries
-to Steden en industrieën
-
-# to
-
-en Game and rivals
-to Spel en concurrenten
-
-# to
-
-en Size, land and climate
-to Grootte, land en klimaat
-
-# to
-
-en Sea, rivers, lakes and woods
-to Zee, rivieren, meren en bossen
-
-# to
-
-en How many there are, and how towns grow
-to Aantallen, en hoe steden groeien
-
-# to
-
-en Years, money, and companies of the computer
-to Jaren, geld en concurrenten
 
 # to
 
@@ -34766,11 +37223,6 @@ to Jouw voertuigen die hier stoppen
 
 en Name of the station
 to Naam van het station
-
-# to
-
-en Rename
-to Naam wijzigen
 
 # to
 
@@ -35224,11 +37676,6 @@ to Niet nodig om te winnen
 
 # to
 
-en Too late
-to Te laat
-
-# to
-
 en {1} there, {2} back
 to {1} heen, {2} terug
 
@@ -35571,6 +38018,36 @@ to Reden
 
 en So many times the normal rate
 to Aantal keer het normale tarief
+
+# to
+
+en Begins in
+to Beginjaar
+
+# to
+
+en Difficulty
+to Moeilijkheid
+
+# to
+
+en Begin this scenario
+to Scenario starten
+
+# to
+
+en Your own, and those from others
+to Van jezelf en van anderen
+
+# to
+
+en None yet. In a game, Goals has an editor that makes a scenario of it.
+to Nog geen scenario's. In een spel kun je er een maken met de editor, onder Doelen.
+
+# to
+
+en It opens as it was made. Your game gets a name of its own when you save it
+to Het scenario zelf blijft ongewijzigd. Je spel krijgt een eigen naam zodra je het opslaat
 
 # Ui ticker
 
@@ -36160,11 +38637,6 @@ to De gemeenteraad van {1} wil eerst een betere naam van je. Die van jou is {2}.
 
 # to
 
-en Only possible in Creative.
-to Alleen in de creatieve modus.
-
-# to
-
 en Found a town
 to Nieuwe stad stichten
 
@@ -36660,6 +39132,11 @@ to Banen
 
 # to
 
+en Passengers
+to Reizigers
+
+# to
+
 en After the first month there is something to see here.
 to Na de eerste maand is hier iets te zien.
 
@@ -36912,6 +39389,11 @@ to De camera rijdt mee
 
 en See the world as its driver does
 to Kijk mee vanuit de cabine
+
+# to
+
+en Camera window
+to Cameravenster
 
 # to
 
@@ -37577,11 +40059,6 @@ to Jouw voertuigen met dit punt in hun opdrachten
 en Name of this {1}
 to Naam van deze {1}
 when 1 n Naam van dit {1}
-
-# to
-
-en Take {1} away?
-to {1} verwijderen?
 
 # to
 
@@ -38263,6 +40740,26 @@ to Meerijden
 en My own way
 to Mijn eigen weg
 
+# to
+
+en It did not arrive whole.
+to Het is niet compleet aangekomen.
+
+# to
+
+en There is no connection.
+to Geen verbinding.
+
+# to
+
+en It is not there now.
+to Het is nu niet beschikbaar.
+
+# to
+
+en The address is not safe.
+to Het adres is niet veilig.
+
 # Game RvKeys
 
 en Click on a vehicle first
@@ -38620,13 +41117,18 @@ to Muziek in Riverfold
 
 # to
 
-en Letters: Nunito by The Nunito Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts/nunito
-to Letters: Nunito van The Nunito Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts/nunito
+en Letters: Nunito by The Nunito Project Authors and Bevan by The Bevan Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts
+to Letters: Nunito van The Nunito Project Authors en Bevan van The Bevan Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts
 
 # to
 
 en Encryption between players: Monocypher by Loup Vaillant, Michael Savage and Fabio Scotoni, in the public domain (CC0 1.0), https://monocypher.org
 to Versleuteling tussen spelers: Monocypher van Loup Vaillant, Michael Savage en Fabio Scotoni, in het publieke domein (CC0 1.0), https://monocypher.org
+
+# to
+
+en Names of towns: a selection from GeoNames, https://www.geonames.org, CC BY 4.0, https://creativecommons.org/licenses/by/4.0
+to Plaatsnamen: een selectie uit GeoNames, https://www.geonames.org, CC BY 4.0, https://creativecommons.org/licenses/by/4.0
 
 # Game RvReports
 
@@ -38652,11 +41154,6 @@ to Er is geen map voor foutrapporten
 
 en None of your vehicles is in the box
 to Geen van je voertuigen zit in het kader
-
-# to
-
-en Scenario {1}
-to Scenario {1}
 
 # to
 
@@ -39126,7 +41623,7 @@ to Afsluiten
 # to
 
 en Quit without saving
-to Afsluiten zonder opslaan
+to Stop zonder opslaan
 
 # to
 
@@ -39258,617 +41755,3 @@ to Je eigen muziek staat in de map MP3
 
 en Looking in the folder MP3...
 to Map MP3 doorzoeken...
-
-# New in version 48
-
-en Its folder leads somewhere else.
-to De map verwijst naar een andere plek.
-en It cannot be written. Perhaps the disk is full.
-to Opslaan is mislukt. Misschien is de schijf vol.
-en A map has at most {1} towns.
-to Een kaart heeft maximaal {1} steden.
-en A map has at most {1} places for industries.
-to Een kaart heeft maximaal {1} plekken voor industrieën.
-en paints the ground
-to verandert de ondergrond
-en fills the map with towns
-to vult de kaart met steden
-en fills the map with industries
-to vult de kaart met industrieën
-en A river has to end in the sea, a lake or another river. Let go there.
-to Een rivier moet uitkomen in zee, een meer of een andere rivier. Laat de muis daar los.
-en Too long. Draw the lower part first, and then the part that runs into it.
-to Te lang. Teken eerst het onderste deel, en dan het deel dat erin uitkomt.
-en A hill is in the way: the water would lie more than 30 m below the land. Begin on this side of it.
-to Er ligt een heuvel in de weg: het water zou meer dan 30 m onder het land liggen. Begin aan deze kant van de heuvel.
-en New rivers can only be drawn in Creative.
-to Nieuwe rivieren tekenen kan alleen in de creatieve modus.
-en The River Bend
-to De rivierbocht
-en A farm, a mill and one small town beside a wide river. A good place to learn the trade.
-to Een boerderij, een meelfabriek en een stadje aan een brede rivier. Een goede plek om het vak te leren.
-en Feed the mill, and bring people to Alderbend.
-to Breng graan naar de meelfabriek, en reizigers naar Alderbend.
-en Islands
-to Eilanden
-en Three islands
-to Drie eilanden
-en Three islands with a town each, and no bridge is long enough. Whoever has a ship has friends everywhere.
-to Drie eilanden met elk een stad, en geen brug is lang genoeg. Wie een schip heeft, heeft overal vrienden.
-en Connect the three islands by ship.
-to Verbind de drie eilanden met schepen.
-en Winter
-to Winter
-en The long winter
-to De lange winter
-en The stoves of the largest town go out one by one, and the coal lies in the hills.
-to In de grootste stad gaat de ene na de andere kachel uit, en de kolen liggen in de heuvels.
-en Bring coal before the second winter is over.
-to Lever kolen voordat de tweede winter voorbij is.
-en Pass
-to Bergpas
-en Over the pass
-to Over de bergpas
-en The ore lies west of the mountains and the steelworks stands east of them. Everybody says that a railway cannot cross.
-to Het erts ligt ten westen van de bergen, de staalfabriek staat ten oosten ervan. Iedereen zegt dat er geen spoorlijn overheen kan.
-en Bring iron ore through the mountains.
-to Vervoer ijzererts door de bergen.
-en Roses in the desert
-to Rozen in de woestijn
-en A town in the desert dreams of gardens. Without water and food nobody stays.
-to Een stad in de woestijn droomt van tuinen. Zonder water en voedsel blijft er niemand.
-en Make the town in the desert grow.
-to Laat de woestijnstad groeien.
-en Newcomer
-to Nieuwkomer
-en Carrier
-to Vervoerder
-en Director
-to Directeur
-en Legend
-to Legende
-en The farm has more grain than it can store, and the mill stands still. Somebody has to bring them together.
-to De boerderij heeft meer graan dan er in de schuur past, en de meelfabriek staat stil. Iemand moet ze met elkaar verbinden.
-en Build a stop for trucks at both, and a road depot between them. Then buy two or three trucks.
-to Bouw bij allebei een laadplaats, en een wegdepot ertussen. Koop daarna twee of drie vrachtwagens.
-en The mill turns
-to De meelfabriek draait
-en The miller waves from the window, white from head to foot.
-to De molenaar zwaait uit het raam, wit van top tot teen.
-en Alderbend hears of it. Its people would like to go somewhere too: a bus through the town is a good beginning.
-to In Alderbend gaat het als een lopend vuurtje. De mensen daar willen ook weleens ergens heen: een bus door de stad is een goed begin.
-en A town that travels
-to Een stad op reis
-en Nobody in Alderbend walks any more when it rains.
-to Als het regent, loopt er in Alderbend niemand meer.
-en A good start
-to Een goede start
-en You know the trade now. The whole river lies open: go on here, or try something harder.
-to Je kent het vak nu. De hele rivier ligt voor je open: speel hier verder, of probeer iets moeilijkers.
-en From {1} one can see the lights of {2} and {3}. Nobody has ever been there and back in one day.
-to Vanuit {1} zie je de lichtjes van {2} en {3}. Nog nooit is iemand in één dag heen en weer geweest.
-en Begin with one ferry between two towns: a landing in each of them, a ship depot in the water and two ships. Build close to the houses, for people do not walk far.
-to Begin met een veerdienst tussen twee steden: in elke stad een aanlegplaats, een scheepswerf in het water en twee schepen. Bouw dicht bij de huizen, want mensen lopen niet ver.
-en The first crossing
-to De eerste overtocht
-en Half of {1} stood on the quay. The other half was on board.
-to Half {1} stond op de kade. De andere helft was aan boord.
-en One town on three islands
-to Eén stad op drie eilanden
-en They share a football club now, and quarrel about its name.
-to Ze hebben nu samen één voetbalclub, en ruzie over de naam.
-en The stoves of {1} go out one by one.
-to In {1} gaat de ene na de andere kachel uit.
-en There is coal in the hills. Bring it to any power station that you like, before the second winter is over. Trucks are ready sooner than a railway.
-to In de heuvels liggen kolen. Breng ze naar een centrale naar keuze, voordat de tweede winter voorbij is. Met vrachtwagens begin je sneller dan met een spoorlijn.
-en Warm hands
-to Warme handen
-en Children skate on the pond again, and the mayor of {1} takes off a glove to shake your hand.
-to Er schaatsen weer kinderen op de vijver, en de burgemeester van {1} trekt een handschoen uit om je de hand te schudden.
-en The other towns have heard of it. They need six times as much, and have five years.
-to De andere steden hebben ervan gehoord. Ze hebben zes keer zoveel nodig, binnen vijf jaar.
-en Spring came by itself. Nobody says anything about it, and that is worse.
-to Het werd vanzelf weer lente. Niemand zegt er iets over, en dat is nog erger.
-en The end of the winter
-to Het einde van de winter
-en Everybody is warm. There will be a statue of a coal wagon.
-to Iedereen zit er warmpjes bij. Er komt een standbeeld van een kolenwagon.
-en Three engineers have looked at these mountains, and three went home.
-to Drie ingenieurs hebben deze bergen bekeken, en alle drie gingen ze weer naar huis.
-en There is one low place in the wall, and where that is not low enough there are tunnels. Choose a strong engine and keep the slopes gentle. You have eight years.
-to Er is één laag punt in de bergwand, en waar dat niet laag genoeg is, helpen tunnels. Kies een sterke locomotief en houd de hellingen flauw. Je hebt acht jaar.
-en The first ore
-to Het eerste erts
-en The steelworks is black with smoke, and everybody is happy about it.
-to De staalfabriek ziet zwart van de rook, en iedereen is er blij mee.
-en Now there is steel. Somebody will want it.
-to Nu is er staal. Daar is vast iemand blij mee.
-en Three went home
-to Drie gingen naar huis
-en And now there are four. The mountains do not mind.
-to En nu zijn het er vier. De bergen malen er niet om.
-en In {1} a glass of water costs more than a glass of wine.
-to In {1} is een glas water duurder dan een glas wijn.
-en Bring water from a spring to the water tower, and food to the town. Only then it can grow. Buses help as well: a town grows where people can travel.
-to Breng water van een bron naar de watertoren, en voedsel naar de stad. Pas dan kan de stad groeien. Ook bussen helpen: waar mensen kunnen reizen, groeit een stad.
-en The fountain
-to De fontein
-en There is water in the fountain of {1}. The oldest people say that they remember it, but nobody believes them.
-to Er staat weer water in de fontein van {1}. De oudste bewoners zeggen dat ze het nog van vroeger kennen, maar niemand gelooft ze.
-en The first market
-to De eerste markt
-en Melons, bread and a queue around the corner. Keep it coming, every month.
-to Meloenen, brood en een rij tot om de hoek. Blijf leveren, elke maand.
-en Roses
-to Rozen
-en Behind each new house is a small garden, and in each garden stands a rose. They named one after you.
-to Achter elk nieuw huis ligt een tuintje, en in elk tuintje staat een roos. Eentje is naar jou vernoemd.
-en Fill a map with 1 to 50 at a time.
-to Voeg er 1 tot 50 tegelijk toe.
-en There is no place left for another town.
-to Er is geen plek meer voor nog een stad.
-en There is no place left for another industry.
-to Er is geen plek meer voor nog een industrie.
-en {1} new town. There is no room for more.
-to {1} nieuwe stad. Voor meer is geen ruimte.
-en {1} new town.
-to {1} nieuwe stad.
-en {1} new towns. There is no room for more.
-to {1} nieuwe steden. Voor meer is geen ruimte.
-en {1} new towns.
-to {1} nieuwe steden.
-en {1} new industry. There is no room for more.
-to {1} nieuwe industrie. Voor meer is geen ruimte.
-en {1} new industry.
-to {1} nieuwe industrie.
-en {1} new industries. There is no room for more.
-to {1} nieuwe industrieën. Voor meer is geen ruimte.
-en {1} new industries.
-to {1} nieuwe industrieën.
-en The ground can only be painted in Creative.
-to De ondergrond veranderen kan alleen in de creatieve modus.
-en For the other half: {1} Or choose One way, and draw each half by itself.
-to Voor de andere helft: {1} Of kies Eenrichting, en teken elke helft apart.
-en only one half joins the road there: end it on the side of a road, and both do
-to daar sluit maar één rijbaan aan: laat hem uitkomen op de zijkant van een weg, dan sluiten ze allebei aan
-en Only one half of the highway. Otherwise both directions beside each other
-to Alleen één rijbaan van de snelweg. Anders beide richtingen naast elkaar
-en Choose it under "Add-ons" in a new game.
-to Kies dit bij "Add-ons" in een nieuw spel.
-en Scenarios
-to Scenario's
-en It stands with your saved games.
-to Het staat bij je opgeslagen spellen.
-en Choose it under "From a picture" in a new game.
-to Kies dit bij "Hoogtekaart gebruiken" in een nieuw spel.
-en It plays with your own songs.
-to Het staat bij je eigen muziek.
-en Story or rival
-to Verhaal of concurrent
-en Stories
-to Verhalen
-en Load it in a game, under "Written by players".
-to Laad dit in een spel, bij "Gemaakt door spelers".
-en {1} its key is not possible.
-to {1} ongeldige sleutel.
-en {1} a text is missing, or too long.
-to {1} een tekst ontbreekt of is te lang.
-en {1} its version is not possible.
-to {1} ongeldige versie.
-en {1} it has no files, too many, or too large ones.
-to {1} geen bestanden, te veel, of te grote.
-en {1} a file is too large.
-to {1} een bestand is te groot.
-en {1} a file stands there twice.
-to {1} een bestand komt twee keer voor.
-en {1} a file is of another kind.
-to {1} een bestand is van een ander type.
-en {1} its file must be called {2}.
-to {1} het bestand moet {2} heten.
-en {1} its addon.txt is missing.
-to {1} de addon.txt ontbreekt.
-en {1} its picture is too large.
-to {1} de afbeelding is te groot.
-en {1} it stands there twice.
-to {1} komt twee keer voor.
-en {1} the list is too long.
-to {1} de lijst is te lang.
-en {1} a line is no text.
-to {1} een regel bevat geen tekst.
-en {1} this game doesn't know such a thing.
-to {1} dit type is onbekend.
-en {1} what it needs is not clear.
-to {1} onduidelijk wat er nodig is.
-en {1} a file is not clear.
-to {1} een bestand is onduidelijk.
-en It can't be used: {1}
-to Niet te gebruiken: {1}
-en It is not complete.
-to Het is niet compleet.
-en It arrived damaged.
-to Het is beschadigd aangekomen.
-en This game can't read it.
-to Dit spel kan het niet lezen.
-en This game can't read it: {1}
-to Dit spel kan het niet lezen: {1}
-en It is another add-on than the list says.
-to Dit is een andere add-on dan in de lijst staat.
-en Its files are not those that its text names.
-to De bestanden kloppen niet met de beschrijving.
-en It is damaged.
-to Het is beschadigd.
-en It is no MP3.
-to Dit is geen MP3.
-en This game doesn't know such a thing.
-to Dit spel kent dit type niet.
-en It is not there.
-to Het is er niet.
-en It is larger than the list says.
-to Het is groter dan de lijst aangeeft.
-en It cannot be read.
-to Het kan niet worden gelezen.
-en There is no folder for it.
-to Er is geen map voor.
-en The disk is full.
-to De schijf is vol.
-en There is a file of your own with this name already: {1}. Move it away first.
-to Je hebt zelf al een bestand met deze naam: {1}. Verplaats dat eerst.
-en This song can't be played: {1}
-to Dit nummer kan niet worden afgespeeld: {1}
-en It did not come from here, so the game leaves it alone.
-to Dit is niet hier gedownload, dus het spel blijft eraf.
-en A file that you changed stays where it is.
-to Een bestand dat je hebt aangepast, blijft staan.
-en {1} is taken away.
-to {1} is verwijderd.
-en {1} is here. {2}
-to {1} is gedownload. {2}
-en What came is no list of Riverfold.
-to Het antwoord is geen lijst van Riverfold.
-en This needs a newer Riverfold.
-to Hiervoor is een nieuwere versie van Riverfold nodig.
-en It needs the add-on {1}, and that is not in the list.
-to Dit heeft de add-on {1} nodig, en die staat niet in de lijst.
-en Find more
-to Meer downloaden
-en Look on the web for {1}
-to Zoek online naar {1}
-en Stop this download
-to Download annuleren
-en Update, {1}
-to Bijwerken, {1}
-en Get, {1}
-to Downloaden, {1}
-en Get the new version in the place of yours
-to Vervang jouw versie door de nieuwe
-en Get this, and what it needs
-to Download dit, met alles wat ervoor nodig is
-en It is being written on the disk.
-to Het wordt op de schijf opgeslagen.
-en You have it.
-to Dit heb je al.
-en Take {1} away? Saved games that use it still open, without its pictures and sounds.
-to {1} verwijderen? Opgeslagen spellen die het gebruiken blijven werken, maar zonder de afbeeldingen en geluiden.
-en Take it off this computer
-to Verwijder het van deze computer
-en You put it there yourself, so the game leaves it alone.
-to Dit heb je zelf toegevoegd, dus het spel blijft eraf.
-en You don't have it.
-to Dit heb je niet.
-en a player, not Riverfold
-to een speler, niet Riverfold zelf
-en {1}, a player and not Riverfold
-to {1}, een speler en niet Riverfold zelf
-en Version
-to Versie
-en {1}, {2} (you have {3})
-to {1}, {2} (jij hebt {3})
-en {1} (you have {2})
-to {1} (jij hebt {2})
-en License
-to Licentie
-en Use it
-to Gebruiken
-en Something is wrong with this: tell it on the page of Riverfold
-to Probleem melden op de pagina van Riverfold
-en What may be in this list
-to Wat wil je in deze lijst zien?
-en Only this: {1}
-to Alleen {1}
-en Everything that can be found
-to Alles wat beschikbaar is
-en a name or a maker
-to een naam of maker
-en Only what you have already
-to Alleen wat je al hebt
-en Update all
-to Alles bijwerken
-en Update all: {1}
-to Alles bijwerken: {1}
-en Get the new version of everything that you have
-to Download de nieuwste versie van alles wat je hebt
-en You have the newest of everything.
-to Alles is bijgewerkt.
-en Look again
-to Vernieuwen
-en There is no list on the web yet.
-to Er is nog geen online lijst.
-en It is looking now.
-to Er wordt al gezocht.
-en The list could not be read. {1}
-to De lijst kon niet worden geladen. {1}
-en Looking on the web.
-to Online zoeken.
-en This game lacks
-to Dit spel mist
-en Not in the list
-to Niet in de lijst
-en Get them
-to Downloaden
-en Get the pictures and sounds that this game uses
-to Download de afbeeldingen en geluiden van dit spel
-en They are on their way.
-to Ze worden al gedownload.
-en They are not in the list.
-to Ze staan niet in de lijst.
-en Nothing with these letters, or of this kind.
-to Niets gevonden.
-en Nothing here yet.
-to Hier is nog niets.
-en New version
-to Nieuwe versie
-en First choose a picture.
-to Kies eerst een afbeelding.
-en This text is too long for a list of towns.
-to Deze tekst is te lang voor een stedenlijst.
-en A map can have 2,000 towns at most.
-to Een kaart kan maximaal 2.000 steden hebben.
-en Line {1} cannot be read. Write for each town: name, percent from the left, percent from the top, people.
-to Regel {1} is onleesbaar. Schrijf per stad: naam, procent vanaf links, procent vanaf boven, inwoners.
-en The size of the picture is too small.
-to De afbeelding is te klein.
-en There are no towns in this text.
-to Er staan geen steden in deze tekst.
-en The names must be saved as UTF-8.
-to De namen moeten als UTF-8 zijn opgeslagen.
-en {1} lies outside the picture.
-to {1} ligt buiten de afbeelding.
-en {1} needs at least 20 people.
-to {1} heeft minstens 20 inwoners nodig.
-en Ground
-to Ondergrond
-en Paint desert, rocks or green land
-to Maak er woestijn, rotsgrond of groen land van
-en What to paint
-to Welke ondergrond?
-en Rocks
-to Rotsgrond
-en Rainforest
-to Regenwoud
-en Green land
-to Groen land
-en As the map was
-to Zoals oorspronkelijk
-en Trees go where you paint desert or rocks. In the south a town in the desert needs water and food to grow.
-to Op woestijn en rotsgrond verdwijnen de bomen. In het zuiden heeft een woestijnstad water en voedsel nodig om te groeien.
-en a little deeper, and
-to iets dieper, en
-en {1} m deeper, and
-to {1} m dieper, en
-en {1}the water would run away over the land. The ground stays as it is then
-to {1}het water zou over het land weglopen. De grond blijft dan zoals die is
-en {1}water runs in, also over {2} hectares beside it
-to {1}er stroomt water in, ook over {2} hectare ernaast
-en {1}water runs in
-to {1}er stroomt water in
-en Paint the ground
-to Ondergrond veranderen
-en Deepen
-to Uitdiepen
-en Make a river wider and deeper, for ships
-to Maak een rivier breder en dieper, voor schepen
-en New river
-to Nieuwe rivier
-en Draw a river where there is none
-to Teken een nieuwe rivier
-en How wide the river becomes. It begins as a small stream
-to Breedte van de rivier. Hij begint als een beekje
-en Pull from the spring to the sea, a lake or another river.
-to Sleep van de bron naar zee, een meer of een andere rivier.
-en The river finds its own way through the valleys.
-to De rivier zoekt zelf zijn weg door de dalen.
-en A new river
-to Een nieuwe rivier
-en A river of {1}
-to Een rivier van {1}
-en A river of {1} of river
-to Een rivier van {1}
-en Deepen {1}
-to {1} uitdiepen
-en It has wheels only.
-to Het heeft alleen wielen.
-en Make the world
-to Wereld bewerken
-en Draw a river from its spring to the sea, a lake or another river
-to Teken een rivier van de bron naar zee, een meer of een andere rivier
-en Paint ground
-to Ondergrond
-en Desert, rocks or green land
-to Woestijn, rotsgrond of groen land
-en How many new towns
-to Hoeveel nieuwe steden?
-en How many new industries
-to Hoeveel nieuwe industrieën?
-en More towns
-to Steden toevoegen
-en More industries
-to Industrieën toevoegen
-en Put new towns of all sizes at good places, everywhere on the map
-to Verspreid nieuwe steden van elke grootte over de kaart
-en Put new industries everywhere on the map, those that are missed most first
-to Verspreid nieuwe industrieën over de kaart, eerst de soorten die het meest ontbreken
-en The new towns are there. Undo takes them away.
-to De nieuwe steden staan er. Je kunt dit ongedaan maken.
-en The new industries are there. Undo takes them away.
-to De nieuwe industrieën staan er. Je kunt dit ongedaan maken.
-en {1} town of your list cannot be there, because of water, the edge or another town: {2}.
-to {1} stad uit je lijst past er niet, door water, de rand of een andere stad: {2}.
-en {1} towns of your list cannot be there, because of water, the edge or another town: {2}.
-to {1} steden uit je lijst passen er niet, door water, de rand of een andere stad: {2}.
-en Choose a text with a town on each line: name, percent from the left, percent from the top, people
-to Kies een tekstbestand met op elke regel een stad: naam, procent vanaf links, procent vanaf boven, inwoners
-en Real towns
-to Echte steden
-en Other towns
-to Andere steden
-en Put towns at their real places in the picture, from a list that you wrote
-to Zet steden op hun echte plek op de hoogtekaart, met je eigen lijst
-en First choose a picture of heights.
-to Kies eerst een hoogtekaart.
-en Without the list
-to Zonder lijst
-en The game chooses the towns again
-to Het spel kiest de steden weer zelf
-en It did not arrive whole.
-to Het is niet compleet aangekomen.
-en There is no connection.
-to Geen verbinding.
-en It is not there now.
-to Het is nu niet beschikbaar.
-en The address is not safe.
-to Het adres is niet veilig.
-en And now where it ends, beside the mill.
-to En nu waar het eindigt, naast de meelfabriek.
-en Click where the track begins, beside the farm.
-to Klik waar het spoor begint, naast de boerderij.
-en Click where the road begins, beside the farm.
-to Klik waar de weg begint, naast de boerderij.
-en Click on Track.
-to Klik op Spoor.
-en Click on Road.
-to Klik op Weg.
-en The road needs a stop at both ends. Click on Truck stop.
-to Aan beide uiteinden van de weg moet een laadplaats komen. Klik op Laadplaats.
-en Click on the road, beside the farm.
-to Klik op de weg, naast de boerderij.
-en Click on Passing loop. That is a second track, which leaves yours and comes back.
-to Klik op Passeerspoor. Dat is een tweede spoor dat zich van je spoor afsplitst en er verderop weer op aansluit.
-en And now where it comes back to your track.
-to En nu waar het weer op je spoor aansluit.
-en Click on your track, where the loop begins.
-to Klik op je spoor, waar het passeerspoor begint.
-en Signals divide the track into pieces, and a train only goes on when the next piece is free. Click on Signals.
-to Seinen verdelen het spoor in blokken. Een trein rijdt pas door als het volgende blok vrij is. Klik op Seinen.
-en Click on the switch. A train that waits must stand before it, and never on it.
-to Klik op de wissel. Een wachtende trein moet ervoor stoppen, nooit erop.
-en Click on Around a junction. Then one click puts all the signals that a switch needs.
-to Klik op Rond een splitsing. Dan zet je met één klik alle seinen die bij een wissel nodig zijn.
-en Now look: the second train leaves the depot. Each waits at a signal until its way is free, and they pass each other in the loop. Wait until both have brought grain to the mill.
-to Kijk, de tweede trein vertrekt uit het depot. Elke trein wacht bij een sein tot het spoor vrij is, en op het passeerspoor gaan ze langs elkaar. Wacht tot ze allebei graan bij de meelfabriek hebben afgeleverd.
-en Not every truck carries grain. Click on All cargo, and choose Grain.
-to Niet elke vrachtwagen kan graan vervoeren. Klik op Alle lading, en kies Graan.
-en Now wagons for grain: click on one, and then on Add, some times. After that click on Buy.
-to Nu wagons voor het graan: klik op een wagon, en dan een paar keer op Toevoegen. Klik daarna op Kopen.
-en Lesson
-to Les
-en Learn it by doing it, in a world of its own
-to Leer het stap voor stap, in een aparte oefenwereld
-en Lessons
-to Lessen
-en Two stops, a depot and a bus. This is the easiest beginning.
-to Twee haltes, een depot en een bus. De makkelijkste manier om te beginnen.
-en Bring people from one end of this town to the other, and earn money with it. Click on Roads.
-to Breng mensen van de ene kant van deze stad naar de andere, en verdien er geld mee. Klik op Wegen.
-en Well done, your first bus line earns money. Longer ways pay more, and a stop where buses come often gets more people.
-to Goed gedaan, je eerste buslijn verdient geld. Langere ritten leveren meer op, en een halte waar vaak een bus komt, trekt meer reizigers.
-en Your first freight
-to Je eerste vracht
-en A road from a farm to a mill, and a truck that brings the grain.
-to Een weg van een boerderij naar een meelfabriek, en een vrachtwagen voor het graan.
-en This farm grows grain, and the mill behind the town needs it. A truck can bring it there. Click on Roads.
-to Deze boerderij verbouwt graan, en de meelfabriek achter de stad heeft dat nodig. Een vrachtwagen kan het brengen. Klik op Wegen.
-en Well done, your truck earns money. The mill makes food of the grain. Bring that to a town, and it pays once more.
-to Goed gedaan, je vrachtwagen verdient geld. De meelfabriek maakt voedsel van het graan. Breng dat naar een stad, en je verdient er nog een keer aan.
-en A track with two stations, and a train with an engine and wagons.
-to Een spoor met twee stations, en een trein met een locomotief en wagons.
-en This farm grows grain, and the mill behind the town needs it. A train brings more of it than many trucks. Click on Railway.
-to Deze boerderij verbouwt graan, en de meelfabriek achter de stad heeft dat nodig. Eén trein vervoert meer dan een hele rij vrachtwagens. Klik op Spoorlijn.
-en Well done, your railway earns money. When there is more grain than one train can take, it needs a second one. The lesson about signals shows how.
-to Goed gedaan, je spoorlijn verdient geld. Is er meer graan dan één trein aankan, zet dan een tweede in. In de les over seinen leer je hoe.
-en Two trains on one track
-to Twee treinen op één spoor
-en The second train never gets out of the depot. Give it a place to pass, and signals.
-to De tweede trein komt het depot niet uit. Bouw een passeerspoor en plaats seinen.
-en One train drives here. A second one waits in the depot until the whole track is free, and that is never. They need a place to pass. Click on Railway.
-to Hier rijdt één trein. Een tweede wacht in het depot tot het hele spoor vrij is, en dat gebeurt nooit. Ze moeten elkaar kunnen passeren. Klik op Spoorlijn.
-en Well done, the trains passed each other, and both earn money. With more places to pass, more trains can use the same track.
-to Goed gedaan, de treinen zijn elkaar gepasseerd en verdienen allebei geld. Met meer passeersporen kunnen er meer treinen op hetzelfde spoor rijden.
-en Your first ship
-to Je eerste schip
-en Two docks, a shipyard and a ship. The water needs no road.
-to Twee aanlegplaatsen, een scheepswerf en een schip. Een weg is niet nodig.
-en Ships carry much and need no road, only a dock on each side. Click on Water.
-to Schepen vervoeren veel en hebben geen weg nodig, alleen een aanlegplaats aan elke kant. Klik op Water.
-en Well done, your ship is on its way. People only come to a dock after a ship was there, so the first money takes a while. The buttons beside the date let the time go faster.
-to Goed gedaan, je schip is onderweg. Reizigers komen pas naar een aanlegplaats als er een schip is geweest, dus je eerste inkomsten laten even op zich wachten. Met de knoppen naast de datum versnel je het spel.
-en Your first aircraft
-to Je eerste vliegtuig
-en Two airports and an aircraft that flies between them.
-to Twee vliegvelden, en een vliegtuig dat ertussen vliegt.
-en Aircraft are fast and dear. They earn most with many people and long ways. Click on Air.
-to Vliegtuigen zijn snel en duur. Ze verdienen het meest met veel reizigers en lange afstanden. Klik op Lucht.
-en Well done, your aircraft is on its way. The first flights are nearly empty, because people only come to an airport after an aircraft was there. The buttons beside the date let the time go faster.
-to Goed gedaan, je vliegtuig is onderweg. De eerste vluchten zijn bijna leeg, want reizigers komen pas naar een vliegveld als er een vliegtuig is geweest. Met de knoppen naast de datum versnel je het spel.
-en No trains are sold in this year.
-to Dit jaar zijn er geen treinen te koop.
-en In a world of its own
-to In een aparte oefenwereld
-en Leave this game? It is saved first.
-to Dit spel verlaten? Het wordt eerst opgeslagen.
-en Leave this game? It goes on without you.
-to Dit spel verlaten? Het gaat zonder jou verder.
-en Learn by doing: a light shows each step. A lesson has a world of its own, with as much money as you need.
-to Leer al doende: bij elke stap licht op waar je moet klikken. Elke les heeft een eigen oefenwereld, met genoeg geld.
-en You have finished this lesson
-to Deze les heb je afgerond
-en Begin this lesson
-to Les starten
-en Look there
-to Toon de plek
-en All lessons
-to Alle lessen
-en End this lesson. You can go on playing here
-to Les beëindigen. Je kunt hier gewoon verder spelen
-en Begins in
-to Beginjaar
-en Difficulty
-to Moeilijkheid
-en Begin this scenario
-to Scenario starten
-en Your own, and those from others
-to Van jezelf en van anderen
-en None yet. In a game, Goals has an editor that makes a scenario of it.
-to Nog geen scenario's. In een spel kun je er een maken met de editor, onder Doelen.
-en It opens as it was made. Your game gets a name of its own when you save it
-to Het scenario zelf blijft ongewijzigd. Je spel krijgt een eigen naam zodra je het opslaat
-
-# Ready for when the English gets a word of its own
-
-en Final year
-to Laatste jaar
-en Coverage
-to Bereik
-en Transport flows
-to Vervoersstromen
-en Camera window
-to Cameravenster
-en Roof over bays
-to Overkapping
-en Vehicle number
-to Voertuignummer
-en Remove mode
-to Sloopmodus
-en Status
-to Status
-en Passengers
-to Reizigers

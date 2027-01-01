@@ -6,27 +6,6 @@ namespace rv::art {
 
 using namespace air;
 
-double Fuselage::Size(double x, double &shift) const
-{
-	double f = 1;
-	shift = 0;
-	const double t = (this->length / 2 - x) / this->nose, u = (x + this->length / 2) / this->tail;
-	if (t < 1) { const double n = std::pow(std::max(0.0, 1 - std::pow(1 - std::max(0.0, t), 2)), this->blunt); shift -= (1 - n) * this->droop * this->tall; f = n; }
-	if (u < 1) { const double n = this->end + (1 - this->end) * std::pow(std::sin(Pi / 2 * std::max(0.0, u)), .95); shift += (1 - n) * this->lift * this->tall; f = std::min(f, n); }
-	return f;
-}
-V3 Fuselage::P(double x, double a) const
-{
-	double shift;
-	const double f = this->Size(x, shift), full = this->square == 2 ? 1 : std::pow(std::pow(std::abs(std::cos(a)), this->square) + std::pow(std::abs(std::sin(a)), this->square), -1 / this->square), q = std::sin(a) * full, c = std::cos(a) * full;
-	double up = 1;
-	if (this->hump > 0 && q > 0) {
-		/* It begins right behind the nose, and gets lower slowly behind. */
-		const double in = std::clamp((this->hump1 - x) / 5.0, 0.0, 1.0), back = std::clamp((x - this->hump0) / 11.0, 0.0, 1.0);
-		up += this->hump * (in * in * (3 - 2 * in)) * (back * back * (3 - 2 * back));
-	}
-	return {x, this->wide * f * c * (up > 1 ? 1 - .10 * (up - 1) * q : 1), this->z + shift + this->tall * f * q * up};
-}
 V3 Fuselage::Out(double x, double a) const
 {
 	const double d = .02, x0 = std::max(-this->length / 2 + .001, x - d), x1 = std::min(this->length / 2 - .001, x + d);
@@ -66,13 +45,6 @@ void Fuselage::Skin(Shape &s, std::initializer_list<double> lines, const SafeFun
 			for (size_t j = 0; j + 1 < as.size(); j++) { const V3 p = this->P(x, at(as[j])), q = this->P(x, at(as[j + 1])); Facing(s, p, q, m, m, n, n, n, n, x < 0 || !whole ? Black : paint(parts[j], x)); }
 		}
 	}
-}
-
-double Fuselage::AngleAt(double x, double height) const
-{
-	double low = -Pi / 2, high = Pi / 2;
-	for (int i = 0; i < 40; i++) { const double m = (low + high) / 2; (this->P(x, m).z < height ? low : high) = m; }
-	return (low + high) / 2;
 }
 
 void Fuselage::Patch(Shape &s, double xa, double aa, double xb, double ab, double xc, double ac, double xd, double ad, double lift, const Paint &paint, int sides) const

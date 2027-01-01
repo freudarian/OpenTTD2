@@ -385,7 +385,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			Car.car = art::Car(FMath::Min<int32>(RvDrawn(Good::Train, C.Model), int32(art::Car::End) - 1)); // In the same order.
 			if (Cargo(C.Cargo) != NOTHING) Car.look = art::Goods(SpecOf(Cargo(C.Cargo)).look);
 			else if (M.load != NOTHING) Car.look = art::Goods(SpecOf(M.load).look);
-			Car.company = RvPaint(T.Company, rvui::LiveryOf(Good::Train, C.Model));
+			Car.company = RvPaints(T.Company, rvui::LiveryOf(Good::Train, C.Model));
 			Car.goods = GoodsColour(Cargo(C.Cargo));
 			Car.fill = C.Fill;
 			Car.wire = T.State != TrainState::InDepot;
@@ -532,7 +532,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			{
 				art::RoadArt Art;
 				Art.road = art::Road(RvDrawn(Good::Road, V.Model));
-				Art.company = RvPaint(V.Company, rvui::LiveryOf(Good::Road, V.Model));
+				Art.company = RvPaints(V.Company, rvui::LiveryOf(Good::Road, V.Model));
 				if (Cargo(V.Cargo) != NOTHING) Art.goods = art::Goods(SpecOf(Cargo(V.Cargo)).look);
 				Art.colour = GoodsColour(Cargo(V.Cargo));
 				Art.fill = V.Fill;
@@ -570,7 +570,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			{
 				art::RoadArt Art;
 				Art.road = art::Road(RvDrawn(Good::Road, W.model));
-				Art.company = RvPaint(RvMe(), rvui::LiveryOf(Good::Road, W.model)); // The rules forget whose it was.
+				Art.company = RvPaints(RvMe(), rvui::LiveryOf(Good::Road, W.model)); // The rules forget whose it was.
 				for (double B : art::HoldsOf(Art.road)) Holds.Add(ToA(At - Way * B));
 				if (const int32 Own = RvOwnPiece(Good::Road, W.model)) RvOwnDrives(Own, OnRoad(Holds[0], Holds.Last(), W.model, false), Art.company, 0, Out);
 				else art::PoseRoad(Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), 0, Out);
@@ -624,7 +624,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			Towards(L.Open, Phase == EPhase::Parked ? 1 : 0, 6);
 			art::PlaneArt& Art = Arts.Add(V.Id);
 			Art.plane = art::Plane(RvDrawn(Good::Aircraft, V.Model));
-			Art.company = RvPaint(V.Company, Livery::Aircraft);
+			Art.company = RvPaints(V.Company, Livery::Aircraft);
 			Art.turns = L.Turns; Art.gear = L.Gear; Art.ground = L.Ground; Art.open = L.Open;
 			art::Frame F;
 			const double C = FMath::Cos(Pitch), S2 = FMath::Sin(Pitch);
@@ -658,7 +658,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			if (FVector::DistSquared(K.P, ViewPoint) > FMath::Square(4000.0) || K.Model >= PlaneModels().size()) continue;
 			art::PlaneArt Art;
 			Art.plane = art::Plane(RvDrawn(Good::Aircraft, K.Model));
-			Art.company = RvPaint(RvMe(), Livery::Aircraft);
+			Art.company = RvPaints(RvMe(), Livery::Aircraft);
 			Art.gear = 0;
 			art::Frame F = FrameAt({K.P.X, K.P.Y, K.P.Z + 0.6}, {K.Dir.X, K.Dir.Y});
 			F = F.Rolled(0.16);
@@ -783,7 +783,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			}
 			art::BoatArt Art;
 			Art.boat = art::Boat(RvDrawn(Good::Ship, V.Model));
-			Art.company = RvPaint(V.Company, Livery::Ship);
+			Art.company = RvPaints(V.Company, Livery::Ship);
 			if (Cargo(V.Cargo) != NOTHING) Art.look = art::Goods(SpecOf(Cargo(V.Cargo)).look);
 			Art.goods = GoodsColour(Cargo(V.Cargo));
 			Art.fill = V.Fill; Art.travelled = Travelled; Art.time = Seconds; Art.running = !V.bMoored;
@@ -1436,8 +1436,8 @@ void ARvWorld::AddLife()
 		/* Squares and parks of the towns. */
 		if (Homes) for (const BuildingPtr& H : Homes->Near({Eye.X - REACH, Eye.Y - REACH}, {Eye.X + REACH, Eye.Y + REACH}))
 		{
-			if (H->kind != BuildingKind::Square && H->kind != BuildingKind::Park) continue;
 			const bool bGreat = H->great != GreatStep::None;
+			if (H->kind != BuildingKind::Square && H->kind != BuildingKind::Park && !(bGreat && (H->kind == BuildingKind::Museum || H->kind == BuildingKind::GlassTower))) continue;
 			if (bGreat && H->great != GreatStep::Finished) continue;
 			art::Gathering Sq;
 			Sq.middle = {H->p.x, H->p.y, H->p.z};
@@ -1454,7 +1454,17 @@ void ARvWorld::AddLife()
 				Sq.ground = [Shared](double x, double y) { return Shared->World->land.Height(x, y) + 0.03; }; // As the paving.
 			}
 			Sq.free = [M = Sq.middle, Flock, Wide = Birds > 0 ? Birds + 1 : 0](double x, double y) { return FMath::Square(x - M.x) + FMath::Square(y - M.y) > 14 && FMath::Square(x - Flock.x) + FMath::Square(y - Flock.y) > FMath::Square(Wide); };
-			if (bGreat)
+			if (bGreat && H->kind != BuildingKind::Park)
+			{
+				/* A botanical garden: on the path around the sundial. A museum or a tower: on the paving before the door. As in Art/src/great.cpp. */
+				const bool bGarden = H->kind == BuildingKind::Square, bMuseum = H->kind == BuildingKind::Museum;
+				const double K = bGarden ? FMath::Min(H->depth / 80.0, H->width / 110.0) : bMuseum ? FMath::Min(H->depth / 60.0, H->width / 90.0) : FMath::Clamp(FMath::Min(H->depth, H->width) / 50.0, 0.8, 1.1);
+				const Vec2 M = H->p.XY() + H->Front() * ((bGarden ? 4.5 : bMuseum ? 22.5 : 20) * K);
+				Sq.middle = {M.x, M.y, H->p.z}; Sq.radius = (bGarden ? 8 : bMuseum ? 4 : 3) * K; Sq.people = bGarden ? 9 : bMuseum ? 8 : 5;
+				if (bGarden) Sq.free = [M, Ahead = H->Front(), K](double x, double y) { const Vec2 Q = Vec2{x, y} - M; return Q.Length() > 3 * K && FMath::Abs(Q.Dot(Ahead)) < 4 * K; };
+				else Sq.free = nullptr;
+			}
+			else if (bGreat)
 			{
 				/* Around the fountain, between the gate, the lake and the coffee tables. */
 				const Vec2 M = H->p.XY() + H->Front() * (8 * H->depth / 70);

@@ -429,6 +429,9 @@ static void TestReach()
 	h = Take(w, With(1, Window::PlaceAirport));
 	std::string range;
 	for (const Part &p : Make(w, h.ask).parts) for (const Row &r : p.rows) if (r.cells[0].text == "The longest flight now") range = r.cells[1].text;
+	std::string sizes;
+	for (const Part &p : Make(w, h.ask).parts) if (p.title == "Kind of airport") for (const Button &b : p.buttons) sizes += b.text + ", ";
+	Check(sizes == "Grass airstrip, Commuter airport, Town airport, City airport, International airport, Intercontinental airport, ", "airports from small to large: " + sizes);
 	Check(range.find("Dandelion") != std::string::npos, "how far aircraft of 1925 fly: " + range);
 	std::vector<Vec2> fields;
 	for (const TownSpot &t : towns) for (int k = 0; k < 60; k++) if (const Vec2 p = t.centre + Vec2{rv::Cos(k * 0.5236), rv::Sin(k * 0.5236)} * (300 + k / 12 * 250.0); fact(p, "").empty()) { fields.push_back(p); break; }
@@ -574,7 +577,7 @@ static void TestPlans()
 	Check(press(1) && drawings().size() == had && roads() > edges, "all of it is built at once, and the drawing is gone", double(roads()) - double(edges));
 
 	/* The ride. */
-	const Riding ride = RidingOn(*w, who, rv::Kind::Track);
+	const Riding ride = RidingOn(*w, who, rv::Kind::Track, Rail::Plain);
 	Draft d;
 	d.kind = rv::Kind::Track;
 	Plan plan;

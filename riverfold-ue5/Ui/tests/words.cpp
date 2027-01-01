@@ -74,6 +74,14 @@ static std::vector<TextAt> AllTexts(const World &w, int part, int parts, std::ve
 		Sheet menu = Make(EMPTY, a);
 		if (!part) Texts(menu, [&](std::string &t, const char *place) { if (std::strcmp(place, "width") && seen.insert(t + "\t" + place).second) out.push_back({t, place, int(a.window)}); });
 	}
+	if (!part) for (Window n : {Window::NewGame, Window::Settings, Window::Languages, Window::AddOns}) for (int tab = 0; tab < 8; tab++) { // The windows of the main menu.
+		static const Shelf EMPTY;
+		Ask a = ask; a.window = n; a.tab = tab;
+		Sheet s = Make(EMPTY, a);
+		const size_t before = out.size();
+		if (!s.gone) Texts(s, [&](std::string &t, const char *place) { if (std::strcmp(place, "width") && seen.insert(t + "\t" + place).second) out.push_back({t, place, int(n)}); });
+		if (out.size() > before) windows.emplace_back(n, std::move(s));
+	}
 	if (!part) for (int l = 1; l < int(Lesson::COUNT); l++) { const Course &c = CourseOf(Lesson(l)); for (const char *text : {c.name, c.about, c.begin, c.learned}) if (seen.insert(std::string(text) + "\ttext").second) out.push_back({text, "text", int(Window::Lessons)}); }
 	for (Kind k : {Kind::Train, Kind::Road, Kind::Ship, Kind::Plane}) for (uint8_t c = 1; c < 9; c++) {
 		Ask a = ask;

@@ -306,8 +306,18 @@ Open since 2027-01-01 on top of 47, not built in Unreal. Saves are version 18 (t
 **First on the PC:**
 
 1. `Scripts/dev.sh animals`, which must now end with 47 of 47 files, or the package stops.
-2. When all assets were made for 47: `Scripts/dev.sh assets -RvOnly=SM_Hood_+SM_Harness+SM_Yoke`, which must end with "SAVED all 89 files" (calculated, never run). 3 new pieces, 1746 in all.
+2. The materials and all assets again: `Scripts/dev.sh assets`. 1941 pieces; the last line must say "SAVED all 2070 files" (calculated, never run). Without the materials everything of a company is white.
 3. `RvMakeAssets -RvSounds`, 125 sounds.
+
+4. New files of code since the first test compile (Ui/src/UiOpening.cpp and others), so the project files have to be made again.
+
+**What a player sees before the game**: `Scripts/dev.sh screens full-2020`, without mouse. 25 pictures in English and Dutch: the loading picture, the main menu, New game, Scenarios, Lessons, Help, Language, Saved games, Play together, High scores, Settings, and the first lesson. In between it presses Continue, and the report says how long the longest frame of that was. Look: no text is cut off or stands over another, and nothing is English in Dutch.
+
+**Playing over the internet**: [two-homes.md](two-homes.md) is the plan for the first try. Riverfold.Build.cs names a new library of Windows, iphlpapi.lib.
+
+**Carts, and depots and airports of a region**: `look 48-cart` shows a cart from close by and fails when none is drawn. In 1925 there is one cart for about two hundred people, so a picture of any street seldom has one. `look 48-depot`, `look 48-airport`: a rail depot, a road depot and an international airport, each in the cold, the desert and the rainforest.
+
+**The colours of a company** (asked for after the pictures of 47): `look 48-colours`. Three pictures of the same place, with a bus, a mail van and the window: another first colour for all, another one for buses alone, another second colour for all.
 
 **From the driver's place, second part** (branch 35n5rn, joined with 39bbd824c, not built in Unreal; all about it: [driver-view.md](driver-view.md)).
 
@@ -335,11 +345,20 @@ Off: `-RvNoShow`.
 
 ## Version 48, models
 
-Not built in Unreal. No change of saves or rules, no new pieces, materials or sounds.
+Not built in Unreal. No change of saves or rules, no new sounds, 1832 pieces. **The materials and all assets again**: all vehicles have a place for the second colour, and M_Art, M_ArtGlass and M_ArtOwn read two colours from one tint. With only one of the two made again, vehicles have wrong colours.
 
 | New | To look at |
 |---|---|
-| Wheels of add-on vehicles turn ([own-looks.md](own-looks.md)) | a game with `AddOns/toy-box`: the yellow crosses on the wheels of the Ladybird turn, forwards, and stand still at a stop. The log must not say that `models/bus.glb` is not used |
+| Wheels of add-on vehicles turn ([own-looks.md](own-looks.md)) | a game with `AddOns/toy-box`: the Ladybird is a round tin bus with a key on its back. The dark holes in its wheels go round, forwards, and stand still at a stop. The log must not say that `models/bus.glb` is not used |
+| Everything of a company has the colour that it chose. Until 47 vehicles, stations and depots took a colour from the number of the company, and the choice in the company window only changed windows and faces | Company window, Colours: another first colour for the whole company. Vehicles change at once, stations, depots, airports, shipyards, headquarters, signs and the map within a second or two. Then another one for buses only: only buses change. Company 1 of an older save may look different from before: it has the colour of its windows now. |
+| The second colour of a company is on all its vehicles: roofs, lines, bridges of ships, bodies of aircraft. While both colours are the same, as in a new game, those parts stay ivory and nothing looks different from before. `Second()` in `Art/src/kit.h`, `BothPaints` in `shape.h`, `RvPaints` in `RvHomes.h` | First a game with one colour: everything as in 47, no white or black parts. Then Company window, Colours, a second colour: blue and orange must look like `riverfold-art/unreal-life/two-company-colours.png`. Also from far away, and a bus behind glass at night |
+| The shop shows each vehicle, small in the list and large above its facts, in the colours of the company. 151 new files in `Content/Choices`, copied by `dev.sh`. `RidePicture` in `RvFaces.cpp`, `rvui/ride.h`, pictures by `Art/tools/vehicles.py` | the shop of each kind of depot: pictures come within a moment, all with colour. Other company colours: other pictures. In the toy world electric trains wear their toy look. With `AddOns/toy-box`: the round tin bus, also in the shop |
+| Models of 26 aircraft (17 to 42 of `Plane`), and two airports: `Field::Commuter` (7) and `Field::Hub` (8), with the choices AirportCommuter and AirportVast. New files with a wrapper: `plane_new.cpp`, `plane_table.cpp`. Nothing shows them until the rules know these numbers | Pictures `riverfold-art/unreal-aircraft/`. Rotors, propellers and the tilting rotors of the Hummingbird turn; each stands on its wheels at the gate; lights at night |
+| Models of 18 road vehicles (28 to 45 of `Road`), wrapper `ArtRoadNew.cpp` | `riverfold-art/unreal-vehicles/new-road-vehicles.png`. Two bodies stay together in a bend (Silkworm, trucks with a trailer, trams); wheels turn |
+| Models of 11 ships (17 to 27 of `Boat`), wrapper `ArtShipNew.cpp` | `riverfold-art/unreal-vehicles/new-ships.png`. The Flying fish rises on its foils when it leaves and lies down in the harbour; cylinders of the Marlin and sails of the Bowhead turn at sea and stand still at a dock; gangways at the Petrel, Kittiwake and Flying fish |
+| Models of 13 trains and wagons (64 to 76 of `Car`), wrapper `ArtTrainNew.cpp`. Primrose and Clover are sold as two coaches, as Breeze | `riverfold-art/unreal-vehicles/new-trains.png`. Of two Primroses only the one behind reaches the wire; doors open at a platform; the Quick hopper fills, and the Quick flat carries containers, wood and steel |
+| The smallest dock is a quay along the ships, a pier 9 m wide and a yard on the shore, with water between them, instead of one deck of 60 x 40 m. Small boats float at narrow side bridges, and none lies on the planks. Same length, same place, same rules. Code only (`BuildDock` in `Art/src/harbour.cpp`). A landing closer than 32 m to deep water stays one deck | `riverfold-art/unreal-life/landing-with-piers.png`. A landing on a flat shore and one on a steep shore: nobody walks on the water, and no boat lies on dry land |
+| Three larger great works in all five worlds, with their building steps: a botanical garden, a museum and an observation tower. 106 new pieces, wrapper `ArtGreatLarge.cpp`. They only come with the rules 4ed1ccad2 of the maps thread and `GREATS_ASKED = GREATS` | `riverfold-art/unreal-great-works/larger-great-works.png` and `larger-great-works-as-parts.png`. Each of the six steps: no gap between walls and roof, the crane stands beside the tower and not in it. Finished: people stand on the paving and not in a wall, pigeons on the path of the garden, the tower is there from 5 km. Far away the whole garden must keep its glass. Off with -RvNoGreats |
 
 ## Version 48, the animals of the pack before carts
 
@@ -362,13 +381,39 @@ Not built in Unreal. One new file, `UiHelp.cpp`; seven pictures for `Game/Conten
 | F1 was the list of keys, and is the help now. The list has Shift + F1, and a button on the page "Mouse and keys" | `-RvTest=keys` |
 | The row of small buttons at the top left is one longer | it does not touch the left edge at 1440 x 1080 |
 
+## Version 48, the loading picture
+
+Not built in Unreal. One new file, `UiOpening.cpp`; seven pictures `opening-*.png` for `Game/Content/Choices`, copied by `dev.sh`; another `Splash.bmp`. No assets, materials or sounds. [opening.md](opening.md).
+
+| What | How to see it |
+| --- | --- |
+| The train drives to its station while the game gets ready | start the packaged game: first the small picture with the logo, then the same landscape on the whole screen. The train comes from the left, drives once over the whole bridge, never jumps back, and stands in the station when the picture fades |
+| No jump of brightness | the change from the picture to the world, by day and with dark windows: about one second, and the menu can be clicked during it |
+| A strip with a tip and the percentage | nothing is cut off at 100 and 150 per cent, in English and Dutch. Another tip after ten seconds |
+| Loading from the menu | Continue, a new game, a lesson: the picture comes softly over the world, Escape stops it. What is seen in the quarter of a second before it covers all is the world without windows |
+| Time stands still behind it | a new game begins on its first day, also after a long first start |
+
+To measure: a first start with and without this change takes as long. The picture of the landscape takes 20 MB of the graphics card.
+
+## Version 48, the main menu
+
+Not built in Unreal. No new files of the game, no assets. Another font inside the program (`bevan.inl`), and five new skins in the atlas. [opening.md](opening.md).
+
+| What | How to see it |
+| --- | --- |
+| Station signs with the logo above them | start the game: the logo glides up from the loading picture and gets smaller without a jump or a blink, the signs appear below it |
+| All situations | without saved games "New game" is the large sign; with one "Continue" with the company and the date; Escape in a game brings "Back to the game" and two signs to leave; as a guest "Leave this game" |
+| The strip with seven pictures | the words appear above a picture at the mouse; the language window opens over the menu and its picture is lit |
+| No bars, names or money behind the menu, also with "Saved games" open | a click on the land behind it does nothing. Closing the window brings the signs back |
+| Sizes | 3440 x 1440, 1920 x 1080 and 1280 x 720, with 100, 150 and 200 per cent: nothing is cut off, the logo gets smaller and then goes |
+
 ## Version 48, lessons and scenarios
 
 Not built in Unreal. New files `UiLessons.cpp` and `UiTales.cpp`; `SimTales.cpp` of the maps thread; five pictures `Tale*.png` for `Game/Content/Choices`, copied by `dev.sh`. [lessons.md](lessons.md), [scenarios.md](scenarios.md).
 
 | What | How to see it |
 | --- | --- |
-| "Scenarios" and "Lessons" in the main menu, which is two lines longer | nothing of the menu is cut off at 1280 x 720 |
+| "Scenarios" and "Lessons" in the main menu | they open, and closing them brings the menu back |
 | Six lessons | "Lessons", "Two trains on one track", "Begin this lesson": the camera stands above the track, one train drives, and the strip says "Click on Railway". Do what it says: after about four minutes both trains have passed each other. The pin in the strip goes to the light, and the arrow at the end to the list, where the lesson has a tick |
 | The light of a lesson stands on the land | "Your first railway": two places far apart, each with a gold ring when it is their turn |
 | A lesson from a game | F1, "Your first bus line", "Lesson": it asks before it leaves the game |
@@ -690,7 +735,7 @@ All of it uses the graphics card, and none of it the mouse, except number 5. No 
 | A town clears the plot of a great work that nobody pays for in four years (from the maps thread) | [towns.md](towns.md); no new code in Unreal | the plot becomes empty land, and nothing of the fence stays |
 | The camera of a scene rises gently when something is built in front of it | `Chaser` in `Ui/src/camera.cpp` | nothing jumps in the journey behind the menu |
 | Worn paths from bus stops to houses in other streets, railings and steps where a street runs above the land, dressed corners beside stops and depots (from the models thread) | [near.md](near.md), "Paths, steps and corners that come by themselves"; `Stops` and `Stairs` in `RvNear.cpp` | build a bus stop in a town: the lawn makes room for the path. Off with -RvNoPaths, -RvNoStairs, -RvNoCorners |
-| The paces of a new game are called Normal (as cheap as "Quick" in 37), Slow and Very slow | `Ui/src/start.cpp` | New game: "Prices" |
+| The paces of a new game are called Normal (as cheap as "Quick" in 37), Slow and Very slow | `Ui/src/start.cpp` | New game: "Pace of building" |
 | People at work in harbours, shipyards and airports, worn concrete | `AddHands` in `RvHomes.cpp` | a harbour where something waits, by day, from 100 m; off with -RvNoPortLife |
 | Harbours and airports in the look of their world | `AddDock` and `AddAirport` in `RvHomes.cpp` | the north, the desert and the toy world; off with -RvNoPortWorlds |
 | Paving from the steps of a finished great work to the pavement | `Greats` in `RvNear.cpp` | a finished theatre; before there was lawn |

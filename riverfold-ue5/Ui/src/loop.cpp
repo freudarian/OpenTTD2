@@ -685,7 +685,7 @@ GameLoop::Menu GameLoop::Offers() const
 	m.guest = this->together.Is() == Together::Role::Guest;
 	m.can_continue = !newest.empty() || this->Own() || (this->job && !this->Now());
 	m.at_once = this->Own() && !this->Touched() && (newest.empty() || newest == this->from);
-	for (const SavedGame &s : this->saves) if (s.file == newest) m.newest = s.card.name;
+	for (const SavedGame &s : this->saves) if (s.file == newest) { m.newest = s.card.name; m.company = s.card.company; m.day = s.card.day; }
 	if (m.newest.empty()) m.newest = newest;
 	m.can_go_back = this->begun && this->Now();
 	m.can_save = this->Own();

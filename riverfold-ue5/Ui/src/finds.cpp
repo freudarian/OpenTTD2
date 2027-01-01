@@ -90,7 +90,7 @@ static std::string Wrong(const Find &f)
 		if (k.most_files == 1 && file.path != f.key + k.ending) return "its file must be called " + f.key + k.ending + ".";
 	}
 	if (f.kind == FindKind::AddOn && !paths.contains("addon.txt")) return "its addon.txt is missing.";
-	if (f.picture && f.picture->size > MOST_PICTURE) return "its picture is too large.";
+	if (f.picture && f.picture->size > MOST_FOUND_PICTURE) return "its picture is too large.";
 	return "";
 }
 

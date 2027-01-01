@@ -205,7 +205,7 @@ static void TestDisasters()
 
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0xcacaae82ab49a706;
+	static constexpr uint64_t EXPECTED = 0x0b28d603c86e386b;
 	NewGame g = SmallGame(21, 8);
 	World w(g, Threads);
 	Hasher h;
@@ -222,7 +222,7 @@ static void TestSame()
 /** The scenarios that come with the game. That each can be won was played with the clicks of a player: Docs/scenarios.md. */
 static void TestTales()
 {
-	static constexpr uint64_t EXPECTED = 0xd4d4af0c85a10265;
+	static constexpr uint64_t EXPECTED = 0x462ec54ba012b20d;
 	Hasher h;
 	for (const Scenario &s : Scenarios()) {
 		const std::string name = std::string(s.key) + ": ";

@@ -27,12 +27,14 @@ enum class Ink : uint8_t {
 };
 
 /** One thing to draw. All sizes are units: the screen is 1080 units high, times the size that the player likes. From the upper left corner of the window. */
+constexpr int SIGNS = 2;                   ///< For Element::head.
 struct Element {
 	enum class Kind : uint8_t {
 		Skin,      ///< `skin`, for those that need it in colour `paint`.
 		Rule,      ///< A plain rectangle in `ink`.
 		Face,      ///< `face`.
 		Picture,   ///< `name`: a picture for a choice (rvart/choice.h). `alpha`.
+		Ride,      ///< `ride`: a vehicle, RIDE_WIDE to RIDE_HIGH. `alpha`.
 		Story,     ///< The picture of `key`: of a page of the story, or of a saved game.
 		Graph,     ///< `part`: its lines, as large as w and h. Kit::Graph has made it already.
 		View,      ///< `part`: the land through a camera of its own, or its image: of that `piece` of `pieces` beside each other.
@@ -50,7 +52,7 @@ struct Element {
 	Ink ink = Ink::Ink;
 	int32_t rgb = 0;
 	int32_t edge = -1;                     ///< Of a text on a picture: an edge in this colour, so that it can be read on everything. -1: none.
-	bool head = false;                     ///< The bold font.
+	uint8_t head = 0;                      ///< 1: the bold font. SIGNS: the letters of the logo.
 	float alpha = 1;
 	rv::art::Glyph glyph = rv::art::Glyph::Left;
 	std::string text;
@@ -59,6 +61,7 @@ struct Element {
 	int32_t piece = 0, pieces = 1;
 	uint64_t key = 0;
 	std::optional<Face> face;
+	std::optional<Ride> ride;
 };
 
 /** A place that listens to the mouse. */
@@ -116,7 +119,7 @@ struct PageLook {
 class Kit {
 public:
 	virtual ~Kit() = default;
-	virtual double Wide(const std::string &text, double size, bool head) = 0;   ///< Units.
+	virtual double Wide(const std::string &text, double size, int head) = 0;   ///< Units. Head: as in Element.
 	/** The graph, made for that size in units, and kept until it changes. Null: later. */
 	virtual const rv::art::GraphPicture *Graph(const rv::art::GraphArt &art, double wide, double high) = 0;
 	virtual double Scale() const = 0;                                           ///< Pixels for one unit.
@@ -160,12 +163,12 @@ public:
 	Element &Add(Element::Kind kind, double x, double y, double w, double h);
 	void Skin(rv::art::Skin skin, double x, double y, double w, double h, int32_t paint = -1);
 	void Rule(double x, double y, double w, double h, Ink ink, int32_t paint = -1);
-	double Text(const std::string &text, double x, double middle, double size = 16, Ink ink = Ink::Ink, bool head = false, char side = 'l', int32_t paint = -1); ///< Returns the width. Side: l, m or r of x.
+	double Text(const std::string &text, double x, double middle, double size = 16, Ink ink = Ink::Ink, int head = 0, char side = 'l', int32_t paint = -1); ///< Returns the width. Side: l, m or r of x.
 	void Icon(const char *name, double x, double y, double size = 26, const char *badge = "", double alpha = 1, int32_t paint = -1);
 	void Glyph(rv::art::Glyph glyph, double x, double y, double size = 16, Ink ink = Ink::Ink);
-	double Wide(const std::string &text, double size = 16, bool head = false) { return text.empty() ? 0 : this->kit.Wide(text, size, head); }
-	std::string Cut(const std::string &text, double wide, double size = 16, bool head = false);
-	std::vector<std::string> Wrap(const std::string &text, double wide, double size = 16, bool head = false);
+	double Wide(const std::string &text, double size = 16, int head = 0) { return text.empty() ? 0 : this->kit.Wide(text, size, head); }
+	std::string Cut(const std::string &text, double wide, double size = 16, int head = 0);
+	std::vector<std::string> Wrap(const std::string &text, double wide, double size = 16, int head = 0);
 	std::string Say(const std::string &text) const { return this->look.say && !text.empty() ? this->look.say(text) : text; }
 	int32_t PaintOf(uint8_t company) const { return this->look.paint ? this->look.paint(company) : company ? company - 1 : 0; }
 	Hit &Listen(Hit::What what, double x, double y, double w, double h);

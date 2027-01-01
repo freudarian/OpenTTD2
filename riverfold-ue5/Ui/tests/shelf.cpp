@@ -120,6 +120,22 @@ static void Choice()
 		}
 		Must(added >= 10 && (moved > 0) == (own != nullptr), "both kinds were there: " + std::to_string(added) + ", " + std::to_string(moved));
 	}
+	/* Without a picture of their own the newer ones look like an older one that carries the same. */
+	auto looks = [&](rv::Good kind, const auto &all, const char *name, int32_t end, const char *want) {
+		for (size_t i = 0; i < all.size(); i++) if (!std::strcmp(all[i].name, name)) {
+			const int32_t as = rvui::DrawnAs(*plain, kind, int32_t(i), end);
+			Must(!std::strcmp(all[size_t(as)].name, want), std::string(name) + " looks like " + all[size_t(as)].name);
+			return;
+		}
+		Must(false, std::string("there is no ") + name);
+	};
+	looks(rv::Good::Aircraft, plain->planes, "Toucan", 17, "Mastodon");
+	looks(rv::Good::Aircraft, plain->planes, "Hummingbird", 17, "Hoverfly");
+	looks(rv::Good::Road, plain->roads, "Rowan", 28, "Silver birch");
+	looks(rv::Good::Road, plain->roads, "Musk ox", 28, "Mammoth");
+	looks(rv::Good::Road, plain->roads, "Silkworm", 28, "Swallowtail");
+	looks(rv::Good::Ship, plain->ships, "Marlin", 5, "Beaver");
+	looks(rv::Good::Train, plain->trains, "Arrow coach", 64, "Panorama coach");
 	Must(rvui::DrawnAs(*plain, rv::Good::Road, -1) == 0 && rvui::DrawnAs(*plain, rv::Good::Road, 100000) == 0, "strange numbers");
 	/* Every colour of the company window belongs to something that can be bought. */
 	std::set<rv::Livery> worn;

@@ -11,6 +11,14 @@ static double Linear(uint32_t byte)
 
 V3 Rgb(uint32_t hex) { return {Linear(hex >> 16 & 255), Linear(hex >> 8 & 255), Linear(hex & 255)}; }
 
+V3 BothPaints(V3 a, V3 b)
+{
+	const auto both = [](double one, double two) { return std::clamp(one, 0.0, 1.0) + .25 + 2 * (1 + std::round(255 * std::sqrt(std::clamp(two, 0.0, 1.0)))); };
+	return {both(a.x, b.x), both(a.y, b.y), both(a.z, b.z)};
+}
+V3 FirstOf(V3 t) { const auto one = [](double v) { return v < 2 ? v : v - 2 * std::floor(v / 2) - .25; }; return {one(t.x), one(t.y), one(t.z)}; }
+V3 SecondOf(V3 t) { const auto two = [](double v) { const double k = (std::floor(v / 2) - 1) / 255; return v < 2 ? 1 : k * k; }; return {two(t.x), two(t.y), two(t.z)}; }
+
 Paint Made(Surface surface, uint32_t hex, double rough, bool tinted) { return {Rgb(hex), rough, surface, tinted}; }
 
 Frame Frame::Turned(double a) const

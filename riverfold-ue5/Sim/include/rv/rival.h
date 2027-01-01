@@ -4,6 +4,7 @@
 #include "rv/archive.h"
 #include "rv/cargo.h"
 #include "rv/network.h"
+#include <algorithm>
 
 namespace rv {
 
@@ -39,12 +40,13 @@ struct RivalLine {
 	uint32_t looked = 0;               ///< Places where it has tried that.
 	uint32_t loops = 0;                ///< Places where trains pass each other, with a track for each direction. One more train than these can never lock the line.
 	int32_t size = 0;                  ///< Of ships: decimetres of water in the docks. Of aircraft: the size of the airports.
+	Rail rail = Rail::Plain;           ///< Of a railway: the track that it has, or that it gets as soon as its trains are home.
 	template <class S, class A> static void Fields(S &s, A &a)
 	{
 		a(s.kind, s.id, s.cargo, s.from, s.to, s.stops[0], s.stops[1], s.yard, s.at[0].x, s.at[0].y, s.at[1].x, s.at[1].y, s.shed.x, s.shed.y, s.vehicles);
 		a.Pairs(s.track);
 		a(s.wanted, s.income, s.begun, s.bought, s.closing);
-		a.Since(2, s.size); a.Since(2, s.loop); a.Since(2, s.looked); a.Since(3, s.loops);
+		a.Since(2, s.size); a.Since(2, s.loop); a.Since(2, s.looked); a.Since(3, s.loops); a.Since(18, s.rail);
 	}
 };
 
@@ -87,7 +89,7 @@ struct Rival {
 		a(s.stage, s.company, s.nature, s.skill, s.random.state, s.next, s.plan, s.drafts, s.part, s.tries, s.joined, s.end.x, s.end.y, s.ways[0].x, s.ways[0].y, s.ways[1].x, s.ways[1].y, s.price);
 		a(s.lines, s.next_line, s.avoid, s.looked, s.turn);
 	}
-	bool Healthy() const { return this->company && (this->stage != Stage::Checks || this->part <= std::max<size_t>(this->drafts.size(), 8)); } // A shipping company also counts the places for a shipyard, up to 8.
+	bool Healthy() const { return this->company && this->plan.rail < Rail::COUNT && std::all_of(this->lines.begin(), this->lines.end(), [](const RivalLine &l) { return l.rail < Rail::COUNT; }) && (this->stage != Stage::Checks || this->part <= std::max<size_t>(this->drafts.size(), 8)); } // A shipping company also counts the places for a shipyard, up to 8.
 };
 
 struct Rivals {

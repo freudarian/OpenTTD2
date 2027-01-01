@@ -337,6 +337,7 @@ public:
 	TSharedPtr<FRvKeys> Keys;
 	FRvKeys& Hands();
 	bool bHelpInTest = false;          ///< A check wants to see the strip of help: else no test has it.
+	double OpeningInTest = -1;         ///< A check wants to see the loading picture: how far it is, 0 to 1.
 	TOptional<FVector2D> HeldAt;       ///< A check points at this place on the land, without the mouse.
 	TOptional<rvui::Photo> PoseInTest; ///< The weather that a check wants for its picture.
 	bool bHidden = false;              ///< Only the land: no windows and no bars.
@@ -504,6 +505,9 @@ private:
 	UPROPERTY() TObjectPtr<class UTexture2D> MapTexture[2]; ///< The land, and what the view shows over it.
 	uint32 MapShown[2] = {0, 0};                  ///< The numbers of the pictures in them.
 	void DrawMenu(ARvPlayer& P, float S);
+	void DrawStart(ARvPlayer& P, float S);        ///< The main menu.
+	float Covered = 1;                            ///< How much the loading picture hides: it goes over into that menu,
+	FBox2D LogoAt = FBox2D(ForceInit);            ///< and its logo to this place there.
 	bool bWasHidden = false; double HiddenSince = 0; ///< Tells for some seconds how the windows come back.
 	void DrawLoad(ARvPlayer& P, float S);         ///< What is dragged from a window.
 	void DrawHelp(const ARvPlayer& P, float S);   ///< The short list of keys.
@@ -511,6 +515,8 @@ private:
 	/* Faces and pictures in those windows. See RvFaces.cpp. */
 	UPROPERTY() TMap<FString, TObjectPtr<class UTexture2D>> FacePictures;
 	class UTexture2D* FacePicture(const rvui::Face& Face, bool bSmall, int32 Print = 2); ///< Print: a rv::PaperEra. Before colours came it is grey.
+	UPROPERTY() TMap<FString, TObjectPtr<class UTexture2D>> RidePictures;
+	class UTexture2D* RidePicture(const ARvWorld& World, const rvui::Ride& Ride, int32 Wide); ///< A vehicle in the colours of its company, for so many points on the screen.
 	void DrawFace(const rvui::Face& Face, float X, float Y, float Wide);
 	UPROPERTY() TObjectPtr<class UTexture2D> StoryTexture;
 	UPROPERTY() TObjectPtr<class UTexture2D> SaveTexture;
@@ -530,6 +536,7 @@ private:
 	void BeginPaper(float S);
 	void EndPaper();
 	void DrawAll(ARvPlayer& P, float S);
+	void DrawOpening(const ARvPlayer& P, float S);       ///< The train of the loading picture, over everything else.
 	rvui::PageLook PaperLook() const;                    ///< For small pages: colours of companies, and translations.
 	void DrawMesh(ARvPlayer& P, struct FRvDrawn& Drawn, const FVector2D& At); ///< Draws a page with its corner there.
 	void DrawPlain(const rvui::Page& Page, const FVector2D& At, const FLinearColor& Tint, int32 From, int32 To); ///< Without the texture of the paper look.

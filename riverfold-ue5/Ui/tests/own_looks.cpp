@@ -1,5 +1,6 @@
 // Models and sounds of add-ons: right ones, wrong ones, and many thousands of damaged ones. RV_WILD=100000 tries more.
 #include "rvui/own.h"
+#include "rvui/ride.h"
 #include "rv/math.h"
 #include <cmath>
 #include <cstdio>
@@ -180,7 +181,7 @@ static void Sounds()
 	Check(!ReadSound(Wave(1, 16, 1, 8000, 8000 * 61), s).empty(), "too long");
 	Check(!ReadSound(Wave(1, 16, 1, 1000000, 100), s).empty(), "too fast");
 	int count = 0;
-	for (const auto &e : fs::directory_iterator(fs::path(SOUNDS) / "recorded")) if (e.path().extension() == ".ogg") {
+	for (const auto &e : fs::directory_iterator(fs::path(SOUND_FILES) / "recorded")) if (e.path().extension() == ".ogg") {
 		File f = Load(e.path());
 		const std::string why = ReadSound(f, s);
 		Check(why.empty() && s.ogg.size() == f.size() && s.frames > 1000, e.path().filename().string() + ": " + why);
@@ -189,7 +190,7 @@ static void Sounds()
 		f[f.size() / 2] ^= 4; f.pop_back(); Check(!ReadSound(f, s).empty(), "the last byte is missing");
 	}
 	Check(count > 30, "recordings of the game", count);
-	Check(!ReadSound(Load(fs::path(SOUNDS) / "CREDITS.md"), s).empty(), "a text is no sound");
+	Check(!ReadSound(Load(fs::path(SOUND_FILES) / "CREDITS.md"), s).empty(), "a text is no sound");
 }
 
 static void Loading()
@@ -269,8 +270,15 @@ static void Loading()
 	heavy.triangles = 8001;
 	fits(rv::Good::Station, halt, heavy, "8,000", "a heavy station");
 
+	/* Each vehicle of the game has its picture for the shop, made by Art/tools/vehicles.py. */
+	for (const rv::Good kind : {rv::Good::Train, rv::Good::Road, rv::Good::Ship, rv::Good::Aircraft}) for (size_t n = 0; n < none->from[size_t(kind)].size(); n++) for (const bool toy : {false, true}) {
+		const std::string name = RideFile(*none, {kind, int32_t(n), {}, toy});
+		const File png = Load(fs::path(SOUND_FILES).parent_path() / "Art" / "pictures" / "choices" / (name + ".png"));
+		Check(png.size() > 24 && png[18] == 1 && png[19] == 224 && (png[22] * 256 + png[23]) % RIDE_HIGH == 0, "the picture of " + name);
+	}
+
 	/* The example, made by Scripts/toy_box.py. */
-	const fs::path examples = fs::path(SOUNDS).parent_path() / "AddOns";
+	const fs::path examples = fs::path(SOUND_FILES).parent_path() / "AddOns";
 	const File toys = Load(examples / "toy-box" / "addon.txt");
 	problems.clear();
 	const auto box = rv::MakeCatalog({{std::string(toys.begin(), toys.end()), {}}}, problems);
@@ -279,6 +287,19 @@ static void Loading()
 	const OwnThings toy = LoadOwn({examples}, *box);
 	Check(toy.looks.size() == 6 && toy.tones.size() == 2 && toy.left.empty(), toy.left.empty() ? "the example brings six looks and two sounds" : toy.left[0], double(toy.looks.size()));
 	for (const auto &l : toy.looks) if (l.kind == rv::Good::Road) Check(l.model->wheels.size() == 4 && l.model->turning.size() == 2, "the wheels of its bus turn", double(l.model->wheels.size()));
+	for (const auto &l : toy.looks) if (l.kind == rv::Good::Road) {
+		const std::vector<uint8_t> layers = DrawRide(*l.model, {}, false), red = DyeRide(layers, {{{.45f, .04f, .03f}, {1, 1, 1}}});
+		size_t body = 0, paint = 0;
+		for (size_t i = 0; i + 3 < red.size(); i += 4) { body += red[i + 3] > 128; paint += red[i + 3] > 128 && red[i] > 60 && red[i] > 2 * red[i + 1]; }
+		Check(red.size() == size_t(RIDE_WIDE) * RIDE_HIGH * 4 && body > 15000 && paint * 4 > body, "its bus in the shop has the colour of the company", double(paint));
+		std::vector<uint8_t> row = red;
+		const int wide = ShrinkRide(row, 100);
+		size_t small = 0;
+		for (size_t i = 0; i + 3 < row.size(); i += 4) small += row[i + 3] > 128;
+		Check(wide == 120 && row.size() == 120 * 50 * 4 && std::abs(double(small) * 16 / double(body) - 1) < .1, "and it is as large in a row of the list", double(small));
+		Check(DyeRide(std::span(layers).first(layers.size() / 3), {}).empty() && DyeRide({}, {}).empty(), "half a picture is none");
+		if (const char *folder = std::getenv("RV_PNG")) { std::ofstream out(std::string(folder) + "/own-bus.raw", std::ios::binary); out.write(reinterpret_cast<const char *>(layers.data()), std::streamsize(layers.size())); }
+	}
 	for (const auto &l : toy.looks) Check(Whole(*l.model) && (l.kind != rv::Good::House || l.model->pictures.size() == 1), "the models of the example");
 }
 
@@ -290,7 +311,7 @@ static void Wild()
 	Box rolls = Painted(); rolls.wide = .3; rolls.high = rolls.length = 1; rolls.node = R"(,"name":"body","children":[1,2]},{"mesh":0,"name":"wheel 1","translation":[1,0,2]},{"mesh":0,"name":"wheel 2","scale":[1,1,1])";
 	const std::vector<File> models{Box().Make(), Painted().Make(), rolls.Make()};
 	std::vector<File> sounds{Wave(1, 16, 2, 22050, 60), Wave(3, 32, 1, 48000, 60)};
-	{ File f = Load(fs::path(SOUNDS) / "recorded" / "buy.ogg"); f.resize(std::min<size_t>(f.size(), 9000)); sounds.push_back(f); }
+	{ File f = Load(fs::path(SOUND_FILES) / "recorded" / "buy.ogg"); f.resize(std::min<size_t>(f.size(), 9000)); sounds.push_back(f); }
 	uint64_t state = 12345;
 	auto next = [&] { state ^= state << 13; state ^= state >> 7; state ^= state << 17; return state; };
 	int read = 0, heard = 0;

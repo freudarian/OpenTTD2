@@ -16,6 +16,8 @@ namespace colour {
 
 /** The same colour, but the instance may change it: walls of bridges and tunnels take the stone of their world. */
 inline Paint Dyed(Paint p) { p.tinted = true; return p; }
+/** White that takes the second colour of the company. */
+inline Paint Second(Paint p) { p.second = true; return p; }
 
 inline Paint Vary(Paint p, Random &r, double size)
 {
@@ -87,6 +89,7 @@ void MakeCityModern(Shape &s, int index); ///< Modern flats, glass towers and th
 void MakeCart(Shape &s, int index);      ///< Horses and carts.
 void MakeRoadCar(Shape &s, int index);   ///< Private cars.
 void MakeRoadTram(Shape &s, int index);
+void MakeRoadNew(Shape &s, int index);   ///< Those from the Stag beetle on.
 void MakeRoadTruck(Shape &s, int index); ///< Vans, trucks, their bodies and loads.
 void MakeRoadPart(Shape &s, int index);  ///< Buses, wheels and doors.
 void MakeCityPark(Shape &s, int index);  ///< Stadium, squares and parks.
@@ -98,6 +101,7 @@ void MakeToyStation(Shape &s, int index); ///< Stations of the toy world.
 void MakeStreetWorld(Shape &s, int index); ///< Shelters, lamps and gates of other worlds and times.
 void MakePortWorld(Shape &s, int index); ///< Harbours and airports of the other worlds.
 void MakeShip(Shape &s, int index);
+void MakeShipNew(Shape &s, int index);   ///< Those from the Porpoise on.
 void MakePlane(Shape &s, int index); ///< Aircraft.
 void MakeAirport(Shape &s, int index);
 void MakeRoadside(Shape &s, int index); ///< Depots and stops for buses, trucks and trams.
@@ -112,6 +116,7 @@ void WorldPlinth(Shape &s, int world); ///< Below a statue: 2.10 m high, in the 
 void MakeShore(Shape &s, int index); ///< Small boats, jetties and beaches.
 void MakeFence(Shape &s, int index); ///< Fences beside tracks: fence_models.cpp.
 void MakeGreat(Shape &s, int index); ///< The great works of towns: great_models.cpp.
+void MakeLarge(Shape &s, int index); ///< The three largest of them: great_large.cpp.
 void MakeBank(Shape &s, int index); ///< Nature along the water: bank_models.cpp.
 void ShopWindow(Shape &s, int goods);  ///< 0 loaves, 1 flowers, 2 hats, 3 books and 4 toys.
 void MakeYard(Shape &s, int index);  ///< Gardens, pavements and awnings.
@@ -123,6 +128,7 @@ void MakeBeamTrain(Shape &s, int index);  ///< Monorail trains.
 void MakeGlideTrain(Shape &s, int index); ///< Maglev trains.
 void MakeTrain(Shape &s, int index);
 void MakePower(Shape &s, int index); ///< Diesel and electric ones.
+void MakeTrainNew(Shape &s, int index); ///< Those from the Primrose on.
 void MakeWagon(Shape &s, int index); ///< More wagons and coaches.
 void MakeSteam(Shape &s, int index); ///< More steam locomotives.
 void MakeSpan(Shape &s, int index); ///< Larger bridges, tunnels and overhead wires.

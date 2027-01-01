@@ -16,7 +16,7 @@ using namespace rv;
 enum { L_SORT, L_STRAIGHT, L_STEADY, L_BRIDGE, L_WISH, L_OPENS, L_ONEWAY, L_RAILS, L_UP, L_SIDE, L_PLAN, L_FLAT, L_BUILD }; // L_BUILD: the button for a whole line was pressed. Use() takes it away again.
 static_assert(L_PLAN == DRAW_PLAN);
 static constexpr int UP_LEAST = -15, UP_MOST = 60; ///< Metres. In the filter: from 0.
-enum class Mode { Free, Bridge, Tunnel, Second, Loop, Whole };
+enum class Mode { Free, Bridge, Tunnel, Second, Loop, Slip, Whole };
 static Mode ModeOf(const Ask &ask)
 {
 	switch (ask.about) {
@@ -24,6 +24,7 @@ static Mode ModeOf(const Ask &ask)
 		case uint32_t(BarItem::Tunnel): return Mode::Tunnel;
 		case uint32_t(BarItem::SecondTrack): return Mode::Second;
 		case uint32_t(BarItem::Loop): return Mode::Loop;
+		case uint32_t(BarItem::Slip): return Mode::Slip;
 		case uint32_t(BarItem::WholeLine): return Mode::Whole;
 		default: return Mode::Free;
 	}
@@ -99,6 +100,14 @@ static std::vector<Draft> Pieces(const Network &net, const Hand &h)
 	d.b_up = int32_t(d.a_up + (d.b_up - d.a_up) * (both.arcs[0].length / both.length));
 	second.ax = d.bx; second.ay = d.by; second.a_up = d.b_up; second.has_dir = false; second.straight = false;
 	return {d, second};
+}
+
+/** The curves of a slip that the player chose: both, or one of them. Nothing where there is no room for them, and @p why. */
+static std::vector<Draft> Curves(const Network &net, const Hand &h, std::string &why)
+{
+	std::vector<Draft> all = SlipsAt(net, h.at, true, why);
+	if (const int one = h.ask.Filter(L_SIDE); one && all.size() == 2) all.erase(all.begin() + (one == 1));
+	return all;
 }
 
 /** Straight through the hill in front of the mouse: up to where the land is as low again. */
@@ -522,6 +531,7 @@ static Preview DrawWork(const Ground &g, const Terrain &land, const Hand &h)
 		if (!way) return Fail("A tunnel", why, Vec3{h.at.x, h.at.y, 0});
 		hand.line = {}; hand.line.on = true; hand.line.from = way->first; hand.line.from_up = UpOf(h.ask); hand.at = way->second;
 	}
+	if (mode == Mode::Slip) hand.line.on = true; // One click is enough.
 	const char *const icon = tab == 0 ? "Track" : tab == 1 ? "Street" : tab == 2 ? "TramRails" : "Canal";
 	if (!hand.line.on || hand.line.pulls) {
 		Preview p;
@@ -542,10 +552,12 @@ static Preview DrawWork(const Ground &g, const Terrain &land, const Hand &h)
 	if (was) { Preview p; p.shown = true; p.what = g.drawing.name; if (!ShowDrawing(*was, p)) return p; }
 	const Network &net = was && was->after ? *was->after : *g.net;
 	const Surroundings *around = was ? &was->around : g.around.get();
-	std::vector<Draft> pieces = Pieces(net, hand);
+	std::string why;
+	std::vector<Draft> pieces = mode == Mode::Slip ? Curves(net, hand, why) : Pieces(net, hand);
+	if (pieces.empty()) return Fail("A slip", why, Vec3{h.at.x, h.at.y, 0});
 	std::vector<Plan> plans = pieces.size() == 1 ? std::vector<Plan>{MakePlan(land, net, houses, pieces[0], around)} : MakePlans(land, net, houses, pieces, around);
 	const size_t own = plans.size();
-	if (Both(h.ask) && plans.back().ok) {
+	if (mode != Mode::Slip && Both(h.ask) && plans.back().ok) {
 		const bool left = around && around->streets && around->streets->left_hand;
 		for (size_t i = 0; i < own; i++) pieces.push_back(OtherHalf(plans[i], left));
 		plans = MakePlans(land, net, houses, pieces, around);
@@ -564,7 +576,7 @@ static Preview DrawWork(const Ground &g, const Terrain &land, const Hand &h)
 		if (road.edge && net.GetEdge(road.edge)->road != RoadKind::Highway && !other.type) p.facts.push_back(Fact("Look out", Say("only one half joins the road there: end it on the side of a road, and both do", Tone::Warning)));
 	}
 	const std::string kind = tab == 0 ? Lower(SpecOf(pieces[0].rail).name) + (pieces[0].rail == Rail::Plain ? " track" : "") : tab == 3 ? "canal" : Lower(SpecOf(pieces[0].road).name);
-	p.what = mode == Mode::Tunnel ? "A tunnel" : mode == Mode::Bridge && last.bridge != BridgeKind::Auto ? SpecOf(last.bridge).name : Long(metres) + " of " + (tab == 2 ? "tram track" : kind);
+	p.what = mode == Mode::Slip ? "A slip: " + Many(int64_t(pieces.size()), "curve", "curves") : mode == Mode::Tunnel ? "A tunnel" : mode == Mode::Bridge && last.bridge != BridgeKind::Auto ? SpecOf(last.bridge).name : Long(metres) + " of " + (tab == 2 ? "tram track" : kind);
 	if (plans.size() > 1) for (Row &r : p.facts) if (r.cells[0].text == "Length") r.cells[1] = Say(Long(metres));
 	for (const Plan &plan : plans) if (plan.line.size() > 1) {
 		Mark m;
@@ -632,7 +644,7 @@ Reply UseLine(const World &w, const Hand &hand, const Mouse &m)
 		if (p.end) { l = {}; l.on = true; l.from = p.end->XY(); l.from_up = UpOf(h.ask); } else l = {};
 		return true;
 	};
-	if (mode == Mode::Tunnel) { if (pressed) build(); return r; }
+	if (mode == Mode::Tunnel || mode == Mode::Slip) { if (pressed) build(); return r; }
 	if (!l.on) {
 		if (!pressed) return r;
 		l = {};
@@ -758,7 +770,7 @@ static Sheet DrawPanel(const World &w, const Ask &given)
 		kinds.push_back(Grey(Pictured(100, ask, L_SORT, 0, now == 0, "RoadTramway", "TramRails", "Tram track", "Only for trams, on grass"), no));
 		kinds.push_back(Grey(Pictured(101, ask, L_SORT, 1, now == 1, "RoadStreet", "Street", "Street with rails", "Trams and other traffic together"), no));
 	}
-	if (!kinds.empty()) { KeyNext(kinds, ask, Deed::NextKind); if (mode != Mode::Bridge || tab == 1) parts.push_back(Group("Kind", std::move(kinds))); } // The bar has the kind of track.
+	if (!kinds.empty()) { KeyNext(kinds, ask, Deed::NextKind); if (mode != Mode::Slip && (mode != Mode::Bridge || tab == 1)) parts.push_back(Group("Kind", std::move(kinds))); } // The bar has the kind of track.
 	if (mode == Mode::Bridge) parts.push_back(Bridges(ask, year, false, true));
 
 	if (mode == Mode::Whole) {
@@ -771,7 +783,7 @@ static Sheet DrawPanel(const World &w, const Ask &given)
 	std::vector<Button> how;
 	auto toggle = [&](int id, size_t filter, bool usual, const char *icon, const char *text, const char *tip, std::optional<Deed> deed) { Button b = Toggle(id, ask, filter, usual, icon, text, tip); if (deed) KeyOn(b, ask, *deed); return b; };
 	if ((tab == 1 || tab == 2) && mode != Mode::Whole) how.push_back(toggle(10, L_STRAIGHT, mode == Mode::Bridge || mode == Mode::Tunnel, "Straight", "Straight", "Straight pieces. Otherwise smooth bends", Deed::Straight));
-	if (tab < 3 && mode != Mode::Second && mode != Mode::Loop) {
+	if (tab < 3 && mode != Mode::Second && mode != Mode::Loop && mode != Mode::Slip) {
 		if (mode != Mode::Whole) how.push_back(toggle(11, L_STEADY, mode == Mode::Bridge || mode == Mode::Tunnel, "KeepSlope", "Steady slope", "One even slope, through hills and over valleys. Otherwise it follows the land", Deed::Steady));
 		if (mode != Mode::Tunnel) how.push_back(toggle(12, L_OPENS, false, "OpenBridge", "Opens for ships", "Low bridges, with a part that opens", Deed::Opens));
 	}
@@ -782,6 +794,10 @@ static Sheet DrawPanel(const World &w, const Ask &given)
 		how.push_back(Grey(toggle(14, L_RAILS, false, "TramRails", "Tram rails", "With rails for trams", Deed::Rails), s.path ? "Trams cannot use a path." : sort == int(RoadKind::Highway) ? "Trams cannot use a highway." : NotYet(SpecOf(RoadKind::Tramway).from, year)));
 	}
 	if (mode == Mode::Second || mode == Mode::Loop) { Button b = Press(15, "Mirror", "Other side", "On the other side of that track", Go(ask.With(L_SIDE, ask.Filter(L_SIDE) == 2 ? 0 : 2))); b.pressed = ask.Filter(L_SIDE) == 2; how.push_back(std::move(b)); }
+	if (mode == Mode::Slip) {
+		static const char *const WORDS[][2] = {{"Both curves", "Trains can change from each track to the other"}, {"One curve", "Trains can change on one side of the crossing"}, {"The other curve", "Trains can change on the other side of the crossing"}};
+		for (int i = 0; i < 3; i++) how.push_back(Pictured(50 + i, ask, L_SIDE, i - 1, i == ask.Filter(L_SIDE), "", i ? "Curve" : "Join", WORDS[i][0], WORDS[i][1]));
+	}
 	if (mode == Mode::Free && tab < 3) {
 		Ask beside = ask;
 		beside.window = Window::Beside; beside.filter.clear(); beside.about = 0; beside.kind = 0; beside.tab = 0; beside.other = 0;
@@ -813,12 +829,13 @@ static Sheet DrawPanel(const World &w, const Ask &given)
 		case Mode::Tunnel: help = {"Click at the foot of a slope, or at the end of your road or track in front of a hill.", "The game finds the other side, and shows it before you click."}; break;
 		case Mode::Second: help = {"Click on your track where the second one begins, and then where it ends."}; break;
 		case Mode::Whole: help = {"Click where it begins, and then where it ends. The game finds the way.", "Pull the line to lead it over another place. A click on such a point takes it away again.", "An end on a track or a road joins it. Nothing is built before you choose Build it."}; break;
+		case Mode::Slip: help = {"Click where two of your tracks cross at the same height. You see the curves before you click.", "The tracks must cross at a small angle, with no switch near by."}; break;
 		case Mode::Loop: help = {"Click on your track where the loop leaves it, and then where it comes back. Trains can pass each other there."}; break;
 	}
 	if (mode != Mode::Whole) parts.push_back(Drawings(w, ask));
 	Sheet s = Panel(ask, {}, {}, std::move(help));
 	static const char *const TITLES[] = {"Track", "Road", "Tram track", "Canal"}, *const ICONS[] = {"Track", "Street", "TramRails", "Canal"};
-	s.title = mode == Mode::Bridge ? "Bridge" : mode == Mode::Tunnel ? "Tunnel" : mode == Mode::Second ? "Second track" : mode == Mode::Loop ? "Passing loop" : mode == Mode::Whole ? tab == 0 ? "Whole line" : "Whole road" : TITLES[tab];
+	s.title = mode == Mode::Bridge ? "Bridge" : mode == Mode::Tunnel ? "Tunnel" : mode == Mode::Second ? "Second track" : mode == Mode::Loop ? "Passing loop" : mode == Mode::Slip ? "Slip" : mode == Mode::Whole ? tab == 0 ? "Whole line" : "Whole road" : TITLES[tab];
 	s.icon = mode == Mode::Bridge ? "Bridge" : mode == Mode::Tunnel ? "Tunnel" : mode == Mode::Whole ? "Curve" : ICONS[tab];
 	s.parts.insert(s.parts.begin(), std::make_move_iterator(parts.begin()), std::make_move_iterator(parts.end()));
 	return s;

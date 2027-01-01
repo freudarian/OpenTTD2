@@ -66,21 +66,49 @@ Since version 35 everything on a line of `Wire` is encrypted. It is not a method
 | Somebody in between, when a guest only has the address | Possible at the first visit, unless the game has a **password**: a proof of it only opens on the line that it was made for (`Bond`) |
 | A program of another version | Is told apart at its first letters |
 
-**An invitation** is one word, such as `RF-070A-G08M-AQHK-QJBM-2TFD-VWNE-CYHG`: the address, the port when it is an unusual one, the begin of the mark, and a sum against typing errors (`Invitation`, `ReadInvitation`). It is no password. `Together` gives it in the window "Play together" (button "Copy the invitation"), and the field for an address takes it too. For a friend outside the home, the host fills in the address that the router has on the internet.
+**An invitation** is one word, such as `RF-070A-G08M-AQHK-QJBM-2TFD-VWNE-CYHG`: the address, the port when it is an unusual one, the begin of the mark, and a sum against typing errors (`Invitation`, `ReadInvitation`). `Together` gives it in the window "Play together" (button "Copy the invitation"), and the field for an address takes it too. For a friend outside the home it holds more: see below.
 
 What the caller of `Wire` must do, and `Together` and the server do already: `host.Connected(l, address, wire.Bond(l))`, and in the ear `connected` of a guest `guest.Bond(wire.Bond(l))`. Whoever forgets it on one side cannot come in with a password.
 
 ## Outside the home
 
-The router of the host must let TCP on the port through (28470) to the computer of the host. Where that is not possible:
+The router of the host must let TCP on the port through (28470) to the computer of the host. "Open over the internet" in the window "Play together" asks the router for that by itself: `Router` in `Sim/include/rv/router.h`. Only the router of the home hears of it, no server on the internet.
 
-1. **A private network of the players** (a VPN such as WireGuard or Tailscale). Its address goes into the same field. Finding a game does not work there, an invitation does.
-2. **Later, for everybody: Epic Online Services, peer to peer.** It goes through home routers, so nobody has to open a port. Each player has to be signed in, because the account is the address. What this needs from us: a line made of packets. Cut what `send` gives into packets, send them reliable and in order, and put the rest in a row when the service has no room. `Received` joins them again by itself, however they are cut.
+| Step | What |
+|---|---|
+| 1 | PCP ([RFC 6887](https://www.rfc-editor.org/rfc/rfc6887)) and NAT-PMP ([RFC 6886](https://www.rfc-editor.org/rfc/rfc6886)) together, at the router's port 5351 |
+| 2 | UPnP, when that gives nothing: `AddPortMapping` of WANIPConnection 1 and 2 or WANPPPConnection, and `AddPinhole` for a new address (IPv6) |
+| 3 | The way stays open for two hours and is renewed every 40 minutes. "Close for others" and the end of the game take it back. A router that only knows "for ever" gets that, and it is taken back too, but not after a crash |
+| 4 | When it can, the game calls its own address on the internet. If that works, the window says so. If not, it says nothing: many routers can't do this |
+
+What the window says (`Together::PartOfRouter`): it works, a friend came in from outside; the router lets them in; only friends with a new address; the address is shared with other homes (by the provider, or by a second router), so nobody can come in; the router said no. In the last two cases the simplest way out is that **the friend opens the game**: only one of the two homes has to be reached.
+
+**The invitation** holds all addresses that lead to this computer, the surest first, and the guest tries them one after the other. `Dial` and `AtHome` take such lists. Without a password of the player, the game makes one of eight letters for a game over the internet, keeps it in the player's file, and puts it into the invitation. So a stranger who finds the port is asked for a password, and a friend with the invitation is not. A password that a player has chosen never goes into an invitation. "Copy the invitation" copies a whole message; the other side may paste all of it.
+
+**The firewall of Windows** asks once, when the port opens. Whoever presses "Cancel" has a rule that blocks, and is never asked again; without the rights of an administrator such a rule comes whatever is pressed ([Microsoft](https://learn.microsoft.com/windows/security/operating-system-security/network-security/windows-firewall/rules)). The window says what to choose before, and how to repair it after.
+
+Where no router lets anybody in:
+
+1. **A private network of the players** (a VPN such as WireGuard or Tailscale). Its address goes into the field "Address on the internet". Finding a game does not work there, an invitation does.
+2. **Epic Online Services, peer to peer, with Epic's relay.** Joris chose it as the backup (1 January 2027). Players need no Epic account: a Device ID is enough. Built and tested with a pretended service; the part that talks with Epic itself is still missing, so the game shows none of it (`Together::bridge` is empty).
+
+### Through a service that brings packets
+
+`Bridge` (`Sim/include/rv/bridge.h`) puts an address of this computer itself before each player of the service. So `Wire`, its encryption and the mark of the host don't change, and Epic only sees what is locked already.
+
+- **What Unreal has to give:** one `Service` with six functions: sign in, the own name (the Product User ID, 32 numbers and letters), a fault as a sentence, send one packet (reliable, in order, at most 1,170 bytes; false when there is no room), forget somebody, and give what has come. All of it on the thread of the game. Then `together.bridge = std::make_unique<Bridge>(...)` at the start.
+- The name of the host stands in the invitation as one more address, `relay:` and the name. The guest tries the other addresses first, and the relay when nobody answers there. Coming back after a break goes the way that worked.
+- Nothing goes to Epic before the player has said yes once, in the window "Play together" (`Wishes::relay`). That sentence is not yet the agreement that Epic asks for.
+- Each player has an own address that begins with 127, so a ban and the wait after wrong passwords hold for one player. On a Mac all share 127.0.0.1.
+- Left out: the next host ("Go on as the host") is not found through the relay, and an invitation has to be sent again.
 
 ### Checked, and not checked
 
-- Signed-in accounts, no opening of ports, and that a line by address is only for home or a server: [Redpoint, P2P and IP](https://docs.redpoint.games/eos-online-subsystem/docs/networking_p2p_vs_ip). No royalties or hosting fees: [Epic](https://onlineservices.epicgames.com/multiplayer).
-- **Not checked**, because Epic's pages with the details could not be read from here: the largest packet of the service, how much may wait, and whether it encrypts by itself. Look at the [reference](https://dev.epicgames.com/docs/epic-online-services/multiplayer/nat-p2p-interface/p2p-reference) and `eos_p2p_types.h` before building 2.
+- `router_test` plays routers of eleven kinds. `play_windows far` uses the window with one. A real router program (miniupnpd 2.3.4) between two pretended homes, in network namespaces of Linux: a friend outside came into a game with the copied message after a second, by PCP and by UPnP alone, and nothing stayed open afterwards.
+- A provider that shares addresses: measured in 2017, 1 of 280 lines of Ziggo had it ([arXiv 1704.01296](https://arxiv.org/abs/1704.01296)); mobile internet nearly always ([arXiv 1605.05606](https://arxiv.org/abs/1605.05606)). UPnP worked in about 40% of homes there, in 2016.
+- **Not checked:** a real router at home, `GetBestRoute` and the firewall on Windows, IPv6 with a real router, and a router that closes the way by itself.
+- On a Mac the game guesses that the router has the first address of the home network.
+- From Epic's own pages: [P2P needs only the Connect login](https://dev.epicgames.com/docs/epic-online-services/multiplayer/nat-p2p-interface/p2p-intro), [no Epic account](https://dev.epicgames.com/docs/epic-online-services/eos-get-started/connect-reference), direct first and the relay after it, [no fee](https://onlineservices.epicgames.com/licensing).
 
 ## Good to know
 

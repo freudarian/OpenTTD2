@@ -111,6 +111,34 @@ int32_t DrawnAs(const Catalog &goods, Good kind, int32_t number)
 	return int32_t(like) - (moves ? int32_t(std::count_if(from.begin(), from.begin() + std::ptrdiff_t(like), [](const Origin &o) { return o.addon >= 0; })) : 0);
 }
 
+/** What matters for the picture of a vehicle: what it carries, what it needs, and how long it is. */
+static std::array<int, 4> ShapeOf(const TrainModel &m) { return {m.engine, int(m.needs), int(m.load), m.partner >= 0}; }
+static std::array<int, 4> ShapeOf(const RoadModel &m) { return {m.tram, m.load == Cargo::People, m.load == Cargo::Mail, m.joint > 0}; }
+static std::array<int, 4> ShapeOf(const ShipModel &m) { return {int(m.load), m.load == Cargo::People, 0, 0}; }
+static std::array<int, 4> ShapeOf(const PlaneModel &m) { return {m.Rises(), m.load == Cargo::Goods, 0, 0}; }
+template <class M> static int32_t LikeIt(const Catalog &goods, Good kind, const std::vector<M> &all, int32_t number, int32_t end)
+{
+	const M &m = all[size_t(number)];
+	int32_t best = 0, least = INT32_MAX;
+	for (size_t i = 0; i < all.size(); i++) {
+		if (goods.from[size_t(kind)][i].addon >= 0) continue;
+		const int32_t drawn = DrawnAs(goods, kind, int32_t(i));
+		if (drawn >= end || !(all[i].climates & m.climates)) continue;
+		const auto a = ShapeOf(all[i]), b = ShapeOf(m);
+		int32_t far = std::abs(all[i].length - m.length);
+		for (size_t k = 0; k < a.size(); k++) far += a[k] != b[k] ? 4000 >> k : 0;
+		if (far < least) { least = far; best = drawn; }
+	}
+	return best;
+}
+int32_t DrawnAs(const Catalog &goods, Good kind, int32_t number, int32_t end)
+{
+	const int32_t drawn = DrawnAs(goods, kind, number);
+	if (drawn < end || number < 0 || size_t(number) >= goods.from[size_t(kind)].size()) return drawn;
+	return kind == Good::Train ? LikeIt(goods, kind, goods.trains, number, end) : kind == Good::Road ? LikeIt(goods, kind, goods.roads, number, end)
+		: kind == Good::Ship ? LikeIt(goods, kind, goods.ships, number, end) : kind == Good::Aircraft ? LikeIt(goods, kind, goods.planes, number, end) : drawn;
+}
+
 Livery LiveryOf(Good kind, int32_t model)
 {
 	const size_t n = size_t(model);

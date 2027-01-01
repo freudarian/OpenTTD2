@@ -1,5 +1,6 @@
 // Riverfold: the layout of all windows. The look is that of Art/PANELS.md.
 #include "rvui/page.h"
+#include "rvui/ride.h"
 #include "rvui/first.h"
 #include "rvui/style.h"
 #include "rvui/drag.h"
@@ -32,12 +33,12 @@ Element &Pen::Add(K kind, double x, double y, double w, double h)
 }
 void Pen::Skin(rv::art::Skin skin, double x, double y, double w, double h, int32_t paint) { Element &i = this->Add(K::Skin, x, y, w, h); i.skin = skin; i.paint = paint; if (skin == rv::art::Skin::RowOver) i.alpha = .6f; }
 void Pen::Rule(double x, double y, double w, double h, Ink ink, int32_t paint) { Element &i = this->Add(K::Rule, x, y, w, h); i.ink = ink; i.paint = paint; }
-double Pen::Text(const std::string &text, double x, double middle, double size, Ink ink, bool head, char side, int32_t paint)
+double Pen::Text(const std::string &text, double x, double middle, double size, Ink ink, int head, char side, int32_t paint)
 {
 	const double wide = this->Wide(text, size, head);
 	if (text.empty()) return 0;
 	Element &i = this->Add(K::Text, side == 'r' ? x - wide : side == 'm' ? x - wide / 2 : x, middle, wide, size);
-	i.text = text; i.ink = ink; i.head = head; i.paint = paint;
+	i.text = text; i.ink = ink; i.head = uint8_t(head); i.paint = paint;
 	return wide;
 }
 void Pen::Icon(const char *name, double x, double y, double size, const char *badge, double alpha, int32_t paint)
@@ -49,7 +50,7 @@ void Pen::Icon(const char *name, double x, double y, double size, const char *ba
 void Pen::Glyph(rv::art::Glyph glyph, double x, double y, double size, Ink ink) { Element &i = this->Add(K::Glyph, x, y, size, size); i.glyph = glyph; i.ink = ink; }
 
 /** A text that does not fit ends with dots. Never in the middle of a letter. */
-std::string Pen::Cut(const std::string &text, double wide, double size, bool head)
+std::string Pen::Cut(const std::string &text, double wide, double size, int head)
 {
 	if (this->Wide(text, size, head) <= wide) return text;
 	/* The longest beginning that fits. */
@@ -61,7 +62,7 @@ std::string Pen::Cut(const std::string &text, double wide, double size, bool hea
 	while (!out.empty() && (out.back() == ' ' || out.back() == ',' || out.back() == '.')) out.pop_back();
 	return out.empty() ? "" : out + "...";
 }
-std::vector<std::string> Pen::Wrap(const std::string &text, double wide, double size, bool head)
+std::vector<std::string> Pen::Wrap(const std::string &text, double wide, double size, int head)
 {
 	std::vector<std::string> out;
 	std::string line;
@@ -379,6 +380,13 @@ private:
 	{
 		const Face *face = nullptr;
 		for (const Row_ &r : p.rows) for (const Cell &c : r.cells) if (c.face && !face) face = &*c.face;
+		const Cell *ride = nullptr;
+		for (const Row_ &r : p.rows) for (const Cell &c : r.cells) if (c.ride && !ride) ride = &c;
+		if (ride) {
+			this->pen.Skin(Skin::Field, x, y, w, 140);
+			this->pen.Add(K::Ride, x + (w - 312) / 2, y + 5, 312, 312.0 * RIDE_HIGH / RIDE_WIDE).ride = ride->ride;
+			y += 148;
+		}
 		const double top = y;
 		if (face) {
 			this->pen.Skin(Skin::Field, x, y, 168, 208);
@@ -420,10 +428,10 @@ private:
 	}
 	double Table(const Part &p, double x, double y, double w)
 	{
-		bool faces = false, head = false;
-		for (const Row_ &r : p.rows) for (const Cell &c : r.cells) faces |= c.face.has_value();
+		bool faces = false, rides = false, head = false;
+		for (const Row_ &r : p.rows) for (const Cell &c : r.cells) { faces |= c.face.has_value(); rides |= c.ride.has_value(); }
 		for (const Column &c : p.columns) head |= !c.title.empty();
-		const double tall = faces ? 58 : ROW, top = head ? 32 : 4;
+		const double tall = faces ? 58 : rides ? 41 : ROW, top = head ? 32 : 4;
 		double tools = 0;
 		for (const Row_ &r : p.rows) { double all = 0; for (const Button &b : r.buttons) all += this->Size(b, 30) + STEP; tools = std::max(tools, all); }
 		const bool part = p.total > int32_t(p.rows.size()) || p.from > 0;
@@ -438,7 +446,7 @@ private:
 			double need = std::max(this->pen.Wide(this->Say(c.title), 15, true) + (c.sorted ? 16 : 0), this->pen.Wide(c.widest));
 			for (const Row_ &r : p.rows) if (i < r.cells.size()) {
 				const Cell &q = r.cells[i];
-				need = std::max(need, this->pen.Wide(this->Say(q.text), 16, q.tone == Tone::Title) + (i == 0 ? 14 * r.depth : 0) + (Is(q.icon) ? 32 : 0) + (HasSpot(q) ? 22 : 0) + (q.face ? 52 : 0) + (q.share >= 0 ? 90 : 0));
+				need = std::max(need, this->pen.Wide(this->Say(q.text), 16, q.tone == Tone::Title) + (i == 0 ? 14 * r.depth : 0) + (Is(q.icon) && !q.ride ? 32 : 0) + (HasSpot(q) ? 22 : 0) + (q.face ? 52 : 0) + (q.ride ? 90 : 0) + (q.share >= 0 ? 90 : 0));
 			}
 			wides[i] = need + 18; sum += wides[i];
 		}
@@ -499,7 +507,8 @@ private:
 				}
 				double tx = left;
 				if (c.face) { this->pen.Skin(Skin::Field, tx - 2, yy + 3, 43, 52); this->pen.Add(K::Face, tx, yy + 5, 39, 48).face = *c.face; tx += 50; }
-				if (Is(c.icon)) { this->pen.Icon(c.icon, tx - 2, mid - 13, 26); tx += 32; }
+				if (c.ride) { Element &e = this->pen.Add(K::Ride, tx - 4, mid - 18, 86, 86.0 * RIDE_HIGH / RIDE_WIDE); e.ride = c.ride; e.alpha = c.tone == Tone::Dim ? .55f : 1.f; tx += 90; }
+				else if (Is(c.icon)) { this->pen.Icon(c.icon, tx - 2, mid - 13, 26); tx += 32; }
 				tx += this->Spot(c, tx, mid);
 				const bool bold = c.tone == Tone::Title, side = p.columns[i].right;
 				const std::string all = this->Say(c.text);
@@ -870,8 +879,9 @@ double WideOf(Window window)
 	switch (window) {
 		case Window::NewGame: return 1180;
 		case Window::Fleet: case Window::Groups: return 900;
+		case Window::Subsidies: return 940;
 		case Window::Shed: case Window::League: case Window::Graphs: return 860;
-		case Window::Stations: case Window::Towns: case Window::Industries: case Window::NewIndustry: case Window::Subsidies: return 820;
+		case Window::Stations: case Window::Towns: case Window::Industries: case Window::NewIndustry: return 820;
 		case Window::AddOrders: return 460;
 		case Window::Music: return 440;
 		case Window::Advice: return 480;
