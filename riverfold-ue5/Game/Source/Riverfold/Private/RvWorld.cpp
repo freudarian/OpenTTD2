@@ -2597,7 +2597,7 @@ FRvDone ARvWorld::Do(const decltype(Command::what)& What)
 	TakeWaters(*Shared->World, Stepped); Slow.Part(TEXT("water"));
 	Adopt(Stepped); Slow.Part(TEXT("shows"));
 	BrushMs += (FPlatformTime::Seconds() - Start) * 1000;
-	if (!(GRvTaste.style == rvui::Style())) R.message = rvui::Written(GRvTaste.style, R.message); // As the windows write it.
+	if (!(GRvTaste.style == rvui::Style())) R.message = rvui::Written(GRvTaste, R.message); // As the windows write it.
 	return R;
 }
 

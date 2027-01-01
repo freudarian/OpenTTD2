@@ -253,7 +253,7 @@ void ARvHud::DrawRails(ARvPlayer& P, float S)
 	float Y = 14 * S;
 	const FRvAnswer* A = P.World->Answer();
 	/* Why it cannot be built, in full: over as many lines as it needs. */
-	const FString Short = A && A->bOk ? Text(rvui::Written(GRvTaste.style, P.World->Now().Purse.Words(A->Cost))) : FString(); // Or how much money is missing.
+	const FString Short = A && A->bOk ? Text(rvui::Written(GRvTaste, P.World->Now().Purse.Words(A->Cost))) : FString(); // Or how much money is missing.
 	const TArray<FString> Why = A && (!A->bOk || !Short.IsEmpty()) ? Wrap(RvOwn(A->bOk ? Short : A->Problem), W - 28 * S, Font, S) : TArray<FString>();
 	const int32 Rows = (P.Tool == RvStation ? (P.StopSort == 0 ? 6 : P.StopSort >= 8 ? 3 : P.StopSort >= 3 ? 2 : 1) : P.Tool == RvSignal ? 4 : 1) + (A ? 3 : 1) + FMath::Max(0, Why.Num() - (Short.IsEmpty() ? 1 : 0));
 	PaperBox(X, Y, W, (48 + Rows * 21) * S);

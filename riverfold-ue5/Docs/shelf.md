@@ -29,7 +29,8 @@ A list without a name cannot be read again. So the choice of the last time is ke
 - **Every text on the screen goes through `ARvHud::WriteText` and `GetTextSize`.** They stand before those of the engine and say the text in the language of the player. New windows need nothing for it.
 - A text that is cut or put together needs `RvSay` before that, or the pieces are looked for and not the sentence. `RvSay` puts a sign in front that nobody sees, and a text with that sign is never translated again.
 - `RvAsIs` is for names of towns and for what the player typed.
-- `RvOwn` is for sentences of the rules that the game shows by itself: money, units and dates as the player likes them, and then the language. Sheets of the library Ui have the first already.
+- `RvOwn` is for sentences of the rules that the game shows by itself: in the language of the player, and with money, units and dates as the player likes them. In a language the translation does both (`rvui::Finish`), in English `RvStyled` does it. `RvRestyle` is called after another style.
+- **The first start** takes the language of the computer when there is one (`RvFirstTongue`, with `-RvLanguage=` a test chooses itself). Who played before keeps what they had. With the language come its money and numbers, unless the player chose others.
 - `RvWithKey` says the words by itself.
 - In English none of this costs anything.
 - The font of the engine has Latin, Greek and Cyrillic letters. Chinese, Japanese, Korean and Arabic need another font.

@@ -186,3 +186,144 @@ to
 en Where vehicles lose time.
 en Which houses can reach a stop.
 en Who owns what.
+
+# Things, one of them, in the middle of a sentence: "This {1} has no orders."
+en depot
+en hangar
+en shipyard
+en train
+en ship
+en bus
+en truck
+en tram
+en vehicle
+en road vehicle
+en station
+en stop
+en waypoint
+en buoy
+en airport
+en dock
+en wagon
+en engine
+en bank
+en factory
+en farm
+en forest
+en mill
+en quarry
+en refinery
+en sawmill
+en steelworks
+en coal mine
+en power station
+en Start {1}?
+en Stop {1}?
+en Send {1} to a depot for service, and then go on?
+en {1}: {2}?
+en a {1}
+en an {1}
+en Search for {1}
+en in {1}
+en {1} seconds
+en {1} second
+en {1} minutes
+en {1} minute
+en {1} hours
+en {1} hour
+en {1} bay
+en {1} bays
+en {1} tracks
+en {1} houses
+en {1} trees
+en {1} tree
+en {1} industries
+en {1} industry
+en {1} to {2}
+en {1} stops
+en {1}, $ {2}
+en {1}, € {2}
+
+# Long dates, and places in a league.
+en {1} January {2}
+en {1} February {2}
+en {1} March {2}
+en {1} April {2}
+en {1} June {2}
+en {1} July {2}
+en {1} August {2}
+en {1} September {2}
+en {1} October {2}
+en {1} November {2}
+en {1} December {2}
+en {1}st of {2}
+en {1}nd of {2}
+en {1}rd of {2}
+en {1}th of {2}
+
+# Parts of sentences that are put together in the code.
+en Loading at {1}, {2} of {3}.
+en {1} ends with a profit of {2}.
+en {1} ends with a loss of {2}.
+en 100 units over 10 km, by minutes of travel
+en Size {1} m
+en Depth {1} m
+en Width {1} m
+en Search for a waypoint
+en Search for a buoy
+en Search for a point
+
+# Stations that are called after an industry.
+en {1} Coal Mine
+en {1} Power Station
+en {1} Iron Ore Mine
+en {1} Fishing Ground
+en {1} Oil Field
+en {1} Food Works
+en {1} Building Yard
+en {1} Export Port
+en {1} Paper Works
+en {1} Printing Works
+en {1} Gold Mine
+en {1} Fruit Farm
+en {1} Copper Ore Mine
+en {1} Copper Smelter
+en {1} Rubber Farm
+en {1} Gem Mine
+en {1} Water Tower
+en {1} Lumber Works
+en {1} Button Hill
+en {1} Yarn Meadow
+en {1} Paint Spring
+en {1} Moonberry Grove
+en {1} Kite Works
+en {1} Plush Works
+en {1} Jam Kitchen
+en {1} Breeze Tower
+en {1} Oil Rig
+en {1} Bank
+en {1} Factory
+en {1} Farm
+en {1} Forest
+en {1} Mill
+en {1} Quarry
+en {1} Refinery
+en {1} Sawmill
+en {1} Steelworks
+en {1} Shipyard
+
+# Names that the game gives.
+en Train {1}
+en Ship {1}
+en Aircraft {1}
+en Aircraft ({1})
+en Road vehicle {1}
+en Bus {1}
+en Truck {1}
+en Tram {1}
+en {1} x {2}
+en all your road vehicles
+en Number of industries
+en Power station near {1}
+en Show Power station near {1}
+en On the way to the nearest {1}, {2} km/h.

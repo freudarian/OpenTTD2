@@ -54,7 +54,7 @@ Sheet Make(const rv::World &world, const Ask &ask)
 Sheet Finish(Sheet s, const Ask &ask)
 {
 	if (const Topic page = TopicOf(ask); page != Topic::None) s.help = HelpOn(ask, page);
-	if (ask.taste) Dress(ask.taste->style, s);
+	if (ask.taste) Dress(*ask.taste, s);
 	s.stamp = DigestOf(s);
 	return s;
 }

@@ -111,7 +111,7 @@ It has no switch, but does nothing while it is closed. Key M, or its button.
 ### 12. Languages and add-ons (`RvShelf`): [shelf.md](shelf.md)
 
 - No switch, but in English nothing is translated. If a text is wrong, compare with `-RvLanguage=en`.
-- `-RvLanguage=nl` starts, although there is no translation yet. `-RvFresh -RvUse=alpine-valley` begins with an add-on, and its buses are drawn.
+- `-RvLanguage=nl` starts, in Dutch. `-RvFresh -RvUse=alpine-valley` begins with an add-on, and its buses are drawn.
 - "Languages" opens over the main menu and closes again.
 
 ## Speed, before it goes to Joris

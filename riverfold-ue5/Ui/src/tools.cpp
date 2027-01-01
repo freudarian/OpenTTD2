@@ -242,7 +242,7 @@ Thought Think(const World &w, const Hand &h)
 		Preview p = k->grip == Kit::Grip::Brush && g->map && !g->map->Inside(h.at.x, h.at.y) ? Fail(k->name, "This is beyond the edge of the map.") : h.ask.kind == 1 && k->window >= Window::Draw && k->window <= Window::PlaceAirport ? TakeAway(*g, land, h) : k->work(*g, land, h);
 		AddSizes(land, h, *k, p);
 		if (p.lacks) for (Mark &m : p.marks) if (m.tone == Tone::Good) m.tone = Tone::Warning;
-		if (h.ask.taste) Dress(h.ask.taste->style, p);
+		if (h.ask.taste) Dress(*h.ask.taste, p);
 		return p;
 	};
 	/* A new answer when the hand has moved by a quarter of a metre, when something was built, and every two seconds.

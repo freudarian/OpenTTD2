@@ -7,6 +7,7 @@
 #include "Engine/Texture2D.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformMemory.h"
+#include "HAL/PlatformMisc.h"
 #include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/Paths.h"
@@ -56,7 +57,8 @@ namespace
 	void Speak()
 	{
 		const uint32 About = rvui::TongueOf(RvShelf(), GTongue);
-		GSpoken = About ? std::make_shared<const rv::Language>(GShelf.languages[About - 1]) : nullptr;
+		GSpoken = nullptr;
+		if (About) { auto Next = std::make_shared<rv::Language>(GShelf.languages[About - 1]); rvui::Finish(*Next, GRvTaste.style); GSpoken = Next; }
 		GSpeaker.Use(GSpoken);
 		GRvTaste.tongue = GSpoken; // The search of the help looks in the words that the player reads.
 	}
@@ -121,12 +123,17 @@ void RvKeepShelf(bool bWrite, bool bTesting)
 /* ---------------------------------------------------------------- Languages */
 
 uint32 RvTongue() { return rvui::TongueOf(RvShelf(), GTongue); }
-void RvSpeak(uint32 About)
+static void Choose(uint32 About)
 {
+	/* Money and numbers as they are written there, unless the player chose something else. */
+	const bool bUsual = GRvTaste.style == rvui::StyleOf(GSpoken.get());
 	GTongue = rvui::KeyOfTongue(RvShelf(), About);
 	Speak();
-	RvKeepLoud(true);
+	if (const rvui::Style Theirs = rvui::StyleOf(GSpoken.get()); bUsual && !(GRvTaste.style == Theirs)) { GRvTaste.style = Theirs; Speak(); }
 }
+void RvSpeak(uint32 About) { Choose(About); RvKeepLoud(true); }
+/** The first start: the language of this computer, when there is one. The main menu has a button to choose another. */
+void RvFirstTongue() { if (GTongue.empty()) Choose(uint32(rv::Suits(RvShelf().languages, TCHAR_TO_UTF8(*FPlatformMisc::GetDefaultLanguage())) + 1)); }
 
 /** In the language of the player, once: a text that was said already stays as it is. */
 FString RvSay(const FString& Text)
@@ -142,7 +149,9 @@ FString RvStyled(const FString& Text)
 	if (GRvTaste.style == rvui::Style() || Text.Contains(SAID)) return Text;
 	return Words(rvui::Written(GRvTaste.style, std::string(TCHAR_TO_UTF8(*Text))));
 }
-FString RvOwn(const FString& Text) { return RvSay(RvStyled(Text)); }
+FString RvOwn(const FString& Text) { return RvSay(GSpoken ? Text : RvStyled(Text)); } // A language writes money and dates itself.
+/** After another way to write money and dates. */
+void RvRestyle() { if (GSpoken) Speak(); }
 
 std::string RvSpoken(const std::string& Text) { return GSpeaker.Say(Text); }
 bool RvIsEnglish() { return GSpeaker.English(); }
