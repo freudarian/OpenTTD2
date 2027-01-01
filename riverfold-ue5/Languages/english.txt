@@ -9055,6 +9055,488 @@ en LPT
 en Land {1}
 # to
 
+# Ui help
+en Your first bus line
+# to
+en The easiest beginning
+# to
+en passengers, begin, start, lesson
+# to
+en Goods by road
+# to
+en freight, lorry, road
+# to
+en Rails in the street
+# to
+en streetcar, road
+# to
+en Your first railway
+# to
+en From an industry to one that needs its goods
+# to
+en train, track, begin, start
+# to
+en More trains on one track
+# to
+en red, wait, stuck, passing loop
+# to
+en How far they reach, and what makes them good
+# to
+en stop, platform, rating, area
+# to
+en Where a vehicle goes
+# to
+en route, timetable, line, full load
+# to
+en Where vehicles are bought and sold
+# to
+en garage, buy, sell, shipyard, hangar
+# to
+en Service and renewal
+# to
+en So that vehicles keep going
+# to
+en broken, repair, old, age, replace
+# to
+en Cargo and pay
+# to
+en What earns most
+# to
+en income, price, distance, days, transfer
+# to
+en Who gives what, and who needs it
+# to
+en mine, factory, farm, works, closed
+# to
+en How they grow, and what they think of you
+# to
+en city, council, opinion, trees, houses
+# to
+en Docks, shipyards and canals
+# to
+en boat, ferry, harbour, lock, water
+# to
+en Airports and helicopters
+# to
+en plane, flight, runway, noise
+# to
+en Hills, bridges and tunnels
+# to
+en Change the land, and build over and through it
+# to
+en terrain, slope, flat, undo
+# to
+en Loans, costs and debts
+# to
+en bank, interest, profit, subsidy, bankrupt
+# to
+en Camera and map
+# to
+en Look around
+# to
+en view, turn, zoom, names, mouse
+# to
+en Time and saving
+# to
+en Pause, go faster, save
+# to
+en speed, year, load, quit
+# to
+en Players
+# to
+en Playing together
+# to
+en With friends, in one company or as rivals
+# to
+en multiplayer, host, join, chat, internet
+# to
+en Keyboard
+# to
+en Mouse and keys
+# to
+en What the buttons do
+# to
+en keyboard, shortcut, wheel
+# to
+en Not before {1}
+# to
+en Put a stop in a street where many people live, and a second one some streets away.
+# to
+en Build a depot beside the same road. Click on it, and buy a bus there.
+# to
+en Click on the bus, then on Orders, and then on both stops.
+# to
+en Press Start. The bus goes from one stop to the other, again and again.
+# to
+en Longer rides pay more. More buses on the line bring more people to its stops.
+# to
+en So far people walk to a stop
+# to
+en A stop, on one side of the street
+# to
+en The cheapest bus
+# to
+en Put a truck stop beside an industry. The words beside the mouse say what comes from there.
+# to
+en The second stop goes where somebody needs these goods: another industry, or a town.
+# to
+en Buy a truck in a depot, and choose there what it carries.
+# to
+en In its orders, let it wait at the first stop until it is full.
+# to
+en For a lot of goods over a long way a train is better.
+# to
+en So far a truck stop reaches
+# to
+en The cheapest truck
+# to
+en Trams need rails. Tram track draws them, and Change roads puts them in a street that is there.
+# to
+en Put two tram stops on the same rails, some streets away from each other.
+# to
+en The depot must stand beside the rails too.
+# to
+en A tram carries more people than a bus of its time, and it costs more.
+# to
+en A tram with a cab at both ends goes back by itself. Others need a loop at the end.
+# to
+en The cheapest tram
+# to
+en Choose an industry, and another one that needs what it makes.
+# to
+en Draw a track between them. Whole line finds the way by itself.
+# to
+en Build a station beside the track at both ends, and a depot.
+# to
+en In the depot, buy an engine, and wagons for these goods.
+# to
+en Give the train both stations as orders, and press Start.
+# to
+en Wide bends and gentle slopes keep a train fast.
+# to
+en So far a station reaches
+# to
+en The cheapest engine
+# to
+en Without signals a whole line is for one train. All others wait.
+# to
+en Signals cut it into pieces. A train only goes on when the next piece is free.
+# to
+en Path signals are best nearly everywhere. Trains whose ways don't touch pass a junction together.
+# to
+en On a single track trains need a place to pass: a passing loop, with signals at both ends.
+# to
+en Put a signal before a switch. Right behind it, a train that waits would stand on the switch.
+# to
+en A signal
+# to
+en Spacing
+# to
+en The usual distance in a row
+# to
+en Catchment
+# to
+en A station serves the houses and industries around it. While you build, the land shows how far.
+# to
+en More comes to a station where vehicles stop often, are fast and are not old.
+# to
+en Join
+# to
+en A new part close to your station joins it. So people can change from a bus to a train.
+# to
+en Platforms need land that is nearly level.
+# to
+en Each part costs something every month. Take away what you don't use.
+# to
+en Trains reach
+# to
+en Ships reach at least
+# to
+en Trucks reach
+# to
+en Buses and trams reach
+# to
+en So close a new part joins
+# to
+en The steepest land for a platform
+# to
+en Each part, every month
+# to
+en My stations
+# to
+en All stations, with what waits there
+# to
+en Click on a vehicle, then on Orders, and then on the stops, one after the other.
+# to
+en It goes through the list from top to bottom, and then begins again.
+# to
+en At each stop you can let it wait until it is full, or only take what is there.
+# to
+en Vehicles of one line can share their orders. Then a change holds for all of them.
+# to
+en A depot or a waypoint can be an order too.
+# to
+en A timetable keeps the vehicles of a line apart.
+# to
+en My vehicles
+# to
+en The list of all vehicles
+# to
+en In a depot you buy, change and sell vehicles. Click on it to open its window.
+# to
+en It stands beside a road or a track, and only vehicles that can get there come in.
+# to
+en Ships have a shipyard at the shore. Aircraft have the hangar of an airport.
+# to
+en Start all lets everything that stands in it drive away.
+# to
+en Vehicles also come to a depot for service.
+# to
+en For trains
+# to
+en For buses and trucks
+# to
+en For trams
+# to
+en For ships
+# to
+en In this game nothing breaks down.
+# to
+en Broken
+# to
+en Without service a vehicle stops on its way more and more often.
+# to
+en It goes to a depot by itself when one is near its way. So build a depot beside each line.
+# to
+en Each model is made for a number of years. After that it can be relied on less.
+# to
+en Renewal replaces old vehicles by new ones, for a whole group if you like.
+# to
+en Usual time between two services
+# to
+en Renewal
+# to
+en Pay depends on how much you bring, how far, and how soon.
+# to
+en Ruler
+# to
+en The straight way between the two stations counts. A detour earns nothing more.
+# to
+en Each cargo has its own time. Who comes later gets less.
+# to
+en Mail
+# to
+en Houses give passengers and mail. Industries give goods.
+# to
+en One vehicle can bring cargo to a station, and another one can take it on from there.
+# to
+en What each cargo earns when it takes longer
+# to
+en Coal
+# to
+en Mines, farms and forests give something. Others make something new of it.
+# to
+en In this game a works needs all its supplies together, and a full one takes no more.
+# to
+en A works takes all that you bring, and makes products of each supply by itself.
+# to
+en Bring its products on to the next one: each trip pays.
+# to
+en A mine or a farm that is served well makes more as the years go by.
+# to
+en Moon
+# to
+en An industry that nobody serves falls silent, and some of them close.
+# to
+en All industries
+# to
+en What they give and need
+# to
+en A town grows when vehicles stop there often. Stops in several parts of it help more.
+# to
+en It grows faster when its shops are full. Bring food and goods.
+# to
+en In the snow a larger town only grows when it gets food.
+# to
+en In the desert a larger town only grows when it gets food and water.
+# to
+en Each town has an opinion of you. Good service and new trees make it better.
+# to
+en Felling trees and pulling down houses make it worse, until the town allows no new station.
+# to
+en Adverts
+# to
+en In the window of a town you can ask for more, such as adverts or new buildings.
+# to
+en All towns
+# to
+en Put a dock at the shore near a town or an industry, and another one on the same water.
+# to
+en Build a shipyard on this water too. There you buy ships.
+# to
+en Large ships need deep and wide water. The words beside the mouse say which ones can't come.
+# to
+en A canal joins two waters. Locks and aqueducts come by themselves.
+# to
+en Ships are slow, but they carry a lot, and open water costs nothing.
+# to
+en So far the smallest dock reaches
+# to
+en The smallest dock
+# to
+en The cheapest ship
+# to
+en Build two airports, each beside a town, far away from each other.
+# to
+en Click on the hangar of an airport. There you buy aircraft.
+# to
+en Large aircraft need a long runway, and so a large airport.
+# to
+en Noise
+# to
+en A town only bears so much noise. A large airport needs a large town, or must lie farther away.
+# to
+en A town only allows a number of airports.
+# to
+en Aircraft are fast and dear, so they earn best on long ways.
+# to
+en The cheapest airport
+# to
+en So far it reaches
+# to
+en The first airports
+# to
+en The first helicopters
+# to
+en The cheapest aircraft
+# to
+en A road or a track goes over water on a bridge and through a hill in a tunnel, by itself while you draw.
+# to
+en Raise, lower, smooth or flatten the land: hold the left mouse button.
+# to
+en Mouse
+# to
+en Ctrl and the wheel change the size of the brush, or the height of a line.
+# to
+en Much earth costs much money. The price stands beside the mouse before you build.
+# to
+en You can take back what you built within the last minute.
+# to
+en Fell
+# to
+en Each tree that must go
+# to
+en In this game you can always spend money.
+# to
+en Borrow money in the window of your company, and pay it back when you can. It costs interest.
+# to
+en Income and costs shows what earns money, and what costs it.
+# to
+en Vehicles, stations and tracks cost money all the time, also when nobody uses them.
+# to
+en A company that stays in debt is sold. It gets three warnings before that.
+# to
+en A subsidy pays extra to the company that connects the two places first.
+# to
+en Your loan
+# to
+en The most that you can borrow
+# to
+en Interest in a year
+# to
+en Months in debt until it is sold
+# to
+en My company
+# to
+en Loan, colours and headquarters
+# to
+en Income and costs
+# to
+en By year
+# to
+en Hold the middle mouse button to turn the camera, and the right one to move it.
+# to
+en Hold the right mouse button to turn the camera, and the middle one to move it.
+# to
+en Search
+# to
+en The wheel goes nearer or farther, to the point under the mouse.
+# to
+en The map shows all the land. A click brings you there.
+# to
+en Trees and houses can become glass, so that you see what lies behind them.
+# to
+en Click on anything to open its window: a town, a station, a vehicle.
+# to
+en See through
+# to
+en What becomes glass, and colours on the land
+# to
+en Take a picture
+# to
+en Of the land, large and without windows
+# to
+en The buttons beside the date let the time go faster, or stand still.
+# to
+en Pause
+# to
+en While it stands still you can go on building.
+# to
+en The game saves by itself. You can also save under a name of your own.
+# to
+en All saved games stand in the game menu, also those that were saved by themselves.
+# to
+en The calendar
+# to
+en Minutes until it saves by itself again
+# to
+en How often it saves, and the rules of this game
+# to
+en Click on Play together in the game menu, and then on Open. Now others can join your game.
+# to
+en Send them the invitation that you copy there. Games at home are found without it.
+# to
+en Each player can have a company, or several build together in one.
+# to
+en Write to everybody or to your company, and show a place on the map.
+# to
+en Who opened the game decides about pause, speed and rules.
+# to
+en Who comes back later still has the same company.
+# to
+en All companies
+# to
+en The left button uses the tool, or opens what you click on.
+# to
+en A short press of the right button ends a line, or puts the tool away.
+# to
+en Escape closes what is open, and then shows the main menu.
+# to
+en Everything can be done with the mouse. Keys are only quicker, and you can change them.
+# to
+en All keys
+# to
+en The whole list, where you can change them
+# to
+en Here
+# to
+en a word
+# to
+en No page has these letters. Try another word.
+# to
+en Show me
+# to
+en Ten units over five kilometres, in time
+# to
+en Keys
+# to
+en In this game
+# to
+en Good to know
+# to
+en See also
+# to
+
 # Ui here
 en Owners
 # to
@@ -9105,8 +9587,6 @@ en That make something themselves
 en That work with something
 # to
 en That you visit
-# to
-en Search
 # to
 en Whose products nobody takes
 # to
@@ -9317,8 +9797,6 @@ en Orders without an end
 en No depot
 # to
 en Too heavy
-# to
-en A signal
 # to
 en A platform
 # to
@@ -9559,8 +10037,6 @@ en Beside the lane
 en Its yard
 # to
 en The yard that this bay is in
-# to
-en For trams
 # to
 en Size of the airport
 # to
@@ -10046,8 +10522,6 @@ en Hide the windows
 # to
 en Only the land. Again: they come back
 # to
-en Take a picture
-# to
 en Opens the window for pictures
 # to
 en F12
@@ -10164,25 +10638,19 @@ en Fewer tracks or bays, or signals closer together
 # to
 en Another kind of depot, stop or signal
 # to
-en Keys
+en About the tool in your hand, or the window in front
 # to
 en This list
 # to
+en Shift+F1
+# to
 en The map of the whole land
-# to
-en Income and costs
-# to
-en All towns
-# to
-en All industries
 # to
 en All stations
 # to
 en What happened
 # to
 en All vehicles
-# to
-en The list of all vehicles
 # to
 en F10
 # to
@@ -10251,8 +10719,6 @@ en Console
 en Type commands. Only when Tools for makers is on
 # to
 en Tilde
-# to
-en Pause
 # to
 en The world stands still, or goes on
 # to
@@ -10437,8 +10903,6 @@ en While you place something.
 en Keys can't be changed here.
 # to
 en Keys for: {1}
-# to
-en All keys
 # to
 en a key
 # to
@@ -10675,8 +11139,6 @@ en Dense
 en How close together they stand
 # to
 en Plant trees
-# to
-en Fell
 # to
 en Fell trees
 # to
@@ -11162,8 +11624,6 @@ en Where a council decides, and what it thinks of you
 # to
 en Which houses can reach a stop
 # to
-en Catchment
-# to
 en Traffic
 # to
 en Where vehicles lose time
@@ -11396,8 +11856,6 @@ en Move the camera to what is in the way
 # to
 en Where it goes: {1}
 # to
-en Renewal
-# to
 en Old vehicles can be replaced by themselves
 # to
 en All of them
@@ -11475,8 +11933,6 @@ en Refit
 en Always go on there
 # to
 en How full it is
-# to
-en Broken
 # to
 en Its reliability now
 # to
@@ -12014,6 +12470,8 @@ en Close this window
 # to
 en Back to the window before
 # to
+en Help about this
+# to
 en Let it go: closing all windows closes this one too
 # to
 en Pin it: closing all windows leaves this one
@@ -12055,8 +12513,6 @@ en By itself
 en It comes on the side where the mouse is
 # to
 en It lies along the nearest road or track
-# to
-en Join
 # to
 en Always a new station
 # to
@@ -12258,8 +12714,6 @@ en Combined
 # to
 en An exit, and the entrance to what follows
 # to
-en By year
-# to
 en As they are made this year
 # to
 en With an arm that goes up and down
@@ -12431,8 +12885,6 @@ en Only who is invited
 en Play together
 # to
 en Open your game to others, or join one
-# to
-en Players
 # to
 en Who is here, and who may join which company
 # to
@@ -12745,8 +13197,6 @@ en Only for one player
 en Click to see the place
 # to
 en Everybody
-# to
-en My company
 # to
 en Who reads it
 # to
@@ -13656,8 +14106,6 @@ en Volume of arrivals, money and warnings
 # to
 en Volume of building and clicks
 # to
-en Moon
-# to
 en Dark
 # to
 en Dark windows, for the evening
@@ -14056,10 +14504,6 @@ en Nov
 # to
 en Dec
 # to
-en Mail
-# to
-en Coal
-# to
 en Stone
 # to
 en Wood
@@ -14308,8 +14752,6 @@ en Choice
 # Ui stations
 en Half of what each ride from here or to here was paid. The other half belongs to the station at the other end
 # to
-en My stations
-# to
 en Which stations to show
 # to
 en Where I may stop
@@ -14455,8 +14897,6 @@ en Nothing waits.
 en Travel time
 # to
 en With waiting and changing, at normal speed
-# to
-en Here
 # to
 en no way
 # to
@@ -15042,8 +15482,6 @@ en Ask the council
 # to
 en Small adverts
 # to
-en Adverts
-# to
 en Large adverts
 # to
 en Road works
@@ -15440,8 +15878,6 @@ en Served houses
 # to
 en What your stops reach, and which houses nobody serves
 # to
-en Noise
-# to
 en Room for airports
 # to
 en How large an airport the towns accept, by its noise
@@ -15527,8 +15963,6 @@ en Only with a timetable
 en Ends here
 # to
 en in trouble
-# to
-en For trains
 # to
 en The waypoints that trains can go by
 # to
@@ -16260,9 +16694,9 @@ en Quit without saving
 # to
 en Your company: loan, colours, headquarters
 # to
-en All companies
-# to
 en Game: sound, music, settings and saved games
+# to
+en Help: short pages about everything
 # to
 en Sound and music
 # to

@@ -20495,6 +20495,1206 @@ to Deze afbeelding heeft maar één grijstint, dus er zouden geen heuvels zijn.
 en Land {1}
 to Land {1}
 
+# Ui help
+
+en Your first bus line
+to Je eerste buslijn
+
+# to
+
+en The easiest beginning
+to Het makkelijkste begin
+
+# to
+
+en passengers, begin, start, lesson
+to reizigers, passagiers, beginnen, starten, les, halte
+
+# to
+
+en Goods by road
+to Goederen over de weg
+
+# to
+
+en freight, lorry, road
+to vracht, truck, weg, laden
+
+# to
+
+en Rails in the street
+to Rails in de straat
+
+# to
+
+en streetcar, road
+to straat, rails, halte
+
+# to
+
+en Your first railway
+to Je eerste spoorlijn
+
+# to
+
+en From an industry to one that needs its goods
+to Van een industrie naar een die de goederen nodig heeft
+
+# to
+
+en train, track, begin, start
+to trein, rails, beginnen, starten
+
+# to
+
+en More trains on one track
+to Meer treinen op één spoor
+
+# to
+
+en red, wait, stuck, passing loop
+to rood, wachten, vast, inhaalspoor, stoplicht
+
+# to
+
+en How far they reach, and what makes them good
+to Hoe ver ze reiken, en wat ze goed maakt
+
+# to
+
+en stop, platform, rating, area
+to halte, perron, waardering, bereik, gebied
+
+# to
+
+en Where a vehicle goes
+to Waar een voertuig heen gaat
+
+# to
+
+en route, timetable, line, full load
+to route, dienstregeling, lijn, volle lading
+
+# to
+
+en Where vehicles are bought and sold
+to Waar je voertuigen koopt en verkoopt
+
+# to
+
+en garage, buy, sell, shipyard, hangar
+to garage, remise, kopen, verkopen, scheepswerf, hangaar
+
+# to
+
+en Service and renewal
+to Onderhoud en vernieuwing
+
+# to
+
+en So that vehicles keep going
+to Zodat voertuigen blijven rijden
+
+# to
+
+en broken, repair, old, age, replace
+to kapot, repareren, oud, leeftijd, vervangen, pech, beurt
+
+# to
+
+en Cargo and pay
+to Lading en betaling
+
+# to
+
+en What earns most
+to Wat het meest oplevert
+
+# to
+
+en income, price, distance, days, transfer
+to inkomsten, prijs, afstand, dagen, overladen, vracht
+
+# to
+
+en Who gives what, and who needs it
+to Wie levert wat, en wie heeft het nodig
+
+# to
+
+en mine, factory, farm, works, closed
+to mijn, fabriek, boerderij, gesloten, grondstoffen
+
+# to
+
+en How they grow, and what they think of you
+to Hoe ze groeien, en wat ze van je vinden
+
+# to
+
+en city, council, opinion, trees, houses
+to dorp, gemeente, gemeenteraad, mening, bomen, huizen
+
+# to
+
+en Docks, shipyards and canals
+to Aanlegplaatsen, scheepswerven en kanalen
+
+# to
+
+en boat, ferry, harbour, lock, water
+to boot, veer, pont, haven, sluis, water
+
+# to
+
+en Airports and helicopters
+to Vliegvelden en helikopters
+
+# to
+
+en plane, flight, runway, noise
+to vlucht, vliegen, landingsbaan, lawaai, geluid
+
+# to
+
+en Hills, bridges and tunnels
+to Heuvels, bruggen en tunnels
+
+# to
+
+en Change the land, and build over and through it
+to Het land veranderen, en eroverheen en erdoorheen bouwen
+
+# to
+
+en terrain, slope, flat, undo
+to terrein, helling, vlak, ongedaan, terugdraaien
+
+# to
+
+en Loans, costs and debts
+to Leningen, kosten en schulden
+
+# to
+
+en bank, interest, profit, subsidy, bankrupt
+to bank, rente, winst, subsidie, failliet, lenen, schuld
+
+# to
+
+en Camera and map
+to Camera en kaart
+
+# to
+
+en Look around
+to Rondkijken
+
+# to
+
+en view, turn, zoom, names, mouse
+to uitzicht, draaien, zoomen, inzoomen, namen, muis
+
+# to
+
+en Time and saving
+to Tijd en bewaren
+
+# to
+
+en Pause, go faster, save
+to Pauzeren, sneller gaan, bewaren
+
+# to
+
+en speed, year, load, quit
+to snelheid, jaar, laden, openen, stoppen, opslaan
+
+# to
+
+en Players
+to Spelers
+
+# to
+
+en Playing together
+to Samen spelen
+
+# to
+
+en With friends, in one company or as rivals
+to Met vrienden, in één bedrijf of als concurrenten
+
+# to
+
+en multiplayer, host, join, chat, internet
+to multiplayer, host, meedoen, chat, internet, vrienden
+
+# to
+
+en Keyboard
+to Toetsenbord
+
+# to
+
+en Mouse and keys
+to Muis en toetsen
+
+# to
+
+en What the buttons do
+to Wat de knoppen doen
+
+# to
+
+en keyboard, shortcut, wheel
+to toetsenbord, sneltoets, knoppen, wiel
+
+# to
+
+en Not before {1}
+to Niet voor {1}
+
+# to
+
+en Put a stop in a street where many people live, and a second one some streets away.
+to Zet een halte in een straat waar veel mensen wonen, en een tweede een paar straten verderop.
+
+# to
+
+en Build a depot beside the same road. Click on it, and buy a bus there.
+to Bouw een depot langs dezelfde weg. Klik erop, en koop daar een bus.
+
+# to
+
+en Click on the bus, then on Orders, and then on both stops.
+to Klik op de bus, dan op Opdrachten, en dan op de twee haltes.
+
+# to
+
+en Press Start. The bus goes from one stop to the other, again and again.
+to Druk op Start. De bus rijdt van de ene halte naar de andere, steeds opnieuw.
+
+# to
+
+en Longer rides pay more. More buses on the line bring more people to its stops.
+to Langere ritten leveren meer op. Met meer bussen op de lijn komen er meer mensen naar de haltes.
+
+# to
+
+en So far people walk to a stop
+to Zo ver lopen mensen naar een halte
+
+# to
+
+en A stop, on one side of the street
+to Een halte, aan één kant van de straat
+
+# to
+
+en The cheapest bus
+to De goedkoopste bus
+
+# to
+
+en Put a truck stop beside an industry. The words beside the mouse say what comes from there.
+to Zet een laadplaats naast een industrie. De tekst naast de muis zegt wat daar vandaan komt.
+
+# to
+
+en The second stop goes where somebody needs these goods: another industry, or a town.
+to De tweede halte komt waar iemand deze goederen nodig heeft: een andere industrie, of een stad.
+
+# to
+
+en Buy a truck in a depot, and choose there what it carries.
+to Koop een vrachtwagen in een depot, en kies daar wat hij vervoert.
+
+# to
+
+en In its orders, let it wait at the first stop until it is full.
+to Laat hem in zijn opdrachten bij de eerste halte wachten tot hij vol is.
+
+# to
+
+en For a lot of goods over a long way a train is better.
+to Voor veel goederen over een lange afstand is een trein beter.
+
+# to
+
+en So far a truck stop reaches
+to Zo ver reikt een laadplaats
+
+# to
+
+en The cheapest truck
+to De goedkoopste vrachtwagen
+
+# to
+
+en Trams need rails. Tram track draws them, and Change roads puts them in a street that is there.
+to Trams hebben rails nodig. Met Trambaan teken je die, en met Wegen ombouwen leg je ze in een bestaande straat.
+
+# to
+
+en Put two tram stops on the same rails, some streets away from each other.
+to Zet twee tramhaltes aan dezelfde rails, een paar straten van elkaar.
+
+# to
+
+en The depot must stand beside the rails too.
+to Ook het depot moet langs de rails staan.
+
+# to
+
+en A tram carries more people than a bus of its time, and it costs more.
+to Een tram neemt meer mensen mee dan een bus uit dezelfde tijd, en kost meer.
+
+# to
+
+en A tram with a cab at both ends goes back by itself. Others need a loop at the end.
+to Een tram met aan beide kanten een cabine rijdt vanzelf terug. Andere hebben aan het eind een keerlus nodig.
+
+# to
+
+en The cheapest tram
+to De goedkoopste tram
+
+# to
+
+en Choose an industry, and another one that needs what it makes.
+to Kies een industrie, en een andere die nodig heeft wat daar vandaan komt.
+
+# to
+
+en Draw a track between them. Whole line finds the way by itself.
+to Teken er een spoor tussen. Hele lijn vindt de weg vanzelf.
+
+# to
+
+en Build a station beside the track at both ends, and a depot.
+to Bouw aan beide uiteinden een station langs het spoor, en een depot.
+
+# to
+
+en In the depot, buy an engine, and wagons for these goods.
+to Koop in het depot een locomotief, en wagons voor deze goederen.
+
+# to
+
+en Give the train both stations as orders, and press Start.
+to Geef de trein beide stations als opdracht, en druk op Start.
+
+# to
+
+en Wide bends and gentle slopes keep a train fast.
+to Met ruime bochten en flauwe hellingen blijft een trein snel.
+
+# to
+
+en So far a station reaches
+to Zo ver reikt een station
+
+# to
+
+en The cheapest engine
+to De goedkoopste locomotief
+
+# to
+
+en Without signals a whole line is for one train. All others wait.
+to Zonder seinen is een hele lijn voor één trein. Alle andere wachten.
+
+# to
+
+en Signals cut it into pieces. A train only goes on when the next piece is free.
+to Seinen verdelen die in stukken. Een trein rijdt pas door als het volgende stuk vrij is.
+
+# to
+
+en Path signals are best nearly everywhere. Trains whose ways don't touch pass a junction together.
+to Padseinen zijn bijna overal het best. Treinen die elkaar niet in de weg zitten, rijden dan tegelijk over een splitsing.
+
+# to
+
+en On a single track trains need a place to pass: a passing loop, with signals at both ends.
+to Op enkelspoor hebben treinen een plek nodig om elkaar te passeren: een inhaalspoor, met aan beide kanten seinen.
+
+# to
+
+en Put a signal before a switch. Right behind it, a train that waits would stand on the switch.
+to Zet een sein vóór een wissel. Staat het er vlak achter, dan staat een wachtende trein op de wissel.
+
+# to
+
+en A signal
+to Een sein
+
+# to
+
+en Spacing
+to Afstand
+
+# to
+
+en The usual distance in a row
+to De gewone afstand in een rij
+
+# to
+
+en Catchment
+to Bereik
+
+# to
+
+en A station serves the houses and industries around it. While you build, the land shows how far.
+to Een station bedient de huizen en industrieën eromheen. Tijdens het bouwen zie je op het land hoe ver.
+
+# to
+
+en More comes to a station where vehicles stop often, are fast and are not old.
+to Er komt meer naar een station waar voertuigen vaak stoppen, snel zijn en niet oud.
+
+# to
+
+en Join
+to Voeg samen
+
+# to
+
+en A new part close to your station joins it. So people can change from a bus to a train.
+to Een nieuw deel dicht bij je station gaat erbij horen. Zo kunnen mensen overstappen van de bus op de trein.
+
+# to
+
+en Platforms need land that is nearly level.
+to Perrons hebben bijna vlak land nodig.
+
+# to
+
+en Each part costs something every month. Take away what you don't use.
+to Elk deel kost elke maand iets. Haal weg wat je niet gebruikt.
+
+# to
+
+en Trains reach
+to Bereik van treinen
+
+# to
+
+en Ships reach at least
+to Bereik van schepen, minstens
+
+# to
+
+en Trucks reach
+to Bereik van vrachtwagens
+
+# to
+
+en Buses and trams reach
+to Bereik van bussen en trams
+
+# to
+
+en So close a new part joins
+to Zo dichtbij hoort een nieuw deel erbij
+
+# to
+
+en The steepest land for a platform
+to Het steilste land voor een perron
+
+# to
+
+en Each part, every month
+to Elk deel, elke maand
+
+# to
+
+en My stations
+to Mijn stations
+
+# to
+
+en All stations, with what waits there
+to Alle stations, met wat daar wacht
+
+# to
+
+en Click on a vehicle, then on Orders, and then on the stops, one after the other.
+to Klik op een voertuig, dan op Opdrachten, en dan op de haltes, een voor een.
+
+# to
+
+en It goes through the list from top to bottom, and then begins again.
+to Het werkt de lijst van boven naar beneden af, en begint dan opnieuw.
+
+# to
+
+en At each stop you can let it wait until it is full, or only take what is there.
+to Bij elke halte kun je het laten wachten tot het vol is, of alleen laten meenemen wat er is.
+
+# to
+
+en Vehicles of one line can share their orders. Then a change holds for all of them.
+to Voertuigen van één lijn kunnen hun opdrachten delen. Dan geldt een verandering voor allemaal.
+
+# to
+
+en A depot or a waypoint can be an order too.
+to Ook een depot of een routepunt kan een opdracht zijn.
+
+# to
+
+en A timetable keeps the vehicles of a line apart.
+to Een dienstregeling houdt afstand tussen de voertuigen van een lijn.
+
+# to
+
+en My vehicles
+to Mijn voertuigen
+
+# to
+
+en The list of all vehicles
+to De lijst met alle voertuigen
+
+# to
+
+en In a depot you buy, change and sell vehicles. Click on it to open its window.
+to In een depot koop, verander en verkoop je voertuigen. Klik erop om het venster te openen.
+
+# to
+
+en It stands beside a road or a track, and only vehicles that can get there come in.
+to Het staat langs een weg of spoor, en alleen voertuigen die daar kunnen komen, kunnen erin.
+
+# to
+
+en Ships have a shipyard at the shore. Aircraft have the hangar of an airport.
+to Schepen hebben een scheepswerf aan de oever. Vliegtuigen hebben de hangaar van een vliegveld.
+
+# to
+
+en Start all lets everything that stands in it drive away.
+to Met Start alles vertrekt alles wat erin staat.
+
+# to
+
+en Vehicles also come to a depot for service.
+to Voertuigen komen ook naar een depot voor onderhoud.
+
+# to
+
+en For trains
+to Voor treinen
+
+# to
+
+en For buses and trucks
+to Voor bussen en vrachtwagens
+
+# to
+
+en For trams
+to Voor trams
+
+# to
+
+en For ships
+to Voor schepen
+
+# to
+
+en In this game nothing breaks down.
+to In dit spel krijgt niets pech.
+
+# to
+
+en Broken
+to Kapot
+
+# to
+
+en Without service a vehicle stops on its way more and more often.
+to Zonder onderhoud krijgt een voertuig onderweg steeds vaker pech.
+
+# to
+
+en It goes to a depot by itself when one is near its way. So build a depot beside each line.
+to Het gaat vanzelf naar een depot als er een dicht bij de route ligt. Bouw dus langs elke lijn een depot.
+
+# to
+
+en Each model is made for a number of years. After that it can be relied on less.
+to Elk model wordt een aantal jaren gemaakt. Daarna wordt het minder betrouwbaar.
+
+# to
+
+en Renewal replaces old vehicles by new ones, for a whole group if you like.
+to Vernieuwing vervangt oude voertuigen door nieuwe, als je wilt voor een hele groep.
+
+# to
+
+en Usual time between two services
+to Gewone tijd tussen twee beurten
+
+# to
+
+en Renewal
+to Vernieuwing
+
+# to
+
+en Pay depends on how much you bring, how far, and how soon.
+to Wat je krijgt, hangt af van hoeveel je brengt, hoe ver en hoe snel.
+
+# to
+
+en Ruler
+to Liniaal
+
+# to
+
+en The straight way between the two stations counts. A detour earns nothing more.
+to De rechte lijn tussen de twee stations telt. Een omweg levert niets extra op.
+
+# to
+
+en Each cargo has its own time. Who comes later gets less.
+to Elke lading heeft een eigen tijd. Wie later komt, krijgt minder.
+
+# to
+
+en Mail
+to Post
+
+# to
+
+en Houses give passengers and mail. Industries give goods.
+to Huizen leveren reizigers en post. Industrieën leveren goederen.
+
+# to
+
+en One vehicle can bring cargo to a station, and another one can take it on from there.
+to Het ene voertuig kan lading naar een station brengen, en een ander kan die daar weer meenemen.
+
+# to
+
+en What each cargo earns when it takes longer
+to Wat elke lading oplevert als het langer duurt
+
+# to
+
+en Coal
+to Kolen
+
+# to
+
+en Mines, farms and forests give something. Others make something new of it.
+to Mijnen, boerderijen en bossen leveren iets. Andere industrieën maken er iets nieuws van.
+
+# to
+
+en In this game a works needs all its supplies together, and a full one takes no more.
+to In dit spel heeft een fabriek al haar grondstoffen tegelijk nodig, en een volle fabriek neemt niets meer aan.
+
+# to
+
+en A works takes all that you bring, and makes products of each supply by itself.
+to Een fabriek neemt alles aan wat je brengt, en maakt van elke grondstof apart producten.
+
+# to
+
+en Bring its products on to the next one: each trip pays.
+to Breng de producten naar de volgende: elke rit levert geld op.
+
+# to
+
+en A mine or a farm that is served well makes more as the years go by.
+to Een mijn of boerderij met goed vervoer levert in de loop van de jaren meer.
+
+# to
+
+en Moon
+to Maan
+
+# to
+
+en An industry that nobody serves falls silent, and some of them close.
+to Een industrie zonder vervoer valt stil, en sommige sluiten.
+
+# to
+
+en All industries
+to Alle industrieën
+
+# to
+
+en What they give and need
+to Wat ze leveren en nodig hebben
+
+# to
+
+en A town grows when vehicles stop there often. Stops in several parts of it help more.
+to Een stad groeit als er vaak voertuigen stoppen. Haltes in verschillende wijken helpen nog meer.
+
+# to
+
+en It grows faster when its shops are full. Bring food and goods.
+to Een stad groeit sneller als de winkels vol zijn. Breng voedsel en goederen.
+
+# to
+
+en In the snow a larger town only grows when it gets food.
+to In de sneeuw groeit een grotere stad alleen als die voedsel krijgt.
+
+# to
+
+en In the desert a larger town only grows when it gets food and water.
+to In de woestijn groeit een grotere stad alleen als die voedsel en water krijgt.
+
+# to
+
+en Each town has an opinion of you. Good service and new trees make it better.
+to Elke stad heeft een mening over je. Goed vervoer en nieuwe bomen maken die beter.
+
+# to
+
+en Felling trees and pulling down houses make it worse, until the town allows no new station.
+to Bomen kappen en huizen slopen maken die slechter, tot de stad geen nieuw station meer toestaat.
+
+# to
+
+en Adverts
+to Reclame
+
+# to
+
+en In the window of a town you can ask for more, such as adverts or new buildings.
+to In het venster van een stad kun je om meer vragen, zoals reclame of nieuwe gebouwen.
+
+# to
+
+en All towns
+to Alle steden
+
+# to
+
+en Put a dock at the shore near a town or an industry, and another one on the same water.
+to Zet een aanlegplaats aan de oever bij een stad of industrie, en nog een aan hetzelfde water.
+
+# to
+
+en Build a shipyard on this water too. There you buy ships.
+to Bouw aan dit water ook een scheepswerf. Daar koop je schepen.
+
+# to
+
+en Large ships need deep and wide water. The words beside the mouse say which ones can't come.
+to Grote schepen hebben diep en breed water nodig. De tekst naast de muis zegt welke er niet kunnen komen.
+
+# to
+
+en A canal joins two waters. Locks and aqueducts come by themselves.
+to Een kanaal verbindt twee wateren. Sluizen en aquaducten komen er vanzelf bij.
+
+# to
+
+en Ships are slow, but they carry a lot, and open water costs nothing.
+to Schepen zijn langzaam, maar ze nemen veel mee, en open water kost niets.
+
+# to
+
+en So far the smallest dock reaches
+to Zo ver reikt de kleinste aanlegplaats
+
+# to
+
+en The smallest dock
+to De kleinste aanlegplaats
+
+# to
+
+en The cheapest ship
+to Het goedkoopste schip
+
+# to
+
+en Build two airports, each beside a town, far away from each other.
+to Bouw twee vliegvelden, elk bij een stad, ver van elkaar.
+
+# to
+
+en Click on the hangar of an airport. There you buy aircraft.
+to Klik op de hangaar van een vliegveld. Daar koop je vliegtuigen.
+
+# to
+
+en Large aircraft need a long runway, and so a large airport.
+to Grote vliegtuigen hebben een lange landingsbaan nodig, dus een groot vliegveld.
+
+# to
+
+en Noise
+to Lawaai
+
+# to
+
+en A town only bears so much noise. A large airport needs a large town, or must lie farther away.
+to Een stad verdraagt maar een beperkte hoeveelheid lawaai. Een groot vliegveld heeft een grote stad nodig, of moet verder weg liggen.
+
+# to
+
+en A town only allows a number of airports.
+to Een stad staat maar een paar vliegvelden toe.
+
+# to
+
+en Aircraft are fast and dear, so they earn best on long ways.
+to Vliegtuigen zijn snel en duur, dus ze verdienen het meest op lange afstanden.
+
+# to
+
+en The cheapest airport
+to Het goedkoopste vliegveld
+
+# to
+
+en So far it reaches
+to Zo ver reikt het
+
+# to
+
+en The first airports
+to De eerste vliegvelden
+
+# to
+
+en The first helicopters
+to De eerste helikopters
+
+# to
+
+en The cheapest aircraft
+to Het goedkoopste vliegtuig
+
+# to
+
+en A road or a track goes over water on a bridge and through a hill in a tunnel, by itself while you draw.
+to Een weg of spoor gaat vanzelf met een brug over water en met een tunnel door een heuvel, terwijl je tekent.
+
+# to
+
+en Raise, lower, smooth or flatten the land: hold the left mouse button.
+to Maak het land hoger, lager, glad of vlak: houd de linkermuisknop ingedrukt.
+
+# to
+
+en Mouse
+to Muis
+
+# to
+
+en Ctrl and the wheel change the size of the brush, or the height of a line.
+to Met Ctrl en het wiel verander je de grootte van de kwast, of de hoogte van een lijn.
+
+# to
+
+en Much earth costs much money. The price stands beside the mouse before you build.
+to Veel grond verplaatsen kost veel geld. De prijs staat naast de muis voordat je bouwt.
+
+# to
+
+en You can take back what you built within the last minute.
+to Wat je in de laatste minuut hebt gebouwd, kun je ongedaan maken.
+
+# to
+
+en Fell
+to Kappen
+
+# to
+
+en Each tree that must go
+to Elke boom die weg moet
+
+# to
+
+en In this game you can always spend money.
+to In dit spel kun je altijd geld uitgeven.
+
+# to
+
+en Borrow money in the window of your company, and pay it back when you can. It costs interest.
+to Leen geld in het venster van je bedrijf, en betaal het terug zodra je kunt. Je betaalt er rente over.
+
+# to
+
+en Income and costs shows what earns money, and what costs it.
+to Bij Inkomsten en kosten zie je wat geld oplevert, en wat geld kost.
+
+# to
+
+en Vehicles, stations and tracks cost money all the time, also when nobody uses them.
+to Voertuigen, stations en sporen kosten altijd geld, ook als niemand ze gebruikt.
+
+# to
+
+en A company that stays in debt is sold. It gets three warnings before that.
+to Een bedrijf dat in de schulden blijft, wordt verkocht. Het krijgt eerst drie waarschuwingen.
+
+# to
+
+en A subsidy pays extra to the company that connects the two places first.
+to Een subsidie geeft extra geld aan het bedrijf dat de twee plaatsen als eerste verbindt.
+
+# to
+
+en Your loan
+to Je lening
+
+# to
+
+en The most that you can borrow
+to Het meeste dat je kunt lenen
+
+# to
+
+en Interest in a year
+to Rente per jaar
+
+# to
+
+en Months in debt until it is sold
+to Maanden met schulden voor het wordt verkocht
+
+# to
+
+en My company
+to Mijn bedrijf
+
+# to
+
+en Loan, colours and headquarters
+to Lening, kleuren en hoofdkantoor
+
+# to
+
+en Income and costs
+to Inkomsten en kosten
+
+# to
+
+en By year
+to Naar het jaar
+
+# to
+
+en Hold the middle mouse button to turn the camera, and the right one to move it.
+to Houd de middelste muisknop ingedrukt om de camera te draaien, en de rechter om hem te verplaatsen.
+
+# to
+
+en Hold the right mouse button to turn the camera, and the middle one to move it.
+to Houd de rechtermuisknop ingedrukt om de camera te draaien, en de middelste om hem te verplaatsen.
+
+# to
+
+en Search
+to Zoek
+
+# to
+
+en The wheel goes nearer or farther, to the point under the mouse.
+to Met het wiel ga je dichterbij of verder weg, naar het punt onder de muis.
+
+# to
+
+en The map shows all the land. A click brings you there.
+to De kaart toont al het land. Met een klik ga je erheen.
+
+# to
+
+en Trees and houses can become glass, so that you see what lies behind them.
+to Bomen en huizen kunnen van glas worden, zodat je ziet wat erachter ligt.
+
+# to
+
+en Click on anything to open its window: a town, a station, a vehicle.
+to Klik op iets om het venster ervan te openen: een stad, een station, een voertuig.
+
+# to
+
+en See through
+to Doorzichtig
+
+# to
+
+en What becomes glass, and colours on the land
+to Wat van glas wordt, en kleuren op het land
+
+# to
+
+en Take a picture
+to Maak een foto
+
+# to
+
+en Of the land, large and without windows
+to Van het land, groot en zonder vensters
+
+# to
+
+en The buttons beside the date let the time go faster, or stand still.
+to Met de knoppen naast de datum gaat de tijd sneller, of staat die stil.
+
+# to
+
+en Pause
+to Pauze
+
+# to
+
+en While it stands still you can go on building.
+to Terwijl die stilstaat, kun je doorgaan met bouwen.
+
+# to
+
+en The game saves by itself. You can also save under a name of your own.
+to Het spel bewaart vanzelf. Je kunt ook bewaren onder een eigen naam.
+
+# to
+
+en All saved games stand in the game menu, also those that were saved by themselves.
+to Alle bewaarde spellen staan in het spelmenu, ook die vanzelf zijn bewaard.
+
+# to
+
+en The calendar
+to De kalender
+
+# to
+
+en Minutes until it saves by itself again
+to Minuten tot het vanzelf weer bewaart
+
+# to
+
+en How often it saves, and the rules of this game
+to Hoe vaak het bewaart, en de regels van dit spel
+
+# to
+
+en Click on Play together in the game menu, and then on Open. Now others can join your game.
+to Klik in het spelmenu op Samen spelen, en dan op Open. Nu kunnen anderen meedoen met je spel.
+
+# to
+
+en Send them the invitation that you copy there. Games at home are found without it.
+to Stuur ze de uitnodiging die je daar kopieert. Spellen bij jou thuis worden ook zonder gevonden.
+
+# to
+
+en Each player can have a company, or several build together in one.
+to Elke speler kan een eigen bedrijf hebben, of je bouwt met een paar samen aan één bedrijf.
+
+# to
+
+en Write to everybody or to your company, and show a place on the map.
+to Schrijf naar iedereen of naar je bedrijf, en wijs een plek aan op de kaart.
+
+# to
+
+en Who opened the game decides about pause, speed and rules.
+to Wie het spel heeft geopend, beslist over pauze, snelheid en regels.
+
+# to
+
+en Who comes back later still has the same company.
+to Wie later terugkomt, heeft nog hetzelfde bedrijf.
+
+# to
+
+en All companies
+to Alle bedrijven
+
+# to
+
+en The left button uses the tool, or opens what you click on.
+to De linkerknop gebruikt het gereedschap, of opent waar je op klikt.
+
+# to
+
+en A short press of the right button ends a line, or puts the tool away.
+to Een korte klik met de rechterknop beëindigt een lijn, of legt het gereedschap weg.
+
+# to
+
+en Escape closes what is open, and then shows the main menu.
+to Escape sluit wat open is, en toont daarna het hoofdmenu.
+
+# to
+
+en Everything can be done with the mouse. Keys are only quicker, and you can change them.
+to Alles kan met de muis. Toetsen zijn alleen sneller, en je kunt ze veranderen.
+
+# to
+
+en All keys
+to Alle toetsen
+
+# to
+
+en The whole list, where you can change them
+to De hele lijst, waar je ze kunt veranderen
+
+# to
+
+en Here
+to Hier
+
+# to
+
+en a word
+to een woord
+
+# to
+
+en No page has these letters. Try another word.
+to Deze letters staan op geen enkele pagina. Probeer een ander woord.
+
+# to
+
+en Show me
+to Laat zien
+
+# to
+
+en Ten units over five kilometres, in time
+to Tien eenheden over vijf kilometer, op tijd
+
+# to
+
+en Keys
+to Toetsen
+
+# to
+
+en In this game
+to In dit spel
+
+# to
+
+en Good to know
+to Goed om te weten
+
+# to
+
+en See also
+to Zie ook
+
 # Ui here
 
 en Owners
@@ -20614,11 +21814,6 @@ to Die iets verwerken
 
 en That you visit
 to Die je bezoekt
-
-# to
-
-en Search
-to Zoek
 
 # to
 
@@ -21135,11 +22330,6 @@ to Geen depot
 
 en Too heavy
 to Te zwaar
-
-# to
-
-en A signal
-to Een sein
 
 # to
 
@@ -21740,11 +22930,6 @@ to Het halteplein
 
 en The yard that this bay is in
 to Het halteplein waar dit vak bij hoort
-
-# to
-
-en For trams
-to Voor trams
 
 # to
 
@@ -22943,11 +24128,6 @@ to Alleen het land. Nog eens: ze komen terug
 
 # to
 
-en Take a picture
-to Maak een foto
-
-# to
-
 en Opens the window for pictures
 to Opent het venster voor foto's
 
@@ -23238,8 +24418,8 @@ to Een ander soort depot, halte of sein
 
 # to
 
-en Keys
-to Toetsen
+en About the tool in your hand, or the window in front
+to Over het gereedschap dat je vasthebt, of het voorste venster
 
 # to
 
@@ -23248,23 +24428,13 @@ to Deze lijst
 
 # to
 
+en Shift+F1
+to Shift+F1
+
+# to
+
 en The map of the whole land
 to De kaart van het hele land
-
-# to
-
-en Income and costs
-to Inkomsten en kosten
-
-# to
-
-en All towns
-to Alle steden
-
-# to
-
-en All industries
-to Alle industrieën
 
 # to
 
@@ -23280,11 +24450,6 @@ to Wat er gebeurde
 
 en All vehicles
 to Alle voertuigen
-
-# to
-
-en The list of all vehicles
-to De lijst met alle voertuigen
 
 # to
 
@@ -23455,11 +24620,6 @@ to Typ opdrachten. Alleen als Gereedschap voor makers aan staat
 
 en Tilde
 to Tilde
-
-# to
-
-en Pause
-to Pauze
 
 # to
 
@@ -23920,11 +25080,6 @@ to Toetsen kun je hier niet veranderen.
 
 en Keys for: {1}
 to Toetsen voor: {1}
-
-# to
-
-en All keys
-to Alle toetsen
 
 # to
 
@@ -24475,11 +25630,6 @@ to Hoe dicht ze op elkaar staan
 
 en Plant trees
 to Plant bomen
-
-# to
-
-en Fell
-to Kappen
 
 # to
 
@@ -25668,11 +26818,6 @@ to Welke huizen een halte kunnen bereiken
 
 # to
 
-en Catchment
-to Bereik
-
-# to
-
 en Traffic
 to Verkeer
 
@@ -26236,11 +27381,6 @@ to Waar het heen gaat: {1}
 
 # to
 
-en Renewal
-to Vernieuwing
-
-# to
-
 en Old vehicles can be replaced by themselves
 to Oude voertuigen kunnen vanzelf vervangen worden
 
@@ -26429,11 +27569,6 @@ to Ga daar altijd verder
 
 en How full it is
 to Hoe vol het is
-
-# to
-
-en Broken
-to Kapot
 
 # to
 
@@ -27751,6 +28886,11 @@ to Terug naar het vorige venster
 
 # to
 
+en Help about this
+to Hulp hierbij
+
+# to
+
 en Let it go: closing all windows closes this one too
 to Maak het los: alle vensters sluiten sluit dan ook dit
 
@@ -27843,11 +28983,6 @@ to Het komt aan de kant waar de muis is
 
 en It lies along the nearest road or track
 to Het ligt langs de dichtstbijzijnde weg of het dichtstbijzijnde spoor
-
-# to
-
-en Join
-to Voeg samen
 
 # to
 
@@ -28352,11 +29487,6 @@ to Een uitgang, en de ingang van wat erna komt
 
 # to
 
-en By year
-to Naar het jaar
-
-# to
-
 en As they are made this year
 to Zoals ze dit jaar gemaakt worden
 
@@ -28779,11 +29909,6 @@ to Samen spelen
 
 en Open your game to others, or join one
 to Open je spel voor anderen, of doe mee met een ander spel
-
-# to
-
-en Players
-to Spelers
 
 # to
 
@@ -29559,11 +30684,6 @@ to Klik om de plek te zien
 
 en Everybody
 to Iedereen
-
-# to
-
-en My company
-to Mijn bedrijf
 
 # to
 
@@ -31798,11 +32918,6 @@ to Volume van bouwen en klikken
 
 # to
 
-en Moon
-to Maan
-
-# to
-
 en Dark
 to Donker
 
@@ -32789,16 +33904,6 @@ to dec
 
 # to
 
-en Mail
-to Post
-
-# to
-
-en Coal
-to Kolen
-
-# to
-
 en Stone
 to Steen
 
@@ -33409,11 +34514,6 @@ to De helft van wat elke rit van of naar hier opleverde. De andere helft is voor
 
 # to
 
-en My stations
-to Mijn stations
-
-# to
-
 en Which stations to show
 to Welke stations je wilt zien
 
@@ -33771,11 +34871,6 @@ to Reistijd
 
 en With waiting and changing, at normal speed
 to Met wachten en overstappen, op gewone snelheid
-
-# to
-
-en Here
-to Hier
 
 # to
 
@@ -35185,11 +36280,6 @@ to Kleine reclame
 
 # to
 
-en Adverts
-to Reclame
-
-# to
-
 en Large adverts
 to Grote reclame
 
@@ -36159,11 +37249,6 @@ to Wat je haltes bereiken, en welke huizen niemand bedient
 
 # to
 
-en Noise
-to Lawaai
-
-# to
-
 en Room for airports
 to Ruimte voor vliegvelden
 
@@ -36371,11 +37456,6 @@ to Eindigt hier
 
 en in trouble
 to in moeilijkheden
-
-# to
-
-en For trains
-to Voor treinen
 
 # to
 
@@ -37990,13 +39070,13 @@ to Je bedrijf: lening, kleuren, hoofdkantoor
 
 # to
 
-en All companies
-to Alle bedrijven
+en Game: sound, music, settings and saved games
+to Spel: geluid, muziek, instellingen en bewaarde spellen
 
 # to
 
-en Game: sound, music, settings and saved games
-to Spel: geluid, muziek, instellingen en bewaarde spellen
+en Help: short pages about everything
+to Help: korte pagina's over alles
 
 # to
 

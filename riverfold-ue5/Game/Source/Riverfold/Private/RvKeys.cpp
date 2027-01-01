@@ -336,7 +336,13 @@ void ARvPlayer::DoDeed(Deed D)
 		case Deed::Load: World->Loop().QuickLoad(); return;
 
 		case Deed::Chat: if (!World->Evening->Now.bOthers) return; break; // Alone there is nobody to talk with.
-		case Deed::Help: bHelp = false; break; // Whoever knows this window does not need the short list any more.
+		case Deed::Help:
+			bHelp = false; // Whoever knows this window does not need the short list any more.
+			if (const int32 Is = Panes.IndexOfByPredicate([](const FPane& P) { return P.Ask.window == rvui::Window::Help; }); Is >= 0 && Is == Panes.Num() - 1) ClosePane(Is);
+			else if (!bLand || World->Evening->Now.bMenu) ShowShelf(rvui::Window::Help);
+			else OpenUi(rvui::HelpHere(Who(), Bench.hand ? &*Bench.hand : bHand ? &Hand : nullptr, FrontUi()), -2); // -2: the tool stays in the hand.
+			return;
+		case Deed::KeyList: bHelp = false; break;
 		default: break;
 	}
 	/* All others are windows, or the same as a button in one. */

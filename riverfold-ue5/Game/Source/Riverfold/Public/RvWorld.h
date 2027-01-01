@@ -503,6 +503,7 @@ protected:
 	TSharedPtr<TQueue<FRvLines, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Laid;
 	TMap<int32, FRvLineCell> LineCells;
 	rv::NetworkPtr ShownNet;
+	uint32 PaintsShown = 0;               ///< RvPaintTurn() of what stands now.
 	rv::LayoutPtr LaysOf;                    ///< The stations for which Lays was made.
 	TArray<FRvLay> Lays;                     ///< Bays beside a lane.
 	std::shared_ptr<const std::vector<rv::TownSpot>> TownsOf; ///< The towns for which GrownTo was made.

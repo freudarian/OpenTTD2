@@ -58,6 +58,7 @@ namespace
 		const uint32 About = rvui::TongueOf(RvShelf(), GTongue);
 		GSpoken = About ? std::make_shared<const rv::Language>(GShelf.languages[About - 1]) : nullptr;
 		GSpeaker.Use(GSpoken);
+		GRvTaste.tongue = GSpoken; // The search of the help looks in the words that the player reads.
 	}
 }
 

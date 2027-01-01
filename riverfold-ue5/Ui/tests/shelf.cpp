@@ -121,6 +121,10 @@ static void Choice()
 		Must(added >= 10 && (moved > 0) == (own != nullptr), "both kinds were there: " + std::to_string(added) + ", " + std::to_string(moved));
 	}
 	Must(rvui::DrawnAs(*plain, rv::Good::Road, -1) == 0 && rvui::DrawnAs(*plain, rv::Good::Road, 100000) == 0, "strange numbers");
+	/* Every colour of the company window belongs to something that can be bought. */
+	std::set<rv::Livery> worn;
+	for (const rv::Good kind : {rv::Good::Train, rv::Good::Road, rv::Good::Ship, rv::Good::Aircraft}) for (size_t i = 0; i < plain->from[size_t(kind)].size(); i++) worn.insert(rvui::LiveryOf(kind, int32_t(i)));
+	Must(worn.size() == size_t(rv::Livery::COUNT) && !worn.count(rv::Livery::COUNT), "a colour for each kind of vehicle");
 }
 
 static void Speak()

@@ -16,6 +16,7 @@
 #include "rvui/keys.h"
 #include "rvui/bars.h"
 #include "rvui/first.h"
+#include "rvui/help.h"
 #include "rvui/sheet.h"
 #include "rvui/vehicles.h"
 #include "rvui/page.h"
@@ -148,6 +149,8 @@ public:
 	double TickerUnit = 1;                   ///< and the pixels for one unit of it.
 	void PressTicker();                      ///< To the place of the news under the mouse, or to the list of all news.
 	double StepWait = 0, StepShown = 0;
+	rvui::Act::Show HelpAt;            ///< A page of the help points at this button, while HelpAtFor lasts.
+	double HelpAtFor = 0;
 	void UpdateFirst(float Delta);
 	void StopHelp();
 	int32 ButtonAt(const FVector2D& At) const; ///< The button that a click there would press.

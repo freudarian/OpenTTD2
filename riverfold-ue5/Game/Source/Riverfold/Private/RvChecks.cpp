@@ -800,8 +800,9 @@ void ARvPlayer::PressChecks(float Delta)
 		{
 			Do([this] { CloseUi(); ChooseTool(RvLook); ShowMap(false); });
 			Tap(EKeys::F1);
+			Until(3, [this] { return Shows(rvui::Window::Help); });
+			Do([this, Check] { Check(Shows(rvui::Window::Help), TEXT("F1 opens the help")); CloseUi(); ShowUi(rvui::Window::Keys); });
 			Until(3, [this] { return Shows(rvui::Window::Keys); });
-			Do([this, Check] { Check(Shows(rvui::Window::Keys), TEXT("F1 opens the window with all keys")); });
 			/* The list is long: turn the wheel over it until the line for the map is there. */
 			const FFind Wanted = KeyButton("Map");
 			Until(20, [this, Wanted, Place, Key] {
