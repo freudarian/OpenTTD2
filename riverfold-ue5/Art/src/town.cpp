@@ -25,6 +25,7 @@ constexpr int Ground(int finish, int bay) { return finish == Curtain ? (bay == 2
 
 /** Part of a building with straight walls. */
 constexpr double DESERT_BASE = 3.2;
+constexpr int WAVE_YEAR = 2010; ///< New stations get a roof like a wave since then.
 struct Block {
 	double x0, x1, y0, y1;
 	int floors;               ///< With the ground floor.
@@ -175,7 +176,7 @@ public:
 		this->accent = a.accent;
 		this->floor = a.floor;
 		this->varied = a.varied; this->clime = a.clime; this->dry = a.clime == Clime::Hot && a.dry;
-		if (const int period = ModernOf(a.year); period > 0 && a.varied && a.clime != Clime::Toy && a.look < StationLook::Glass) { this->NewStation(a.look, period == 2); return std::move(this->out); }
+		if (const int period = ModernOf(a.year); period > 0 && a.varied && a.clime != Clime::Toy && a.look < StationLook::Glass) { this->newest = a.year >= WAVE_YEAR; this->NewStation(a.look, period == 2); return std::move(this->out); }
 		if (a.varied && (a.look == StationLook::Halt || a.look == StationLook::Village)) {
 			const bool small = a.look == StationLook::Halt;
 			if (this->dry) this->MudStation(small); else if (small && !this->r.Chance(a.clime == Clime::Mild ? .25 : a.clime == Clime::Toy ? 0 : .7)) this->Halt(); else this->KitStation(small, a.seed);
@@ -188,6 +189,35 @@ public:
 			case StationLook::Glass: this->GlassStation(); break;
 			default: break;
 		}
+		return std::move(this->out);
+	}
+
+	/** What a station with an old building gets when it is modernised: a part of `wide` metres beside it, which begins `from` metres from its middle on the side `k`. */
+	TownLook NewPart(const StationArt &a, double k, double from, double wide)
+	{
+		const int world = a.clime == Clime::Cold ? 1 : a.clime != Clime::Hot ? 0 : a.dry ? 2 : 3;
+		constexpr uint32_t WALLS[4] = {0xF4E6CC, 0xEFE4CC, 0xF8EEDB, 0xF5EEDD};
+		this->floor = a.floor; this->accent = a.accent; this->wood = a.accent * 1.3;
+		const double y = k * (from + wide / 2), z = this->floor + .12;
+		if (a.renewed >= WAVE_YEAR) {
+			this->Add(piece::STATION_WAVE_PART, this->At({0, y, this->floor}), a.accent * 1.5, {1, wide / 8.2, 1});
+			this->In(piece::NAME_SIGN, {3.72, y, 3.35}, 0, a.accent, .8);
+			this->In(piece::NAME_SIGN, {-3.95, y, 3.35}, Pi, a.accent, .8);
+			this->Down(3.8, y, .05, 2);
+			for (double x : {3.1, -4.4}) this->Lamp({x, y, z + 4}, 10);
+			return std::move(this->out);
+		}
+		const bool late = ModernOf(a.renewed) == 2;
+		Block q{-3.9, 2.7, y - wide / 2, y + wide / 2, late ? 3 : 2, late ? Curtain : Modern, Rgb(late ? 0xBFE0E6 : WALLS[world]), Top::Plain};
+		q.z = z; q.odd = true;
+		if (late) q.round = GLASS_ROUND;
+		q.pick = [late](int side, int floor, int i, int count) { return side == 0 && floor == 0 && i == count / 2 ? 2 : late ? 1 : floor > 0 ? static_cast<int>(Tall) : side % 2 == 0 ? 3 : 1; };
+		this->Build(q);
+		if (late) this->Garden(q.x0 + 1, q.x1 - 1, q.y0 + 1, q.y1 - 1, q.High() + .12); else this->Deco(q, WHITE, true);
+		this->In(piece::NAME_SIGN, {2.8, y, late ? 7.7 : 7.5}, 0, a.accent, .9);
+		this->In(piece::NAME_SIGN, {-4.0, y, 3.6}, Pi, a.accent, .9);
+		this->Down(4.4, y, .05, 3);
+		this->Lamp({3.5, y, z + 3.3}, 9);
 		return std::move(this->out);
 	}
 
@@ -263,7 +293,7 @@ public:
 private:
 	V3 accent{1, 1, 1};
 	double floor = 0;
-	bool varied = false, dry = false; ///< Of stations.
+	bool varied = false, dry = false, newest = false; ///< Of stations.
 	Clime clime = Clime::Mild;
 	const TownArt &art;
 	Random r;
@@ -1955,7 +1985,19 @@ private:
 			this->Kit({x0, x1, std::min(k * a, k * b), std::max(k * a, k * b), 1, false, shut * k > 0 ? 2 : 8, 1.0}, piece::WOOD_BLANK, piece::WORKS_ROOF + static_cast<int>(Cover::Slate), wood, RoofTint(3, 5, true), [](int side, int, int i, int) { return side % 2 == 0 ? 1 : i % 2; });
 		};
 		double front = 2.7, door = 0;
-		if (look == StationLook::Halt) {
+		if (look == StationLook::Town && this->newest) {
+			this->Add(piece::STATION_WAVE, this->At({0, 0, this->floor}), this->accent * 1.5);
+			names(2.72, -4.1, 5.4, 3.5, .9);
+			for (double s : {-1.0, 1.0}) this->Dial({s > 0 ? 2.74 : -4.12, 5.4, 5.3}, s > 0 ? 0 : Pi, 1.5);
+			front = 3.9;
+		} else if (look == StationLook::Village && this->newest) {
+			/* The same roof, smaller, between two wings of wood. */
+			this->Add(piece::STATION_WAVE_PART, this->At({0, 0, this->floor}), this->accent * 1.5);
+			names(3.72, -4.1, 0, 3.4, .9);
+			wing(-3.4, 1.6, -11, -4.0, 1); wing(-3.4, 1.6, 4.0, 11, -1);
+			for (double s : {-1.0, 1.0}) this->Dial({s > 0 ? 1.68 : -3.48, k * 7.6, 2.95}, s > 0 ? 0 : Pi, .6);
+			front = 3.9;
+		} else if (look == StationLook::Halt) {
 			front = 0;
 			if (!late) { Block q = block(-4.05, 0, -4.2, 4.2, 1, Modern, wall, 0); q.base = 3.4; q.odd = true; q.pick = hall; this->Build(q); }
 			else if (world == 2) { Block q = block(-4.05, 0, -4.2, 4.2, 1, Modern, wood, 0); q.base = 3.3; q.odd = true; q.pick = hall; this->Build(q); }
@@ -1967,7 +2009,9 @@ private:
 			this->Down(1.7, door, .05, 2.6);
 			return;
 		}
-		if (look == StationLook::Village && !late) {
+		if (this->newest) {
+			/* Built above. */
+		} else if (look == StationLook::Village && !late) {
 			/* A hall of glass, a tower of bricks and a low wing. */
 			door = k * 5.15;
 			Block q = block(-3.9, 2.6, -1, 11.3, 1, Curtain, glass, 0); q.odd = true; q.round = GLASS_ROUND; q.pick = [](int side, int, int i, int count) { return side == 0 && i == count / 2 ? 2 : 1; }; this->Build(q);
@@ -2497,9 +2541,42 @@ V3 StationAccent(uint64_t station, Clime clime)
 	return Rgb(clime == Clime::Toy ? TOY[r.Below(6)] : ALL[r.Below(8)]);
 }
 
+bool KeepsOldStation(uint64_t station) { return Random(station ^ 0x0D1D).Chance(.5); }
+
+/** The building of a station that was modernised. */
+TownLook RenewedStation(StationArt a)
+{
+	const int renewed = a.renewed;
+	a.renewed = 0;
+	if (!KeepsOldStation(a.seed)) { a.year = renewed; return BuildStation(a); }
+	TownLook old = BuildStation(a);
+	/* The new part comes where the old building is lower. */
+	const auto local = [&](V3 p) { p = p - a.frame.o; return V3{Dot(p, a.frame.x), Dot(p, a.frame.y), Dot(p, a.frame.z)}; };
+	double top[2] = {};
+	for (const Placement &p : old.still) { const V3 q = local(p.frame.o); if (std::abs(q.y) > 5 && q.x < 3) top[q.y > 0] = std::max(top[q.y > 0], q.z); }
+	const double k = a.look == StationLook::Halt ? (a.seed % 2 ? 1 : -1) : top[1] > top[0] ? -1 : 1, from = a.look == StationLook::Halt ? 4.3 : 3.5, wide = a.look == StationLook::Halt ? 6.4 : 8;
+	const auto gone = [&](V3 p) { return local(p).y * k > from - .2; };
+	std::erase_if(old.still, [&](const Placement &p) { return gone(p.frame.o); });
+	std::erase_if(old.moving, [&](const Mover &m) { return gone(m.part.frame.o); });
+	std::erase_if(old.marks, [&](const Mark &m) { return gone(m.at); });
+	TownArt art;
+	art.seed = a.seed * 4 + 3; art.frame = a.frame; art.ground = a.ground; art.year = renewed; art.clime = a.clime; art.dry = a.dry; art.periods = true;
+	double low = 0;
+	for (int i = -4; i <= 4; i++) for (int j = -6; j <= 6; j++) low = std::min(low, a.ground ? a.ground(i, j * 1.95) : 0.0);
+	art.base = -low + .3;
+	a.renewed = renewed;
+	TownLook part = Builder(art).NewPart(a, k, from, wide);
+	old.still.insert(old.still.end(), part.still.begin(), part.still.end());
+	old.moving.insert(old.moving.end(), part.moving.begin(), part.moving.end());
+	old.marks.insert(old.marks.end(), part.marks.begin(), part.marks.end());
+	return old;
+}
+
 TownLook BuildStation(const StationArt &a)
 {
-	if (a.local && (a.clime == Clime::Cold || a.clime == Clime::Hot) && a.look < StationLook::Glass) return BuildLocalStation(a);
+	if (a.renewed > 0 && a.varied && a.clime != Clime::Toy && ModernOf(a.renewed) > 0) return RenewedStation(a);
+	const bool wave = a.year >= WAVE_YEAR && a.look != StationLook::Halt && Random(a.seed ^ 0x3A7E).Chance(.5); // In our time half of them are the same everywhere.
+	if (a.local && !wave && (a.clime == Clime::Cold || a.clime == Clime::Hot) && a.look < StationLook::Glass) return BuildLocalStation(a);
 	/* Half of the villages of the mild climate get a building from the kit of halls, and all those of the other climates. */
 	const bool house = !a.varied || a.clime == Clime::Toy || (a.clime == Clime::Mild && ModernOf(a.year) == 0 && Random(a.seed ^ 0x57A7).Chance(.5));
 	if ((a.look == StationLook::Village && house) || a.look >= StationLook::End) {

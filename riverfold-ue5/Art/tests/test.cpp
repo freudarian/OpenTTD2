@@ -1531,8 +1531,9 @@ static void Stations()
 {
 	std::set<int> roofs;
 	std::set<double> sums;
-	for (int year : {0, 1960, 2005}) for (int c = 0; c < 6; c++) for (int look = 0; look < static_cast<int>(StationLook::End); look++) for (uint64_t seed = 0; seed < 12; seed++) for (double slope : {0.0, .05, -.06}) {
-		StationArt a; a.year = year; a.look = static_cast<StationLook>(look); a.seed = seed; a.floor = .9; Vary(a, c);
+	int kept = 0, renewals = 0;
+	for (const auto &[year, renewed] : {std::pair{0, 0}, {1960, 0}, {2005, 0}, {2015, 0}, {1930, 1965}, {1930, 1995}, {1965, 2030}}) for (int c = 0; c < 6; c++) for (int look = 0; look < static_cast<int>(StationLook::End); look++) for (uint64_t seed = 0; seed < (renewed ? 8 : 12); seed++) for (double slope : {0.0, .05, -.06}) {
+		StationArt a; a.year = year; a.renewed = renewed; a.local = renewed && seed % 2; a.look = static_cast<StationLook>(look); a.seed = seed; a.floor = .9; Vary(a, c);
 		a.ground = [slope](double x, double y) { return slope * (y + x * .5); };
 		const TownLook got = BuildStation(a), again = BuildStation(a);
 		CHECK(got.still.size() == again.still.size() && !got.marks.empty(), "a station differs, or has no lamps (%d)", look);
@@ -1547,12 +1548,30 @@ static void Stations()
 			Corners(p, [&](V3 q) { low = std::min(low, q.x); high = std::max(high, std::abs(q.y)); door += q.x < -4.35 && std::abs(q.y) < 1 && q.z > a.floor + .4 && q.z < a.floor + 2.3; });
 		}
 		CHECK(hands >= 2 && hands % 2 == 0, "a station has %d hands", hands);
-		CHECK(signs == 101, "a station has other names than one on each side (%d, %d)", look, signs);
-		CHECK(low > -6.1 && high < 12.4, "a station is too large: %.2f and %.2f (%d)", low, high, look);
+		const bool both = renewed && a.varied && a.clime != Clime::Toy && KeepsOldStation(seed); // The new part has its own names.
+		if (renewed) { renewals++; kept += both; }
+		CHECK(signs == 101 || (both && signs % 100 >= 1 && signs % 100 <= 2 && signs / 100 >= 1 && signs / 100 <= 2), "a station has other names than one on each side (%d, %d)", look, signs);
+		CHECK(low > -6.1 && high < (a.local ? 12.8 : 12.4), "a station is too large: %.2f and %.2f (%d)", low, high, look);
 		CHECK(SumOf(got.still) == SumOf(again.still), "a station is not the same the second time");
 		if (year == 0 && c == 1 && slope == 0) sums.insert(SumOf(got.still));
 		CHECK(all.size() < 420, "a station has %zu pieces (%d)", all.size(), look);
 		CHECK(door == 0, "%d corners stand before the door to the platform (%d)", door, look);
+	}
+	CHECK(kept > renewals / 5 && kept < renewals * 3 / 5, "%d of %d stations keep their old building", kept, renewals);
+	/* Squares: all stands on them or on the strip of plants around them, the way to the door is free, and the paving looks up. */
+	for (int size = 0; size < 4; size++) for (int year : {1930, 1965, 1995}) for (int c = 0; c < 6; c++) for (uint64_t seed = 1; seed < 9; seed++) {
+		StationArt v; Vary(v, c);
+		CourtArt a; a.size = size; a.year = year; a.seed = seed; a.clime = v.clime; a.dry = v.dry; CourtFit(a); if (size == 0 && seed % 2) { a.x1 = 9.6; a.half = 7.4; } // Where there is little room.
+		const TownLook got = BuildCourt(a);
+		CHECK(got.marks.size() >= 2 && got.still.size() < 260, "a square of size %d has %zu lamps and %zu things", size, got.marks.size(), got.still.size());
+		for (const Placement &p : got.still) {
+			const V3 q = p.frame.o;
+			CHECK(q.x > a.x0 && q.x < a.x1 + .2 && std::abs(q.y) < a.half + 1, "%s stands beside a square of size %d at %.1f, %.1f", PieceAt(p.piece).name.c_str(), size, q.x, q.y);
+			CHECK(std::abs(q.y) > 1.9 || p.piece == piece::SPOUT || p.piece == piece::FOUNTAIN || p.piece == piece::STATUE, "%s stands in the way to the door (%d, %d)", PieceAt(p.piece).name.c_str(), size, year);
+		}
+		const Shape floor = PaveCourt(a);
+		int down = 0; for (const Triangle &t : floor.triangles) down += Cross(t.p[1] - t.p[0], t.p[2] - t.p[0]).z < -1e-9;
+		CHECK(down == 0 && floor.triangles.size() < 9000, "a square of size %d in %d has %d triangles that look down, of %zu", size, year, down, floor.triangles.size());
 	}
 	/* A truck stop is calm: two kinds that take turns change nothing, and a clear leader changes it once. */
 	{
