@@ -12,7 +12,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent.parent
 FOLDERS = ("Sim/src", "Sim/include", "Ui/src", "Ui/include", "Art/src", "Art/include", "Server/src", "Server/include", "Game/Source")
 # Windows itself is meant here.
-OWN = {"Sim/src/wire.cpp", "Sim/src/sockets.h", "Sim/src/router.cpp", "Game/Source/Riverfold/Private/RvEnd.cpp"}
+OWN = {"Sim/src/wire.cpp", "Sim/src/sockets.h", "Sim/src/router.cpp", "Sim/src/bridge.cpp", "Game/Source/Riverfold/Private/RvEnd.cpp"}
 # These passed the Windows build of version 33 (6e9abfd59). Everywhere: Unreal or C++ means the same, or Unreal takes the name back (near, far, IN, OUT).
 EVERYWHERE = set("far near IN OUT TEXT TCHAR SIZE_T SIZE_MAX UpdateResource DrawText RGB size_t ptrdiff_t uintptr_t time_t va_list va_start va_end".split())
 PASSED = {

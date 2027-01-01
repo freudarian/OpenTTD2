@@ -32,7 +32,7 @@ static bool GoodName(const std::string &t) { return !t.empty() && t.size() <= 60
 static const char *const DOORS[] = {"Open for everybody", "With a password", "Only who is invited"};
 
 /** Of several addresses of one game. */
-static std::string First(const std::string &all) { return rv::Cut(all, 0, all.find(',')); }
+static std::string First(const std::string &all) { const std::string one = rv::Cut(all, 0, all.find(',')); return on::RelayOf(one).empty() ? one : "Epic's relay"; }
 
 static Part Tabs(const Ask &ask, bool world)
 {
@@ -73,6 +73,15 @@ void Together::PartOfAddOns(Sheet &s, const Ask &ask)
 	s.parts.push_back(std::move(p));
 }
 
+/** Nothing goes to Epic before this yes. */
+Button Together::AskRelay(int32_t id, const std::string &text, const std::string &tip, bool again)
+{
+	// shortcut: one sentence instead of terms. Before anybody outside gets the game, Joris has to approve the terms that Epic asks for (Docs/connection.md).
+	Input sure;
+	sure.need = Need::Sure; sure.question = "Use Epic's relay when a router lets nobody in? The game then goes through computers of Epic Games. Nobody needs an account, and what you do and write stays encrypted, but Epic sees your internet address and with whom you play. You can switch it off here later.";
+	return Press(id, "Shared", text, tip, sure, [this, again](const Given &) { return Run([this, again] { this->UseRelay(true); return again ? this->Join(this->called) : std::string(); }); });
+}
+
 /** Can friends outside this home come in? For the window Play of an open game. */
 Part Together::PartOfRouter() const
 {
@@ -85,6 +94,8 @@ Part Together::PartOfRouter() const
 	else if (on::OwnAddress().empty()) p.rows.push_back(Sentence("No. This computer has no network.", Tone::Bad));
 	else if (way.state == State::Asking) p.rows.push_back(Sentence("The game is asking your router to let them in. This takes a few seconds.", Tone::Dim));
 	else if (way.state == State::Open) p.rows.push_back(this->echoed ? Sentence("Yes. Your router lets them in. The game has called its own address on the internet, and that worked.", Tone::Good) : Sentence("Your router lets them in. Send the invitation: only a friend can try whether it really works.", Tone::Good));
+	else if (!way.Reached() && this->Relays() && !this->bridge->Own().empty()) p.rows.push_back(Sentence("Yes, through Epic's relay. Your router does not let them in, so the game goes through computers of Epic. That can be a little slower.", Tone::Good));
+	else if (!way.Reached() && this->Relays() && this->bridge->Problem().empty()) p.rows.push_back(Sentence("Your router does not let them in. The game is asking Epic's relay. This takes a few seconds.", Tone::Dim));
 	else if (way.six_open) p.rows.push_back(Sentence("Only some of them. Your router lets in friends who have the new kind of internet address (IPv6), and not every home has one. If it fails, let your friend open a game, and join there.", Tone::Warning));
 	else if (way.state == State::Shared) p.rows.push_back(Sentence("Probably not. Your router shares its internet address with others, because another router or your provider stands in between. Let your friend open a game, and join there.", Tone::Bad));
 	else {
@@ -108,6 +119,12 @@ Sheet Together::MakePlay(const Ask &ask)
 		Part why;
 		why.rows.push_back(Sentence(this->problem, Tone::Bad));
 		s.parts.push_back(why);
+		if (this->bridge && !this->wishes.relay && !this->guest && this->address.find("relay:") != std::string::npos) {
+			Part other;
+			other.kind = Part::Kind::Buttons;
+			other.buttons.push_back(this->AskRelay(42, "Try Epic's relay", "Your friend's game can also be reached through computers of Epic Games", true));
+			s.parts.push_back(other);
+		}
 	}
 
 	if (role == Role::Joining || role == Role::Guest) {
@@ -196,6 +213,10 @@ Sheet Together::MakePlay(const Ask &ask)
 		b.shape = Shape::Main;
 		own.buttons.push_back(Grey(b, no));
 	}
+	if (this->bridge && this->host && (!this->open || this->far)) {
+		if (this->wishes.relay) own.buttons.push_back(Switch(41, "Shared", "Epic's relay when needed", "When your router lets nobody in, friends come through computers of Epic Games. Press to end this", true, [this] { return this->UseRelay(false); }));
+		else own.buttons.push_back(this->AskRelay(41, "Epic's relay when needed", "When your router lets nobody in, friends can come through computers of Epic Games", false));
+	}
 	s.parts.push_back(own);
 	if (!this->open && this->host) {
 		this->MakeLock();
@@ -266,7 +287,7 @@ Sheet Together::MakePlay(const Ask &ask)
 
 	Part other;
 	other.kind = Part::Kind::Buttons; other.title = "With an invitation or an address";
-	Button to = Field(40, "Search", this->wishes.address.empty() ? "Invitation or address" : this->wishes.address, "Join a game with an invitation, or with its address, such as 192.168.1.20", "The invitation, or the address of the game", this->wishes.address, [this](const std::string &t) { return this->Join(t); });
+	Button to = Field(40, "Search", this->wishes.address.empty() ? "Invitation or address" : First(this->wishes.address), "Join a game with an invitation, or with its address, such as 192.168.1.20", "The invitation, or the address of the game", this->wishes.address, [this](const std::string &t) { return this->Join(t); });
 	other.buttons.push_back(to);
 	s.parts.push_back(other);
 	if (!this->wishes.known.empty()) {
