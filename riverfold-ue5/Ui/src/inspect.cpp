@@ -616,7 +616,7 @@ bool OfHouse(Making &m)
 	const BuildingPtr b = m.w.Cities()->buildings.Find(m.ask.about, SpotOf(m.ask));
 	if (!b) return false;
 	const int32_t day = m.w.Money()->clock.day;
-	const std::string name = Capital(SpecOf(b->kind).name);
+	const std::string name = Capital(rv::NameOf(*b));
 	m.s.title = name + " " + std::to_string(b->id);
 	m.From(Good::House, size_t(b->kind), name);
 	m.what.Text("Width, depth and floors", Tenth(b->width) + " m, " + Tenth(b->depth) + " m, " + std::to_string(b->floors));

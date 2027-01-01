@@ -411,7 +411,7 @@ Preview DemolishWork(const Ground &g, const Terrain &land, const Hand &h)
 		p.what = "Pull down a building"; p.marks = {Round(b->p.XY(), 12, Tone::Bad)};
 		if (b->Homes()) p.facts.push_back(Fact("Homes", Number(b->Homes(), Measure::Count)));
 		if (b->Jobs()) p.facts.push_back(Fact("Jobs", Number(b->Jobs(), Measure::Count)));
-		if (SpecOf(b->kind).once) return none("The town will not give up this building.");
+		if (SpecOf(b->kind).once || b->great != rv::GreatStep::None) return none("The town will not give up this building.");
 		Finish(g, p, g.Cost(PullPrice(*b)));
 		return p;
 	}

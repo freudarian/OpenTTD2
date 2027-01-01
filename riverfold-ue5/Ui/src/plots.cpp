@@ -26,7 +26,7 @@ Sheet MakeBuilding(const World &w, const Ask &ask)
 	auto town = w.Cities()->list.find(b->town);
 	if (town == w.Cities()->list.end()) { s.gone = true; return s; }
 	const TownData &t = town->second;
-	s.title = Capital(spec.name); s.icon = "House"; s.company = ask.company;
+	s.title = Capital(rv::NameOf(*b)); s.icon = "House"; s.company = ask.company;
 	s.back = OpenAt(ask, Window::Town, t.id);
 
 	Part why;
