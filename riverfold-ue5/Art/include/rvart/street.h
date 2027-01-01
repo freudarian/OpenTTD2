@@ -196,8 +196,11 @@ namespace piece {
 		STATUE_COLD, STATUE_DESERT, STATUE_RAIN, STATUE_TOY, OWNER_STATUE_COLD, OWNER_STATUE_DESERT, OWNER_STATUE_RAIN, OWNER_STATUE_TOY, ///< The last four have their own ring, so they need no STATUE_BED.
 		TRACK_POLE, TRACK_SPAN, ///< Telegraph poles beside tracks, 6.9 m high with their arms along x, and 40 m of the wires between two of them along y. See TrackSideArt in fence.h.
 		HORSE, HORSE_HEAD, DONKEY_HEAD, OX_BODY, OX_HEAD, HORSE_ARM, HORSE_THIGH, HORSE_SHIN, TOY_HORSE, CART_SHAFTS, CART_REINS, CART_DRAY, CART_VAN, CART_CARRIAGE, CART_SHADE, CART_HOOP, CART_TOY, ///< On the streets of towns until 1940: see PoseCart in road.h.
+		CAB_BRASS, CAB_ROUND, CAB_MODERN, CAB_TRAM, CAB_STEAM, CAB_DESK, CAB_WHEELHOUSE, CAB_BRIDGE, CAB_COCKPIT, CAB_TOY, ///< The inside around a driver, in the order of Cab. See seat.h.
+		CAB_NEEDLE, CAB_WHEEL_BRASS, CAB_WHEEL_ROUND, CAB_WHEEL_MODERN, CAB_WHEEL_TOY, CAB_HELM, CAB_CRANK, CAB_REGULATOR, CAB_LEVER, CAB_YOKE, ///< What moves in it.
+		DRIVER_HOOD, DRIVER_HOODS = 86, ///< What a driver sees of the own vehicle: its bonnet, boiler, bow or wings, without the walls around the seat. See HoodOf in seat.h.
 		BODY_KINDS = 19,
-		BODY_CHEST = CART_TOY + 1, BODY_HEAD = BODY_CHEST + BODY_KINDS, ///< The same people in two, for near the camera. Plus BodyKind().
+		BODY_CHEST = DRIVER_HOOD + DRIVER_HOODS, BODY_HEAD = BODY_CHEST + BODY_KINDS, ///< The same people in two, for near the camera. Plus BodyKind().
 		COUNT = BODY_HEAD + BODY_KINDS
 	};
 	/** Foundation for a wall that shows `down` metres above the land. From 1.3 m it is still over two pixels where small things end at Low, 1,750 m away. */

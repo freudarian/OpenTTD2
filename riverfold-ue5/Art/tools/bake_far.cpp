@@ -395,7 +395,7 @@ std::vector<Face> Bake(const Shape &shape, bool leaves, bool opening, bool bay, 
 int main(int argc, char **argv)
 {
 	std::set<int> used;
-	auto take = [&](const std::vector<Placement> &all) { for (const Placement &p : all) used.insert(p.piece); };
+	auto take = [&](const std::vector<Placement> &all) { for (const Placement &p : all) if (p.piece >= 0) used.insert(p.piece); }; // -1: this one has no such part.
 	for (int clime = 0; clime < 4; clime++) for (int year : {1900, 1950, 1990}) for (uint64_t seed = 1; seed < 9; seed++) for (bool dry : {true, false}) if (dry || clime == 2) take(SampleQuarter(true, seed, static_cast<Clime>(clime), year, dry));
 	for (int kind = 0; kind < static_cast<int>(Town::End); kind++) for (int clime = 0; clime < 4; clime++) for (int i = 0; i < 40; i++) {
 		TownArt art;

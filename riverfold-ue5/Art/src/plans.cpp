@@ -1,3 +1,4 @@
+#include "rvart/seat.h"
 #include "rvart/harbour.h"
 #include "rvart/street.h"
 #include <algorithm>
@@ -533,8 +534,10 @@ Piece PieceAt(int i)
 		"Stairs_Cold", "Stairs_Desert", "Stairs_Rain", "Stairs_Toy", "Footbridge_Cold", "Footbridge_Desert", "Footbridge_Rain", "Footbridge_Toy",
 		"Statue_Cold", "Statue_Desert", "Statue_Rain", "Statue_Toy", "Owner_Statue_Cold", "Owner_Statue_Desert", "Owner_Statue_Rain", "Owner_Statue_Toy", "Track_Pole", "Track_Span",
 		"Horse", "Horse_Head", "Donkey_Head", "Ox_Body", "Ox_Head", "Horse_Arm", "Horse_Thigh", "Horse_Shin", "Toy_Horse", "Cart_Shafts", "Cart_Reins", "Cart_Dray", "Cart_Van", "Cart_Carriage", "Cart_Shade", "Cart_Hoop", "Cart_Toy",
+		"Cab_Brass", "Cab_Round", "Cab_Modern", "Cab_Tram", "Cab_Steam", "Cab_Desk", "Cab_Wheelhouse", "Cab_Bridge", "Cab_Cockpit", "Cab_Toy", "Cab_Needle", "Cab_Wheel_Brass", "Cab_Wheel_Round", "Cab_Wheel_Modern", "Cab_Wheel_Toy", "Cab_Helm", "Cab_Crank", "Cab_Regulator", "Cab_Lever", "Cab_Yoke",
 	};
-	static_assert(std::size(OTHER) == piece::BODY_CHEST - piece::WINDOW);
+	static_assert(std::size(OTHER) == piece::DRIVER_HOOD - piece::WINDOW);
+	if (i >= piece::DRIVER_HOOD && i < piece::BODY_CHEST) return {"Hood_" + PieceAt(BodyOfHood(i)).name};
 	if (i >= piece::BODY_CHEST && i < piece::COUNT) return {PieceAt(piece::BodyOf((i - piece::BODY_CHEST) % piece::BODY_KINDS)).name + (i < piece::BODY_HEAD ? "_Chest" : "_Head")};
 	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
 	if (i < piece::FEET) return {std::string("Roof_") + BODY[(i - piece::ROOFS) / COVERS] + "_" + COVER[(i - piece::ROOFS) % COVERS]};

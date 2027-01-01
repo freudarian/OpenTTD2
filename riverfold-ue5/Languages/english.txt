@@ -6872,11 +6872,11 @@ en that you may borrow yourself
 # to
 
 # Ui camera
+en Vehicle
+# to
 en Riverfold{1}.png
 # to
 en Camera
-# to
-en Vehicle
 # to
 en Near
 # to
@@ -9477,6 +9477,14 @@ en End
 en Follow
 # to
 en Go along with the chosen vehicle, or stop that
+# to
+en Drive
+# to
+en Driver's seat
+# to
+en Sit in the chosen vehicle, or get out
+# to
+en Shift+T
 # to
 en To your headquarters, or where you began
 # to
@@ -14454,6 +14462,8 @@ en Let it stop
 # to
 en The camera goes with it
 # to
+en See the world as its driver does
+# to
 en A small window that keeps looking at it
 # to
 en It has no goal now.
@@ -14986,6 +14996,12 @@ en Taking a picture of the whole map
 # to
 en Escape: stop
 # to
+en Sound the horn
+# to
+en Look ahead again. Pull with the mouse to look around
+# to
+en Get out
+# to
 en Writing the picture...
 # to
 en Saved: {1}
@@ -15014,6 +15030,8 @@ en My own way
 # to
 
 # Game RvKeys
+en Click on a vehicle first
+# to
 en Place {1} is remembered
 # to
 en No place {1} yet

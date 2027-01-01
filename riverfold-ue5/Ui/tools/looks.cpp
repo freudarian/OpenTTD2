@@ -704,6 +704,34 @@ static void Mail()
 	if (runs) Record("look-mail", "mail", w, 20 * 600, [&] { return w.Roads()->HeadOf(w.Roads()->vehicles.at(van)).XY(); }, 40, 30, -20, "46-mail-van", "a mail van that stands at a bus stop and has taken letters there");
 }
 
+/** From the driver's place, of the vehicles of the rivals after three years. */
+static void Drivers()
+{
+	MapChoices c;
+	c.seed = 3; c.width = c.depth = 8; c.first_year = 1960;
+	NewGame g;
+	g.map = MapPlan::Make(c, Threads);
+	g.settings[Setting::FirstYear] = 1960; g.settings[Setting::Rivals] = 7; g.settings[Setting::RivalMonths] = 1; g.settings[Setting::RivalSkill] = 2; g.settings[Setting::Unlimited] = 1;
+	World w(g, Threads);
+	Months(w, 36);
+	/* One that drives fast: it stands in no depot and at no stop. */
+	const auto drive = [&](const auto &list, const char *name, const char *shows, auto &&is) {
+		uint32_t id = 0;
+		double most = 2;
+		for (const auto &[i, u] : list) if (u.speed > most && is(u)) { most = u.speed; id = i; }
+		Check(id, std::string("drivers: ") + name);
+		if (id) Shot("look-drivers", name, Largest(w).Centre(), 0, 60, -20, "drive " + std::to_string(id), std::string("from the driver's place of ") + shows + ". One looks over its own front, in the colour of its company. The cab is neither black nor glaring, nothing of it trembles, and the bar at the top shows name, speed and load");
+	};
+	const auto any = [](const auto &) { return true; };
+	const auto people = [](const auto &u) { return RoadModels()[u.model].load == Cargo::People; };
+	drive(w.Roads()->vehicles, "47-driver-bus", "a bus", people);
+	drive(w.Roads()->vehicles, "47-driver-truck", "a truck", [&](const auto &u) { return !people(u); });
+	drive(w.Rail()->trains, "47-driver-train", "an engine", any);
+	drive(w.Fleet()->ships, "47-driver-ship", "a ship, from its bridge", any);
+	drive(w.Air()->planes, "47-driver-plane", "an aircraft", any);
+	Keep("look-drivers", w);
+}
+
 /** What the add-on Toy box brings: a station, a track, a bridge and a tower. It must be the last one, because the add-on stays for the whole program. */
 static void ToyBox()
 {
@@ -932,6 +960,7 @@ int main(int count, char **args)
 		{{"44-street-north"}, [] { Regions(Climate::North); }}, {{"44-street-desert", "44-street-rainforest", "45-lane"}, [] { Regions(Climate::South); }},
 		{{"46-deck-street", "46-deck-switch", "46-deck-cross"}, OnDecks},
 		{{"46-try-lane", "46-try-beside", "46-try-over", "46-try-airport", "46-try-dock", "46-try-refused"}, Tools}, {{"46-mail-van"}, Mail},
+		{{"47-driver-"}, Drivers},
 		{{"39-edge-small"}, [] { Coast(8); }}, {{"39-edge-large"}, [] { Coast(32); }},
 		{{"39-beach-low", "39-airport", "40-sea-low", "40-mist"}, Free}, {{"37-box"}, ToyBox}};
 	for (const auto &s : all) if (std::any_of(s.names.begin(), s.names.end(), [](const std::string &n) { return n.find(wanted) != std::string::npos || wanted.find(n) != std::string::npos; })) { const double began = Now(); s.make(); std::printf("  %s: %.1f s\n", s.names[0], (Now() - began) / 1000); }

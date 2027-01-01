@@ -46,7 +46,7 @@ bool RvOldTools();
 enum class ERvAct : uint8 { Close, Sheet, Town, Station, ClosePage, PagePlace, Pace, Loud, SaveNew, Menu, Ui, UiGive, Music, StationSet, Show, Bar, NoHelp, News };
 /** The last windows of the game itself. All others come from the library Ui: see ShowUi. */
 enum ERvSheet { RvNoSheet, RvGame };
-enum ERvCamera { RvCamera = 1004, RvCameraPhoto, RvCameraSee, RvCameraView, RvCameraTravel, RvCameraFolder, RvCameraOwn, RvCameraHome, RvCameraAbove, RvCameraLand, RvCameraGo, RvCameraKeep = RvCameraGo + 4, RvCameraWays = RvCameraKeep + 4, RvCameraEnd = RvCameraWays + 9 }; ///< Buttons of the camera, for ERvAct::Sheet as well. From RvCameraWays: one for each rvui::Way.
+enum ERvCamera { RvCamera = 1004, RvCameraPhoto, RvCameraSee, RvCameraView, RvCameraTravel, RvCameraFolder, RvCameraOwn, RvCameraHome, RvCameraAbove, RvCameraLand, RvCameraGo, RvCameraKeep = RvCameraGo + 4, RvCameraWays = RvCameraKeep + 4, RvCameraHorn = RvCameraWays + 9, RvCameraAhead, RvCameraInfo, RvCameraEnd }; ///< Buttons of the camera, for ERvAct::Sheet as well. From RvCameraWays: one for each rvui::Way. The last three: in the place of the driver.
 extern rvui::Taste GRvTaste; extern rvui::Frames GRvFrames; /* Where the player left the windows: kept with the settings. */ rv::Jukebox& RvJukebox(); extern FString GRvSong; namespace rvui { class OwnMusic; } std::shared_ptr<rvui::OwnMusic> RvOwnMusic(); ///< Music: volume from 0 to 10, the switch, a wish for the next song, and the song that has just begun.
 extern int32 GRvLoud[6]; ///< Volume from 0 to 10: all sounds, then vehicles, places, weather, events and building.
 void RvKeepLoud(bool bWrite);
@@ -100,6 +100,7 @@ public:
 	ARvPlayer();
 	virtual void BeginPlay() override;
 	virtual void Tick(float Delta) override;
+	virtual void CalcCamera(float Delta, FMinimalViewInfo& Out) override;
 
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
 	UPROPERTY() TObjectPtr<ARvWorld> World;
@@ -257,6 +258,7 @@ public:
 	bool RailPrice();
 	bool OnlyPrice(const rvui::Preview& Seen); ///< The key "Only show the price" is down: a click tells it, and builds nothing.
 	rvui::Hand HandBefore;                   ///< As it was before the button went down, for that key.
+	bool Honk(uint32 Id);                    ///< Its whistle or horn. False: it has none.
 	void Greet(uint32 Id);                   ///< The whistle or horn of the one that is chosen already.
 	bool DoUi(const rvui::Act& Act, int32 Slot = -1, bool bInPlace = false); ///< True: all its commands were done.
 	/** A click of a window that is being carried out. As a guest it waits for the host after each command, because the next one may need what the last one made. */
@@ -355,6 +357,7 @@ public:
 	void Travel(bool bOn);             ///< The camera goes around by itself.
 	void RideAlong(const rvui::Way* Way); ///< With the vehicle that it follows. Null: the player turns the camera.
 	bool IsTravelling() const;
+	bool IsDriving() const;            ///< The camera is in the place of the driver. See Docs/driver-view.md.
 	bool EyesReady(int32 What) const;  ///< For the test of the controls. 0: the window of the camera is open. 1: a small view shows a picture. 2: the camera travels. 3: a picture was written.
 	bool CanSee(rvui::Thing What, const FVector2D& Place) const; ///< False: it is glass now, so a click does not mean it.
 	void CameraButton(int32 Which);

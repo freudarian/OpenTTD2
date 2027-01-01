@@ -298,9 +298,11 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
-## Version 47, models
+## Version 47, so far
 
-On top of e71fee584, not built in Unreal. No change of saves or rules. **19 new pieces, 1637 in all**, no materials: `Scripts/dev.sh assets -RvOnly=SM_Track_Pole+SM_Track_Span+SM_Horse+SM_Donkey_Head+SM_Ox_+SM_Toy_Horse+SM_Cart_`, which must end with "SAVED all 19 files" (calculated, never run). **Two new sounds**: `RvMakeAssets -RvSounds`, the log must say 119 sounds.
+Open since 2027-01-01 on top of 46 (e71fee584 and its repair), not built in Unreal. Saves stay version 17.
+
+**125 new pieces, 1743 in all**, one icon (`Drive`), no materials. All assets have to be made, because the numbers of the pieces behind them move: `Scripts/dev.sh assets` must end with "SAVED all 1872 files" (calculated, never run). **Two new sounds**: `RvMakeAssets -RvSounds`, the log must say 119 sounds.
 
 | What | Where | How to see it |
 | --- | --- | --- |
@@ -308,6 +310,17 @@ On top of e71fee584, not built in Unreal. No change of saves or rules. **19 new 
 | Depots, garages, hangars and terminals belong to their region in the cold, desert and rainforest worlds | [look.md](look.md), "Depots, hangars and terminals of a region" | a depot and a large airport in each of the three, built after 1985. Off with -RvNoRegions |
 | Horses, donkeys and oxen with carts in the streets of towns until 1940 | [near.md](near.md), "Horses and carts" | a new game of 1930, a town from 50 m: one animal before each cart, feet on the street; after 1940 none. Off with -RvNoCarts |
 | The hooves of carts: a trot, a walk in bends | [atmosphere.md](atmosphere.md) | stand beside a cart: as many beats as steps |
+
+**From the driver's place**: see [driver-view.md](driver-view.md).
+
+| What | How to see it |
+| --- | --- |
+| A seat, a cab and the own front for each vehicle | `look 47-driver`: five pictures. Then the list "Look at this first on the PC" in driver-view.md |
+| The camera gets its place in `CalcCamera`. The name of the function, its two arguments and the header `Camera/CameraTypes.h` are from memory: Epic's page could not be read to its end | when the compiler refuses it: RvPlayer.h and RvEyes.cpp, one place each |
+| **Repaired:** trains that turned round looked the wrong way, with their lamps at the wrong end (`RvTraffic.cpp`, `RvLooksBack` is gone) | a train from outside, before and after a terminus: front, lamps, smoke, doors |
+| Repaired: `rvart_bake_far` asked for a piece with the number -1 and could stop. `far_data.cpp` had a shape for it that nobody used | nothing to see |
+
+Off: `-RvNoCabs` (the camera in front of the vehicle, as before), `-RvCabLight=0` (no lamp in the cab).
 
 ## Version 46
 

@@ -32,6 +32,7 @@ Shape MakePiece(int i)
 	if (i == piece::TALL_FOOT) i = piece::CITY_FOOT;
 	Shape s;
 	for (const PanelKind &kind : PanelKinds()) if (kind.piece == i) { MakePanel(s, kind); return s; }
+	if (i >= piece::CAB_BRASS && i < piece::DRIVER_HOOD + piece::DRIVER_HOODS) return MakeCab(i);
 	if (i >= piece::LOCAL_HANGAR && i <= piece::LOCAL_LAST) { MakeWhole(s, PartsOfLocal(i)); return s; }
 	if (i < piece::ROOFS) { for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) MakeWalls(s, static_cast<Body>(b), static_cast<Finish>(f)); }
 	else if (i < piece::FEET) MakeRoof(s, static_cast<Body>((i - piece::ROOFS) / COVERS), static_cast<Cover>((i - piece::ROOFS) % COVERS));
