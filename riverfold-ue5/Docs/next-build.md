@@ -300,7 +300,7 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 ## Version 48, so far
 
-**From the driver's place, second part** (branch 35n5rn, on top of 1b07a35b9, not built in Unreal; all about it: [driver-view.md](driver-view.md)).
+**From the driver's place, second part** (branch 35n5rn, joined with 39bbd824c, not built in Unreal; all about it: [driver-view.md](driver-view.md)).
 
 No new pieces and no materials. The hoods (`DRIVER_HOOD` and the 85 behind it) have to be made again: their fixed wipers are gone. Without that, a wiper that stands still is seen beside one that moves, and nothing else is wrong.
 
@@ -309,15 +309,30 @@ No new pieces and no materials. The hoods (`DRIVER_HOOD` and the 85 behind it) h
 | Wipers that move in rain and snow | `look 48-driver-rain` |
 | A cab for vehicles with a model from an add-on | `look 48-box-driver` |
 | Sounds from outside are muffled in a cab, and more in a tunnel. It uses the low-pass filter of each `UAudioComponent` (`SetLowPassFilterEnabled`, `SetLowPassFilterFrequency`) | listen: the list in driver-view.md |
-| Horns of buses and trucks, six recordings that Joris chose by listening: `RvMakeAssets -RvSounds` again, 123 sounds in the log (125 together with the hooves of xop689; `Sound::RoadHorn` and `Sound::Hooves` both stand at the end of the list, and the order of the two does not matter) | the button in the bar of the driver, or a second click on a bus or truck whose window is open |
+| Horns of buses and trucks, six recordings that Joris chose by listening: `RvMakeAssets -RvSounds` again, 125 sounds in the log | the button in the bar of the driver, or a second click on a bus or truck whose window is open |
 
 Off: `-RvNoHush` (all sounds as before), `-RvNoCabs` (no cab, no wipers).
 
 ## Version 47, so far
 
-**From the driver's place** (branch 35n5rn, on top of e71fee584, not built in Unreal; all about it: [driver-view.md](driver-view.md)).
+Open since 2027-01-01 on top of 46 (e71fee584 and its repair), not built in Unreal. Saves stay version 17.
 
-**106 new pieces** (`CAB_BRASS` to the last `DRIVER_HOOD`) and one icon, `Drive`. No new materials. All assets have to be made, because the numbers of the pieces behind them move. When pieces of another branch join: put these behind the others, set `BODY_CHEST` behind the last one, and run `rvart_bake_far` again (two minutes, writes `Art/src/far_data.cpp`).
+**125 new pieces, 1743 in all**, one icon (`Drive`), no materials. All assets have to be made, because the numbers of the pieces behind them move: `Scripts/dev.sh assets` must end with "SAVED all 1872 files" (calculated, never run). **Two new sounds**: `RvMakeAssets -RvSounds`, the log must say 119 sounds.
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| Telegraph poles, fences, shrubs and tall grass beside tracks outside towns | [near.md](near.md), "Sides of tracks" | a track through open land, from 30 m: wires hang from pole to pole, nothing stands on a crossing, before a signal or at a platform. Off with -RvNoTrackSides. To measure: a low flight along a track with and without it |
+| Depots, garages, hangars and terminals belong to their region in the cold, desert and rainforest worlds | [look.md](look.md), "Depots, hangars and terminals of a region" | a depot and a large airport in each of the three, built after 1985. Off with -RvNoRegions |
+| Horses, donkeys and oxen with carts in the streets of towns until 1940 | [near.md](near.md), "Horses and carts" | a new game of 1930, a town from 50 m: one animal before each cart, feet on the street; after 1940 none. Off with -RvNoCarts |
+| The hooves of carts: a trot, a walk in bends | [atmosphere.md](atmosphere.md) | stand beside a cart: as many beats as steps |
+| Everything of a company has the colour that it chose. Until 46 vehicles, stations and depots took a colour from the number of the company, and the choice in the company window only changed windows and faces | `RvPaint` in RvHomes.cpp | Company window, Colours: another first colour for the whole company. Vehicles change at once, stations, depots, airports, shipyards, headquarters, signs and the map within a second or two. Then another one for buses only: only buses change. Company 1 of an older save may look different from before: it has the colour of its windows now. The second colour is chosen and saved, but no model has a place for it yet |
+| Letters wait also where only mail vans stop, the first mail van and cargo ship are cheaper | [balance.md](balance.md) | nothing to see |
+| The tool Bridge names a height for each end on a hill | [roads.md](roads.md) | the tool Bridge over a valley: its window tells how high to begin |
+| After something was built nothing is said beside the mouse until it has moved away (`Hand::built`). Until 46 a red "Too short" or "in the way" looked like a failure | `Use` and `Think` in `Ui/src/tools.cpp` | `look 46-try-lane`, `46-try-beside`, `46-try-dock`: no red words |
+| The words beside the mouse go to a side where no window covers them | `DrawWordsAtMouse` in RvPaper.cpp | `look 39-connects`: the whole row "Connects" |
+| Scenes of 46 that showed something else: the street lay on a hill, the window covered the refused line, a building covered the mail van | `Decks` in `Ui/tools/looks.cpp`, `Record` in `Sim/tools/scene.h` | `look 46-deck-street`, `46-try-refused`, `46-mail-van` |
+
+**From the driver's place**: see [driver-view.md](driver-view.md).
 
 | What | How to see it |
 | --- | --- |

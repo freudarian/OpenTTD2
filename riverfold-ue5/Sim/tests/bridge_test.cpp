@@ -458,8 +458,8 @@ static void TestDeck()
 /** The tool Bridge asks for a steady line of bridges: it goes over what lies there, or says how. */
 static void TestLeap()
 {
-	auto leap = [](World &w, Kind kind, double before, double behind, double up) {
-		Command c = Line(kind, {0, -before}, {0, behind}, up, up);
+	auto leap = [](World &w, Kind kind, double before, double behind, double up, double end) {
+		Command c = Line(kind, {0, -before}, {0, behind}, up, end);
 		Draft &d = std::get<Build>(c.what).draft;
 		d.steady = d.straight = true; d.wish = Draft::Wish::Structures;
 		if (kind == Kind::Track) d.straight = false;
@@ -469,20 +469,20 @@ static void TestLeap()
 		World w = Flat();
 		std::string why;
 		Check(Draw(w, below, RoadKind::Highway, {-500, 0}, {500, 0}, 0, 0).ok, "something to cross");
-		Result r = leap(w, kind, 60, 60, 0);
+		Result r = leap(w, kind, 60, 60, 0, 0);
 		double before = 0, behind = 0;
-		int up = 0;
-		const size_t at = r.message.find("Begin the bridge"), more = r.message.find("up to ");
-		Check(!r.ok && at != std::string::npos && more != std::string::npos && std::sscanf(r.message.c_str() + at, "Begin the bridge %lf m before it, and end it %lf", &before, &behind) == 2 && std::sscanf(r.message.c_str() + more, "up to %d", &up) == 1, "  too short: " + r.message);
+		double up = 0, end = 0;
+		const size_t at = r.message.find("Begin the bridge"), more = r.message.find("Or begin it ");
+		Check(!r.ok && at != std::string::npos && more != std::string::npos && std::sscanf(r.message.c_str() + at, "Begin the bridge %lf m before it, and end it %lf", &before, &behind) == 2 && std::sscanf(r.message.c_str() + more, "Or begin it %lf m above the ground and end it at %lf", &up, &end) == 2, "  too short: " + r.message);
 		auto over = [&](const char *what) {
 			int roads = 0;
 			for (const auto &e : w.Net()->edges) roads += e != nullptr;
 			Check(r.ok && roads == 2 && Decks(w).empty() && Healthy(w, why), std::string("  it goes over with the ") + what + " that it asks for " + r.message + why, roads);
 			if (r.ok) w.Do({1, Undo{}}, Threads);
 		};
-		r = leap(w, kind, before, behind, 0);
+		r = leap(w, kind, before, behind, 0, 0);
 		over("length");
-		r = leap(w, kind, 60, 60, up);
+		r = leap(w, kind, 60, 60, up, end);
 		over("height");
 		/* Without that wish a road crosses a road at the same height, as always. */
 		if (below == Kind::Road && kind == Kind::Road) { r = Draw(w, kind, RoadKind::Street, {0, -60}, {0, 60}, 0, 0); Check(r.ok && Healthy(w, why) && w.Net()->nodes.size() > 5, "  and a usual road makes a crossing " + r.message); }

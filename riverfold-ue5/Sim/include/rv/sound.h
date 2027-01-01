@@ -17,6 +17,7 @@ enum class Sound : uint8_t {
 	ChurchBell, Applause, Till, Press, Crash, Thunder, Whistle, Horn, ShipHorn, Defect, Rumble, Fanfare, Warning,
 	LayTrack, LayRoad, Hammer, Dig, Splash, Demolish, Plant, Fell, Buy, Sell, Click,
 	Tyres, ///< Goes on: rubber on the road, beside the engine.
+	Hooves, ///< Goes on: a trot, and as its second kind a walk.
 	RoadHorn, ///< Once: of a bus or truck.
 	COUNT
 };

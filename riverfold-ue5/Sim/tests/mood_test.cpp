@@ -222,7 +222,7 @@ static void TestMusic()
 	}
 	std::set<std::string> names;
 	bool named = true;
-	for (int s = 0; s < SOUNDS; s++) { const SoundSpec &spec = SpecOf(Sound(s)); named &= spec.name && spec.reach >= 1 && spec.goes_on == (s < int(Sound::ChurchBell) || s == int(Sound::Tyres)) && names.insert(spec.name).second; }
+	for (int s = 0; s < SOUNDS; s++) { const SoundSpec &spec = SpecOf(Sound(s)); named &= spec.name && spec.reach >= 1 && spec.goes_on == (s < int(Sound::ChurchBell) || s == int(Sound::Tyres) || s == int(Sound::Hooves)) && names.insert(spec.name).second; }
 	Check(named, "every sound has its own name");
 	Check(SoundOf(Line(Kind::Track, {0, 0}, {100, 0})) == Sound::LayTrack && SoundOf({1, Remove{0, 0}}) == Sound::Demolish && SoundOf({1, Settle{}}) == Sound::COUNT, "building has its sounds");
 	/* Kinds of vehicles differ, and two of the same model a little. */

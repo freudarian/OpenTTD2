@@ -25,7 +25,7 @@ Every player sees the same sun and the same shower at the same time, because the
 - **`SoundOf(command)`** when a command of this player was carried out.
 - **Variety:** `Voice::timbre` and `Noted::timbre` say which file to play and how. `FileOf(sound, timbre)` is its name, for instance `motor2` for a truck. For `Noted`, play it at `timbre.pitch`. Begin a loop at `timbre.start`. A model keeps its tone, and two of the same model differ by at most 4%.
 - **`Sound::Tyres`** is the rubber on the road, beside the engine of a bus or truck. New, at the end of the list.
-- **Where the files are:** `Sound/recorded/*.ogg`, 111 real recordings; `Sound/calculated/*.ogg`, the 12 others, made by `Sound/make_sounds.py`. A recording goes before a calculated file with the same name. The whole pack as WAV is in the project files, `riverfold-sounds/pack`.
+- **Where the files are:** `Sound/recorded/*.ogg`, 113 real recordings; `Sound/calculated/*.ogg`, the 12 others, made by `Sound/make_sounds.py`. A recording goes before a calculated file with the same name. The whole pack as WAV is in the project files, `riverfold-sounds/pack`.
 - **Credits:** the recordings under CC BY must be named in the game. Show the table of `Sound/CREDITS.md` in the credits, with title, author, license and link, and the line above it that says what was changed.
 - **Files:** `SpecOf(sound).name` is the name in a pack: `steam`, `squeal`, `churchbell`. A pack of a player only holds what it replaces. Volumes for `SoundGroup`, and one for music.
 - **Music:** see "For the music" below.
@@ -48,6 +48,7 @@ Every player sees the same sun and the same shower at the same time, because the
 | motorship, motorship2, motorship3 | large before 1960, under 60 m, large later | Narwhal, Sturgeon; Beaver, Gannet; Albatross, Blue whale |
 | propeller to propeller4 | 1930 to 1944, turbine from 1950, biplane, 1945 to 1949 | Lapwing; Stork, Piggy bank; Dandelion; Curlew |
 | jet, jet2 | before 1980, later | Goldfinch, Swan, Oriole, Pencil jet, Arrowtail; Wren, Mastodon |
+| hooves, hooves2 | trot, walk | Carts in towns until 1940: a horse, a donkey (higher), an ox (walks, lower and softer). The toy horse has wheels and is silent |
 | helicopter, helicopter2 | before 1970, later | Bumblebee; Hoverfly |
 | roadhorn to roadhorn6 | before 1920 and toys: a bulb to squeeze; trucks 1920 to 1944: ahooga; buses until 1964: electric; vans from 1945: two tones; buses from 1965: a city bus; trucks from 1945: deep | Cricket, Donkey; Ox, Wagtail; Ladybird, Dragonfly; Swift; Swallowtail, Firefly; Bison, Mammoth. Trams have none. Chosen by Joris on 1 January 2027 |
 
@@ -55,7 +56,7 @@ Tick-Tock and Nutcracker counted as steam before, so they also made steam and da
 
 **Still missing:** no free recording of a maglev was found, so it keeps the even hum of an electric train. `steam` (Kestrel, Teapot) and the wheels of every train are still calculated.
 
-**To check in Unreal:** make the sounds again (`RvMakeAssets -RvSounds`, the log must say 123 sounds), then stand beside a Dragonfly (motor4) and a Tick-Tock (electric3) and hear that they differ from a Swallowtail and a Kestrel. There is no switch: without the new files each vehicle plays the first file of its sound, as before.
+**To check in Unreal:** make the sounds again (`RvMakeAssets -RvSounds`, the log must say 125 sounds), then stand beside a Dragonfly (motor4) and a Tick-Tock (electric3) and hear that they differ from a Swallowtail and a Kestrel. There is no switch: without the new files each vehicle plays the first file of its sound, as before.
 
 ## For the music
 

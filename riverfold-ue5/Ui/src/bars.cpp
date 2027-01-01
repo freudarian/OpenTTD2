@@ -297,6 +297,7 @@ void Bench::Built(const World &, bool ok)
 	const Taste *t = this->bar.taste ? this->bar.taste.get() : this->hand->ask.taste.get();
 	/* A line goes on until the player ends it, and a brush until it is let go. */
 	const Kit *k = KitOf(this->hand->ask.window);
+	if (k && k->grip != Kit::Grip::Brush) this->hand->built = this->hand->at;
 	if (t && !t->keep_tool && !this->hand->line.on && k && k->grip != Kit::Grip::Brush) this->Leave();
 }
 void Bench::PutAway(Window tool) { if (this->hand && this->hand->ask.window == tool) { rvui::Cancel(*this->hand); this->Leave(); } }

@@ -10,6 +10,7 @@
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
 #include "rvart/icon.h"
+#include "rvart/panel.h"
 #include "rvui/map.h"
 
 namespace
@@ -20,6 +21,7 @@ namespace
 	FString Said(const std::string& Text) { return RvSay(Words(Text)); } // Before it is cut or put together.
 	/** The colours of the canvas are those of the screen, as in RvPaintColour. */
 	FLinearColor Shade(uint32 Rgb) { return FLinearColor((Rgb >> 16 & 255) / 255.f, (Rgb >> 8 & 255) / 255.f, (Rgb & 255) / 255.f); }
+	FLinearColor Chosen(int32 Colour) { const rv::art::V3 P = rv::art::PaintOf(Colour); return FLinearColor(FMath::Pow(P.x, 1 / 2.2), FMath::Pow(P.y, 1 / 2.2), FMath::Pow(P.z, 1 / 2.2)); }
 	uint32 PaintOnMap(const rv::Company& C)
 	{
 		const FLinearColor P = RvPaintColour(C.id); // As on its vehicles.
@@ -412,7 +414,7 @@ void ARvHud::DrawChart(ARvPlayer& P, float S)
 	auto Next = [&](float& At) { const int32 i = Number++ - M.Scroll; At = Y + i * Line; return i >= 0 && At + Line <= Limit; };
 	auto Mark = [&](const rvui::Cell& C, float& X, float At) {
 		const bool bSpot = C.rgb >= 0 || C.company || C.colour >= 0;
-		if (bSpot) { DrawRect(C.rgb >= 0 ? Shade(uint32(C.rgb)) : RvPaintColour(C.company ? C.company : uint8(C.colour + 1)), X, At + 4 * S, 12 * S, 12 * S); X += 18 * S; }
+		if (bSpot) { DrawRect(C.rgb >= 0 ? Shade(uint32(C.rgb)) : C.company ? RvPaintColour(C.company) : Chosen(C.colour), X, At + 4 * S, 12 * S, 12 * S); X += 18 * S; }
 		if (const int32 Picture = IconNumber(C.icon); Picture >= 0) { Icon(Picture, X, At, 19 * S, C.tone == rvui::Tone::Dim ? 0.4f : 1); X += 23 * S; }
 	};
 	if (ForShips(P))

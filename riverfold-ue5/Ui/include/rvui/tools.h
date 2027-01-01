@@ -34,6 +34,7 @@ struct Hand {
 	bool other = false;
 	double rests = 0;                      ///< Seconds that the mouse has not moved.
 	uint32_t held = 0;                     ///< A thing that is being pulled, such as a sign.
+	std::optional<Vec2> built;             ///< Something was just built with the mouse here. Nothing is shown until the mouse goes away from it: that the same does not fit there again would look like a failure.
 	/* For brushes. */
 	uint32_t stroke = 0;
 	double level = 0;                      ///< Not for the game.

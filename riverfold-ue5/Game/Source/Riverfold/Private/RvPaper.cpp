@@ -585,7 +585,15 @@ void ARvHud::DrawWordsAtMouse(const rvui::Page& Page, float Dx, float Dy)
 	if (!Look || Page.items.empty() || !MouseAt(Mx, My)) return;
 	const float W = Page.wide * Look->Unit, H = Page.high * Look->Unit;
 	/* At the right below the mouse, or at another side where there is no room. */
-	const float X = Mx + Dx + W > Canvas->ClipX ? FMath::Max(0.f, Mx - W - Dx * 0.6f) : Mx + Dx;
-	const float Y = My + Dy + H > Canvas->ClipY ? FMath::Max(0.f, My - H - Dy * 0.6f) : My + Dy;
+	const float Left = FMath::Max(0.f, Mx - W - Dx * 0.6f), Up = FMath::Max(0.f, My - H - Dy * 0.6f);
+	float X = Mx + Dx + W > Canvas->ClipX ? Left : Mx + Dx, Y = My + Dy + H > Canvas->ClipY ? Up : My + Dy;
+	/* Windows are drawn over what belongs to the land. */
+	if (const ARvPlayer* P = Cast<ARvPlayer>(GetOwningPawn()); P)
+	{
+		/* What a window says about itself lies over it, as the mouse does. */
+		const bool bWithin = P->Panes.ContainsByPredicate([&](const ARvPlayer::FPane& Pane) { return Pane.Box.bIsValid && Pane.Box.IsInside(FVector2D(Mx, My)); });
+		auto Free = [&](float Ax, float Ay) { return bWithin || !P->Panes.ContainsByPredicate([&](const ARvPlayer::FPane& Pane) { return Pane.Box.bIsValid && Pane.Box.Intersect(FBox2D(FVector2D(Ax, Ay), FVector2D(Ax + W, Ay + H))); }); };
+		for (const FVector2f& Side : {FVector2f(X, Y), FVector2f(Left, Y), FVector2f(X, Up), FVector2f(Left, Up)}) if (Free(Side.X, Side.Y)) { X = Side.X; Y = Side.Y; break; }
+	}
 	DrawSmall(Page, X, Y);
 }

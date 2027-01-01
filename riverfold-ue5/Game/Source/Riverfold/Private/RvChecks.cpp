@@ -1053,7 +1053,11 @@ void ARvPlayer::PressChecks(float Delta)
 						Do([this, Check, Name] { Check(BenchDone == Run().Before + 1, Name + TEXT(": its tool built it. ") + Message); });
 						return [] { return true; };
 					}
-					auto Refused = [this] { return Seen.shown && !Seen.ok && !Seen.problem.empty() && BenchDone == Run().Before; };
+					/* No window lies over the place of the mouse, where the reason stands. */
+					auto Refused = [this, InSight] {
+						FVector2D At;
+						return Seen.shown && !Seen.ok && !Seen.problem.empty() && BenchDone == Run().Before && HeldAt && InSight(*HeldAt, At) && !Panes.ContainsByPredicate([&](const FPane& P) { return P.Box.bIsValid && P.Box.IsInside(At); });
+					};
 					Until(30, Refused);
 					return Refused;
 				}

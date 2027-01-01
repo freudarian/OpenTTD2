@@ -54,7 +54,7 @@ const SoundSpec &SpecOf(Sound sound)
 		{"fanfare", G::Events, false, 1}, {"warning", G::Events, false, 1},
 		{"laytrack", G::Building, false, 1}, {"layroad", G::Building, false, 1}, {"hammer", G::Building, false, 1}, {"dig", G::Building, false, 1}, {"splash", G::Building, false, 1}, {"demolish", G::Building, false, 1},
 		{"plant", G::Building, false, 1}, {"fell", G::Building, false, 1}, {"buy", G::Building, false, 1}, {"sell", G::Building, false, 1}, {"click", G::Building, false, 1},
-		{"tyres", G::Vehicles, true, 240}, {"roadhorn", G::Vehicles, false, 400, 6},
+		{"tyres", G::Vehicles, true, 240}, {"hooves", G::Vehicles, true, 180, 2}, {"roadhorn", G::Vehicles, false, 400, 6},
 	};
 	return all[int(sound)];
 }
@@ -147,6 +147,7 @@ double RateOf(const Voice &v)
 			}
 			case Sound::Tram: return 0.92 + 0.3 * Clamp01(s * 2);
 			case Sound::Tyres: return 0.9 + 0.25 * s;
+			case Sound::Hooves: return std::clamp(s * (v.timbre.kind ? 7.3 : 2.6), 0.85, 1.3); // As many beats as the legs of PoseCart make: both recordings have 3.2 in a second.
 			case Sound::Steam: return 0.85 + 0.45 * s;                 // Faster beats.
 			case Sound::Diesel: return 0.95 + 0.3 * v.effort;          // It turns as fast as its work asks, whatever the train does.
 			case Sound::Electric: case Sound::Monorail: return 0.85 + 0.5 * s;
@@ -227,7 +228,7 @@ std::vector<Voice> VoicesNear(const World &w, const Listener &l)
 			if (edge && !floats) if (const double tight = std::abs(edge->path.Curve(front.s)) * tune::TIGHT; tight > 1 && t.speed > 4) add(Sound::Squeal, Key(3, id), head, Clamp01((tight - 1) * 1.5) * SmoothStep(4, 14, t.speed), pace);
 		}
 	}
-	/* Roads: buses, trucks and trams by themselves, and private cars as one hum. */
+	/* Roads: buses, trucks and trams by themselves, private cars as one hum, and the hooves before a cart. */
 	const Traffic &roads = *w.Roads();
 	for (auto &[id, t] : roads.vehicles) {
 		if (t.state == TrainState::InDepot || t.state == TrainState::Crashed || t.way.empty()) continue;
@@ -243,7 +244,17 @@ std::vector<Voice> VoicesNear(const World &w, const Listener &l)
 		int cars = 0;
 		for (auto &[id, c] : roads.cars) {
 			Vec3 p;
-			if (c.speed < 1 || !roads.Point(c, 0, p) || Between(p, l.ear) > 350) continue;
+			if (c.speed < (c.Cart() ? 0.3 : 1) || !roads.Point(c, 0, p) || Between(p, l.ear) > 350) continue;
+			if (c.Cart()) {
+				/* The same animals as in PoseCart: an ox walks, a donkey is small, and a toy horse has wheels. */
+				const Climate climate = w.Map()->Choices().climate;
+				if (climate == Climate::Toy) continue;
+				const Cover cover = w.land.CoverAt(p.x, p.y, p.z);
+				const bool ox = climate == Climate::South && cover.jungle > cover.desert, walks = ox || c.speed < 2;
+				Timbre own = Tuned(walks, ox ? 1 : climate == Climate::South ? 0 : 0.5, c.look, id);
+				add(Sound::Hooves, Key(16, id, walks), p, ox ? 0.3 : 0.6, Clamp01(c.speed / 10), 0, Bed::Ground, &own);
+				continue;
+			}
 			sum = {sum.x + p.x, sum.y + p.y, sum.z + p.z}; cars++;
 		}
 		if (cars) add(Sound::Traffic, Key(5, 0), {sum.x / cars, sum.y / cars, sum.z / cars}, Clamp01(0.15 + cars * 0.06), 0, Clamp01(cars / 14.0));

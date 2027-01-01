@@ -529,8 +529,8 @@ static void TakeRoads(const World& W, const FRvMoment* Before, FRvMoment& M)
 		Vec3 P;
 		if (!Road->Point(C, 0, P) || FVector2D::DistSquared(View, FVector2D(P.x, P.y)) > FMath::Square(1700.0)) continue;
 		FRvRoadView V;
-		if (!Hold(C, art::CAR_HOLDS, V)) continue;
-		V.Id = Id; V.bCar = true; V.Look = C.look; V.Speed = float(C.speed); V.Travelled = C.travelled;
+		if (!Hold(C, C.Cart() ? std::span<const double>(art::CART_HOLDS) : std::span<const double>(art::CAR_HOLDS), V)) continue;
+		V.Id = Id; V.bCar = true; V.bCart = C.Cart(); V.Look = C.look; V.Speed = float(C.speed); V.Travelled = C.travelled;
 		M.Wheels.Add(MoveTemp(V));
 	}
 
@@ -1374,6 +1374,8 @@ bool ARvWorld::OnlyChanges(UInstancedStaticMeshComponent* Part, const TArray<FTr
 void ARvWorld::FollowNetwork()
 {
 	const NetworkPtr Now = Moment->Net;
+	/* A company has another colour: its stations, depots and signs are made again. */
+	if (const uint32 Turn = RvPaintTurn(); Turn != PaintsShown) { PaintsShown = Turn; for (auto& [Key, C] : HomeCells) C.Wanted++; }
 	/* A house or road that came may lie on the square before a station, which can belong to the next square of the map. */
 	auto NearCourt = [this](Vec2 P, double Reach) {
 		for (int32 k = 0; k < 9; k++) if (FRvHomeCell* C = HomeCells.Find(LineCell(P + Vec2(k % 3 - 1, k / 3 - 1) * Reach)); C && C->Content && C->Content->bCourt) C->Wanted++;

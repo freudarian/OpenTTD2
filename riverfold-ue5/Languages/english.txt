@@ -3384,9 +3384,9 @@ en This part of the bridge opens for ships. Join it further away.
 # to
 en {1} has no room for another line between its arch or cables. Give it another kind of bridge first, such as girders or beams.
 # to
-en No room to climb over this {1}. Begin the bridge {2} m before it, and end it {3} m behind it. Or begin and end it up to {4} m higher.
+en No room to climb over this {1}. Begin the bridge {2} m before it, and end it {3} m behind it. Or begin it {4} m above the ground and end it at {5} m.
 # to
-en The land is too low here to climb over this {1}. Begin and end the bridge up to {2} m higher.
+en The land is too low here to climb over this {1}. Begin the bridge {2} m above the ground and end it at {3} m.
 # to
 en This track belongs to another company. To cross it with a bridge, begin about {1} m before it, and end as far behind it.
 # to
@@ -12924,7 +12924,7 @@ en Shops with enough food and goods let a town grow faster. It pays less for mor
 # to
 en Private cars
 # to
-en Per cent of the usual number.
+en Per cent of the usual number, also of the horse carts before 1940.
 # to
 en Drive on the left
 # to

@@ -108,6 +108,8 @@ Changed for the game: cut, made even in loudness, turned into loops, and mixed. 
 | propeller4 | G06-15a_C-47 2 Engine Prop Rev and Stop.wav | craigsmith | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/437834/ |
 | helicopter2 | Powerful helicopter sound Bell 407 OK-ALB | bzamecnik | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/348991/ |
 | near_reeds | A light breeze, the rustle of reeds. The rustle of dry grass | ReflektWave | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/843069/ |
+| hooves | Hevonen ohi, kaviot / Horse passing by at a trot on asphalt, hooves clattering | YleArkisto | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | https://freesound.org/s/369533/ |
+| hooves2 | G38-10-Horse Walks on Pavement.wav | craigsmith | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/437103/ |
 
 # Music by others
 
