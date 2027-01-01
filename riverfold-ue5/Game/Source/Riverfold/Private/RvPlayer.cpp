@@ -3,6 +3,7 @@
 #include "RvPaper.h"
 #include "RvWorld.h"
 #include "rvui/field.h"
+#include "rvui/opening.h"
 #include "rvui/start.h"
 #include "rvui/ten_lines.h"
 #include "rvui/vehicles.h"
@@ -1538,7 +1539,7 @@ void ARvPlayer::Tick(float Delta)
 	RvBeat(World && !World->IsGone() && !bLoading && !World->Evening->Now.bCovers);
 	if (!World || World->IsGone()) return; // Another world comes, and with it another player.
 	const FRvEveningNow& Evening = World->Evening->Now;
-	World->bHold = false;
+	World->bHold = bLoading && !Evening.bMenu; // Nobody loses days behind the loading picture. In the menu it is only a copy that goes on.
 	bMenu = Evening.bMenu && !Sheet && !Panes.ContainsByPredicate([](const FPane& P) { return !P.bShelf; }); // Languages open over the menu.
 	WatchSketch();
 	WatchFinds();
@@ -1948,7 +1949,47 @@ void ARvHud::DrawHUD()
 	const FRvSpend Spend(rvui::Cost::Windows);
 	BeginPaper(S); Slow.Part(TEXT("begins"));
 	DrawAll(*P, S); Slow.Part(TEXT("windows"));
+	DrawOpening(*P, S); Slow.Part(TEXT("loading picture"));
 	EndPaper(); Slow.Part(TEXT("ends"));
+}
+
+/** The loading picture, over everything: while a world is made or read, and while it gets ready behind it. Then it fades into the world. See Docs/opening.md. */
+void ARvHud::DrawOpening(const ARvPlayer& P, float S)
+{
+	/* Another world brings another HUD in the middle of the way, so these stay. */
+	static double Seen = 1, Done = 0, Began = FPlatformTime::Seconds(), Was = Began;
+	static uint32 Tip = FPlatformTime::Cycles();
+	const FRvEveningNow& Evening = P.World->Evening->Now;
+	const bool bMakes = P.World->IsGone() || Evening.bCovers, bHere = bMakes || P.bLoading;
+	const double Now = FPlatformTime::Seconds(), Past = FMath::Min(Now - Was, 0.1);
+	Was = Now;
+	if (bHere && Seen <= 0.5) { Done = 0; Began = Now; Tip++; }
+	Seen = FMath::Clamp(Seen + Past * (bHere ? 4.0 : -0.9), 0.0, 1.0);
+	if (!bHere && (P.bTest || P.bKeys || P.World->Evening->IsPosing())) Seen = 0; // Never over a picture of a check, or of a saved game.
+	if (Seen <= 0) return;
+	/* One ride for both halves. The train glides, and never goes back. */
+	const double Aim = bMakes ? FMath::Clamp(Evening.Done, 0.0, 1.0) / 2 : P.bLoading ? 0.5 + P.Loaded / 2 : 1.0;
+	Done += FMath::Max(0.0, Aim - Done) * (1 - FMath::Exp(-3 * Past));
+	const bool bDark = GRvInks.bDark;
+	const float Alpha = float(Seen);
+	FLinearColor Sky = FLinearColor::FromSRGBColor(bDark ? FColor(42, 58, 88) : FColor(185, 219, 216)), Ridden = FLinearColor::FromSRGBColor(FColor(240, 179, 71)); // The sky: until the picture is read.
+	Sky.A = Ridden.A = Alpha;
+	bool bComes = false;
+	for (const rvui::OpeningPiece& Each : rvui::OpeningScene(Canvas->ClipX / S, Done, Now - Began, bDark))
+	{
+		const float X = float(Each.x) * S, Y = float(Each.y) * S, W = float(Each.w) * S, H = float(Each.h) * S;
+		if (!*Each.picture) { DrawRect(Ridden, X, Y, W, H); continue; }
+		UTexture2D* Picture = Choice(Each.picture, bComes, int32(W));
+		if (Picture) DrawTexture(Picture, X, Y, W, H, 0, 0, 1, 1, FLinearColor(1, 1, 1, Alpha * float(Each.alpha)), BLEND_Translucent);
+		else if (Each.w > 2000) DrawRect(Sky, 0, 0, Canvas->ClipX, Canvas->ClipY);
+	}
+	/* What takes long gets its reason. */
+	const char* Doing = "Loading the game";
+	if (!bMakes && P.Loaded >= 1 && GRvTaste.display.choose) Doing = "Looking which quality your computer can show. You can change it in the settings.";
+	else if (!bMakes && P.ProgramsWait > 2 && P.ProgramsLeft) Doing = "Your graphics card gets ready. This takes longer the first time, and after an update.";
+	const std::vector<rvui::OpeningTip>& Tips = rvui::OpeningTips();
+	const rvui::Page Card = rvui::OpeningCard(Tips[(Tip + uint32((Now - Began) / 10)) % Tips.size()], bMakes && !Evening.Text.IsEmpty() ? std::string(TCHAR_TO_UTF8(*Evening.Text)) : std::string(Doing), Evening.bCovers && !P.World->IsGone() ? "(Escape: stop)" : "", Done, PaperLook(), Look->Atlas);
+	DrawSmall(Card, float(Canvas->ClipX - Card.wide * Look->Unit) / 2, float(Canvas->ClipY - 42 * S - Card.high * Look->Unit), FLinearColor(1, 1, 1, Alpha));
 }
 
 void ARvHud::DrawAll(ARvPlayer& Player, float S)
@@ -1958,28 +1999,13 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	const bool bGone = P->World->IsGone() || Evening.bCovers;
 	if (bGone || P->bLoading)
 	{
-		const float W = 420 * S, X = (Canvas->ClipX - W) / 2, Y = Canvas->ClipY * 0.74f, Done = bGone ? float(FMath::Clamp(Evening.Done, 0.0, 1.0)) : P->Loaded;
-		/* Below the picture, so nobody sees it: thick lines and whole pictures. The engine makes nothing early for flat drawing. */
+		/* Below the loading picture, so nobody sees it: thick lines and whole pictures. The engine makes nothing early for flat drawing. */
 		if (P->bLoading)
 		{
 			AHUD::DrawLine(10, 10, 60, 40, Gold, 3 * S);
 			AHUD::DrawLine(10, 10, 60, 40, Gold, 0);
 			if (UTexture2D* Any = IconTexture[0]) for (const EBlendMode Mode : {BLEND_Translucent, BLEND_Opaque}) DrawTexture(Any, 10, 10, 40, 40, 0, 0, 1, 1, FLinearColor::White, Mode);
 		}
-		DrawRect(GRvInks.Paper, 0, 0, Canvas->ClipX, Canvas->ClipY);
-		bool bComes = false;
-		const float LogoWide = FMath::Min(900 * S, Canvas->ClipX * 0.7f);
-		if (UTexture2D* Logo = Choice("riverfold-logo", bComes, int32(LogoWide)))
-		{
-			const float High = LogoWide * Logo->GetSizeY() / Logo->GetSizeX();
-			DrawTexture(Logo, (Canvas->ClipX - LogoWide) / 2, Y - 50 * S - High, LogoWide, High, 0, 0, 1, 1, FLinearColor::White, BLEND_Translucent);
-		}
-		else if (!bComes) WriteText(TEXT("Riverfold"), Pale, X, Y - 74 * S, nullptr, 3.2f * S); // Without the file.
-		DrawRect(GRvInks.Line, X, Y, W, 6 * S);
-		DrawRect(Gold, X, Y, W * Done, 6 * S);
-		if (!bGone && P->Loaded >= 1 && GRvTaste.display.choose) WriteText(RvSay(TEXT("Looking which quality your computer can show. You can change it in the settings.")), Soft, X, Y + 16 * S, nullptr, S);
-		else if (!bGone && P->ProgramsWait > 2 && P->ProgramsLeft) WriteText(RvSay(TEXT("Your graphics card gets ready. This takes longer the first time, and after an update.")) + FString::Printf(TEXT("   %d"), P->ProgramsLeft), Soft, X, Y + 16 * S, nullptr, S);
-		if (bGone) WriteText(RvSay(Evening.Text) + TEXT("   ") + (P->World->IsGone() ? FString() : RvSay(TEXT("(Escape: stop)"))), Soft, X, Y + 16 * S, nullptr, S);
 		return;
 	}
 	if (P->World->Evening->IsPosing()) return; // This frame is a picture for the list of saved games.

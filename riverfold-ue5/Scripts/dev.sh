@@ -2,7 +2,7 @@
 # For development: dev.sh build | animals [FOLDER] | assets [-RvArt] | shots NAME [game options] | package Development|Shipping | linux [check|Development|Shipping] | test NAME [game options] | costs NAME [game options] | cheap NAME [game options] | levels [game options] | draws [game options] | checks [NAME] [game options] | look [WORDS] [game options] | together [game options] | server [game options] | newcomer [game options] | first [game options] | firststart [Development|Shipping] [game options] | programs | film NAME | version [build] [long]
 cd "$(dirname "$0")/.."
 # The pictures of what a player can choose, and the logo: the game reads them from its Content folder.
-mkdir -p Game/Content/Choices && cp -u Art/pictures/choices/*.png Art/logo/riverfold-logo.png Game/Content/Choices/ 2>/dev/null
+mkdir -p Game/Content/Choices && cp -u Art/pictures/choices/*.png Art/pictures/opening/*.png Art/logo/riverfold-logo.png Game/Content/Choices/ 2>/dev/null
 UE=${UE:-/f/Engines/Unreal/UE_5.9/Engine}; P="$(cygpath -m "$PWD")/Game/Riverfold.uproject"
 # run SECONDS PROGRAM OPTIONS: starts a packaged game, waits, and tells how it ended. Git Bash shows only the lowest byte of the exit code (43 is 777003), so Windows itself is asked for the whole number.
 run() {

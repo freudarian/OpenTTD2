@@ -6,6 +6,7 @@
 #include "rvui/help.h"
 #include "rvui/keys.h"
 #include "rvui/lessons.h"
+#include "rvui/opening.h"
 #include "rvui/vehicles.h"
 #include "rv/airfield.h"
 #include "rv/traffic.h"
@@ -54,6 +55,30 @@ static void TestPages(const World &w)
 	if (pictures.size() != size_t(Topic::COUNT) - 1) wrong["two pages with one picture"]++;
 	for (auto &[m, n] : wrong) std::printf("     %s\n", m.c_str());
 	Check(wrong.empty(), "pages are well-formed, with so many pictures", double(pictures.size()));
+}
+
+/** The loading picture: each tip is a sentence of these pages, the strip has room for it, and the train arrives. */
+static void TestOpening()
+{
+	std::set<std::string> sentences;
+	for (int i = 1; i < int(Topic::COUNT); i++) { const Sheet s = MakeHelp(nullptr, HelpOn(Me(), Topic(i))); for (const Row &r : s.parts[0].rows) sentences.insert(r.cells[0].text); }
+	int lost = 0;
+	for (const OpeningTip &t : OpeningTips()) if (!sentences.contains(t.text)) { std::printf("     no help page says: %s\n", t.text); lost++; }
+	Check(!lost, "every tip of the loading picture is a sentence of the help", double(OpeningTips().size()));
+	double before = -1e9;
+	bool right = true;
+	for (const double wide : {1440., 1662., 1920., 2580., 3840.}) for (const double done : {0., .5, 1.}) {
+		double train = 0, station = 0;
+		for (const OpeningPiece &p : OpeningScene(wide, done, 7, false)) {
+			if (std::string(p.picture) == "opening-day") right &= p.x <= 0 && p.x + p.w >= wide && p.y <= 0 && p.y + p.h >= 1080;
+			if (std::string(p.picture) == "opening-station-day") station = p.x;
+			if (std::string(p.picture) == "opening-train") train = p.x + p.w;
+		}
+		right &= done ? train > before : train <= 0;
+		if (done == 1) right &= train > station + 150 && train < station + 340 && station + 340 < wide;
+		before = train;
+	}
+	Check(right, "on every screen the picture is full, and the train comes from outside and stops in its station", 1);
 }
 
 /** Presses each "Show me", as the game does: first the light is on the bar, then on one button of it. */
@@ -166,4 +191,4 @@ static void TestMark(const World &w)
 
 } // namespace rvui
 
-int main() { const auto w = rvui::Busy(3); rvui::TestPages(*w); rvui::TestShow(*w); rvui::TestFacts(*w); rvui::TestSearch(*w); rvui::TestMark(*w); std::printf("%d failed\n", failures); return failures != 0; }
+int main() { const auto w = rvui::Busy(3); rvui::TestOpening(); rvui::TestPages(*w); rvui::TestShow(*w); rvui::TestFacts(*w); rvui::TestSearch(*w); rvui::TestMark(*w); std::printf("%d failed\n", failures); return failures != 0; }

@@ -362,6 +362,20 @@ Not built in Unreal. One new file, `UiHelp.cpp`; seven pictures for `Game/Conten
 | F1 was the list of keys, and is the help now. The list has Shift + F1, and a button on the page "Mouse and keys" | `-RvTest=keys` |
 | The row of small buttons at the top left is one longer | it does not touch the left edge at 1440 x 1080 |
 
+## Version 48, the loading picture
+
+Not built in Unreal. One new file, `UiOpening.cpp`; seven pictures `opening-*.png` for `Game/Content/Choices`, copied by `dev.sh`; another `Splash.bmp`. No assets, materials or sounds. [opening.md](opening.md).
+
+| What | How to see it |
+| --- | --- |
+| The train drives to its station while the game gets ready | start the packaged game: first the small picture with the logo, then the same landscape on the whole screen. The train comes from the left, drives once over the whole bridge, never jumps back, and stands in the station when the picture fades |
+| No jump of brightness | the change from the picture to the world, by day and with dark windows: about one second, and the menu can be clicked during it |
+| A strip with a tip and the percentage | nothing is cut off at 100 and 150 per cent, in English and Dutch. Another tip after ten seconds |
+| Loading from the menu | Continue, a new game, a lesson: the picture comes softly over the world, Escape stops it. What is seen in the quarter of a second before it covers all is the world without windows |
+| Time stands still behind it | a new game begins on its first day, also after a long first start |
+
+To measure: a first start with and without this change takes as long. The picture of the landscape takes 20 MB of the graphics card.
+
 ## Version 48, lessons and scenarios
 
 Not built in Unreal. New files `UiLessons.cpp` and `UiTales.cpp`; `SimTales.cpp` of the maps thread; five pictures `Tale*.png` for `Game/Content/Choices`, copied by `dev.sh`. [lessons.md](lessons.md), [scenarios.md](scenarios.md).
