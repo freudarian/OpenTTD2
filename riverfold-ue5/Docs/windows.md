@@ -109,7 +109,7 @@ The window `Orders` replaces the one that the game drew itself. What that one ha
 - Name, status and what is wrong: at the top. Start, stop, follow, turn round, pass a signal, to a depot, copy, sell: in the window `Vehicle`, one step back.
 - "Add stops" opens the tool `AddOrders` (318, see Docs/tools.md): click on stations, waypoints, buoys and depots one after another. Also from a list by name.
 - The number of an order that made the vehicle go there: the first button in its row. Then up, down, show on the map, and remove.
-- A click on a row chooses that order. Below the table stands what it does: loading, unloading, passing without stopping, a certain platform, where a train stands and how it leaves, stops on the way, even distances, the highest speed, another cargo in a depot; and for a question what it looks at, the value, and where to go on.
+- A click on a row chooses that order. Below the table stands what it does: loading, unloading, passing without stopping, a certain platform, where a train stands and how it leaves, stops on the way, even distances, the highest speed, another cargo in a depot or at a station, also whatever waits there; and for a question what it looks at, the value, and where to go on.
 - New orders come after the chosen one, or at the end. Questions keep pointing at the same order when others move or go away.
 - Copy and share: `Need::Vehicle` with options. Let the player click on a vehicle of kind `number`, or choose from the options. `Given::id` is the vehicle in both cases (`Given::number` works too for an option).
 
@@ -181,6 +181,21 @@ While a road is drawn, the row "Connects" names the towns that can reach each ot
 "Profit" shows your lines, like the view with that name on the map: see [survey.md](survey.md).
 
 "Lines of height" are 5 m apart near by and up to 40 m from far away; each fifth is thicker. "Where you may drive" shows roads and tracks that are joined to a depot of yours, those that are open to you but not joined, and tracks of others that are closed to your trains. It does not look at signals, one-way roads or wires: for one vehicle that finds no way, its own window says why.
+
+## For who is colour-blind
+
+`Taste::clear`, the switch "Colour-blind mode" in the settings, off at first. `ClearAt(colour, x, y)` of `wash.h` turns a colour of a legend into one that can be told apart with each of the three common kinds of colour blindness, and lays a pattern over it: nothing for good, more lines for worse. The map (`MapWindow`), the colours on the land (`MakeWash`), the spots in legends (`PageLook::clear`, and `RvMap.cpp` for its own list) and the spot of a vehicle's year all go through it, so they always look alike. The table `CLEAR` in `wash.cpp` names every colour; a legend with a new colour needs a row there. `ui_wash` measures each pair of a legend as somebody with each kind sees it, and fails below 15.
+
+Without the switch, for everybody:
+
+- The map says in words what the colour below the mouse means: `MapHit::means`.
+- What can't be built has pale crosses on its red (`AddRibbon` in `RvLines.cpp`), what is too dear has stripes.
+- The plate of a light signal has a shape for each kind: see [TRACKSIDE.md](../Art/TRACKSIDE.md).
+- Colours of groups have names.
+
+Not done: the colours of companies. Rivals take colours that differ, and the map, lists and tips name the company, but two of the sixteen can look alike (Brick and Chestnut, Harbour and Iris).
+
+Guidelines: [Xbox 103](https://learn.microsoft.com/en-gb/gaming/accessibility/xbox-accessibility-guidelines/103), and [Game accessibility guidelines](https://gameaccessibilityguidelines.com/ensure-no-essential-information-is-conveyed-by-a-fixed-colour-alone/). The simulation is that of [Machado and others, 2009](https://www.inf.ufrgs.br/~oliveira/pubs_files/CVD_Simulation/CVD_Simulation.html).
 
 ## Windows that stay
 

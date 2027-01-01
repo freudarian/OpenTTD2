@@ -9,7 +9,8 @@
 	],
 	"Plugins": [
 		{ "Name": "ModelingToolsEditorMode", "Enabled": false },
-		{ "Name": "AndroidFileServer", "Enabled": false }
+		{ "Name": "AndroidFileServer", "Enabled": false },
+		{ "Name": "EOSShared", "Enabled": true }
 	],
 	"TargetPlatforms": [ "Windows", "Mac", "Linux" ]
 }

@@ -65,6 +65,9 @@ const SettingSpec &SpecOf(Setting setting)
 		{"Rivals with ships", "Whether companies of the computer may begin new lines with ships. What they have stays.", 0, 1, true, {1, 1, 1}},
 		{"Rivals with aircraft", "Whether companies of the computer may begin new lines with aircraft. What they have stays.", 0, 1, true, {1, 1, 1}},
 		{"Real stocks", "Harder: a works needs all its supplies together, and takes no more when its stores are full. Otherwise it takes everything, and makes something of each supply by itself.", 0, 1, false, {0, 0, 1}},
+		{"Bribes", "Whether companies may offer a council money in secret.", 0, 1, true, {1, 1, 1}},
+		{"Exclusive rights", "Whether a company may ask that only its stations get people and mail of a town. Rights that somebody has already stay until their year is over.", 0, 1, true, {1, 1, 1}},
+		{"Giving money", "Whether companies may give each other money.", 0, 1, true, {1, 1, 1}},
 	};
 	return specs[std::min(int(setting), SETTINGS - 1)];
 }

@@ -334,6 +334,14 @@ static void TestCouncil()
 	Check(w.Do({1, TownCommand{AskTown{id, Favour::NewBuildings}}}, Threads).ok && t.speed > slow * 5, "money for new buildings", t.speed);
 	w.Service()->Judge(id, 1, 1000);
 	Check(w.Do({1, TownCommand{AskTown{id, Favour::Exclusive}}}, Threads).ok && w.Stops()->rights.at(id) == 1, "exclusive rights");
+	/* The host forbids both. Rights that are there stay until their year is over. */
+	for (auto [what, rule] : {std::pair{Favour::Exclusive, Setting::TownRights}, {Favour::Bribe, Setting::Bribes}}) {
+		const int64_t had = w.Money()->companies.at(1).cash;
+		w.Do({1, EconomyCommand{ChangeSetting{rule, 0}}}, Threads);
+		r = w.Do({1, TownCommand{AskTown{id, what}}}, Threads);
+		Check(!r.ok && w.Money()->companies.at(1).cash == had && w.Stops()->rights.at(id) == 1, "not when the host forbids it: " + r.message);
+		w.Do({1, EconomyCommand{ChangeSetting{rule, 1}}}, Threads);
+	}
 	bool caught = false;
 	for (int k = 0; k < 80 && !caught; k++) caught = !w.Do({1, TownCommand{AskTown{id, Favour::Bribe}}}, Threads).message.empty();
 	Check(caught && t.OpinionOf(1) <= -700, "a bribe is found out one day", t.OpinionOf(1));

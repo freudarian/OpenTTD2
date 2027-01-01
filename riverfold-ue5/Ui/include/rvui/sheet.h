@@ -106,7 +106,7 @@ struct Display {
 	static constexpr int32_t MOST[] = {0, 30, 60, 90, 120, 144};
 	bool wait = false;                     ///< Each picture waits for the screen, so that none is torn.
 	bool light = true;                     ///< Light that is thrown back by land and houses, as fine as `glow` says.
-	bool meter = true;                     ///< Pictures per second in the corner.
+	bool meter = false;                    ///< Pictures per second in the corner.
 	bool operator==(const Display &) const = default;
 };
 /** How texts are written: see style.h. */
@@ -114,8 +114,10 @@ struct Style {
 	enum class Units : uint8_t { Metric, Imperial, COUNT } units = Units::Metric;
 	enum class Days : uint8_t { DayMonth, MonthDay, Numbers, YearFirst, COUNT } days = Days::DayMonth; ///< "3 Mar 1925", "Mar 3, 1925", "03-03-1925", "1925-03-03".
 	enum class Groups : uint8_t { Comma, Dot, Space, COUNT } groups = Groups::Comma; ///< "1,250.5", "1.250,5", "1 250.5".
-	std::string sign = "$";                ///< Of money. Only the sign changes, never the amount.
+	std::string sign = "$";                ///< Of money.
 	bool behind = false;                   ///< "1,250 kr"
+	int32_t rate = 100;                    ///< So much of this money is shown for 100 dollars, 1 to MOST_RATE. Only shown: the rules always count in dollars, so that players with different money see the same game.
+	static constexpr int32_t MOST_RATE = 1000000;
 	bool operator==(const Style &) const = default;
 };
 
@@ -139,6 +141,7 @@ struct Taste {
 	int32_t save_every = 10;               ///< Minutes between saving by itself. 0: only when a game is left. For GameLoop::Likes().
 	int32_t save_slots = 3;                ///< So many of those are kept, 1 to 10.
 	bool dark = false;                     ///< The evening colours of the windows. Light paper is usual.
+	bool clear = false;                    ///< Colours with patterns for who is colour-blind: see ClearAt() of wash.h.
 	int32_t size = 100;                    ///< Of all windows and their texts, in per cent: one of SIZES. The bars at the edges stay as they are.
 	static constexpr int32_t SIZES[] = {80, 90, 100, 110, 125, 150};
 	std::array<See, size_t(Thing::COUNT)> see{};

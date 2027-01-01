@@ -105,7 +105,7 @@ void Dispatch::Vex(Unit &t, Unit::Trouble trouble, Scene &scene)
 std::string Dispatch::CannotFollow(uint8_t company, const std::vector<Order> &orders, const Scene &scene) const
 {
 	for (const Order &o : orders) {
-		if (o.kind >= OrderKind::COUNT || o.load >= Loading::COUNT || o.unload >= Unloading::COUNT || o.turn >= Side::COUNT || o.ask >= Ask::COUNT || (o.refit != NOTHING && !Known(o.refit)) || o.travel < 0 || o.stand < 0 || o.most_kmh < 0) return "This order is not possible.";
+		if (o.kind >= OrderKind::COUNT || o.load >= Loading::COUNT || o.unload >= Unloading::COUNT || o.turn >= Side::COUNT || o.ask >= Ask::COUNT || (o.refit != NOTHING && (o.any || !Known(o.refit))) || o.travel < 0 || o.stand < 0 || o.most_kmh < 0) return "This order is not possible.";
 		/* A goal may be gone. That is told, not refused. */
 		if (o.kind == OrderKind::Station) if (auto s = scene.stations.all.find(o.target); s != scene.stations.all.end() && !scene.stations.MayStop(o.target, company)) return s->second.name + " belongs to another company. Ask them to share their stations.";
 		if (o.kind == OrderKind::Waypoint || o.kind == OrderKind::Depot) if (Mark m = this->MarkOf(o.kind, o.target); m.there && m.company && m.company != company) return m.name + " belongs to another company.";
@@ -132,6 +132,36 @@ bool Dispatch::Emptied(Unit &t)
 {
 	for (const Hold &h : t.holds) if (h.load.Amount() > 0) { t.caller.why = "It is not empty, so it was not changed for another cargo."; return false; }
 	return true;
+}
+
+uint64_t Dispatch::MayBring(const Unit &t, int order, const Scene &scene) const
+{
+	const auto l = this->lists.find(t.list);
+	if (l == this->lists.end() || order < 0 || order >= int(l->second.orders.size())) return 0;
+	const std::vector<Order> &orders = l->second.orders;
+	if (rv::ItemOf(orders, size_t(order)).load == Loading::Nothing) return 0;
+	const uint32_t here = rv::ItemOf(orders, size_t(order)).target;
+	std::map<uint32_t, uint64_t> stands; // At each stop: what may be loaded and unloaded where it can stand.
+	for (const Order &o : orders) if (o.kind == OrderKind::Station && !o.pass && scene.stations.all.contains(o.target)) stands[o.target] = 0;
+	std::array<uint64_t, size_t(StopKind::COUNT)> kinds_at{};
+	for (size_t k = 0; k < kinds_at.size(); k++) if (this->StopsAt(t, StopKind(k))) for (int c = 0; c < CargosEnd(); c++) if (Carries(StopKind(k), Cargo(c))) kinds_at[k] |= 1ull << c;
+	for (const auto &[id, b] : scene.stations.Plan()->berths) if (auto s = stands.find(b.station); s != stands.end() && b.kind < StopKind::COUNT) s->second |= kinds_at[size_t(b.kind)];
+	uint64_t can = this->CanCarry(t), out = 0;
+	for (const auto &[id, kinds] : stands) can &= kinds;
+	for (const Order &o : orders) {
+		if (o.kind != OrderKind::Station || o.pass || o.target == here || o.unload == Unloading::Keep) continue;
+		const auto s = scene.stations.all.find(o.target);
+		if (s == scene.stations.all.end()) continue;
+		/* Who has a goal of their own decides for themselves. */
+		out |= o.unload != Unloading::Accepted || !s->second.looked ? ~0ull : s->second.accepts | scene.stations.real;
+	}
+	return can & out;
+}
+
+Cargo Dispatch::NextCargo(const Unit &t, Cargo now, const Scene &scene)
+{
+	const uint64_t any = t.caller.any;
+	return any ? Stations::Most(scene.stations.WaitsFor(t.caller), now, [any](Cargo c) { return any >> int(c) & 1; }) : t.caller.refit;
 }
 
 bool Dispatch::CameInside(Unit &t, Cargo &refit)
@@ -180,7 +210,7 @@ void Dispatch::YearEnds(Scene &scene)
 		const Unit &worst = *line->worst;
 		const std::string word = this->Word();
 		auto count = [&](int n) { return std::to_string(n) + " " + word + (word == "aircraft" ? "" : "s"); };
-		std::string text = many == 1 ? worst.name + " lost " + MoneyText(line->most) + " last year." : count(many) + " lost money last year. ";
+		std::string text = many == 1 ? worst.name + " lost " + Dollars(line->most) + " last year." : count(many) + " lost money last year. ";
 		if (many > 1) {
 			std::string name;
 			if (auto l = this->lists.find(worst.list); l != this->lists.end()) {
@@ -188,7 +218,7 @@ void Dispatch::YearEnds(Scene &scene)
 				int stops = 0;
 				if (name.empty()) for (const Order &o : l->second.orders) if (o.kind == OrderKind::Station && stops < 2) name += (stops++ ? " and " : "") + this->NameOf(o, scene);
 			}
-			text += line->many == 1 || name.empty() ? "The worst is " + worst.name + ", with " + MoneyText(line->most) + "." : "The worst line is " + name + ": " + count(line->many) + ", with " + MoneyText(line->all) + " together.";
+			text += line->many == 1 || name.empty() ? "The worst is " + worst.name + ", with " + Dollars(line->most) + "." : "The worst line is " + name + ": " + count(line->many) + ", with " + Dollars(line->all) + " together.";
 		}
 		this->Tell(worst, NewsKind::TrainLoss, 0, text, scene);
 	}
@@ -196,14 +226,14 @@ void Dispatch::YearEnds(Scene &scene)
 
 /* ---------------------------------------------------------------- Commands */
 
-Answer Dispatch::Shared(uint8_t company, const RunTrain &c, Scene &)
+Answer Dispatch::Shared(uint8_t company, const RunTrain &c, Scene &scene)
 {
 	Answer a;
 	Unit *t = this->Mine(company, c.train, a);
 	if (!t) return a;
 	if (c.run) if (std::string why = this->NotReady(*t); !why.empty()) return No(why);
 	t->stopped = !c.run;
-	if (c.run) { t->stay = false; this->Restart(*t); }
+	if (c.run) { t->stay = false; this->Restart(*t); this->Opens(*t, scene); }
 	return {true, "", 0, t->id};
 }
 
@@ -277,6 +307,7 @@ Answer Dispatch::Shared(uint8_t company, const SetOrders &c, Scene &scene)
 	});
 	l.told = 0;
 	this->SyncLine(l.id, scene);
+	this->Opens(*t, scene);
 	a = {true, "", 0, t->id};
 	if (std::vector<std::string> odd = this->OddOf(l, scene); !odd.empty()) a.message = odd[0];
 	return a;
@@ -302,7 +333,7 @@ Answer Dispatch::Shared(uint8_t company, const UseOrders &c, Scene &scene)
 		this->Forget(*t);
 	}
 	const uint32_t now = t->list;
-	this->SyncLine(old, scene); this->SyncLine(now, scene);
+	this->SyncLine(old, scene); this->SyncLine(now, scene); this->Opens(*t, scene);
 	this->Clean();
 	return {true, "", 0, t->id};
 }

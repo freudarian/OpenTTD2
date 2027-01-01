@@ -14,6 +14,86 @@ to {1}: {2}
 
 # to
 
+en On
+to Aan
+
+# to
+
+en chapel
+to kapel
+
+# to
+
+en church
+to kerk
+
+# to
+
+en cottage
+to huisje
+
+# to
+
+en farmhouse
+to boerderij
+
+# to
+
+en hospital
+to ziekenhuis
+
+# to
+
+en inn
+to herberg
+
+# to
+
+en museum
+to museum
+
+# to
+
+en school
+to school
+
+# to
+
+en shop
+to winkel
+
+# to
+
+en stadium
+to stadion
+
+# to
+
+en supermarket
+to supermarkt
+
+# to
+
+en theatre
+to theater
+
+# to
+
+en villa
+to villa
+
+# to
+
+en warehouse
+to pakhuis
+
+# to
+
+en workshop
+to werkplaats
+
+# to
+
 en {1}, {2}
 to {1}, {2}
 
@@ -17445,7 +17525,7 @@ to Sla het landschap op als hoogtekaart. Daarmee kun je een nieuw spel beginnen
 # to
 
 en What to see
-to Wat je ziet
+to Weergave
 
 # to
 
@@ -17460,7 +17540,7 @@ to Bruggen
 # to
 
 en On the land
-to Op het land
+to Onderdeel
 
 # to
 
@@ -17470,7 +17550,7 @@ to Verborgen
 # to
 
 en As they are
-to Zoals ze zijn
+to Zichtbaar
 
 # to
 
@@ -17480,17 +17560,17 @@ to Doorzichtig
 # to
 
 en Not there
-to Niet te zien
+to Verborgen
 
 # to
 
 en Colours on the land
-to Kleuren op het land
+to Informatielagen
 
 # to
 
 en Near the mouse
-to Bij de muis
+to Vrij zicht bij de muis
 
 # to
 
@@ -17500,7 +17580,7 @@ to Bomen en huizen bij de muis vervagen tijdens het bouwen
 # to
 
 en Everything as it is
-to Alles zoals het is
+to Alles weer normaal tonen
 
 # to
 
@@ -17545,7 +17625,7 @@ to Bordjes die spelers neerzetten
 # to
 
 en Costs and income that rise from the land
-to Bedragen die boven het landschap opstijgen
+to Bedragen die opstijgen bij kosten en inkomsten
 
 # to
 
@@ -20795,18 +20875,9 @@ to Er is geen route van de ene halte naar de andere. Kijk of er ergens een stuk 
 
 # to
 
-en It is on its way. The first flights are empty, because people only come to an airport after an aircraft was there. A flight with its landing takes months, so the first money comes after about a year. The buttons beside the date let the time go faster.
-to Het is onderweg. De eerste vluchten zijn leeg, want mensen komen pas naar een vliegveld als er een vliegtuig geweest is. Een vlucht met landing duurt maanden, dus het eerste geld komt na ongeveer een jaar. Met de knoppen naast de datum gaat de tijd sneller.
-
 # to
 
-en It is on its way. People and goods only come to a dock after a ship was there, and a trip takes months, so the first money comes after one or two years. A cargo ship earns sooner when it waits at the first dock until it is full: choose that in its orders. The buttons beside the date let the time go faster.
-to Het is onderweg. Mensen en goederen komen pas naar een aanlegplaats als er een schip geweest is, en een reis duurt maanden, dus het eerste geld komt na een of twee jaar. Een vrachtschip verdient eerder als het bij de eerste aanlegplaats wacht tot het vol is: kies dat in de opdrachten. Met de knoppen naast de datum gaat de tijd sneller.
-
 # to
-
-en It is on its way. The first trip is empty, because people and goods only come to a stop after a vehicle was there. So the first money takes some minutes. The buttons beside the date let the time go faster.
-to Het is onderweg. De eerste rit is leeg, want mensen en goederen komen pas naar een halte als er een voertuig geweest is. Het eerste geld duurt dus een paar minuten. Met de knoppen naast de datum gaat de tijd sneller.
 
 # to
 
@@ -21549,9 +21620,6 @@ en None
 to Geen
 
 # to
-
-en Colour {1}
-to Kleur {1}
 
 # to
 
@@ -25119,6 +25187,9 @@ to Toevalsgetal
 en Last change
 to Laatste verandering
 
+en Changed on
+to Veranderd op
+
 # to
 
 en In stock {1} of {2}, came {3} and used {4} this month
@@ -28074,6 +28145,9 @@ to Scrollsnelheid
 en How fast keys and the edge move over the land
 to Hoe snel het beeld verschuift met de toetsen en aan de rand
 
+en Turning speed
+to Draaisnelheid
+
 # to
 
 en How fast the camera turns
@@ -29462,6 +29536,9 @@ to Rijdt door zonder te stoppen
 en Keeps even distances
 to Rijdt op gelijke afstand
 
+en Takes whatever waits
+to Neemt wachtende lading mee
+
 # to
 
 en Changes for {1}
@@ -29757,6 +29834,18 @@ when 1 n Geen ander {1.one} van jou heeft opdrachten.
 
 en No change
 to Geen verandering
+
+en Whatever waits there
+to De wachtende lading
+
+en It loads nothing there.
+to Hier wordt niets geladen.
+
+en Whatever waits
+to Wachtende lading
+
+en What is empty changes for the cargo that waits most there, of what its other stops take
+to Lege ruimte wordt omgebouwd voor de lading die daar het meest wacht en bij een andere halte kan worden afgeleverd
 
 # to
 
@@ -31887,6 +31976,9 @@ to Met een wachtwoord
 en Only who is invited
 to Alleen wie is uitgenodigd
 
+en Epic's relay
+to Via Epic
+
 # to
 
 en Play together
@@ -31951,6 +32043,54 @@ to De host heeft ze ook niet, of geeft ze niet.
 
 en The game works without them. Put the folder of the add-on with the others to see and hear everything.
 to Het spel werkt zonder. Zet de map van de add-on bij de andere om alles te zien en te horen.
+
+en Use Epic's relay when a router lets nobody in? The game then goes through computers of Epic Games. Nobody needs an account, and what you do and write stays encrypted, but Epic sees your internet address and with whom you play. You can switch it off here later.
+to Via Epic verbinden als een router niemand doorlaat? Het spel loopt dan via computers van Epic Games. Niemand heeft een account nodig, en wat je doet en schrijft blijft versleuteld. Epic ziet wel je internetadres en met wie je speelt. Je kunt dit hier later weer uitzetten.
+
+en Can friends outside your home come in?
+to Kunnen vrienden buitenshuis meedoen?
+
+en Yes. Somebody from outside your home has reached this computer.
+to Ja. Er is al iemand van buiten je thuisnetwerk met deze computer verbonden.
+
+en No. This computer has no network.
+to Nee. Deze computer heeft geen netwerkverbinding.
+
+en The game is asking your router to let them in. This takes a few seconds.
+to Het spel vraagt je router om ze door te laten. Dit duurt een paar seconden.
+
+en Yes. Your router lets them in. The game has called its own address on the internet, and that worked.
+to Ja. Je router laat ze door. Het spel heeft zijn eigen internetadres getest, en dat werkte.
+
+en Your router lets them in. Send the invitation: only a friend can try whether it really works.
+to Je router laat ze door. Stuur de uitnodiging: of het echt werkt, merk je pas als een vriend het probeert.
+
+en Yes, through Epic's relay. Your router does not let them in, so the game goes through computers of Epic. That can be a little slower.
+to Ja, via Epic. Je router laat ze niet door, dus het spel loopt via computers van Epic. Dat kan iets trager zijn.
+
+en Your router does not let them in. The game is asking Epic's relay. This takes a few seconds.
+to Je router laat ze niet door. Het spel probeert nu te verbinden via Epic. Dit duurt een paar seconden.
+
+en Only some of them. Your router lets in friends who have the new kind of internet address (IPv6), and not every home has one. If it fails, let your friend open a game, and join there.
+to Sommigen wel. Je router laat alleen vrienden door met het nieuwe type internetadres (IPv6), en dat heeft niet iedereen. Lukt het niet, laat je vriend dan een spel openen en doe daar mee.
+
+en Probably not. Your router shares its internet address with others, because another router or your provider stands in between. Let your friend open a game, and join there.
+to Waarschijnlijk niet. Je router deelt zijn internetadres met anderen, omdat er nog een router of je provider tussen zit. Laat je vriend een spel openen en doe daar mee.
+
+en Not yet. Your router did not let them in by itself. The easiest way is that your friend opens a game, and you join there.
+to Nog niet. Je router laat ze niet automatisch door. Het makkelijkst is dat je vriend een spel opent en jij daar meedoet.
+
+en Or look in the settings of your router: switch on UPnP and try again here, or let TCP port {1} through to this computer, which is {2}.
+to Of kijk in de instellingen van je router: zet UPnP aan en probeer het hier opnieuw, of stuur TCP-poort {1} door naar deze computer: {2}.
+
+en Does a friend still not come in? The firewall of Windows can be in the way. Open "Windows Security", "Firewall & network protection", "Allow an app through firewall", and tick Riverfold for private and public networks.
+to Lukt het een vriend nog steeds niet? Dan houdt de firewall van Windows het misschien tegen. Open "Windows-beveiliging" en daarna "Firewall- en netwerkbeveiliging", kies daar om een app door de firewall toe te staan, en vink Riverfold aan voor particuliere en openbare netwerken.
+
+en Try Epic's relay
+to Via Epic proberen
+
+en Your friend's game can also be reached through computers of Epic Games
+to Het spel van je vriend is ook bereikbaar via computers van Epic Games
 
 # to
 
@@ -32144,8 +32284,8 @@ to Je bedrijven in spellen van anderen horen bij deze computer. Om ze te houden 
 
 # to
 
-en Your companies in the games of others belong to this computer. To keep them when it breaks, copy the file {1} to a safe place, and give it to nobody.
-to Je bedrijven in spellen van anderen horen bij deze computer. Om ze te houden als hij kapotgaat, kopieer je het bestand {1} naar een veilige plek. Geef het aan niemand.
+en Shows the folder with player.dat on your computer
+to Toont de map met player.dat op je computer
 
 # to
 
@@ -32232,6 +32372,36 @@ to Sluiten voor anderen
 en The guests leave, and you play on alone
 to De gasten worden losgekoppeld, en jij speelt alleen verder
 
+en Open at home
+to Thuis openstellen
+
+en Others in your home can join now. You go on playing
+to Anderen op je thuisnetwerk kunnen meedoen. Jij speelt gewoon verder
+
+en Others in your home can join now.
+to Anderen op je thuisnetwerk kunnen nu meedoen.
+
+en Open over the internet
+to Via internet openstellen
+
+en Friends in other homes can join too. The game asks your router to let them in
+to Ook vrienden buitenshuis kunnen meedoen. Het spel vraagt je router om ze door te laten
+
+en Now send the invitation to your friend.
+to Stuur nu de uitnodiging naar je vriend.
+
+en Epic's relay when needed
+to Zo nodig via Epic
+
+en When your router lets nobody in, friends come through computers of Epic Games. Press to end this
+to Als je router niemand doorlaat, verbinden vrienden via computers van Epic Games. Klik om dit uit te zetten
+
+en When your router lets nobody in, friends can come through computers of Epic Games
+to Als je router niemand doorlaat, kunnen vrienden verbinden via computers van Epic Games
+
+en Windows may ask about its firewall when you open. Allow Riverfold there, for public networks too: it asks only once.
+to Windows kan bij het openstellen een vraag stellen over de firewall. Sta Riverfold dan toe, ook voor openbare netwerken. Dit wordt maar één keer gevraagd.
+
 # to
 
 en Others can join now. You go on playing
@@ -32251,6 +32421,9 @@ to Op je thuisnetwerk vinden anderen het vanzelf, of met
 
 en no network
 to geen netwerk
+
+en Password for who comes without the invitation
+to Wachtwoord voor wie geen uitnodiging heeft
 
 # to
 
@@ -32277,6 +32450,9 @@ to Nog niet hier: {1}.
 en Invite a friend
 to Vriend uitnodigen
 
+en Join my game in Riverfold: choose "Play together", then "Invitation or address", and paste this: {1}
+to Doe mee met mijn spel in Riverfold: kies "Samen spelen", dan "Uitnodiging of adres", en plak dit: {1}
+
 # to
 
 en Copied. Send it to your friend, who can paste it under "Play together".
@@ -32286,6 +32462,9 @@ to Gekopieerd. Stuur het naar je vriend, die het kan plakken onder "Samen spelen
 
 en Copy the invitation
 to Uitnodiging kopiëren
+
+en A message for your friend, with one word that says where your game is and how to know it. {1}
+to Kopieert een bericht voor je vriend, met een code waarmee je spel te vinden is. {1}
 
 # to
 
@@ -32297,10 +32476,28 @@ to Eén woord dat zegt waar je spel is en hoe je het herkent. {1}
 en This computer has no network.
 to Deze computer heeft geen netwerk.
 
+en Wait for the router.
+to Even wachten op de router.
+
+en Your address on the internet is not known. Fill it in first.
+to Je internetadres is niet bekend. Vul het eerst in.
+
+en Ask the router again
+to Router opnieuw proberen
+
+en After you have changed something in the settings of your router
+to Nadat je de instellingen van je router hebt aangepast
+
+en Address on the internet
+to Internetadres
+
 # to
 
 en Address at home
 to Adres thuisnetwerk
+
+en The address in the invitation. Only to fill in when the game cannot find it: the one that your router has on the internet, or the one of a VPN. Empty: the game finds it
+to Het adres in de uitnodiging. Alleen invullen als het spel het niet kan vinden: het internetadres van je router, of dat van een VPN. Leeg: het spel zoekt het zelf op
 
 # to
 
@@ -32311,6 +32508,12 @@ to Het adres in de uitnodiging. Voor iemand buitenshuis: het adres dat je router
 
 en The address that your friend can reach
 to Het adres dat je vriend kan bereiken
+
+en Everything between the players is encrypted. Who has the invitation can come in, so give it only to friends.
+to Alles tussen de spelers is versleuteld. Iedereen met de uitnodiging kan meedoen, dus geef die alleen aan vrienden.
+
+en Everything between the players is encrypted. A password keeps strangers out.
+to Alles tussen de spelers is versleuteld. Een wachtwoord houdt vreemden buiten.
 
 # to
 
@@ -34903,6 +35106,9 @@ to Een klein venster met de muziekknoppen
 en Now: {1}, by {2}
 to Nu: {1}, van {2}
 
+en Surroundings
+to Omgeving
+
 # to
 
 en Places
@@ -34916,7 +35122,7 @@ to Weer
 # to
 
 en Events
-to Gebeurtenissen
+to Meldingen
 
 # to
 
@@ -34952,6 +35158,12 @@ to Donker
 
 en Dark windows, for the evening
 to Donkere vensters, voor de avond
+
+en Colour-blind mode
+to Kleurenblindmodus
+
+en For colour-blind players: the map, the land and their legends get colours that are easy to tell apart, each with its own pattern
+to Voor wie kleurenblind is: de kaart, het land en de legenda krijgen kleuren die je goed uit elkaar kunt houden, elk met een eigen patroon
 
 # to
 
@@ -38445,10 +38657,19 @@ to Er is niets op te halen.
 en Another computer answers there than the last time. If you trust it, forget this game under "Where you have been", and join again.
 to Er antwoordt daar een andere computer dan de vorige keer. Als je die vertrouwt, vergeet dit spel dan onder "Waar je geweest bent", en doe opnieuw mee.
 
+en This invitation only works with a new kind of internet address (IPv6), and your home has none. Open a game yourself, and let your friend join you.
+to Deze uitnodiging werkt alleen met het nieuwe type internetadres (IPv6), en dat heb jij thuis niet. Open zelf een spel en laat je vriend bij jou meedoen.
+
+en Your friend's computer cannot be reached. Ask whether the game is still open there, and what it says about the router. If it lets nobody in, open a game yourself, and let your friend join you. In one home together? Then the game stands under "Games at home".
+to De computer van je vriend is niet bereikbaar. Vraag of het spel daar nog openstaat, en wat er over de router staat. Laat die niemand door, open dan zelf een spel en laat je vriend bij jou meedoen. Zitten jullie in hetzelfde huis? Dan staat het spel onder "Spellen op je thuisnetwerk".
+
 # to
 
 en Guests do not get a file of an add-on. {1}
 to Gasten krijgen een bestand van een add-on niet. {1}
+
+en Epic's relay does not answer. Try again later.
+to Verbinden via Epic lukt nu niet. Probeer het later opnieuw.
 
 # to
 
@@ -39767,7 +39988,7 @@ to Waar een station past, en wat te steil is
 # to
 
 en Whose land, roads and tracks these are
-to Van wie dit land en deze wegen en sporen zijn
+to Wie de eigenaar is van het land, de wegen en de sporen
 
 # to
 
@@ -39782,12 +40003,12 @@ to Wegen waar auto's moeten wachten
 # to
 
 en Served houses
-to Bereikbare huizen
+to Bereik van haltes
 
 # to
 
 en What your stops reach, and which houses nobody serves
-to Wat je haltes bereiken, en welke huizen niemand bedient
+to Welke huizen je haltes bereiken, en welke nog geen vervoer hebben
 
 # to
 
@@ -39797,17 +40018,17 @@ to Ruimte voor vliegvelden
 # to
 
 en How large an airport the towns accept, by its noise
-to Hoe groot een vliegveld mag zijn van de steden, door het lawaai
+to Hoe groot een vliegveld hier mag zijn vanwege het geluid
 
 # to
 
 en Room for ships
-to Ruimte voor schepen
+to Bevaarbaarheid
 
 # to
 
 en How deep the water is, and how much room bridges leave
-to Hoe diep het water is, en hoeveel ruimte bruggen laten
+to Hoe diep het water is, en hoeveel ruimte er onder bruggen is
 
 # to
 
@@ -39822,17 +40043,17 @@ to Lijnen langs plekken die even hoog zijn
 # to
 
 en Where you may drive
-to Waar je mag rijden
+to Bereikbaar netwerk
 
 # to
 
 en What your depots are joined to, and which tracks are closed to you
-to Wat met je depots verbonden is, en welke sporen voor jou gesloten zijn
+to Wat je vanuit je depots kunt bereiken, en welke sporen voor jou gesloten zijn
 
 # to
 
 en Beautiful land
-to Mooi land
+to Mooie uitzichten
 
 # to
 
@@ -40619,6 +40840,15 @@ to {1}   fout: {2}
 
 en {1}   it says: {2}
 to {1}   er staat: {2}
+
+en Epic's relay cannot be reached. Is this computer online?
+to Epic is niet bereikbaar. Heeft deze computer internet?
+
+en Epic's relay does not know this version of the game.
+to Verbinden via Epic werkt niet met deze versie van het spel.
+
+en Epic's relay does not work at the moment.
+to Verbinden via Epic werkt op dit moment niet.
 
 # Game RvEyes
 
@@ -41755,3 +41985,99 @@ to Je eigen muziek staat in de map MP3
 
 en Looking in the folder MP3...
 to Map MP3 doorzoeken...
+
+# First money, currencies, rules of the host and playing as another company (48)
+
+en Bribes
+to Smeergeld
+
+en Whether companies may offer a council money in secret.
+to Bedrijven mogen de gemeenteraad stiekem geld aanbieden.
+
+en Whether a company may ask that only its stations get people and mail of a town. Rights that somebody has already stay until their year is over.
+to Bedrijven mogen het alleenrecht op reizigers en post van een stad kopen. Lopende rechten blijven tot hun jaar voorbij is.
+
+en Giving money
+to Geld geven
+
+en Whether companies may give each other money.
+to Bedrijven mogen elkaar geld geven.
+
+en In this game companies cannot give each other money.
+to In dit spel kunnen bedrijven elkaar geen geld geven.
+
+en Only who gives this game can play as another company.
+to Alleen wie dit spel host, kan als een ander bedrijf spelen.
+
+en A text such as $ 1,250,000, in the money of each player.
+to Een tekst zoals $ 1,250,000, in de valuta van elke speler.
+
+en Bribes are not allowed in this game.
+to Smeergeld is in dit spel niet toegestaan.
+
+en Exclusive rights are not allowed in this game.
+to Alleenrecht is in dit spel niet toegestaan.
+
+en It is on its way, and the first travellers wait at both airports. A flight with its landing takes months, so the first money takes a while. The buttons beside the date let the time go faster.
+to Het is onderweg, en op beide vliegvelden wachten de eerste reizigers. Een vlucht met landing duurt maanden, dus het eerste geld laat even op zich wachten. Met de knoppen naast de datum gaat de tijd sneller.
+
+en It is on its way. The first travellers wait at the docks, but goods only come after a ship was there, and a trip takes months. A cargo ship earns sooner when it waits at the first dock until it is full: choose that in its orders. The buttons beside the date let the time go faster.
+to Het is onderweg. Bij de aanlegplaatsen wachten de eerste reizigers, maar goederen komen pas als er een schip geweest is, en een reis duurt maanden. Een vrachtschip verdient eerder als het bij de eerste aanlegplaats wacht tot het vol is: kies dat in de opdrachten. Met de knoppen naast de datum gaat de tijd sneller.
+
+en It is on its way. The first people wait at the stops already, goods only come after a vehicle was there. The first money comes when it reaches the other stop. The buttons beside the date let the time go faster.
+to Het is onderweg. Bij de haltes wachten de eerste mensen al, goederen komen pas als er een voertuig geweest is. Het eerste geld komt als het bij de andere halte aankomt. Met de knoppen naast de datum gaat de tijd sneller.
+
+en In which money amounts are shown. The game stays the same for all players
+to In welke valuta je bedragen ziet. Het spel blijft voor alle spelers gelijk
+
+en Which money do you want to see?
+to Welke valuta wil je zien?
+
+en How much of your money is worth 100 dollars?
+to Hoeveel is 100 dollar waard in jouw valuta?
+
+en For 100 dollars: {1}
+to Voor 100 dollar: {1}
+
+en With your own sign: how much of that money is worth 100 dollars
+to Bij een eigen valutateken: hoeveel 100 dollar waard is in die valuta
+
+en A player plays it, and the computer waits
+to Een speler bestuurt het, en de computer wacht
+
+en Which company do you want to play? Yours goes on by itself, and you can come back.
+to Als welk bedrijf wil je spelen? Je eigen bedrijf draait door, en je kunt altijd terug.
+
+en Play as
+to Spelen als
+
+en Go on as another company. The computer waits while you have one of its companies
+to Verdergaan als een ander bedrijf. De computer wacht zolang jij een van zijn bedrijven hebt
+
+en There is no other company.
+to Er is geen ander bedrijf.
+
+en Nothing waits yet. People and mail come when a first vehicle sets out for this stop, other cargo when it loads here.
+to Er wacht nog niets. Reizigers en post komen zodra er een voertuig naar deze halte vertrekt, andere lading zodra er hier een laadt.
+
+
+en Before you play
+to Voordat je speelt
+
+en You may install and play Riverfold. It stays the property of its maker.
+to Je mag Riverfold installeren en spelen. Het blijft eigendom van de maker.
+
+en Riverfold comes as it is, without a promise that it always works. As far as the law allows, its maker is not liable for damage.
+to Je krijgt Riverfold zoals het is, zonder belofte dat het altijd werkt. Voor zover de wet het toestaat, is de maker niet aansprakelijk voor schade.
+
+en Riverfold contains Unreal Engine and Epic Online Services of Epic Games. For these, Epic Games, its partners and the maker of Riverfold give no warranties, conditions or promises of any kind, and accept no liability.
+to Riverfold bevat Unreal Engine en Epic Online Services van Epic Games. Daarvoor geven Epic Games, zijn partners en de maker van Riverfold geen garanties, voorwaarden of beloften van welke aard ook, en aanvaarden zij geen aansprakelijkheid.
+
+en Only if you say yes to Epic's relay, Epic sees your internet address and with whom you play.
+to Alleen als je verbinden via Epic toestaat, ziet Epic je internetadres en met wie je speelt.
+
+en Rights that the law of your country gives you stay yours.
+to Rechten die de wet van je land je geeft, blijven van jou.
+
+en I agree
+to Ik ga akkoord

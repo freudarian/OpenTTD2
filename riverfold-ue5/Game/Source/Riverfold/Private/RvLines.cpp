@@ -681,7 +681,7 @@ FRvLines MakeLines(const Terrain& Land, const Network& Net, const TArray<uint32>
 	return Out;
 }
 
-static const FColor GOOD(255, 176, 70, 200), HIGH(90, 190, 255, 200), DEEP(190, 120, 255, 200), WRONG(255, 28, 14, 230);
+static const FColor GOOD(255, 176, 70, 200), HIGH(90, 190, 255, 200), DEEP(190, 120, 255, 200), WRONG(255, 28, 14, 230), PALE(255, 236, 224, 255);
 /** Too dear: stripes in crimson, so that nobody needs the colour to tell it from what cannot be built. */
 static FColor Dear(int32 Point) { return Point / 2 % 2 ? FColor(255, 40, 110, 235) : FColor(255, 40, 110, 70); }
 
@@ -689,7 +689,7 @@ static FColor Dear(int32 Point) { return Point / 2 % 2 ? FColor(255, 40, 110, 23
 static void AddRibbon(FStrip& Out, const std::vector<Vec3>& Line, TFunctionRef<FColor(int32)> Colour, const std::vector<double>* Ground, double Half)
 {
 	const int32 Count = int32(Line.size());
-	double Way = 0;
+	double Way = 0, Cross = Half;
 	for (int32 i = 0; i < Count; i++)
 	{
 		const Vec3& P = Line[i];
@@ -700,6 +700,19 @@ static void AddRibbon(FStrip& Out, const std::vector<Vec3>& Line, TFunctionRef<F
 		const uint32 A = Out.Add(At - Side, FVector3f(0, 0, 1), -1, Way, C);
 		Out.Add(At + Side, FVector3f(0, 0, 1), 1, Way, C);
 		if (i > 0) Out.Quad(A - 2, A, A + 1, A - 1);
+		/* Crosses on what can't be built, so that nobody needs the red to see it. */
+		if (C != WRONG || Way < Cross) continue;
+		Cross = Way + FMath::Max(4 * Half, 12.0);
+		const FVector Along = (Cm(Line[FMath::Min(i + 1, Count - 1)]) - Cm(Line[FMath::Max(i - 1, 0)])).GetSafeNormal() * Half * 100, Up(0, 0, 8);
+		for (const double Turn : {-0.6, 0.6})
+		{
+			const FVector Arm = Along * 0.6 + Side * Turn, Thick = (Along * Turn - Side * 0.6) * 0.16;
+			const uint32 X = Out.Add(At + Up - Arm - Thick, FVector3f(0, 0, 1), 1, Way, PALE);
+			Out.Add(At + Up + Arm - Thick, FVector3f(0, 0, 1), 1, Way, PALE);
+			Out.Add(At + Up + Arm + Thick, FVector3f(0, 0, 1), 1, Way, PALE);
+			Out.Add(At + Up - Arm + Thick, FVector3f(0, 0, 1), 1, Way, PALE);
+			Out.Quad(X, X + 1, X + 2, X + 3);
+		}
 	}
 	if (!Ground) return;
 	for (int32 i = 1; i < Count; i++)
@@ -803,8 +816,9 @@ TSharedPtr<FRvPreview> MakeFresh(const Network& After, const std::vector<uint32_
 	return Out;
 }
 
-TSharedPtr<FRvPreview> MakeWash(const rvui::Washed& Washed, const Terrain& Land)
+TSharedPtr<FRvPreview> MakeWash(const rvui::Washed& Washed, const Terrain& Land, bool bClear)
 {
+	auto Look = [bClear](uint32 C, int32 I, int32 J) { if (bClear) C = rvui::ClearAt(C, I, J); return FColor(uint8(C >> 16 & 255), uint8(C >> 8 & 255), uint8(C & 255), uint8(C >> 24)); };
 	auto Out = MakeShared<FRvPreview>();
 	FStrip Strip;
 	Strip.Origin = Out->Origin = FVector(Washed.middle.x, Washed.middle.y, Land.Height(Washed.middle.x, Washed.middle.y)) * 100;
@@ -818,7 +832,7 @@ TSharedPtr<FRvPreview> MakeWash(const rvui::Washed& Washed, const Terrain& Land)
 		{
 			const uint32 C = F.cells[size_t(J * F.across + I)];
 			if (!(C >> 24)) continue;
-			const FColor Colour(uint8(C >> 16 & 255), uint8(C >> 8 & 255), uint8(C & 255), uint8(C >> 24));
+			const FColor Colour = Look(C, I, J);
 			const double X = F.low.x + I * F.side, Y = F.low.y + J * F.side;
 			uint32 First = 0;
 			for (int32 V = 0; V <= Parts; V++) for (int32 U = 0; U <= Parts; U++)
@@ -835,7 +849,7 @@ TSharedPtr<FRvPreview> MakeWash(const rvui::Washed& Washed, const Terrain& Land)
 		}
 	}
 	for (const rvui::Stripe& S : Washed.stripes) if (S.line.size() > 1)
-		AddRibbon(Strip, S.line, [C = FColor(uint8(S.rgb >> 16 & 255), uint8(S.rgb >> 8 & 255), uint8(S.rgb & 255), 190)](int32) { return C; }, nullptr, S.half);
+		AddRibbon(Strip, S.line, [&](int32 i) { return Look(S.rgb | 190u << 24, i, 0); }, nullptr, S.half);
 	Out->Mesh = Strip.Make();
 	return Out;
 }

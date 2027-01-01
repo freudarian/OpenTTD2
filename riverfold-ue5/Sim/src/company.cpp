@@ -82,6 +82,8 @@ std::string MoneyText(int64_t cents)
 	return out;
 }
 
+std::string Dollars(int64_t cents) { return cents < 0 ? "- $ " + MoneyText(-cents) : "$ " + MoneyText(cents); }
+
 int64_t Meter::Run(int64_t cents_a_year, int32_t ticks)
 {
 	constexpr int64_t YEAR = 365ll * tune::DAY_TICKS;

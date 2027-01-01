@@ -392,6 +392,7 @@ private:
 	void Flush();
 	void Refresh();
 	void Seat(uint8_t player, uint8_t company);
+	void Hands();
 	uint8_t CompanyOf(uint8_t player) const { auto a = this->book.accounts.find(player); return a == this->book.accounts.end() ? 0 : a->second.company; }
 	void Deliver(Chat chat);
 	void MoveOn(Visitor &g, Stage stage) { g.stage = stage; g.since = this->now; this->table_changed = true; }

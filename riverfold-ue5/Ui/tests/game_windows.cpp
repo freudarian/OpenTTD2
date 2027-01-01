@@ -288,9 +288,20 @@ static void TestRivals()
 	Check(no.empty() && w->Money()->companies.size() == many, "a new rival " + no);
 	Check(!p.On(1), "and no more than the setting allows");
 
+	/* What the host forbids is grey everywhere, with that reason. */
+	for (auto [rule, window, about, button] : {std::tuple{Setting::Bribes, Window::Town, w->Cities()->list.begin()->first, 47}, {Setting::TownRights, Window::Town, w->Cities()->list.begin()->first, 46}, {Setting::Gifts, Window::Company, uint32_t(std::prev(w->Money()->companies.end())->first), 42}}) {
+		p.ask = For(window, me, about); p.ask.tab = window == Window::Town; // The page of the council.
+		const std::string free = p.Press(button);
+		w->Do({me, EconomyCommand{ChangeSetting{rule, 0}}, me}, Threads);
+		const std::string shut = p.Press(button);
+		Check(free.find("in this game") == std::string::npos && free.find("In this game") == std::string::npos && free != "no button" && (shut.find("in this game") != std::string::npos || shut.find("In this game") != std::string::npos), SpecOf(rule).name + std::string(": ") + shut);
+		w->Do({me, EconomyCommand{ChangeSetting{rule, 1}}, me}, Threads);
+	}
 	p.ask = For(Window::Creative, me);
 	const int64_t cash = w->Money()->companies.at(me).cash;
 	Check(p.Press(2, 100000000).empty() && w->Money()->companies.at(me).cash == cash + 100000000 && w->Tale().used, "money");
+	/* As another company: only the command here, because who sits where belongs to Host. */
+	for (auto &[id, c] : w->Money()->companies) if (c.computer) { Check(p.Press(8, id).empty() && c.by_hand, "play as " + c.name); p.ask.company = id; Check(p.Press(8, id).empty() && p.Press(8, me).empty(), "and back"); p.ask.company = me; const_cast<Company &>(c).by_hand = false; break; }
 	Check(p.Press(3, 1999).empty() && w->Money()->Today().year == 1999, "another year");
 	Check(p.Press(1).empty() && w->Money()->settings[Setting::Creative] && p.Press(1).empty() && !w->Money()->settings[Setting::Creative], "all free, and not");
 	/* More towns and industries, and undo. */

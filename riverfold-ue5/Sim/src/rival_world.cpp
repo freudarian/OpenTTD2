@@ -1441,6 +1441,8 @@ std::vector<RoadSpot> World::SpotsOnRoad(const Network &roads, const Rival &r, V
 			const double s = e.Length() * (k + 0.5) / parts;
 			const double far = (e.path.At(s) - p).Length();
 			if (const double slope = (e.Z(std::min(e.Length(), s + 10)) - e.Z(std::max(0.0, s - 10))) / 20; std::abs(slope) > 0.04 || (works && works->site->Distance(e.path.At(s)) > tune::REACH_TRUCK - 30)) continue;
+			/* Where vehicles stop on both sides already, perhaps those of somebody else, no stop fits any more. */
+			if (!shed) { int taken = 0; for (auto &[no, b] : this->stations->Plan()->berths) if (b.edge == id && b.side && b.from < s + 12 && b.to > s - 12) taken |= b.side > 0 ? 1 : 2; if (taken == 3) continue; }
 			if (far < least || far > most || !OnGround(e, std::max(0.0, s - 12), std::min(e.Length(), s + 12))) continue;
 			/* In the middle of a large town there are houses along nearly every street. */
 			if (const Vec2 side = e.path.Direction(s).Left() * 18; shed && this->towns->buildings.At(e.path.At(s) + side, 7) && this->towns->buildings.At(e.path.At(s) - side, 7)) continue;
@@ -1738,7 +1740,7 @@ void World::LookAfter(Rival &r, RivalLine &l)
 		int64_t has = 0, fits = 0;
 		for (const Hold &h : unit(first)->holds) { has += h.load.Amount(); fits += h.room; }
 		if (has * 2 > fits) this->Tell(r, l.kind, SkipTo{first, 1}); else this->Tell(r, l.kind, SendToDepot{first, true}); // What it waited for so long is still paid.
-		/* A look comes only every few months. One at a time, a long queue would eat up all that the line ever won. So a quarter of it goes too, from the front. */
+		/* One at a time, a long queue would eat up all that the line ever won. So a quarter of it goes too, from the front. */
 		std::sort(behind.begin(), behind.end());
 		if (!BothWays(l.cargo)) for (size_t i = 0; i < behind.size() / 4; i++) this->Tell(r, l.kind, SendToDepot{behind[i].second, true});
 		return;
@@ -1824,7 +1826,7 @@ void World::KeepHouse(Rival &r)
 	/* Where its buses or aircraft have run for a year, letters wait too. A van or an aircraft takes them as a line of its own, with the same stops and depot. One new line each month. */
 	if (!this->scripts.Of(r.company) && me.cash > now(150 * K)) for (const RivalLine &bus : r.lines) {
 		const int32_t day = this->economy->clock.day;
-		if ((bus.kind != RivalLine::Kind::Town && bus.kind != RivalLine::Kind::Coach && bus.kind != RivalLine::Kind::Air) || bus.cargo != Cargo::People || bus.closing || bus.vehicles.empty() || day - bus.begun < YEAR) continue;
+		if (!MayBuild(this->economy->settings, bus.kind) || (bus.kind != RivalLine::Kind::Town && bus.kind != RivalLine::Kind::Coach && bus.kind != RivalLine::Kind::Air) || bus.cargo != Cargo::People || bus.closing || bus.vehicles.empty() || day - bus.begun < YEAR) continue;
 		if (std::any_of(r.lines.begin(), r.lines.end(), [&](const RivalLine &o) { return o.cargo == Cargo::Mail && o.stops[0] == bus.stops[0] && o.stops[1] == bus.stops[1]; })) continue;
 		RivalLine l = bus;
 		l.cargo = Cargo::Mail; l.vehicles.clear(); l.wanted = 1; l.income = 0; l.begun = day;
@@ -1905,6 +1907,11 @@ void World::Think(Rival &r)
 	const bool whole = rail || ship || air; // Its places were planned to the metre.
 	RivalLine &l = r.plan;
 	r.next = int64_t(this->tick) + PACE[r.skill];
+	/* To find the way for a railway can take a year. Its lines are looked after every month all the same, or its trains would stand in the depot for that long. Not while it plans a tram: a new depot for buses would get rails. */
+	if ((r.stage == Stage::Looks || r.stage == Stage::Checks || r.stage == Stage::Saves) && l.kind != RivalLine::Kind::Tram) {
+		if (r.turn < r.lines.size()) { RivalLine &line = r.lines[r.turn++]; this->LookAfter(r, line); return; }
+		if (day - r.looked >= 28) { r.looked = day; r.turn = 0; this->KeepHouse(r); return; }
+	}
 	switch (r.stage) {
 		case Stage::Rests: {
 			/* Its lines first, one each time, and all of them about once a month. */
@@ -2032,7 +2039,8 @@ void World::Think(Rival &r)
 				const int64_t need = (r.price - me.cash + tune::LOAN_STEP - 1) / tune::LOAN_STEP * tune::LOAN_STEP;
 				if (!this->Act(r, EconomyCommand{Borrow{std::min(need, (this->economy->MostLoan() - me.loan) / tune::LOAN_STEP * tune::LOAN_STEP)}}).ok || me.cash < r.price) { if (++r.tries > 30) this->GiveUp(r, YEAR / 2); r.next += 300; return; }
 			}
-			r.tries = 0;
+			/* While it waited, somebody else may have built there. */
+			if (r.tries) { r.tries = 0; r.price = 0; r.stage = Stage::Checks; return; }
 			r.joined = false;
 			r.stage = whole || r.drafts.empty() ? Stage::First : Stage::Lays;
 			return;
@@ -2295,15 +2303,16 @@ void World::StepRivals()
 	/* Who is in the middle of a search goes on in steps of its own. So the others need not wait for it, and there are never two long looks in one step. */
 	auto searches = [](const Rival &r) { return r.stage == Rival::Stage::Looks && r.part > 0 && (r.plan.kind == RivalLine::Kind::Train || r.plan.kind == RivalLine::Kind::Ship); };
 	/* To look after a line is little work, so that has steps of its own too. With many rivals, or many lines, there would be no time left to build. */
+	auto waits = [&](const Rival &r) { const auto c = this->economy->companies.find(r.company); return c != this->economy->companies.end() && c->second.by_hand; };
 	auto cares = [](const Rival &r) { return r.stage == Rival::Stage::Rests && r.turn < r.lines.size(); };
 	auto next = [&](bool search) {
 		Rival *one = nullptr;
-		for (auto &[id, r] : all.all) if (searches(r) == search && !cares(r) && r.next <= int64_t(this->tick) && (!one || r.next < one->next)) one = &r;
+		for (auto &[id, r] : all.all) if (searches(r) == search && !cares(r) && !waits(r) && r.next <= int64_t(this->tick) && (!one || r.next < one->next)) one = &r;
 		return one;
 	};
 	if (this->tick % CARE == 4) {
 		Rival *one = nullptr;
-		for (auto &[id, r] : all.all) if (cares(r) && r.next <= int64_t(this->tick) && (!one || r.next < one->next)) one = &r;
+		for (auto &[id, r] : all.all) if (cares(r) && !waits(r) && r.next <= int64_t(this->tick) && (!one || r.next < one->next)) one = &r;
 		if (one) if (auto c = this->economy->companies.find(one->company); c != this->economy->companies.end() && c->second.computer) this->Think(*one);
 		return;
 	}

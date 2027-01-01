@@ -359,6 +359,18 @@ static void TestOrders(Kind kind)
 	if (kind == Kind::Plane) { press(37, "speed", pick(30)); Check(orders()[size_t(stop)].most_kmh == 60, "plane: not slower than it can"); }
 	{ const Order o = orders()[size_t(stop)]; Check(o.load == Loading::FullAny && o.unload == Unloading::Transfer && o.even && (kind != Kind::Train || (o.place == 2 && o.turn == Side::Turn && o.calls && o.most_kmh == 80)), word + ": what it does at the station"); }
 	{ const Sheet s = Make(*w, ask); const Button *b = Of(s, 33); if (b && b->enabled) { const uint32_t berth = uint32_t(b->input.options.back().value); press(33, "a platform", pick(berth)); Check(orders()[size_t(stop)].berth == berth, word + ": always the same place in the station"); } }
+	/* Another cargo there: one by name, or whatever waits. */
+	if (const Sheet s = Make(*w, ask); Of(s, 36) && Of(s, 36)->enabled) {
+		const int64_t named = Of(s, 36)->input.options.back().value;
+		press(36, "another cargo", pick(named)); Check(orders()[size_t(stop)].refit == Cargo(named) && !orders()[size_t(stop)].any, word + ": changes for that cargo");
+		press(36, "whatever waits", pick(-1)); Check(orders()[size_t(stop)].any && orders()[size_t(stop)].refit == NOTHING, word + ": takes whatever waits, and no longer the one by name");
+		const Sheet now = Make(*w, ask);
+		int chosen = 0;
+		for (const Option &o : Of(now, 36)->input.options) chosen += o.now;
+		Check(chosen == 1 && Of(now, 36)->text == "Whatever waits", word + ": and the window says so");
+		if (word == "train") Keep(now, "orders-any");
+		press(30, "load nothing", pick(int(Loading::Nothing))); Check(!Of(Make(*w, ask), 36)->input.options[1].enabled, word + ": not where it loads nothing"); press(30, "load again", pick(int(Loading::FullAny)));
+	}
 	Keep(Make(*w, ask), std::string("orders-") + word);
 	press(32, "through"); Check(orders()[size_t(stop)].pass, word + ": it goes through without stopping");
 	Check(!Of(Make(*w, ask), 30)->enabled, word + ": then there is nothing to load");

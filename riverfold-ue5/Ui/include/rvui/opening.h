@@ -19,13 +19,17 @@ const std::vector<OpeningTip> &OpeningTips(); ///< Each is a sentence of a help 
 Page OpeningCard(const OpeningTip &tip, const std::string &doing, const std::string &also, double done, const PageLook &look, Kit &kit);
 
 /** What a button of the main menu does. The numbers stand in ARvPlayer::PressSheet. */
-enum class Start : int32_t { Continue = 0, New = 1, Choices = 2, SaveAndQuit = 3, Back = 4, Quit = 5, Saves = 6, Together = 7, Leave = 8, Languages = 10, Credits = 13, Scores = 16, Help = 17, Tales = 18, Lessons = 19, Finds = 20 };
+enum class Start : int32_t { Continue = 0, New = 1, Choices = 2, SaveAndQuit = 3, Back = 4, Quit = 5, Saves = 6, Together = 7, Leave = 8, Languages = 10, Credits = 13, Scores = 16, Help = 17, Tales = 18, Lessons = 19, Finds = 20, Agree = 21, Terms = 22 };
 struct StartMenu {
 	bool can_continue = false, can_go_back = false, guest = false; ///< As GameLoop::Menu.
 	std::string company, date;             ///< Of the newest saved game, in the language of the player already. Empty: there is none.
-	std::vector<Start> open;               ///< Their windows lie over the menu.
+	bool credits = false;                  ///< They lie over the menu. Every window takes its place.
 };
 /** Signs in the middle, and a strip with small buttons at the lower edge. PageLook::tall: from the first sign to that edge; the page is higher when it needs more. Hit::give is a Start. */
 Page StartPage(const StartMenu &menu, const PageLook &look, Kit &kit);
+
+constexpr int TERMS = 1;                   ///< The number of the text on TermsPage. One more when its meaning changes: then everybody is asked again.
+/** What each player accepts once, before the first game. Asks: with "I agree" and "Quit"; else only to read, with "Close". Joris approved these words. */
+Page TermsPage(bool asks, const PageLook &look, Kit &kit);
 
 } // namespace rvui

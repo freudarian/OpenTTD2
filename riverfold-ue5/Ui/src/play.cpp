@@ -191,8 +191,12 @@ Sheet Together::MakePlay(const Ask &ask)
 	me.buttons.push_back(Grey(name, this->host ? "Your name can change before a game starts or when you join one." : ""));
 	s.parts.push_back(me);
 	Part copy;
-	copy.rows.push_back(Sentence("Your companies in the games of others belong to this computer. To keep them when it breaks, copy the file " + (this->file.empty() ? "player.dat" : this->file) + " to a safe place, and give it to nobody.", Tone::Dim));
+	copy.rows.push_back(Sentence("Your companies in the games of others belong to this computer. To keep them when it breaks, copy the file player.dat to a safe place, and give it to nobody.", Tone::Dim));
 	s.parts.push_back(copy);
+	Part folder;
+	folder.kind = Part::Kind::Buttons;
+	folder.buttons.push_back(Press(13, "Load", "Open the folder", "Shows the folder with player.dat on your computer", Run([this] { if (this->show_file) this->show_file(); return std::string(); })));
+	s.parts.push_back(folder);
 
 	Part own;
 	own.kind = Part::Kind::Buttons; own.title = this->open ? "Your game is open" : "Open your game to others";

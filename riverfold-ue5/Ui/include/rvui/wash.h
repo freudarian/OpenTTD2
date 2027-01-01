@@ -64,4 +64,10 @@ const std::vector<rv::MapKey> &KeysOf(Wash wash);
 /** The same as a part of a window. Without rows for Wash::None. */
 Part LegendOf(const rv::World &world, Wash wash);
 
+/** For who is colour-blind (Taste::clear): a colour of a legend as one that can still be told apart, with a pattern over it. The same for the map, the land and their legends, so that they always look alike.
+ * Other colours, such as those of companies, stay. See Docs/windows.md, "For who is colour-blind".
+ * @param argb The usual colour. What stands above its lowest 24 bits stays.
+ * @param x, y Which point of the picture, square of the land or piece of the line: the pattern comes again after 24. */
+uint32_t ClearAt(uint32_t argb, int x, int y);
+
 } // namespace rvui

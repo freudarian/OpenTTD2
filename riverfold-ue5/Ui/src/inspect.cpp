@@ -594,7 +594,7 @@ bool OfIndustry(Making &m)
 	if (i.warned >= 0) m.now.Text("Months since the warning that it closes", std::to_string(i.warned), Tone::Bad);
 	m.now.Whole("Months without supplies", i.unused); m.now.Whole("Buildings", int64_t(i.site->parts.size())); m.now.Whole("Number for chance", i.site->seed);
 	if (i.trees_full) m.now.Text("Trees", std::to_string(i.trees) + " of " + std::to_string(i.trees_full));
-	if (!i.change.empty()) { m.now.Text("Last change", i.change); m.now.Day("On", i.change_day); }
+	if (!i.change.empty()) { m.now.Text("Last change", i.change); m.now.Day("Changed on", i.change_day); }
 	List stock("Cargo");
 	const bool stocks = e.settings[Setting::RealStocks];
 	auto put = [&](Cargo c, const std::string &text) { stock.Put(NameOf(c).c_str(), Say(text)); stock.part.rows.back().cells[0].icon = IconOf(c); };

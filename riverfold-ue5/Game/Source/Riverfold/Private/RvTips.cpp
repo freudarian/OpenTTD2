@@ -243,7 +243,7 @@ void ARvHud::DrawFloats(const ARvPlayer& P, float S)
 		/* A small bar below it, so that it can be seen without reading. */
 		const float Long = Wide - 12 * S, Top = Box.Max.Y - 6 * S;
 		DrawRect(FLinearColor(1, 1, 1, 0.22f), Box.Min.X + 6 * S, Top, Long, 3 * S);
-		DrawRect(Is.unloads ? FLinearColor(1, 0.68f, 0.25f) : TipGood, Box.Min.X + 6 * S, Top, Long * Is.percent / 100, 3 * S);
+		DrawRect(Is.unloads ? FLinearColor(1, 0.68f, 0.25f) : GRvTaste.clear ? FLinearColor(0.35f, 0.7f, 1) : TipGood, Box.Min.X + 6 * S, Top, Long * Is.percent / 100, 3 * S);
 	}
 	for (const ARvPlayer::FFloat& Each : P.Floats)
 	{

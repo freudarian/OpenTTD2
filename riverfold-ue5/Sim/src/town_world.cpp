@@ -390,6 +390,7 @@ Result World::Run(uint8_t, const AskTown &c)
 	const uint8_t me = this->payer;
 	if (!this->economy->companies.contains(me)) return No("This company does not exist.");
 	const int strict = this->economy->settings[Setting::Councils];
+	if (const std::string no = Forbidden(this->economy->settings, c.favour); !no.empty()) return No(no);
 	if (auto until = t.refused_until.find(me); until != t.refused_until.end() && until->second > day) return No("The council of " + t.name + " has not forgotten your bribe.");
 	if (strict > 0 && t.OpinionOf(me) < spec.opinion) return No("The council of " + t.name + " doesn't agree to " + spec.name + ", because your name is only " + OpinionWord(t.OpinionOf(me)) + ". Give the town good service, or plant trees near it.");
 	if (c.favour == Favour::Statue && std::find(t.statues.begin(), t.statues.end(), me) != t.statues.end()) return No("Your statue stands here already.");

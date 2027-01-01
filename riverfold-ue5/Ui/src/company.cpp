@@ -117,6 +117,7 @@ static void Other(const World &w, const Ask &ask, const Company &c, Sheet &s)
 	gift.step = STEP; gift.least = STEP; gift.most = std::max(STEP, most / STEP * STEP); gift.number = std::clamp<int64_t>(most / 10 / STEP * STEP, gift.least, gift.most);
 	Button give = Press(42, "Money", "Give money", "Give money to " + c.name + ", at most what is not borrowed", gift, [ask, id, name = c.name](const Given &g) { return Send(ask, {By(ask, EconomyCommand{GiveMoney{id, g.number}})}, name + " has your " + Cash(g.number) + "."); });
 	give.badge = "Arrow";
+	Grey(give, e.settings[Setting::Gifts] ? "" : "In this game companies cannot give each other money.");
 	deal.buttons.push_back(Grey(give, most >= STEP ? "" : "You have no money of your own to give: the rest is borrowed."));
 
 	const int64_t price = w.PriceOf(id), all = price + std::max<int64_t>(-c.cash, 0);

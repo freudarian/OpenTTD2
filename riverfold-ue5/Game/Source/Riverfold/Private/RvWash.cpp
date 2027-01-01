@@ -21,7 +21,7 @@ void ARvWorld::UpdateWash(float Delta)
 	const FVector2D At = WashWish;
 	const double Half = rvui::WashHalf(WashFar);
 	/* Slopes and heights only change when somebody builds or digs. The others a little all the time. */
-	const bool bOld = WashIs != Wants || WashHalf != Half || FVector2D::Distance(At, WashAt) > Half * 0.3 || (WashChanges != Changes && WashAge > 0.5) || (!rvui::OnlyLand(Wants) && WashAge > (Wants == rvui::Wash::Traffic ? 2.0 : Wants == rvui::Wash::Profit ? 20.0 : 6.0));
+	const bool bOld = WashIs != Wants || bWashClear != GRvTaste.clear || WashHalf != Half || FVector2D::Distance(At, WashAt) > Half * 0.3 || (WashChanges != Changes && WashAge > 0.5) || (!rvui::OnlyLand(Wants) && WashAge > (Wants == rvui::Wash::Traffic ? 2.0 : Wants == rvui::Wash::Profit ? 20.0 : 6.0));
 	if (!bOld) return;
 	TSharedPtr<rvui::Washed> Seen = MakeShared<rvui::Washed>();
 	const rv::Vec2 Middle{At.X, At.Y};
@@ -32,13 +32,13 @@ void ARvWorld::UpdateWash(float Delta)
 		});
 	}, false)) return;
 	bWashing = true;
-	WashIs = Wants; WashHalf = Half; WashAt = At; WashAge = 0; WashChanges = Changes;
-	UE::Tasks::Launch(TEXT("RvWash"), [Shared = Shared, Out = Washings, Seen, Wants, Middle, Half, Trees = Moment->Trees] {
+	WashIs = Wants; WashHalf = Half; WashAt = At; WashAge = 0; WashChanges = Changes; bWashClear = GRvTaste.clear;
+	UE::Tasks::Launch(TEXT("RvWash"), [Shared = Shared, Out = Washings, Seen, Wants, Middle, Half, bClear = bWashClear, Trees = Moment->Trees] {
 		TSharedPtr<FRvPreview> Look;
 		if (const FRvReading May(*Shared); May)
 		{
 			if (rvui::OnlyLand(Wants)) *Seen = rvui::WashGround(Shared->World->land, Wants, Middle, Half, Trees.get());
-			Look = MakeWash(*Seen, Shared->World->land);
+			Look = MakeWash(*Seen, Shared->World->land, bClear);
 		}
 		Out->Enqueue(MoveTemp(Look));
 	}, UE::Tasks::ETaskPriority::Normal);

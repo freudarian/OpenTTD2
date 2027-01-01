@@ -1,5 +1,6 @@
 // Riverfold: groups of vehicles, and the rules for renewal and replacement.
 #include "garage.h"
+#include "firm.h"
 #include "rv/tuning.h"
 #include "rv/safe.h"
 #include <algorithm>
@@ -111,7 +112,7 @@ Sheet MakeGroups(const World &w, const Ask &given)
 			Input c;
 			c.need = Need::Pick; c.question = "Colour of the group";
 			c.options.push_back({-1, "", "None", true, "", g->colour < 0});
-			for (int k = 0; k < COLOURS; k++) c.options.push_back({k, "", "Colour " + std::to_string(k + 1), true, "", g->colour == k, k});
+			for (int k = 0; k < COLOURS; k++) c.options.push_back({k, "", PaintName(k), true, "", g->colour == k, k});
 			r.buttons.push_back(Press(2, "Colours", "", "A colour for its vehicles, and to find it in lists", c, [ask, kind, id](const Given &v) { return Send(ask, {Tell(ask, kind, ChangeGroup{id, "", false, int32_t(v.number)})}); }));
 			r.buttons.push_back(NewGroup(ask, 3, id, g->name));
 			Input to;

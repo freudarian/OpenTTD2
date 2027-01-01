@@ -37,8 +37,10 @@ static void TestTexts()
 	l.Read("language nl\nlikes thousands = 1\nlikes sign = €\nen {1} km/h\nto {1} km/u\nen {1} Mar {2}\nto {1} mrt {2}\nen {1} to {2}\nto {1} tot {2}\nen {1} tonnes\nto {1} ton\nen {1} tons\nto {1} ton\nen {1}, top speed {2} km/h\nto {1}, topsnelheid {2} km/u\nen Costs $ {1}\nto Kost $ {1}\nen {1} trains\nto {1} treinen\none {1} trein\n", wrong);
 	auto says = [&](const Style &s, const char *from, const char *to) { Finish(l, s); const std::string now = l.Say(from); if (now != to) { good = false; std::printf("     \"%s\": \"%s\", not \"%s\"\n", from, now.c_str(), to); } };
 	const Style theirs = StyleOf(&l);
-	good = wrong.empty() && theirs == In(Style::Units::Metric, Style::Days::DayMonth, Style::Groups::Dot, "€") && StyleOf(nullptr) == Style{};
-	says(theirs, "Costs $ 1,250", "Kost € 1.250"); says(theirs, "1,250 trains", "1.250 treinen"); says(theirs, "1 trains", "1 trein"); says(theirs, "Heron, top speed 12.5 km/h", "Heron, topsnelheid 12,5 km/u"); says(theirs, "3 Mar 1925", "3 mrt 1925"); says(theirs, "2.5 to 20 tonnes", "2,5 tot 20 ton");
+	Style euros = In(Style::Units::Metric, Style::Days::DayMonth, Style::Groups::Dot, "€");
+	euros.rate = 90; // With the sign of a real money comes what it is worth.
+	good = wrong.empty() && theirs == euros && StyleOf(nullptr) == Style{};
+	says(theirs, "Costs $ 1,250", "Kost €\u00A01.125"); says(theirs, "1,250 trains", "1.250 treinen"); says(theirs, "1 trains", "1 trein"); says(theirs, "Heron, top speed 12.5 km/h", "Heron, topsnelheid 12,5 km/u"); says(theirs, "3 Mar 1925", "3 mrt 1925"); says(theirs, "2.5 to 20 tonnes", "2,5 tot 20 ton");
 	says(Style{}, "Costs $ 1,250", "Kost $ 1,250"); says(dutch, "3 Mar 1925", "03-03-1925"); says(american, "3 Mar 1925", "mrt 3, 1925"); says(american, "Heron, top speed 120 km/h", "Heron, topsnelheid 75 mph"); says(american, "10 to 20 tonnes", "11 tot 22 ton");
 	Check(good, "the same in another language");
 
@@ -64,7 +66,21 @@ static void TestTexts()
 	Dress(dutch, m);
 	Given g; g.number = 777;
 	m.Do(g);
-	Check(TextOf(m.input, 125000) == "€ 1.250" && got == 777 && TextOf(in, 125000) == "$ 1,250", "money: only the sign");
+	Check(TextOf(m.input, 125000) == "€ 1.250" && got == 777 && TextOf(in, 125000) == "$ 1,250", "a sign of one's own: the same amount");
+	/* Another money: also other amounts, and the rules get dollars. The space behind the sign can't break, and shows that a text is done. */
+	Style euro = dutch, pound = In(Style::Units::Metric, Style::Days::DayMonth, Style::Groups::Comma, "£"), yen = pound, crown = pound, australian = pound;
+	euro.rate = 90; pound.rate = 75; yen.sign = "¥"; yen.rate = 15000; crown.sign = "kr"; crown.behind = true; crown.rate = 1000; australian.sign = "$"; australian.rate = 150;
+	is(euro, "It costs $ 1,250 now", "It costs €\u00A01.125 now"); is(euro, "$ 5", "€\u00A04,50"); is(euro, "$ 10", "€\u00A09"); is(euro, "- $ 0", "- €\u00A00"); is(euro, "$ 1.5 m", "€\u00A01,35 m");
+	is(pound, "$ 12 k", "£\u00A09 k"); is(pound, "$ 999", "£\u00A0749"); is(pound, "$ 1", "£\u00A00.75"); is(pound, "$ 3.2 m", "£\u00A02.4 m");
+	is(yen, "$ 900", "¥\u00A0135,000"); is(crown, "$ 1,250,000", "12,500,000\u00A0kr"); is(australian, "$ 100", "$\u00A0150"); is(yen, "$ 99,999,999,999", "¥\u00A014,999,999,999,850");
+	Check(good, "amounts in another money, and never twice");
+	for (const Style &s : {euro, pound, yen, crown, australian}) {
+		in.step = 10000;
+		Button field = Press(1, "Money", "", "Money", in, [&](const Given &given) { got = given.number; return Act{}; });
+		Dress(s, field);
+		Check(field.input.number == 1250ll * s.rate && field.input.step == 100ll * s.rate && TextOf(field.input, field.input.number) == Written(s, "$ 1,250") && Written(s, TextOf(field.input, field.input.number)) == TextOf(field.input, field.input.number), "a field in " + s.sign + ": " + TextOf(field.input, field.input.number));
+		for (const auto &[types, gets] : {std::pair<int64_t, int64_t>{field.input.number, 125000}, {field.input.most, 100000000}, {100ll * s.rate, 10000}, {int64_t(1) << 60, 100000000}}) { Given money; money.number = types; field.Do(money); Check(got == gets, "the rules get dollars", double(got)); }
+	}
 }
 
 /** Every window in feet, and in the style of others: no metric unit is left, and it still works. */
@@ -163,7 +179,7 @@ static void TestSettings()
 		const Sheet s = Make(shelf, a);
 		if (const std::string bad = Wrong(s, a); !bad.empty()) { good = false; std::printf("     %s\n", bad.c_str()); break; }
 		std::vector<const Button *> all;
-		for (const Part &p : s.parts) for (const Button &b : p.buttons) if (((b.id >= 60 && b.id < 90) || (b.id > 91 && b.id < 98)) && b.enabled) all.push_back(&b);
+		for (const Part &p : s.parts) for (const Button &b : p.buttons) if (((b.id >= 60 && b.id < 90) || (b.id > 91 && b.id < 99)) && b.enabled) all.push_back(&b);
 		const Button &b = *all[random(all.size())];
 		Given g;
 		if (b.input.need == Need::Pick) g.number = b.input.options[random(b.input.options.size())].value;
@@ -176,7 +192,7 @@ static void TestSettings()
 		ReadLikes(back, TextOfLikes(*taste));
 		if (!(back == *taste)) { same = false; std::printf("     %s\n", TextOfLikes(*taste).c_str()); }
 	}
-	Check(good && used.size() == 36, "every button of the page, by chance", double(used.size()));
+	Check(good && used.size() == 37, "every button of the page, by chance", double(used.size()));
 	Check(same, "kept as text and read again");
 	/* Every choice in all pages of the settings stays, except those that the game keeps in its own way: volumes, whose music, and keys. */
 	bool all_stay = true;
@@ -210,10 +226,20 @@ static void TestSettings()
 		all_stay = back == *taste;
 		if (!all_stay) std::printf("     %s: %s\n", b.text.c_str(), TextOfLikes(*taste).c_str());
 		if (taste->dark) turned.insert("dark");
+		if (taste->clear) turned.insert("clear");
 		if (taste->size != 100) turned.insert("size");
 		if (!taste->own.empty()) turned.insert("songs");
 	}
-	Check(all_stay && turned.size() == 3, "every choice of all pages stays after a restart", double(turned.size()));
+	Check(all_stay && turned.size() == 4, "every choice of all pages stays after a restart", double(turned.size()));
+	/* Each money of the list with its own rate, also in the file of an older version, which had no rate. */
+	{
+		Taste old, own;
+		ReadLikes(old, "sign = €\n"); ReadLikes(own, "sign = €\nrate = 92\n");
+		Taste again;
+		ReadLikes(again, TextOfLikes(own));
+		Check(old.style.rate == 90 && own.style.rate == 92 && again.style == own.style && TextOfLikes(old).find("rate") == std::string::npos, "a rate belongs to the money", double(old.style.rate));
+		ReadLikes(own, "sign = £\nrate = 0\n"); Check(own.style.rate == 75, "and nonsense is left out", own.style.rate);
+	}
 	/* What is seen through, and the names over the land: chosen in the window of the camera. */
 	Taste seen, seen_back;
 	seen.near_mouse = false; seen.see[size_t(Thing::Houses)] = See::Glass; seen.see[size_t(Thing::Wires)] = See::Hidden; seen.tags[size_t(Tag::Money)] = false;

@@ -41,11 +41,11 @@ static const std::vector<Form> &Forms()
 		{Setting::StartLoan, T::Money, Shown::Thousands, 250}, {Setting::MostLoan, T::Money, Shown::Thousands, 250}, {Setting::Interest, T::Money, Shown::Hundredths, 25},
 		{Setting::BuildingCosts, T::Money, Shown::Percent, 10}, {Setting::RunningCosts, T::Money, Shown::Percent, 10},
 		{Setting::Inflation, T::Money, Shown::Switch}, {Setting::Recessions, T::Money, Shown::Switch}, {Setting::NetworkCosts, T::Money, Shown::Switch},
-		{Setting::Subsidies, T::Money, Shown::Switch}, {Setting::SubsidyFactor, T::Money, Shown::Percent, 50}, {Setting::SubsidyYears, T::Money, Shown::Count}, {Setting::BuyHealthy, T::Money, Shown::Switch}, {Setting::FirstShare, T::Money, Shown::Percent, 5},
+		{Setting::Subsidies, T::Money, Shown::Switch}, {Setting::SubsidyFactor, T::Money, Shown::Percent, 50}, {Setting::SubsidyYears, T::Money, Shown::Count}, {Setting::BuyHealthy, T::Money, Shown::Switch}, {Setting::Gifts, T::Money, Shown::Switch}, {Setting::FirstShare, T::Money, Shown::Percent, 5},
 		{Setting::Industries, T::Land, Shown::Percent, 10}, {Setting::Production, T::Land, Shown::Words, 1, {"Frozen", "Gradual", "Lively"}}, {Setting::Founding, T::Land, Shown::Words, 1, {"No", "Choose a place", "Search for mines", "Both"}},
 		{Setting::RealStocks, T::Land, Shown::Switch},
 		{Setting::Disasters, T::Land, Shown::Switch}, {Setting::Flooding, T::Land, Shown::Switch},
-		{Setting::Councils, T::Towns, Shown::Words, 1, {"Friendly", "Normal", "Strict"}}, {Setting::AirportRule, T::Towns, Shown::Words, 1, {"No limit", "By noise", "A number"}}, {Setting::AirportsPerTown, T::Towns, Shown::Count},
+		{Setting::Councils, T::Towns, Shown::Words, 1, {"Friendly", "Normal", "Strict"}}, {Setting::Bribes, T::Towns, Shown::Switch}, {Setting::TownRights, T::Towns, Shown::Switch}, {Setting::AirportRule, T::Towns, Shown::Words, 1, {"No limit", "By noise", "A number"}}, {Setting::AirportsPerTown, T::Towns, Shown::Count},
 		{Setting::LevelCrossings, T::Roads, Shown::Switch}, {Setting::StopsForAll, T::Roads, Shown::Switch}, {Setting::Walking, T::Roads, Shown::Words, 1, {"Straight ahead", "Not over water", "Not over tracks"}}, {Setting::SharedLoading, T::Roads, Shown::Switch}, {Setting::MostRoadVehicles, T::Roads, Shown::Count, 50},
 		{Setting::Breakdowns, T::Trains, Shown::Words, 1, {"None", "Few", "Many"}}, {Setting::TrainLength, T::Trains, Shown::Metres, 20}, {Setting::TrainWeight, T::Trains, Shown::Percent, 5}, {Setting::TrainHills, T::Trains, Shown::Percent, 10}, {Setting::SlowWagons, T::Trains, Shown::Switch}, {Setting::MostTrains, T::Trains, Shown::Count, 50},
 		{Setting::AirPace, T::Others, Shown::Count}, {Setting::AirAccidents, T::Others, Shown::Words, 1, {"Never", "Rare", "As the risk is"}}, {Setting::AirRange, T::Others, Shown::Switch}, {Setting::MostAircraft, T::Others, Shown::Count, 50}, {Setting::MostShips, T::Others, Shown::Count, 50},
@@ -205,10 +205,10 @@ static std::vector<Part> Likes(const Ask &ask, bool songs)
 	skip.next_song = true;
 	const std::vector<Song> &all = Songs();
 	const bool plays = now.song >= 0 && size_t(now.song) < all.size();
-	music.buttons.push_back(Press(33, "Play", "Player", "A small window with the buttons for the music", Go(Open(ask, Window::Music))));
+	music.buttons.push_back(Press(33, "Play", "Music player", "A small window with the buttons for the music", Go(Open(ask, Window::Music))));
 	music.buttons.push_back(Grey(Press(32, "NextSong", "Next song", plays ? "Now: " + all[size_t(now.song)].Name() + ", by " + all[size_t(now.song)].Artist() : "Play another song", skip), silent));
 
-	static const char *const NAMES[] = {"Vehicles", "Places", "Weather", "Events", "Building"}, *const ICONS[] = {"Train", "Industries", "Rain", "News", "Track"};
+	static const char *const NAMES[] = {"Vehicles", "Surroundings", "Weather", "Events", "Building"}, *const ICONS[] = {"Train", "Industries", "Rain", "News", "Track"};
 	static const char *const TIPS[] = {"Volume of engines, wheels and horns", "Volume of industries, towns and nature", "Volume of rain, wind and thunder", "Volume of arrivals, money and warnings", "Volume of building and clicks"};
 	static_assert(std::size(NAMES) == size_t(SoundGroup::COUNT));
 	for (size_t i = 0; i < std::size(NAMES); i++) sounds.buttons.push_back(loud(40 + int32_t(i), ICONS[i], NAMES[i], TIPS[i], now.loud[i], [i](Taste &t, int32_t v) { t.loud[i] = v; }));
@@ -220,6 +220,11 @@ static std::vector<Part> Likes(const Ask &ask, bool songs)
 		b.pressed = now.dark == dark;
 		look.buttons.push_back(b);
 	}
+	Taste clearer = now;
+	clearer.clear = !now.clear;
+	Button clear = Press(99, "Colours", "Colour-blind mode", "For colour-blind players: the map, the land and their legends get colours that are easy to tell apart, each with its own pattern", like(clearer));
+	clear.pressed = now.clear;
+	look.buttons.push_back(clear);
 	Input sizes;
 	sizes.need = Need::Pick; sizes.question = "How large must windows and their texts be?";
 	for (const int32_t size : Taste::SIZES) {

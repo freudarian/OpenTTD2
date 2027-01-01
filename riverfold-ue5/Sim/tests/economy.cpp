@@ -379,7 +379,7 @@ static void TestPlaces()
 	/* Find a good place, without the money for it. */
 	SitePlan plan;
 	for (int n = 0; n < 4000 && !plan.ok; n++) { Vec2 p{-6000.0 + n * 37 % 12000, -6000.0 + n * 91 % 12000}; plan = e.Plan(Works::CoalMine, int32_t(p.x) * 1000, int32_t(p.y) * 1000, t.Here()); }
-	refuse("without enough money", Works::CoalMine, plan.site.Middle(), "This costs 26,000,000");
+	refuse("without enough money", Works::CoalMine, plan.site.Middle(), "This costs $ 26,000,000");
 	e.companies.at(me).Post(Row::Other, 50 * 100000000ll);
 	int64_t cash = e.companies.at(me).cash;
 	Answer a = e.Do(me, FoundIndustry{Works::CoalMine, plan.site.x, plan.site.y}, t);
@@ -618,6 +618,9 @@ static void TestCompany()
 		/* Many gifts of a month are one line in the news. */
 		Economy rich = e;
 		rich.companies.at(me).cash = rich.companies.at(me).loan + 100000000;
+		rich.settings[Setting::Gifts] = 0;
+		Check(!rich.Do(me, GiveMoney{two, 100}, t).ok, "no gifts when the host forbids them");
+		rich.settings[Setting::Gifts] = 1;
 		const size_t had = rich.news.size();
 		for (int i = 1; i <= 500; i++) rich.Do(me, GiveMoney{two, 100 * i}, t);
 		Check(rich.news.size() == had + 1 && rich.news.back().number == 125250 && rich.news.back().text.find("125,250") != std::string::npos, rich.news.back().text, double(rich.news.size()) - double(had));
@@ -891,7 +894,7 @@ static void TestWild()
 /** The same on every computer, see TestSame in test.cpp. */
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x84e2656184bcfe62;
+	constexpr uint64_t EXPECTED = 0xbd40704ceb81a2cd;
 	Chaos c(12);
 	for (int i = 0; i < 8 * YEAR; i++) c.Tick();
 	std::printf("digest: 0x%016llx\n", static_cast<unsigned long long>(c.e.Digest()));

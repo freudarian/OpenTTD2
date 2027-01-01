@@ -47,7 +47,8 @@ Sheet MakeRivals(const World &w, const Ask &ask)
 		row.key = id;
 		Cell who = Named(c);
 		who.face = PortraitOf(c);
-		row.cells = {who, Say(known ? NameOf(r->second.nature) : "", Tone::Dim), Say(known ? PlanOf(w, r->second) : ""), Number(known ? double(r->second.lines.size()) : 0, Measure::Count)};
+		const std::string plan = c.by_hand ? "A player plays it, and the computer waits" : known ? PlanOf(w, r->second) : "";
+		row.cells = {who, Say(known ? NameOf(r->second.nature) : "", Tone::Dim), Say(plan), Number(known ? double(r->second.lines.size()) : 0, Measure::Count)};
 		row.act = Go(Open(ask, Window::Company, id));
 		Input sure;
 		sure.need = Need::Sure; sure.question = "Close " + c.name + "? All that it has disappears.";
@@ -103,6 +104,12 @@ Sheet MakeCreative(const World &w, const Ask &ask)
 	cash.badge = "Plus";
 	Grey(cash, guest);
 	tools.buttons.push_back(Grey(cash, me ? "" : "You have no company."));
+	Input play_as;
+	play_as.need = Need::Pick; play_as.question = "Which company do you want to play? Yours goes on by itself, and you can come back.";
+	for (auto &[id, c] : e.companies) { Option o{int64_t(id), "", c.name}; o.now = id == ask.company; play_as.options.push_back(o); }
+	Button other = Press(8, "Companies", "Play as", "Go on as another company. The computer waits while you have one of its companies", play_as, [play, mine = ask.company](const Given &g) { return g.number == mine ? Act{} : play(What::Play, uint32_t(g.number), 1); });
+	Grey(other, guest);
+	tools.buttons.push_back(Grey(other, e.companies.size() > (me ? 1u : 0u) ? "" : "There is no other company."));
 	Input year;
 	year.need = Need::Number; year.question = "Which year"; year.least = 1800; year.most = 3000; year.number = std::clamp(e.Today().year, 1800, 3000);
 	Button calendar = Press(3, "Calendar", std::to_string(e.Today().year), "Go to 1 January of another year", year, [play](const Given &g) { return play(What::Year, 0, g.number); });

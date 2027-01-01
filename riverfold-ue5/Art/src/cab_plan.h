@@ -5,7 +5,7 @@
 namespace rv::art {
 
 /** What a needle or a part shows. */
-enum class Shows : uint8_t { Speed, Load, Power, Turn, Hour, Minute, Rest };
+enum class Shows : uint8_t { Speed, Load, Power, Turn, Hour, Minute, Bank, Rest };
 
 /**
  * A cab as it was drawn for one vehicle, in its axes. Left and right are as on the screen: y is to the left. The engine counts y to the right,

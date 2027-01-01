@@ -64,7 +64,7 @@ const CabPlan &PlanOf(Cab cab)
 		}
 		{
 			CabPlan &p = at(Cab::Cockpit); p.deep = 2.5; p.origin = {10.065, 0, 3.603}; p.half = .84; p.high = .74; p.eye = {8.74, .44, 4.08}; p.down = .17;
-			for (double k : {1.0, -1.0}) for (int i = 0; i < 6; i++) if (i != 1) p.dials.push_back({DeskAt({9.60 - (i / 3) * .014, k * .46 - (i % 3 - 1) * .185, 3.675 - i / 3 * .17}, .06), .072, i == 0 ? Shows::Speed : i == 5 ? Shows::Load : Shows::Rest, .2 + .13 * i});
+			for (double k : {1.0, -1.0}) for (int i = 0; i < 6; i++) p.dials.push_back({DeskAt({9.60 - (i / 3) * .014, k * .46 - (i % 3 - 1) * .185, 3.675 - i / 3 * .17}, .06), .072, i == 0 ? Shows::Speed : i == 1 ? Shows::Bank : i == 5 ? Shows::Load : Shows::Rest, .2 + .13 * i});
 			clock(p, DeskAt({9.60, .065, 3.66}, .06), .05);
 			for (double k : {1.0, -1.0}) p.parts.push_back({piece::CAB_YOKE, DeskAt({9.20, k * .46, 3.45}, .1), Shows::Turn, -.8, .8});
 			for (double k : {1.0, -1.0}) wiper(p, Lean({10.15, 0, 3.40}, .42), k * .08, .19, .68, k * 1.5, k * .15);
@@ -92,7 +92,7 @@ const std::vector<Hooded> &AllHooded()
 		const auto add = [&](Seat seat) {
 			/* The body of one long engine does not stand at its middle. */
 			seat.at.x -= parts[0].frame.o.x; seat.eye.x -= parts[0].frame.o.x;
-			if (seat.cab != Cab::None) v.push_back({parts[0].piece, seat});
+			if (seat.cab != Cab::None && std::none_of(v.begin(), v.end(), [&](const Hooded &h) { return h.body == parts[0].piece; })) v.push_back({parts[0].piece, seat});
 			parts.clear();
 		};
 		for (int i = 0; i < static_cast<int>(Road::End); i++) { RoadArt a; a.road = static_cast<Road>(i); std::vector<V3> h; for (double d : HoldsOf(a.road)) h.push_back({-d, 0, 0}); PoseRoad(a, h, 0, parts); add(SeatOf(a.road)); }
@@ -116,6 +116,7 @@ Seat Fit(Cab cab, double x, double z, double half, double high, bool both = fals
 	return s;
 }
 Seat Aside(Seat s, double y) { s.eye.y = -y; return s; } ///< Leaning out a little, to look past a wide boiler.
+Seat Beside(Seat s, double y) { s.at.y += y; s.eye.y += y; return s; } ///< A cab beside the bonnet.
 Frame Turned(Frame f) { f.x = -f.x; f.y = -f.y; return f; }
 Seat Bare(V3 eye, bool both = false) { Seat s; s.eye = eye; s.both = both; return s; }
 
@@ -151,7 +152,21 @@ Seat SeatOf(Road road)
 		case Road::CottonReel: return Fit(Cab::Toy, -.45, 1.84, .86, .70, true);
 		case Road::Drum: return Fit(Cab::Toy, -.10, 1.88, 1.0, .65);
 		case Road::Domino: return Fit(Cab::Toy, -.05, 1.76, 1.10, .80);
-		default: return Bare({.1, 0, 2.2});
+		case Road::StagBeetle: return Beside(Fit(Cab::Round, -.46, 1.46, .52, .74), .64);
+		case Road::Grasshopper: return Fit(Cab::Modern, -.15, 1.45, 1.22, 1.25);
+		case Road::Glowworm: case Road::Silkworm: return Fit(Cab::Modern, -.05, 1.03, 1.20, 1.20);
+		case Road::Chiffchaff: return Fit(Cab::Modern, -1.0, 1.42, .95, .78);
+		case Road::Redstart: return Fit(Cab::Modern, -.12, 1.18, .90, .84);
+		case Road::Pony: return Fit(Cab::Round, -.03, 1.40, .98, .62);
+		case Road::Yak: return Fit(Cab::Modern, -.03, 1.63, 1.17, .86);
+		case Road::MuskOx: return Fit(Cab::Modern, -.05, 1.77, 1.18, .98);
+		case Road::Ibex: return Fit(Cab::Modern, -.10, 1.66, 1.20, 1.10);
+		case Road::Larch: return Fit(Cab::Desk, -.12, 1.30, 1.14, 1.05, true);
+		case Road::Rowan: return Fit(Cab::Desk, -.10, 1.15, 1.16, 1.10, true);
+		case Road::Willow: return Fit(Cab::Desk, -.06, 1.20, 1.15, 1.05, true);
+		case Road::Ginkgo: return Bare({.3, 0, 1.9}, true);
+		/* Nobody drives the Ant, the Butterfly, the Robin and the Reindeer. */
+		default: return Bare({.3, 0, 1.9});
 	}
 }
 
@@ -186,6 +201,12 @@ Seat SeatOf(Car car)
 		case Car::TickTock: return Fit(Cab::Toy, 6.40, 2.22, .95, .68);
 		case Car::Nutcracker: return Fit(Cab::Toy, 7.40, 2.22, 1.10, .66);
 		case Car::Zipper: return Fit(Cab::Toy, 8.15, 2.15, 1.10, .80, true);
+		case Car::Primrose: return Fit(Cab::Desk, 9.40, 2.26, 1.20, .75);
+		case Car::Foxglove: return Fit(Cab::Desk, 8.93, 2.22, 1.20, .85, true);
+		case Car::Gentian: return nose(4.1, 2.75, false);
+		case Car::Edelweiss: return Fit(Cab::Desk, 9.47, 2.37, 1.20, .90, true);
+		case Car::Clover: return Fit(Cab::Desk, 9.25, 2.14, 1.20, .85);
+		case Car::Aspen: return Fit(Cab::Desk, 9.28, 2.24, 1.20, .88, true);
 		default: return Bare({end + .1, 0, 2.5}, true);
 	}
 }
@@ -210,6 +231,17 @@ Seat SeatOf(Boat boat)
 		case Boat::Bathtub: return Fit(Cab::Toy, -15.5, 3.75, 1.3, .8);
 		case Boat::ToyCrate: return Fit(Cab::Bridge, -28.2, 15.3, 4.0, 1.1);
 		case Boat::Bottle: return Fit(Cab::Bridge, -13.3, 9.95, 2.4, .95);
+		case Boat::Porpoise: return Fit(Cab::Bridge, -19.0, 11.28, 3.3, .95);
+		case Boat::Pilchard: return Fit(Cab::Bridge, -16.4, 10.91, 3.3, .95);
+		case Boat::Swordfish: return Fit(Cab::Bridge, -65.65, 27.2, 6.4, 1.1);
+		case Boat::Manatee: return Fit(Cab::Wheelhouse, -18.85, 3.80, 1.65, .72);
+		case Boat::FinWhale: return Fit(Cab::Bridge, -39.45, 21.2, 5.0, 1.1);
+		case Boat::Petrel: return Fit(Cab::Bridge, 5.40, 8.80, 2.5, .90);
+		case Boat::Kittiwake: return Fit(Cab::Bridge, 3.60, 11.2, 2.8, .95);
+		case Boat::FlyingFish: return Fit(Cab::Wheelhouse, 5.6, 1.75, 1.25, .75);
+		case Boat::Bowhead: return Fit(Cab::Bridge, -63.95, 22.1, 6.4, 1.1);
+		case Boat::Marlin: return Fit(Cab::Bridge, -27.45, 20.05, 4.6, 1.1);
+		case Boat::Beluga: return Bare({33.3, 0, 11.4}); // Nobody is on board. One looks from its mast.
 		default: return Bare({0, 0, 6});
 	}
 }
@@ -234,7 +266,30 @@ Seat SeatOf(Plane plane)
 		case Plane::PencilJet: return Fit(Cab::Toy, 14.0, 4.95, .9, .60);
 		case Plane::PiggyBank: return Fit(Cab::Toy, 12.85, 5.44, 1.0, .65);
 		case Plane::Whirligig: return Fit(Cab::Toy, 2.25, 1.64, 1.0, .62);
-		default: return Bare({0, 0, 4});
+		case Plane::Sparrow: return Aside(Fit(Cab::Brass, -1.28, 2.80, .50, .45), -.31); // Past the bags, below the wing.
+		case Plane::Starling: return Fit(Cab::Cockpit, 9.15, 2.82, .78, .62);
+		case Plane::Pelican: return Fit(Cab::Cockpit, 8.1, 5.12, .72, .52);
+		case Plane::Crane: return Fit(Cab::Cockpit, 13.4, 3.82, .95, .72);
+		case Plane::Lark: return Fit(Cab::Cockpit, 12.05, 3.62, .93, .70);
+		case Plane::Mayfly: return Fit(Cab::Cockpit, 7.6, 2.72, .85, .62);
+		case Plane::Jackdaw: return Fit(Cab::Cockpit, 6.05, 1.72, .56, .42);
+		case Plane::Plover: return Fit(Cab::Cockpit, 6.5, 2.08, .65, .50);
+		case Plane::Sandpiper: return Fit(Cab::Cockpit, 14.25, 4.30, 1.0, .76);
+		case Plane::Bustard: return Fit(Cab::Cockpit, 26.2, 6.70, 1.2, .90);
+		case Plane::Siskin: case Plane::Partridge: return Fit(Cab::Cockpit, 12.7, 2.80, .85, .64);
+		case Plane::Martlet: return Fit(Cab::Cockpit, 12.4, 2.60, .78, .60);
+		case Plane::Toucan: return Fit(Cab::Cockpit, 26.0, 6.15, 1.15, .86);
+		case Plane::Condor: case Plane::Marabou: return Fit(Cab::Cockpit, 30.1, 6.90, 1.2, .90);
+		case Plane::Hawkmoth: return Fit(Cab::Cockpit, 6.45, 1.90, .85, .80);
+		case Plane::Merlin: return Fit(Cab::Cockpit, 17.1, 3.60, .88, .68);
+		case Plane::Tern: return Fit(Cab::Cockpit, 25.5, 6.40, 1.2, .90);
+		case Plane::Nightingale: return Fit(Cab::Cockpit, 17.7, 4.55, 1.0, .76);
+		case Plane::Goldcrest: return Fit(Cab::Cockpit, 10.1, 2.48, .80, .62);
+		case Plane::Falcon: return Fit(Cab::Cockpit, 22.2, 5.55, .95, .66);
+		case Plane::Hummingbird: return Fit(Cab::Cockpit, 7.2, 2.18, .80, .64);
+		case Plane::Kingfisher: return Fit(Cab::Cockpit, 16.25, 3.50, .95, .74);
+		case Plane::SnowyOwl: return Fit(Cab::Cockpit, 19.6, 6.40, 1.1, .80);
+		default: return Bare({6.6, 0, 2.2}); // Nobody flies the Dove.
 	}
 }
 
@@ -277,6 +332,9 @@ void PoseCab(const Seat &seat, const CabArt &art, const Frame &body, std::vector
 		if (d.shows == Shows::Hour) {
 			place(piece::CAB_NEEDLE, d.at.Turned(-2 * Pi * std::fmod(art.hour, 12) / 12), d.r, ink, {1.5, .62, 1});
 			place(piece::CAB_NEEDLE, d.at.Turned(-2 * Pi * std::fmod(art.hour, 1)), d.r, ink);
+		} else if (d.shows == Shows::Bank) {
+			const double lean = std::asin(std::clamp(body.y.z, -1.0, 1.0)); // To the left: y is on the right of the screen in the engine.
+			for (double k : {1.0, -1.0}) place(piece::CAB_NEEDLE, d.at.Turned(k * Pi / 2 + lean), d.r * .95, Rgb(0xF3C65A));
 		} else if (d.shows != Shows::Rest) place(piece::CAB_NEEDLE, d.at.Turned(Pi * (.75 - 1.5 * value(d.shows, 0))), d.r, red);
 	}
 	for (const CabPlan::Part &q : p.parts) place(q.piece, q.at.Turned(q.from + (q.to - q.from) * value(q.shows, 0)), q.scale, art.company);
@@ -322,7 +380,7 @@ const Seat &SeatOfHood(int hood) { return AllHooded()[std::min<size_t>(hood - pi
 bool InCab(const Seat &seat, V3 p, double ahead)
 {
 	const CabPlan &c = PlanOf(seat.cab);
-	return p.x < seat.at.x + ahead && p.x > seat.at.x - c.deep * seat.stretch.x - .3 && std::abs(p.y) < (c.half + .25) * seat.stretch.y + .2;
+	return p.x < seat.at.x + ahead && p.x > seat.at.x - c.deep * seat.stretch.x - .3 && std::abs(p.y - seat.at.y) < (c.half + .25) * seat.stretch.y + .2;
 }
 
 void PoseRide(const Seat &seat, const CabArt &art, const Frame &body, std::vector<Placement> &parts)

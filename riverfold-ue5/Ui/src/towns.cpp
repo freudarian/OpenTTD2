@@ -143,7 +143,8 @@ static Part Council(const World &w, const Ask &ask, const TownData &t)
 		} else b = Press(40 + k, ICONS[k], NAMES[k], TIPS[k], act);
 		b.tip += ". " + Cash(price) + ".";
 		std::string no;
-		if (auto u = t.refused_until.find(me); u != t.refused_until.end() && u->second > day) no = "The council has not forgotten your bribe. It listens again after " + Date(w.Money()->clock.calendar + u->second - day) + ".";
+		if (const std::string never = Forbidden(w.Money()->settings, Favour(k)); !never.empty()) no = never;
+		else if (auto u = t.refused_until.find(me); u != t.refused_until.end() && u->second > day) no = "The council has not forgotten your bribe. It listens again after " + Date(w.Money()->clock.calendar + u->second - day) + ".";
 		else if (w.Money()->settings[Setting::Councils] > 0 && t.OpinionOf(me) < f.opinion) {
 			const std::string now = OpinionWord(t.OpinionOf(me)), least = OpinionWord(f.opinion);
 			no = (now == least ? "Your name is nearly good enough for this." : "For this your name must be at least " + least + ". It is " + now + ".") + " Good service and trees near the town help.";

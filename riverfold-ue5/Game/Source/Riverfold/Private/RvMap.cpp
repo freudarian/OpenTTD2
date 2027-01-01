@@ -12,6 +12,7 @@
 #include "rvart/icon.h"
 #include "rvart/panel.h"
 #include "rvui/map.h"
+#include "rvui/wash.h"
 
 namespace
 {
@@ -354,7 +355,12 @@ void ARvHud::DrawChart(ARvPlayer& P, float S)
 		DrawRect(MapPale, Rx + Rw - 2 * S, Ry - 5 * S, 2 * S, 7 * S);
 		WriteText(Long, MapPale, Rx + 5 * S, Ry - 20 * S, Font, 0.85f * S);
 	}
-	if (M.bOver && M.Hold == FRvMap::EHold::Nothing && !M.Hover.name.empty()) TipFor(RvSay(RvStyled(Words(M.Hover.name))) + (M.Hover.more.empty() ? FString() : TEXT("   ") + RvOwn(Words(M.Hover.more))));
+	if (M.bOver && M.Hold == FRvMap::EHold::Nothing)
+	{
+		FString Tip = RvSay(RvStyled(Words(M.Hover.name)));
+		for (const std::string& More : {M.Hover.more, M.Hover.means}) if (!More.empty()) Tip += (Tip.IsEmpty() ? TEXT("") : TEXT("   ")) + RvOwn(Words(More));
+		if (!Tip.IsEmpty()) TipFor(Tip);
+	}
 
 	/* A button of this window: its click goes to MapMouse, not to the buttons of the game. */
 	auto Press = [&](int32 Picture, const FString& Tip, float& X, float Y, bool bOn, bool bCan, FRvMap::EOwn Own, const rvui::Act* Act = nullptr) {
@@ -412,15 +418,20 @@ void ARvHud::DrawChart(ARvPlayer& P, float S)
 	M.List = FBox2D(FVector2D(Left, Y), FVector2D(Right, Limit));
 	int32 Number = 0;
 	auto Next = [&](float& At) { const int32 i = Number++ - M.Scroll; At = Y + i * Line; return i >= 0 && At + Line <= Limit; };
+	auto Patch = [&](uint32 Rgb, float X, float At) {
+		if (!GRvTaste.clear) { DrawRect(Shade(Rgb), X, At, 12 * S, 12 * S); return; }
+		for (int32 j = 0; j < 6; j++) for (int32 i = 0; i < 6; i++) DrawRect(Shade(rvui::ClearAt(Rgb, i, j)), X + i * 2 * S, At + j * 2 * S, 2 * S, 2 * S);
+	};
 	auto Mark = [&](const rvui::Cell& C, float& X, float At) {
 		const bool bSpot = C.rgb >= 0 || C.company || C.colour >= 0;
-		if (bSpot) { DrawRect(C.rgb >= 0 ? Shade(uint32(C.rgb)) : C.company ? RvPaintColour(C.company) : Chosen(C.colour), X, At + 4 * S, 12 * S, 12 * S); X += 18 * S; }
+		if (C.rgb >= 0) Patch(uint32(C.rgb), X, At + 4 * S); else if (bSpot) DrawRect(C.company ? RvPaintColour(C.company) : Chosen(C.colour), X, At + 4 * S, 12 * S, 12 * S);
+		if (bSpot) X += 18 * S;
 		if (const int32 Picture = IconNumber(C.icon); Picture >= 0) { Icon(Picture, X, At, 19 * S, C.tone == rvui::Tone::Dim ? 0.4f : 1); X += 23 * S; }
 	};
 	if (ForShips(P))
 	{
 		float At = 0;
-		for (const rv::MapKey& K : rv::KeysOfWater()) if (Next(At)) { DrawRect(Shade(K.rgb), Left, At + 4 * S, 12 * S, 12 * S); WriteText(Short(Said(K.name), Right - Left - 18 * S, 0.9f), MapInk, Left + 18 * S, At + 1 * S, Font, 0.9f * S); }
+		for (const rv::MapKey& K : rv::KeysOfWater()) if (Next(At)) { Patch(K.rgb, Left, At + 4 * S); WriteText(Short(Said(K.name), Right - Left - 18 * S, 0.9f), MapInk, Left + 18 * S, At + 1 * S, Font, 0.9f * S); }
 	}
 	for (size_t i = 1; i < Parts.size(); i++)
 	{

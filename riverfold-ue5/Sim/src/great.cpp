@@ -111,7 +111,7 @@ void World::MonthOfGreat(TownData &t)
 			if (g.need[1] == 0) g.kind[1] = NOTHING;
 			g.part = spec.price * size / 1000 / GREAT_PARTS;
 			this->Stand(b);
-			e.Tell(NewsKind::GreatWished, 1, 0, me, g.x, g.y, t.name + " plans a great " + spec.name + " and looks for a sponsor. The project costs " + MoneyText(e.Cost(g.part) * GREAT_PARTS) + ", in " + std::to_string(GREAT_PARTS) + " payments.", t.name);
+			e.Tell(NewsKind::GreatWished, 1, 0, me, g.x, g.y, t.name + " plans a great " + spec.name + " and looks for a sponsor. The project costs " + Dollars(e.Cost(g.part) * GREAT_PARTS) + ", in " + std::to_string(GREAT_PARTS) + " payments.", t.name);
 			return;
 		}
 		g.below = GREATS;
@@ -132,7 +132,7 @@ void World::MonthOfGreat(TownData &t)
 		uint8_t who = 0;
 		for (auto &[id, o] : t.opinion) {
 			auto c = e.companies.find(id);
-			if (o < LIKED || id == g.patron || c == e.companies.end() || !c->second.computer || (who && o <= t.OpinionOf(who))) continue;
+			if (o < LIKED || id == g.patron || c == e.companies.end() || !c->second.computer || c->second.by_hand || (who && o <= t.OpinionOf(who))) continue;
 			const auto &years = c->second.years;
 			const bool rich = c->second.cash - c->second.loan > most, earns = c->second.cash > part + MulDiv(300000000, e.costs_index, 1000000) && years.size() > 1 && years[years.size() - 2].Profit() * GREAT[g.which].days / 365 > most;
 			const auto busy = std::count_if(this->towns->list.begin(), this->towns->list.end(), [&](const auto &other) { return other.second.great.state == GreatWork::State::Building && other.second.great.patron == id; });

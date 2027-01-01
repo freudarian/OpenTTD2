@@ -83,6 +83,12 @@ Answer World::Play(const Sandbox &c)
 		}
 		case Sandbox::What::NoCrashes: this->story.no_crashes = c.value != 0; break;
 		case Sandbox::What::RemoveAll: this->story.remove_all = c.value != 0; break;
+		case Sandbox::What::Play: {
+			auto at = this->economy->companies.find(uint8_t(c.id));
+			if (c.id > 255 || at == this->economy->companies.end()) return no("This company does not exist.");
+			at->second.by_hand = at->second.computer && c.value != 0;
+			break;
+		}
 		default:
 			if (c.value < 0 || c.value >= int64_t(DisasterKind::COUNT)) return no("This does not exist.");
 			if (!this->Strike(DisasterKind(c.value))) return no("There is no place for this now.");

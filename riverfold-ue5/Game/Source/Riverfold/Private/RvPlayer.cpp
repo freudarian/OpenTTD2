@@ -161,6 +161,15 @@ void ARvPlayer::Play(float Delta)
 {
 	auto* PC = Cast<APlayerController>(GetController());
 	if (!PC) return;
+	if (!RvAgreed())
+	{
+		/* First the short text: no key does anything, and only its own buttons are there. */
+		MoveEyes(PC, Delta);
+		if (FVector2D At; PC->GetMousePosition(At.X, At.Y) && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton))
+			if (const FRvButton* Under = Buttons.FindByPredicate([&](const FRvButton& B) { return B.Box.IsInside(At); })) { const FRvButton Copy = *Under; Press(Copy); }
+		PlaceCamera(Delta);
+		return;
+	}
 	const bool bAway = MoveEyes(PC, Delta);       // The camera travels by itself, or takes a large picture: then keys and buttons do nothing else.
 	const bool bTyping = !bAway && TypeUi(PC); // A field takes all the keys, the mouse goes on.
 	auto Down = [&](const FKey& K) { return (!bTyping || K.IsMouseButton()) && PC->IsInputKeyDown(K); };
@@ -196,7 +205,7 @@ void ARvPlayer::Play(float Delta)
 	const bool bStart = World->Evening->Now.bMenu; // Its land is only a picture.
 	if (!bHidden && !bStart && UiOver < 0) for (int32 i = 1; i < RvTools; i++) // Not through a window that lies over them.
 	{
-		if (!bMouse || !BarButton(i, Screen).IsInside(Now)) continue;
+		if (!bMouse || IsDriving() || !BarButton(i, Screen).IsInside(Now)) continue;
 		bOverBar = true;
 		if (!Hit(EKeys::LeftMouseButton)) continue;
 		if (i == RvUndo) Undo(); else ChooseTool(Tool == i ? RvLook : i);
@@ -1541,7 +1550,7 @@ void ARvPlayer::Tick(float Delta)
 	if (!World || World->IsGone()) return; // Another world comes, and with it another player.
 	const FRvEveningNow& Evening = World->Evening->Now;
 	World->bHold = bLoading && !Evening.bMenu; // Nobody loses days behind the loading picture. In the menu it is only a copy that goes on.
-	bMenu = Evening.bMenu && !Sheet && !Panes.ContainsByPredicate([](const FPane& P) { return !P.bShelf; }); // Languages open over the menu.
+	bMenu = Evening.bMenu && !Sheet && !Panes.Num(); // Every window takes the place of the menu, and brings it back when it closes.
 	WatchSketch();
 	WatchFinds();
 	Recent.Add(Delta * 1000);
@@ -1869,7 +1878,9 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 	const float Unit = FMath::Min(Screen.Y / 1080, Screen.X / 1420);
 	const bool bStart = P.World->Evening->Now.bMenu; // No bars there, only what the game has to say.
 	const FBox2D First = ARvPlayer::BarButton(RvOldTools() ? int32(RvRaise) : int32(RvTrain), Screen), Last = ARvPlayer::BarButton(RvTools - 1, Screen);
-	if (!bStart)
+	/* In a cab these buttons would cover the steering wheel. They are back after "Get out", and the keys of the tools also get out. */
+	const bool bDrives = P.IsDriving();
+	if (!bStart && !bDrives)
 	{
 		Ledge(First.Min.X, First.Min.Y, Last.Max.X - First.Min.X, Unit, 1);
 		/* One bar for each kind of transport, as a small window that stays open while the player builds. */
@@ -1885,7 +1896,7 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 		for (int32 i = 0; i < Count; i++, Bx += Step)
 			SceneButton(const_cast<ARvPlayer*>(&P), int32(BarScenes[i]), FMath::Max(0, RvIconNumber(All[i].icon)), RvSay(UTF8_TO_TCHAR(All[i].name)) + TEXT(": ") + RvSay(UTF8_TO_TCHAR(All[i].tip)), Bx, By, Unit, false, P.Bench.bar.window == All[i].bar, true, ERvAct::Bar, i);
 	}
-	for (int32 i = 1; i < RvTools && !bStart; i++)
+	for (int32 i = 1; i < RvTools && !bStart && !bDrives; i++)
 	{
 		const FBox2D B = ARvPlayer::BarButton(i, Screen);
 		if (!B.bIsValid) continue;
@@ -1898,7 +1909,7 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 	if (Text.IsEmpty()) return;
 	float W = 0, H = 0;
 	GetTextSize(Text, W, H, Font, S * 1.1f);
-	const float X = (Canvas->ClipX - W) / 2, Y = Canvas->ClipY - (bStart ? 8 : 112) * S - (bStart ? H : 0);
+	const float X = (Canvas->ClipX - W) / 2, Y = Canvas->ClipY - (bStart ? 8 : bDrives ? 40 : 112) * S - (bStart ? H : 0);
 	if (P.MessageTime > 0 && P.MessageFace)
 	{
 		/* The manager who does not want it, with the name of the company below the words. */
@@ -1923,7 +1934,7 @@ void ARvHud::DrawCompany(const ARvPlayer& P, float S)
 {
 	const FRvMoment& Now = P.World->Now();
 	UFont* Font = GEngine->GetMediumFont();
-	const FString Money = RvOwn(TEXT("$ ") + FString(UTF8_TO_TCHAR(MoneyText(Now.Cash).c_str()))), Date = RvOwn(UTF8_TO_TCHAR(TextOf(Now.Date).c_str()));
+	const FString Money = RvOwn(FString(Now.Cash <= -100 ? TEXT("- $ ") : TEXT("$ ")) + UTF8_TO_TCHAR(MoneyText(FMath::Abs(Now.Cash)).c_str())), Date = RvOwn(UTF8_TO_TCHAR(TextOf(Now.Date).c_str()));
 	FString Loan = Now.Loan ? RvOwn(TEXT("loan $ ") + FString(UTF8_TO_TCHAR(MoneyText(Now.Loan).c_str()))) : FString();
 	if (Now.bUnlimited) Loan += TEXT("   ") + RvSay(TEXT("no limit"));
 	float W[3], H = 0;
@@ -2037,9 +2048,10 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	}
 	if (P->bHidden || bAlone) { P->UiActs.clear(); P->UiNeeds.clear(); P->UiNeedsOn.clear(); P->UiSpots.Reset(); P->UiOver = -1; return; } // Only the land.
 	/* Behind the main menu there is only the land: the bars of a game come with the game. */
-	const bool bStart = Evening.bMenu;
-	if (bStart) DrawStart(*P, S);
-	else
+	const bool bStart = Evening.bMenu, bAsks = !RvAgreed();
+	if (bStart || bAsks) DrawStart(*P, S);
+	if (bAsks) return; // Nothing else before the player accepted that text.
+	if (!bStart)
 	{
 		DrawNames(*P, S);
 		DrawFloats(*P, S);
@@ -2096,7 +2108,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	UFont* Font = GEngine->GetMediumFont();
 	double Sum = 0, Worst = 0;
 	for (float Ms : P->Recent) { Sum += Ms; Worst = FMath::Max(Worst, double(Ms)); }
-	if (GRvTaste.display.meter || P->bTest)
+	if ((GRvTaste.display.meter && !bStart) || P->bTest) // In the main menu only for the checks.
 	{
 		PaperBox(14 * S, 14 * S, 270 * S, 30 * S);
 		WriteText(FString::Printf(TEXT("%.0f fps   longest %.0f ms   Lumen %s"), P->Recent.Num() * 1000 / FMath::Max(1.0, Sum), Worst, P->World->IsLumenOn() ? TEXT("on") : TEXT("off")), Pale, 22 * S, 20 * S, Font, S);
@@ -2110,12 +2122,18 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 		const int32 Tunes = int32(Songs().size());
 		float Longest = 0, Tall = 0; // As wide as the longest line, so that every name is there as a whole.
 		for (const TCHAR* Name : Names) { float W = 0; GetTextSize(Name, W, Tall, Font, S); Longest = FMath::Max(Longest, W); }
-		const float Wide = FMath::Max(1010 * S, Longest + 28 * S), High = (74 + UE_ARRAY_COUNT(Names) * 20 + 42 + Tunes * 20 + 68) * S, X = FMath::Max(0.f, (Canvas->ClipX - Wide) / 2), Y = (Canvas->ClipY - High) / 2;
+		const float Wide = FMath::Max(1010 * S, Longest + 28 * S), High = (74 + UE_ARRAY_COUNT(Names) * 20 + 42 + Tunes * 20 + 108) * S, X = FMath::Max(0.f, (Canvas->ClipX - Wide) / 2), Y = (Canvas->ClipY - High) / 2;
 		PaperBox(X, Y, Wide, High);
 		P->Buttons.Add({FBox2D(FVector2D(X, Y), FVector2D(X + Wide, Y + High)), ERvAct::Ui, -1000000 - RV_PANES}); // A click here is not for what lies below.
 		float Shut = X + Wide - 32 * S;
 		Button(*P, TEXT("x"), Shut, Y + 8 * S, S, ERvAct::Menu, 13, false, true);
 		WriteText(TEXT("Sounds in Riverfold"), Pale, X + 14 * S, Y + 10 * S, Font, S * 1.2f);
+		{
+			float Tw = 0;
+			GetTextSize(TEXT("Before you play"), Tw, Tall, Font, S);
+			float Bx = X + Wide - 56 * S - Tw;
+			Button(*P, TEXT("Before you play"), Bx, Y + 8 * S, S, ERvAct::Menu, 22, P->bTerms, true);
+		}
 		WriteText(TEXT("These recordings by others were cut, made even in loudness, turned into loops and mixed for the game."), Pale, X + 14 * S, Y + 38 * S, Font, S);
 		for (int32 i = 0; i < UE_ARRAY_COUNT(Names); i++) WriteText(Names[i], Pale, X + 14 * S, Y + (62 + i * 20) * S, Font, S);
 		const float My = Y + (74 + UE_ARRAY_COUNT(Names) * 20) * S;
@@ -2128,6 +2146,19 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 		WriteText(TEXT("Letters: Nunito by The Nunito Project Authors and Bevan by The Bevan Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts"), Pale, X + 14 * S, My + (36 + Tunes * 20) * S, Font, S);
 		WriteText(TEXT("Encryption between players: Monocypher by Loup Vaillant, Michael Savage and Fabio Scotoni, in the public domain (CC0 1.0), https://monocypher.org"), Pale, X + 14 * S, My + (56 + Tunes * 20) * S, Font, S);
 		WriteText(TEXT("Names of towns: a selection from GeoNames, https://www.geonames.org, CC BY 4.0, https://creativecommons.org/licenses/by/4.0"), Pale, X + 14 * S, My + (76 + Tunes * 20) * S, Font, S);
+		/* Word for word as Epic asks in its terms for Unreal ("Proprietary Notices and Attribution"), in every language. The year: that of the version. */
+		static const TCHAR* const Engine[] = {
+			TEXT("Riverfold uses Unreal\u00AE Engine. Unreal\u00AE is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere."),
+			TEXT("Unreal\u00AE Engine, Copyright 1998 \u2013 2027, Epic Games, Inc. All rights reserved."),
+		};
+		for (int32 i = 0; i < 2; i++) WriteText(Engine[i], Pale, X + 14 * S, My + (96 + (i + Tunes) * 20) * S, Font, S);
+		if (P->bTerms && Look)
+		{
+			P->Buttons.Add({FBox2D(FVector2D::ZeroVector, FVector2D(Canvas->ClipX, Canvas->ClipY)), ERvAct::Ui, -1000000 - RV_PANES}); // First this.
+			auto Make = [&](const rvui::PageLook& As) { return rvui::TermsPage(false, As, Look->Atlas); };
+			const rvui::Page Is = Make(PaperLook());
+			DrawChoices(*P, Make, PaperLook(), FMath::RoundToDouble((Canvas->ClipX - Is.wide * Look->Unit) / 2), FMath::RoundToDouble((Canvas->ClipY - Is.high * Look->Unit) / 2));
+		}
 		return;
 	}
 	if (!P->bHelp || P->Window.bIsValid) return;

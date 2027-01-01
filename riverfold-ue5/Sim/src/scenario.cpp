@@ -282,8 +282,8 @@ std::string Story::TextOf(const Goal &g, const Economy &economy, const std::vect
 	switch (g.kind) {
 		case GoalKind::Carry: out = "Carry " + load() + (g.from.type != Party::Type::None ? " from " + name(g.from) : "") + (g.to.type != Party::Type::None ? " to " + name(g.to) : ""); break;
 		case GoalKind::Connect: out = "Connect " + name(g.from) + " and " + name(g.to) + ": carry " + load() + " in each direction"; break;
-		case GoalKind::Value: out = "Be worth " + MoneyText(g.amount); break;
-		case GoalKind::Cash: out = "Have " + MoneyText(g.amount) + " of your own, without the loan"; break;
+		case GoalKind::Value: out = "Be worth " + Dollars(g.amount); break;
+		case GoalKind::Cash: out = "Have " + Dollars(g.amount) + " of your own, without the loan"; break;
 		case GoalKind::People: out = (g.to.type == Party::Type::None ? std::string("Let ") + number(g.amount) + " people live on this map" : "Let " + name(g.to) + " grow to " + number(g.amount) + " people"); break;
 		default: out = "Reach a performance of " + number(g.amount); break;
 	}

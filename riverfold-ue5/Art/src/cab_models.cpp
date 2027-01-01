@@ -64,6 +64,16 @@ void Dial(Shape &s, const CabPlan::Dial &d, const Paint &rim, const Paint &face 
 	s.Beam({-std::cos(a) * r * .18, -std::sin(a) * r * .18, .012}, {std::cos(a) * r * .8, std::sin(a) * r * .8, .012}, {-std::sin(a), std::cos(a), 0}, r * .06, .003, Needle, 0);
 	s.Lathe({0, 0, .01}, {{r * .11, 0}, {r * .1, .008}, {0, .009}}, 16, rim);
 }
+/** Sky above and land below. They stay, and the small wings before them lean as the aircraft does: a needle to each side, see PoseCab. */
+void Horizon(Shape &s, const CabPlan::Dial &d)
+{
+	const Placed p(s, On(s, d.at));
+	const double r = d.r;
+	const Paint land = Made(Surface::Lamp, 0x9A6B3E, .4);
+	s.Lathe({0, 0, 0}, {{r * 1.14, -.02}, {r * 1.14, .012}, {r, .016}, {r, .006}}, 32, Bakelite);
+	s.Lathe({0, 0, 0}, {{r * 1.01, .006}, {0, .0061}}, 32, Made(Surface::Lamp, 0x6FB7E8, .4));
+	for (int i = 0; i < 16; i++) { const double a = Pi + Pi * i / 16, b = Pi + Pi * (i + 1) / 16; s.Tri({0, 0, .0072}, {r * std::cos(a), r * std::sin(a), .0072}, {r * std::cos(b), r * std::sin(b), .0072}, land); }
+}
 void Ring(Shape &s, const Frame &f, double r, double thick, const Paint &paint)
 {
 	const Placed p(s, On(s, f));
@@ -308,8 +318,7 @@ void CockpitCab(Shape &s, const CabPlan &p)
 	Along(s, {{9.95, 0, 3.66}, {9.95, 0, 3.76}, {9.56, 0, 3.80}, {9.53, 0, 3.765}, {9.64, 0, 3.66}}, -1.12, 1.12, glare);
 	Along(s, {{9.95, 0, 2.6}, {9.90, 0, 3.70}, {9.64, 0, 3.76}, {9.56, 0, 2.6}}, -1.10, 1.10, panel);
 	s.Box({9.53, -1.10, 3.30}, {9.60, 1.10, 3.34}, Livery, .01);
-	for (const CabPlan::Dial &d : p.dials) Dial(s, d, Bakelite, Smoked, Glow);
-	for (double k : {1.0, -1.0}) { const Placed q(s, On(s, DeskAt({9.60, k * .46, 3.675}, .06))); s.Lathe({0, 0, 0}, {{.082, -.02}, {.082, .012}, {.072, .016}, {.072, .006}}, 32, Bakelite); s.Lathe({0, 0, 0}, {{.073, .006}, {0, .0061}}, 32, Made(Surface::Lamp, 0x6FB7E8, .4)); s.Box({-.066, -.036, .007}, {.066, .0, .0085}, Made(Surface::Lamp, 0x9A6B3E, .4), 0); s.Box({-.05, -.003, .009}, {.05, .003, .011}, Made(Surface::Lamp, 0xF3C65A, .3), 0); }
+	for (const CabPlan::Dial &d : p.dials) if (d.shows == Shows::Bank) Horizon(s, d); else Dial(s, d, Bakelite, Smoked, Glow);
 	for (double k : {-1.0, 1.0}) { const double y = k * .46; s.Bar({9.5, y, 2.7}, {9.23, y, 3.44}, .025, .022, 14, panel); s.Box({8.3, y - .25, 2.6}, {8.75, y + .25, 3.0}, Leather, .05); s.Box({8.15, y - .25, 2.9}, {8.3, y + .25, 3.65}, Leather, .05); }
 	s.Box({9.0, -.15, 2.6}, {9.55, .15, 3.30}, panel, .03); for (int i = 0; i < 4; i++) Lever(s, {9.32, -.105 + i * .07, 3.30}, {9.24 + (i % 2) * .05, -.105 + i * .07, 3.47}, Chrome, i < 2 ? Made(Surface::Plain, 0xF0ECE0, .4) : Made(Surface::Plain, 0xD2372A, .4), .022);
 	s.Blob({9.72, 0, 3.80}, {.045, .045, .05}, 18, Bakelite);

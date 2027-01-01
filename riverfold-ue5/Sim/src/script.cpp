@@ -38,7 +38,7 @@ const WordSpec &SpecOf(Word word)
 		{"root", "a", "The square root, rounded down.", 3, 1},
 		{"random", "below", "A number from 0 up to, but not including, this one.", 3, 1},
 		{"pick", "list[]", "Something from the list, by chance.", 3, 1},
-		{"money", "amount", "A text such as 1,250,000.", 3, 5},
+		{"money", "amount", "A text such as $ 1,250,000, in the money of each player.", 3, 5},
 
 		{"year", "", "Of the calendar.", 3, 2},
 		{"month", "", "From 1 to 12.", 3, 2},

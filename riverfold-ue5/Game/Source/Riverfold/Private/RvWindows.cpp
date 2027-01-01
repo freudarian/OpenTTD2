@@ -167,7 +167,7 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 				case 10: ShowShelf(rvui::Window::Languages); break;
 				case 11: ShowShelf(rvui::Window::AddOns); break;      // This one and the next are for the next game.
 				case 12: ShowShelf(rvui::Window::Settings); break;
-				case 13: bCredits = !bCredits; break;
+				case 13: bCredits = !bCredits; bTerms = false; break;
 				case 14: OpenSheet(RvNoSheet); ShowConsole(); break;
 				case 15: OpenSheet(RvNoSheet); { rvui::Ask From; From.company = RvMe(); From.player = RvSeat(); From.taste = std::make_shared<const rvui::Taste>(GRvTaste); OpenUi(rvui::InspectOf(From, rvui::Sort::Nothing, 0)); } break;
 				case 16: ShowShelf(rvui::Window::Scores); break;
@@ -175,6 +175,8 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 				case 18: OpenSheet(RvNoSheet); ShowUi(rvui::Window::Tales); break;
 				case 19: OpenSheet(RvNoSheet); ShowUi(rvui::Window::Lessons); break;
 				case 20: ShowShelf(rvui::Window::Finds); break;
+				case 21: RvAgreed(true); break;
+				case 22: bTerms = !bTerms; break;
 				default: break;
 			}
 			break;
@@ -227,25 +229,53 @@ TArray<FString> ARvHud::Wrap(const FString& Text, float Wide, UFont* Font, float
 	return Lines;
 }
 
+/** The player once said yes to the short text that comes before everything else. Tests don't wait for it. Now: says it. */
+bool RvAgreed(bool bNow)
+{
+	static int32 Has = [] {
+		const TCHAR* Line = FCommandLine::Get();
+		if (FParse::Param(Line, TEXT("RvKeys")) || FParse::Param(Line, TEXT("RvShots")) || FCString::Strifind(Line, TEXT("RvTest="))) return rvui::TERMS;
+		int32 Is = 0;
+		GConfig->GetInt(TEXT("Riverfold"), TEXT("Agreed"), Is, GGameUserSettingsIni);
+		return Is;
+	}();
+	if (bNow) { Has = rvui::TERMS; GConfig->SetInt(TEXT("Riverfold"), TEXT("Agreed"), Has, GGameUserSettingsIni); RvKeepSoon(); }
+	return Has >= rvui::TERMS;
+}
+
+/** A page whose buttons do what ARvPlayer::PressSheet says, as the main menu. */
+void ARvHud::DrawChoices(ARvPlayer& P, TFunctionRef<rvui::Page(const rvui::PageLook&)> Make, rvui::PageLook Like, double X, double Y, float Alpha, bool bFree)
+{
+	const double U = Look->Unit;
+	rvui::Page Page = Make(Like);
+	float Mx = 0, My = 0;
+	if (bFree && MouseAt(Mx, My) && (Like.hover = Page.At((Mx - X) / U, (My - Y) / U)) >= 0)
+	{
+		Like.down = GetOwningPlayerController()->IsInputKeyDown(EKeys::LeftMouseButton);
+		Page = Make(Like);
+	}
+	DrawSmall(Page, X, Y, FLinearColor(1, 1, 1, Alpha));
+	if (Alpha > 0.5f) for (const rvui::Hit& Hit : Page.hits) if (Hit.what == rvui::Hit::What::Give) P.Buttons.Add({FBox2D(FVector2D(X + Hit.x * U, Y + Hit.y * U), FVector2D(X + (Hit.x + Hit.w) * U, Y + (Hit.y + Hit.h) * U)), ERvAct::Menu, Hit.give});
+}
+
 /** The main menu: the logo, and signs as at a station, over the world that goes on behind it. See Docs/opening.md. */
 void ARvHud::DrawStart(ARvPlayer& P, float S)
 {
 	const float Here = 1 - Covered;
 	LogoAt = FBox2D(ForceInit);
-	DrawRect(FLinearColor(0, 0, 0, (P.bMenu ? 0.2f : 0.35f) * Here), 0, 0, Canvas->ClipX, Canvas->ClipY);
-	if (!P.bMenu || !Look) return; // A window is open that has the screen for itself.
+	const bool bAsks = !RvAgreed();
+	DrawRect(FLinearColor(0, 0, 0, (P.bMenu && !bAsks ? 0.2f : 0.35f) * Here), 0, 0, Canvas->ClipX, Canvas->ClipY);
+	if (!(P.bMenu || bAsks) || !Look) return; // A window is open that has the screen for itself.
 	const rvui::GameLoop::Menu& Can = P.World->Evening->Now.Offers;
-	rvui::StartMenu Menu{.can_continue = Can.can_continue, .can_go_back = Can.can_go_back, .guest = Can.guest, .company = Can.company, .date = Can.day ? std::string(TCHAR_TO_UTF8(*RvBare(RvOwn(UTF8_TO_TCHAR(TextOf(DateOf(Can.day)).c_str()))))) : std::string()};
-	using Of = rvui::Window;
-	using rvui::Start;
-	for (const auto& [Which, Lit] : {std::pair(Of::Languages, Start::Languages), std::pair(Of::Scores, Start::Scores), std::pair(Of::Finds, Start::Finds), std::pair(Of::Help, Start::Help)}) if (P.Shows(Which)) Menu.open.push_back(Lit);
-	if (P.bCredits) Menu.open.push_back(Start::Credits);
+	rvui::StartMenu Menu{.can_continue = Can.can_continue, .can_go_back = Can.can_go_back, .guest = Can.guest, .company = Can.company, .date = Can.day ? std::string(TCHAR_TO_UTF8(*RvBare(RvOwn(UTF8_TO_TCHAR(TextOf(DateOf(Can.day)).c_str()))))) : std::string(), .credits = P.bCredits};
 
 	/* The signs take what they need, and the logo what is left. With very large letters there is no room for it. */
 	const double U = Look->Unit, Edge = 34 * S, Foot = Canvas->ClipY - 44 * S;
 	rvui::PageLook Like = PaperLook();
 	Like.tall = 0;
-	const double Room = FMath::Min(353.0 * S, Foot - Edge - 20 * S - rvui::StartPage(Menu, Like, Look->Atlas).high * U), Wide = Room * 2400 / 1460;
+	auto Make = [&](const rvui::PageLook& As) { return bAsks ? rvui::TermsPage(true, As, Look->Atlas) : rvui::StartPage(Menu, As, Look->Atlas); };
+	const rvui::Page Least = Make(Like);
+	const double Room = FMath::Min(353.0 * S, Foot - Edge - 20 * S - Least.high * U), Wide = Room * 2400 / 1460;
 	double Top = Edge;
 	if (Room > 140 * S)
 	{
@@ -255,16 +285,7 @@ void ARvHud::DrawStart(ARvPlayer& P, float S)
 		if (Covered <= 0) if (UTexture2D* Logo = Choice("riverfold-logo", bComes, int32(860 * S))) DrawTexture(Logo, LogoAt.Min.X, LogoAt.Min.Y, Wide, Room, 0, 0, 1, 1, FLinearColor::White, BLEND_Translucent);
 	}
 	Like.tall = (Foot - Top) / U;
-	rvui::Page Page = rvui::StartPage(Menu, Like, Look->Atlas);
-	const double X = FMath::RoundToDouble((Canvas->ClipX - Page.wide * U) / 2), Y = FMath::RoundToDouble(Top + 24 * S * Covered); // They rise a little while the loading picture goes.
-	float Mx = 0, My = 0;
-	if (P.UiOver < 0 && !P.bCredits && MouseAt(Mx, My) && (Like.hover = Page.At((Mx - X) / U, (My - Y) / U)) >= 0)
-	{
-		Like.down = GetOwningPlayerController()->IsInputKeyDown(EKeys::LeftMouseButton);
-		Page = rvui::StartPage(Menu, Like, Look->Atlas);
-	}
-	DrawSmall(Page, X, Y, FLinearColor(1, 1, 1, Here));
-	if (Covered < 0.5f) for (const rvui::Hit& Hit : Page.hits) if (Hit.what == rvui::Hit::What::Give) P.Buttons.Add({FBox2D(FVector2D(X + Hit.x * U, Y + Hit.y * U), FVector2D(X + (Hit.x + Hit.w) * U, Y + (Hit.y + Hit.h) * U)), ERvAct::Menu, Hit.give});
+	DrawChoices(P, Make, Like, FMath::RoundToDouble((Canvas->ClipX - Least.wide * U) / 2), FMath::RoundToDouble(Top + 24 * S * Covered), Here, P.UiOver < 0 && !P.bCredits); // They rise a little while the loading picture goes.
 }
 
 /** Below the money: one button for each window. */

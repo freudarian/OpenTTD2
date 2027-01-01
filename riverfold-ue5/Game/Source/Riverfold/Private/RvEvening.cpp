@@ -90,6 +90,7 @@ void URvEvening::Init()
 	Program = Setup.version;
 	bStopped = RvBeginBox(Setup.version, bTest) && !bTest;
 	Game = std::make_unique<rvui::GameLoop>(std::move(Setup));
+	Game->together.bridge = RvRelay();
 	Game->together.leaving = [this] { if (Leaving) Leaving(); };
 	Game->together.done = [this](const Command&, const Result& R, bool) { bDone = true; Tiles.insert(Tiles.end(), R.tiles.begin(), R.tiles.end()); };
 	Game->turned = [this](const std::vector<int>& Land) { bTurned = bDone = true; Tiles.insert(Tiles.end(), Land.begin(), Land.end()); if (Turning) Turning(); UE_LOG(LogTemp, Display, TEXT("Riverfold: behind the menu %s, %d pieces of land differ"), Game->Shows() ? TEXT("a copy of the world goes on") : TEXT("the show is over"), int32(Land.size())); };
@@ -104,7 +105,7 @@ void URvEvening::Init()
 	Game->together.server_said = [this](const std::string& Text) { if (Answered.size() < 300) Answered.push_back(Text); };
 	Game->together.files = [this](const std::string&) { bFiles = true; };
 	PlayerFile = FPaths::ProjectSavedDir() / (bTest ? TEXT("Tests/player.dat") : TEXT("player.dat"));
-	Game->together.file = TCHAR_TO_UTF8(*FPaths::ConvertRelativePathToFull(PlayerFile));
+	Game->together.show_file = [this] { FPlatformProcess::ExploreFolder(*FPaths::GetPath(FPaths::ConvertRelativePathToFull(PlayerFile))); };
 	if (TArray<uint8> Bytes; FFileHelper::LoadFileToArray(Bytes, *PlayerFile, FILEREAD_Silent))
 		if (!Game->together.Recall(std::vector<uint8_t>(Bytes.GetData(), Bytes.GetData() + Bytes.Num()))) UE_LOG(LogTemp, Warning, TEXT("Riverfold: player.dat is damaged, so the names and addresses for playing together are gone"));
 	KeptPlayer = Game->together.Remember();
