@@ -171,9 +171,9 @@ uint32_t Stations::ChooseGoal(const Station &from, Cargo kind, bool may_stay)
 void Stations::Travel(Station &s, Economy &economy)
 {
 	const Party town{Party::Type::Town, s.town};
-	/* Without a rating, visitors find another way home. */
-	auto rated = s.rated.find(Cargo::People);
-	if (rated == s.rated.end() || s.town == 0) { s.back.clear(); return; }
+	/* Without anybody who takes people, visitors find another way home. Letters need only a mail van. */
+	if (!s.rated.contains(Cargo::People) || s.town == 0) s.back.clear();
+	if (s.town == 0) return;
 	auto leave = [&](Cargo kind, int32_t amount, uint32_t goal, bool home) {
 		Packet p = economy.Make(kind, amount, town);
 		p.station = s.id; p.x = s.x; p.y = s.y; p.goal = goal; p.home = home;

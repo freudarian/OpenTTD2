@@ -26,7 +26,7 @@ const std::vector<RoadModel> &OwnRoads()
 		{"Swallowtail", "Long, with a joint in the middle, for busy lines.", false, false, 1979, 9999, 16, 118 * K, 16 * K, 80, 205, 15200, 178, 108, 780, Cargo::People, 92, 11, 0},
 		{"Firefly", "Low floor, quick doors, quiet as a cat.", false, false, 1996, 9999, 16, 96 * K, 11 * K, 90, 210, 11200, 120, 0, 860, Cargo::People, 64, 12, 0},
 
-		{"Magpie", "Mail van. Carries everything that glitters, and postcards.", false, false, 1905, 1946, 14, 30 * K, 6 * K, 38, 28, 2600, 58, 0, 660, Cargo::Mail, 26, 4, 0},
+		{"Magpie", "Mail van. Carries everything that glitters, and postcards.", false, false, 1905, 1946, 14, 14 * K, 4 * K, 38, 28, 2600, 58, 0, 660, Cargo::Mail, 26, 4, 0},
 		{"Wagtail", "Mail van, quick around the corners.", false, false, 1938, 1982, 15, 42 * K, 8 * K, 72, 62, 3400, 64, 0, 760, Cargo::Mail, 40, 6, 0},
 		{"Swift", "Mail van for long distances.", false, false, 1974, 9999, 16, 64 * K, 9 * K, 105, 130, 5200, 78, 0, 840, Cargo::Mail, 66, 10, 0},
 
