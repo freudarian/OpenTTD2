@@ -5,6 +5,8 @@ namespace rv {
 
 /* How much a player can read. */
 constexpr double PAGE_SECONDS = 14, PAGE_REST = 6;   ///< A page stays open, and then there is a rest.
+constexpr double QUIET_SECONDS = 480;                ///< After so long without a page, a smaller story fills one.
+constexpr int32_t LIGHT_DAYS = 60;                   ///< Older than this it is no story any more.
 constexpr double LINE_SECONDS = 7, ADVICE_REST = 45; ///< One small line, and time to act on advice.
 constexpr size_t PAGES_WAIT = 2, LINES_WAIT = 5;     ///< More than this is never waiting.
 constexpr int32_t ADVICE_AGAIN = 365;                ///< Days.
@@ -92,6 +94,51 @@ static const std::vector<const char *> &HeadlinesOf(NewsKind kind)
 	return found == all.end() ? none : found->second;
 }
 
+/** A second sentence for a page, in the tone of an old local paper. @ is the name, as in the headlines. None: the news is enough. */
+static const std::vector<const char *> &StoriesOf(NewsKind kind)
+{
+	static const std::map<NewsKind, std::vector<const char *>> all{
+		{NewsKind::IndustryPlanned, {"Neighbours come to look over the fence every evening.", "The foreman promises to be ready in time, and nobody believes it."}},
+		{NewsKind::IndustryOpens, {"The first workers stood at the gate before the gatekeeper did.", "Work shoes are sold out in all shops nearby.", "Whoever has something to carry can ask at the gate."}},
+		{NewsKind::IndustryGrows, {"Somebody has ordered a second kettle for the canteen.", "The night shift asks for better lamps, and gets them."}},
+		{NewsKind::IndustryCloses, {"The oldest worker took the sign from the gate home.", "On the last day the soup in the canteen was free.", "Where the loads stood, grass will grow."}},
+		{NewsKind::CompanyNew, {"New faces are welcome, as long as they are on time.", "The office has one desk, one lamp and great plans."}},
+		{NewsKind::CompanyWarning, {"At the bank they speak softly about it.", "Suppliers like to be paid in advance now."}},
+		{NewsKind::CompanyForSale, {"The desks and the biscuits are part of the price.", "Serious offers only, writes the bank."}},
+		{NewsKind::CompanyBought, {"The new sign is painted, and the old one goes to the museum.", "Nobody on the platform noticed a difference."}},
+		{NewsKind::CompanyClosed, {"Whoever left last switched off the lights.", "Travellers keep their tickets to remember it."}},
+		{NewsKind::SubsidyOffered, {"The offer hangs on every notice board.", "At the town hall they wait beside the telephone."}},
+		{NewsKind::SubsidyWon, {"Many hands were shaken today.", "The cheque was wider than the door of the town hall."}},
+		{NewsKind::RecessionStarts, {"The cakes in the shop windows get smaller.", "Grandmothers say that they have seen worse."}},
+		{NewsKind::RecessionEnds, {"The baker lights the second oven again.", "People look at shop windows again, and even go in."}},
+		{NewsKind::FirstArrival, {"The schools gave all children the day off.", "The band knew three songs, and played each of them twice.", "The speech of the mayor was lost in the applause.", "The oldest inhabitant was the first to wave."}},
+		{NewsKind::VehicleNew, {"Children know all its numbers by heart already.", "Crews stood in line to sit in it once.", "Our reporter was allowed to touch it, but not to drive it."}},
+		{NewsKind::Accident, {"An inquiry must show how this could happen.", "The flags hang at half mast today."}},
+		{NewsKind::Disaster, {"Helpers came from all sides.", "Nobody talks about anything else today."}},
+		{NewsKind::TownNew, {"The first baker has come, so people will stay.", "There is a street, a pump, and a plan for much more."}},
+		{NewsKind::RightsGiven, {"Others call it unfair, and ask how it was done."}},
+		{NewsKind::TownBribe, {"The envelope lies in the safe of the council now.", "The council will talk about it for a long time."}},
+		{NewsKind::TownGrows, {"The school in @ needs more chairs.", "The postman has asked for a second bag.", "In the evening every table in the inn is taken."}},
+		{NewsKind::TownBuilding, {"The pigeons have found the roof already.", "Everybody in @ had a better plan, and nobody had drawn it."}},
+		{NewsKind::GreatWished, {"The drawings hang in the town hall, and everybody has an opinion.", "Only the money is missing."}},
+		{NewsKind::GreatOpens, {"The fireworks were seen from far away.", "The doors stay open until the last visitor has seen it."}},
+		{NewsKind::ScenicLine, {"Some stay on board and ride back at once.", "The seats at the window are always taken first."}},
+		{NewsKind::GoalDone, {"In the office somebody opened a bottle.", "The next plan hangs on the wall already."}},
+	};
+	static const std::vector<const char *> none;
+	auto found = all.find(kind);
+	return found == all.end() ? none : found->second;
+}
+
+/** Small news that makes a good page on a quiet day. */
+static bool IsLight(NewsKind kind)
+{
+	switch (kind) {
+		case NewsKind::IndustryPlanned: case NewsKind::CompanyNew: case NewsKind::SubsidyOffered: case NewsKind::TownGrows: case NewsKind::TownBuilding: case NewsKind::GreatWished: case NewsKind::ScenicLine: case NewsKind::GoalDone: return true;
+		default: return false;
+	}
+}
+
 static PageLook LookOf(const News &n)
 {
 	if (n.kind == NewsKind::VehicleNew || n.kind == NewsKind::VehicleOffer) return PageLook::Vehicle;
@@ -159,6 +206,12 @@ Page NewsDesk::MakePage(const News &n)
 	}
 	if (size_t at = p.headline.find('@'); at != std::string::npos) p.headline.replace(at, 1, n.who);
 	if (n.kind == NewsKind::Accident && n.number > 0) p.text += n.number == 1 ? " One person died." : " " + std::to_string(n.number) + " people died.";
+	if (const std::vector<const char *> &stories = StoriesOf(n.kind); !stories.empty()) {
+		std::string story = stories[(Hash(int32_t(n.kind), 6, this->seed) + uint32_t(this->versions[size_t(n.kind)])) % stories.size()];
+		const size_t at = story.find('@');
+		if (at != std::string::npos) story.replace(at, 1, n.who);
+		if (at == std::string::npos || !n.who.empty()) p.text += " " + story;
+	}
 	return p;
 }
 
@@ -191,22 +244,28 @@ void NewsDesk::Read(const Economy &economy)
 		const NewsChoice &c = this->choice[size_t(line.group)];
 		Show show = line.mine ? c.mine : c.others;
 		if (show == Show::Off || n.weight == 0) continue;
+		if (show == Show::Page && n.weight == 1 && IsLight(n.kind)) this->light = n;
 		if (show == Show::Small || n.weight == 1) { this->AddLine(std::move(line)); continue; }
 		/* Too many pages: the oldest one becomes a small line. News about the player goes before other news. */
 		this->pages.push_back(this->MakePage(n));
 		if (this->pages.size() > PAGES_WAIT) {
 			auto drop = this->pages.begin();
 			for (auto p = this->pages.begin(); p != this->pages.end(); ++p) if (p->company != this->company) { drop = p; break; }
-			for (const Line &l : this->past) if (l.text == drop->text) { Line copy = l; this->AddLine(std::move(copy)); break; }
+			for (const Line &l : this->past) if (drop->text.starts_with(l.text)) { Line copy = l; this->AddLine(std::move(copy)); break; }
 			this->pages.erase(drop);
 		}
 	}
+	if (this->light && economy.clock.calendar - this->light->day > LIGHT_DAYS) this->light.reset();
 	this->started = true;
 }
 
 std::optional<Page> NewsDesk::NextPage(double now)
 {
+	if (!this->page_last) this->page_last = now; // A game does not begin with a small story.
+	if (this->pages.empty() && this->light && now - *this->page_last > QUIET_SECONDS) this->pages.push_back(this->MakePage(*this->light));
 	if (this->pages.empty() || now < this->page_until) return {};
+	this->light.reset();
+	this->page_last = now;
 	Page p = std::move(this->pages.front());
 	this->pages.pop_front();
 	this->page_until = now + p.seconds + PAGE_REST;

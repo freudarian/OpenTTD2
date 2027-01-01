@@ -1011,8 +1011,12 @@ void ARvPlayer::PressChecks(float Delta)
 					Tap(EKeys::LeftMouseButton);
 					Wait(0.3);
 					Do([this, B] { HeldAt = B; });
-					Until(20, [this] { return Seen.shown && Seen.end.has_value(); });
-					return [this, Stands] { return Seen.shown && Seen.end.has_value() && Stands(rvui::Window::Draw); };
+					/* The new line lies on the land, and a row that the scene asks for stands beside its end. */
+					auto Lies = [this, Row = std::string(Scene.IsValidIndex(15) ? TCHAR_TO_UTF8(*Scene[15]) : "")] {
+						return Seen.shown && Seen.end.has_value() && World->HasFresh() && (Row.empty() || std::any_of(Seen.facts.begin(), Seen.facts.end(), [&](const rvui::Row& R) { return R.cells[0].text == Row; }));
+					};
+					Until(20, Lies);
+					return [Lies, Stands] { return Lies() && Stands(rvui::Window::Draw); };
 				}
 				else if (Act == TEXT("whole")) // Both ends are chosen, and nothing is built yet.
 				{

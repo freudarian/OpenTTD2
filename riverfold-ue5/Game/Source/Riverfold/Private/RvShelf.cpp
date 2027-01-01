@@ -193,6 +193,7 @@ void ARvPlayer::ShowShelf(rvui::Window Which, bool bToggle)
 void ARvPlayer::ShelfChoice(rvui::Ask& Ask, bool bSameWindow)
 {
 	if (Ask.window == rvui::Window::Languages) { if (bSameWindow) { if (Ask.about != RvTongue()) RvSpeak(Ask.about); } else Ask.about = RvTongue(); }
+	if (Ask.window == rvui::Window::Scores) RvFillBest(); // A game may have ended since the shelf was read.
 	if (Ask.window == rvui::Window::AddOns) { if (bSameWindow) KeepAddOns(Ask); else Ask = AddOnAsk(Ask); } // From the window for a new game it opens with the add-ons that were chosen the last time.
 }
 

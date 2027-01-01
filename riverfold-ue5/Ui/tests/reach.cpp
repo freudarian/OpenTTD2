@@ -13,7 +13,7 @@ namespace rvui {
 static std::vector<Window> InSight()
 {
 	using enum Window;
-	std::vector<Window> out = {Fleet, Company, Books, Towns, Industries, Stations, News, League, Here, Map, Keys, Settings, Story, Rivals, Creative, Scenario, Scripts, AddOns, Languages, Photo, SeeThrough, Music, NewGame, Saves, Play, Tools};
+	std::vector<Window> out = {Fleet, Company, Books, Towns, Industries, Stations, News, League, Here, Map, Keys, Settings, Story, Rivals, Creative, Scenario, Scripts, AddOns, Languages, Scores, Photo, SeeThrough, Music, NewGame, Saves, Play, Tools};
 	for (const BarLook &b : Bars()) out.push_back(b.bar);
 	return out;
 }
@@ -24,7 +24,7 @@ static bool Elsewhere(Window w)
 	switch (w) {
 		case Players: case Chat: case HouseRules: return true; // Together::Make.
 		case Final: case Advice: return true;                  // They come when it is time.
-		case Reports: return true;                             // From the shelf, and after a bad end by itself.
+		case Reports: case Scores: return true;                // From the shelf, and after a bad end by itself.
 		case Inspect: case Speeds: return true;                // For makers, after a switch in the settings.
 		default: return false;
 	}

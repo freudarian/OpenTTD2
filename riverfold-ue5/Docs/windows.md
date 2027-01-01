@@ -125,7 +125,7 @@ An `Act` can have `with_new`: when all commands went well, call it with the id o
 - A cell with a `face` is a portrait. In `Facts` draw it large at the left, with the other rows beside it. In a table: small, before the text. Draw a face once for each `parts` and `colours`, on a worker, and keep it.
 - `Line::picked` is the line to draw thicker and on top, the others paler. `Line::colour` is a number of `art::PaintOf` for lines that belong to no company.
 - Open `Books` at New Year (`NewsKind::YearEnds`, a setting of the player), and `Final` at `NewsKind::Final` and `NewsKind::GameOver`. After `GameOver` the game adds its own button to load a game.
-- The best results of all games belong to no world. When `Final` opens, the game adds `BestOf(world, company)` to a file of its own, and puts `BestList(all, now)` into `sheet.parts`.
+- The best results of all games belong to no world. When `Final` opens, the game adds `BestOf(world, company)` to a file of its own, and puts `BestList(all, now)` into `sheet.parts`. The window `Scores` (222) shows the same list at any time. It comes from the shelf (`Shelf::best`), with a button in the main menu and one in `League`.
 - `Settled` and `FACE_CHOICES` are the same as in `Art/include/rvart/face.h`. A test compares them.
 - The headquarters stands with a `turn` of 0 when it is placed from this window. A tool of the game that turns it can send `PlaceHead` itself.
 

@@ -81,6 +81,8 @@ private:
 	bool started = false;
 	std::deque<Page> pages;
 	std::deque<Line> lines;
+	std::optional<News> light;               ///< The newest small story, for a day without pages.
+	std::optional<double> page_last;         ///< When the last page came.
 	std::vector<Advice> advice;
 	std::map<std::pair<AdviceKind, uint32_t>, int32_t> told;
 	double page_until = -1e9, line_until = -1e9, advice_until = -1e9;
