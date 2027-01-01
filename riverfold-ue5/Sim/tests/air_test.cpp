@@ -93,7 +93,7 @@ static void TestPlaces()
 	for (uint32_t seed : {2u, 5u}) {
 		Country t(seed, false);
 		Random r{7};
-		for (int size : {1, 2, 3, 4, 5}) {
+		for (int size : {1, 2, 3, 4, 5, 7, 8}) {
 			int built = 0;
 			double most = 0, sum = 0;
 			std::map<std::string, int> why;
@@ -110,7 +110,7 @@ static void TestPlaces()
 			}
 			std::printf("      map %u, %s: %d of 400 places, %.1f ms each, at most %.1f, about %lld thousand\n", seed, FieldOf(size).name, built, sum / 400, most, (long long)(built ? cost / built / 100000 : 0));
 			if (size == 4) for (auto &[s, n] : why) std::printf("         %3d %s\n", n, s.c_str());
-			Check(built >= (size == 4 ? 1 : size == 3 ? 2 : 10), "there are places for it", built);
+			Check(built >= (size == 8 || size == 4 ? 1 : size == 3 ? 2 : 10), "there are places for it", built);
 		}
 	}
 	/* Growing, noise, and removing. */
@@ -145,6 +145,12 @@ static void TestPlaces()
 	Check(city && city->id == one->slabs.begin()->first && q.station == p.station && (PlanOf(*city)->start - PlanOf(one->slabs.begin()->second)->start).Length() < 0.01, "the same one, from the same place");
 	d.bays = 6;
 	Check(!PlanStation(here, one, 1, d, all).ok, "but no field for helicopters");
+	/* The newer sizes stand at the end of the list, and grow by their runways. */
+	Check(Grows(1, 7) && Grows(7, 2) && Grows(4, 8) && Grows(5, 6) && !Grows(7, 1) && !Grows(8, 4) && !Grows(2, 7) && !Grows(6, 7) && !Grows(6, 5), "an airport grows into one with a longer runway");
+	d.bays = 8;
+	q = PlanStation(here, one, 1, d, all);
+	Check(q.ok && q.layout->slabs.begin()->second.field.size == 8 && q.layout->berths.size() == size_t(FieldOf(8).stands), "it becomes an intercontinental airport " + q.problem, double(q.cost) / 100);
+	for (const PlaneModel &m : PlaneModels()) { bool home = false; for (int size = 1; size <= FIELDS; size++) if (const FieldSpec &f = FieldOf(size); f.until >= m.from && f.from <= std::max<int>(m.from, 1919) && Fits(f, m.span / 10.0, m.length / 10.0) && (m.Rises() == (f.length <= 0)) && m.runway <= f.most_length) home = true; Check(home, std::string("the ") + m.name + " has an airport in its first year"); }
 	const StationPlan gone = PlanRemoval(one, 1, {0, 0});
 	Check(gone.ok && gone.layout->berths.empty() && gone.layout->slabs.empty(), "it can be removed", double(gone.cost) / 100);
 

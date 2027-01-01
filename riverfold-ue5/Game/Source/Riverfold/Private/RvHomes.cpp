@@ -180,7 +180,7 @@ bool AirportArtOf(const Slab& S, const Layout& Stops, art::AirportArt& Art)
 	if (!Plan) return false;
 	const FieldPlan& P = *Plan;
 	const int32 Size = S.field.size;
-	Art.field = Size == 1 ? art::Field::Grass : Size == 3 ? art::Field::City : Size == 4 ? art::Field::Large : art::Field::Town;
+	Art.field = Size == 1 ? art::Field::Grass : Size == 3 ? art::Field::City : Size == 4 || Size == 8 ? art::Field::Large : art::Field::Town;
 	if (const auto Who = Stops.owners.find(S.station); Who != Stops.owners.end()) Art.company = RvPaint(Who->second);
 	else Art.company = CompanyColour;
 	Art.seed = S.id;

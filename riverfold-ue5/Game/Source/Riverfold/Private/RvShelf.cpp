@@ -12,6 +12,10 @@
 #include "Misc/Paths.h"
 #include "Tasks/Task.h"
 #include "rv/addon.h"
+#include "rvart/plane.h"
+#include "rvart/road.h"
+#include "rvart/ship.h"
+#include "rvart/train.h"
 #include "rvui/shelf.h"
 #include "rvui/kept.h"
 #include "rvui/start.h"
@@ -175,7 +179,12 @@ int32 RvAddOnCount() { rv::Preset Last; return !GAddOns.empty() && rv::ReadPrese
 /** For the next game. The GameLoop puts them in place when the last world is gone, and tells it when they do not work together. */
 std::vector<rv::UsedAddOn> RvChosenAddOns() { return rvui::ChosenOf(RvShelf(), AddOnAsk(rvui::Ask())); }
 
-int32 RvDrawn(rv::Good What, int32 Number) { return rvui::DrawnAs(rv::Goods(), What, Number); }
+int32 RvDrawn(rv::Good What, int32 Number)
+{
+	/* A newer vehicle whose model is not made yet is drawn as the older one that is most like it. */
+	const int32 End = What == rv::Good::Train ? int32(rv::art::Car::End) : What == rv::Good::Road ? int32(rv::art::Road::End) : What == rv::Good::Ship ? int32(rv::art::Boat::End) : What == rv::Good::Aircraft ? int32(rv::art::Plane::End) : MAX_int32;
+	return rvui::DrawnAs(rv::Goods(), What, Number, End);
+}
 
 /* ---------------------------------------------------------------- Their windows */
 

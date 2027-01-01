@@ -378,6 +378,9 @@ private:
 	StationDraft EndDraft(const RivalLine &line, Vec2 at, Vec2 way) const;
 	std::array<ChangeRoad, 2> RailsFor(const RivalLine &line) const;
 	bool PassingLoop(const Rival &r, RivalLine &line);
+	std::vector<uint32_t> TrackOf(const Rival &r, const RivalLine &line) const;
+	bool Relay(const Rival &r, const RivalLine &line, rv::Rail kind);
+	bool Renews(const Rival &r, RivalLine &line);
 	uint32_t RigStop(const Party &party) const;
 	std::pair<const RivalLine *, int> OwnStop(const Rival &r, const Party &party, RivalLine::Kind kind) const; ///< A line of its own with room at its dock or airport there, and which end that is.
 	bool DockAt(const Rival &r, const Party &party, uint32_t turn, uint32_t &place, Vec2 &at, Vec2 &out, int32_t &depth) const;

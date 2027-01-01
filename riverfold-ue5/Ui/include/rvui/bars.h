@@ -23,7 +23,7 @@ enum class BarItem : uint32_t {
 	Track = 1, Road = 2, TramTrack = 3, Canal = 4, SecondTrack = 5, Loop = 6, Bridge = 7, Tunnel = 8, WholeLine = 9,
 	Depot = 10, Shipyard = 11, Station = 12, BusStop = 13, TruckStop = 14, TramStop = 15, Dock = 16, Airport = 17, Heliport = 18,
 	Signals = 20, Waypoint = 21, Buoy = 22, AirPoint = 23,
-	Entrance = 30, YardHall = 31, RoofLanding = 32, Airfield = 33, Crossing = 34, Roundabout = 35, CloseTrack = 36, River = 37, Paths = 38,
+	Entrance = 30, YardHall = 31, RoofLanding = 32, Airfield = 33, Crossing = 34, Roundabout = 35, CloseTrack = 36, River = 37, Paths = 38, Slip = 39,
 	Change = 40, ChangeBridge = 41, Demolish = 42, Clear = 43,
 	Raise = 50, Lower = 51, Smooth = 52, Flatten = 53, Shape = 54, Trees = 55, BuyLand = 56, Sign = 57, Head = 58, Beside = 59, Object = 60,
 	/* On every bar. */

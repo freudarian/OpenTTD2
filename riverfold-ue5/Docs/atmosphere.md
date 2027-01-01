@@ -38,7 +38,7 @@ Every player sees the same sun and the same shower at the same time, because the
 |---|---|---|
 | steam, steam2, steam3 | large before 1920, small, large from 1920 | Kestrel, Teapot; Molehill; Badger, Marigold |
 | diesel, diesel2, diesel3, diesel4 | old, from 1985, under 60 tonnes, from 180 km/h | Juniper, Granite; Tundra; Lantern, Breeze; Comet |
-| electric, electric2, electric3 | 1940 to 1969, later, earlier | Thistle, Nutcracker; Larkspur; Bluebell, Tick-Tock |
+| electric, electric2, electric3 | 1940 to 1969, later, earlier | Thistle, Nutcracker; Larkspur, and everything on rails or roads that is new from 2015 on and no tram, because it runs on batteries or hydrogen; Bluebell, Tick-Tock |
 | monorail | maglev and monorail | all eight |
 | motor, motor4, motor5 | bus 1970 to 1989, before, after | Swallowtail; Dragonfly; Firefly |
 | motor2, motor7, motor8 | truck before 1970, later, under 6 tonnes | Bison; Mammoth; Swift |

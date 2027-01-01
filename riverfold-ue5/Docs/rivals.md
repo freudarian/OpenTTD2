@@ -68,9 +68,14 @@ A player can write the thoughts of a rival: which line it builds, what it buys a
 
 `FindRoute(land, net, around, wish)` gives a row of drafts from a to b: around houses and hills, over water where it is narrow, with wide bends and gentle slopes. Safe on any thread. For players there is `FindLine`, which uses it: see [bars.md](bars.md), "A whole line from two clicks".
 
+- Better track (`BestRail`, `Relay`, `Renews`, test `rival_renews`): a new railway gets the kind of track (plain, wires, monorail, maglev) that leaves most after 12 years, when the company can pay it. A line that is two years old looks once a year whether another kind would pay, only from its own money. Then its trains go home and are sold, the track changes, and as many new ones are bought. They are sold first because a train in a depot could never leave it on a beam. `RivalLine::rail` keeps the kind, since saves of version 18. The advice for a player stays with plain track.
+- Aircraft on other tasks (test `rival_freight`): cargo in crates and containers from a works to a town or another works more than 4 km away, from the smallest airport that the aircraft can use; helicopters between a town and an oil rig, whose landing is there already; and letters beside a line for people that is a year old, with the same airports. Passengers bring more on most maps, so cargo comes when several airlines share them.
+- A road vehicle is chosen by what it carries for what it costs in a year (`BestRoad`), with 30,000 for its place on the road. So rivals also buy electric ones, which cost more and run for less.
+- A road that they build may join another one on a bridge too, where no arch or cables stand beside it (`RoadTowards`).
+
 ## Later
 
-- Aircraft on other tasks.
+- Small vehicles for small towns: they always take the one that suits a busy line.
 
 Checks: `rival_test` (one of each of the six characters for four years, five together for five years with a copy each year, and the same game on two compilers). `RV_MAP=file` writes what they built, `RV_SEED` takes another map.
 

@@ -29,8 +29,8 @@ const std::vector<TrainModel> &OwnTrains()
 		{"Juniper", "Diesel with a cab at both ends, for all kinds of trains.", true, true, 1956, 1996, 25, 520 * K, 66 * K, 110, 950, 220, 76, 152, 48, 800, NO, 0, 0, 0, Rail::Plain, -1},
 		{"Granite", "Very strong diesel for the heaviest trains.", true, true, 1964, 2012, 25, 780 * K, 94 * K, 100, 2200, 400, 122, 198, 66, 800, NO, 0, 0, 0, Rail::Plain, -1},
 		{"Comet", "Fast diesel for expresses.", true, true, 1976, 2022, 22, 900 * K, 100 * K, 200, 1750, 150, 72, 178, 58, 790, NO, 0, 0, 0, Rail::Plain, -1},
-		{"Tundra", "Modern diesel, strong and quiet.", true, true, 1998, 9999, 26, 1150 * K, 104 * K, 140, 3200, 480, 128, 200, 67, 860, NO, 0, 0, 0, Rail::Plain, -1},
-		{"Breeze", "Two coaches with a cab at each end, always together.", true, true, 1988, 9999, 24, 420 * K, 38 * K, 150, 420, 60, 46, 198, 66, 850, Cargo::People, 76, 16, 0, Rail::Plain, 9},
+		{"Tundra", "Modern diesel, strong and quiet.", true, true, 1998, 2042, 26, 1150 * K, 104 * K, 140, 3200, 480, 128, 200, 67, 860, NO, 0, 0, 0, Rail::Plain, -1},
+		{"Breeze", "Two coaches with a cab at each end, always together.", true, true, 1988, 2026, 24, 420 * K, 38 * K, 150, 420, 60, 46, 198, 66, 850, Cargo::People, 76, 16, 0, Rail::Plain, 9},
 
 		{"Coach", "Wooden seats, brass lamps.", false, false, 1890, 1955, 30, 45 * K, 4 * K, 90, 0, 0, 24, 187, 61, 1000, Cargo::People, 60, 6, 0, Rail::Plain, -1},
 		{"Coal wagon", "For coal, ore, stone and sand.", false, false, 1890, 1962, 34, 35 * K, 3 * K, 75, 0, 0, 9, 104, 29, 1000, Cargo::Coal, 22, 6, OPEN, Rail::Plain, -1},
@@ -41,17 +41,17 @@ const std::vector<TrainModel> &OwnTrains()
 		{"Cattle wagon", "Fresh air and straw.", false, false, 1890, 1968, 30, 34 * K, 3 * K, 75, 0, 0, 10, 110, 32, 1000, Cargo::Animals, 20, 4, PEN, Rail::Plain, -1},
 
 		{"Panorama coach", "Large windows and soft seats.", false, false, 1952, 1998, 30, 78 * K, 6 * K, 160, 0, 0, 32, 198, 66, 1000, Cargo::People, 72, 10, 0, Rail::Plain, -1},
-		{"Steel hopper", "Opens below, so it is empty in a moment.", false, false, 1958, 9999, 34, 66 * K, 5 * K, 100, 0, 0, 18, 140, 46, 1000, Cargo::Coal, 46, 14, OPEN, Rail::Plain, -1},
-		{"Grain hopper", "Round roof, large mouth.", false, false, 1960, 9999, 34, 68 * K, 5 * K, 100, 0, 0, 18, 150, 50, 1000, Cargo::Grain, 46, 14, HOPPER, Rail::Plain, -1},
-		{"Sliding van", "Walls that slide away for quick loading.", false, false, 1957, 9999, 32, 72 * K, 5 * K, 110, 0, 0, 19, 160, 53, 1000, Cargo::Goods, 38, 9, BOX, Rail::Plain, -1},
-		{"Long flat", "For wood, steel and containers.", false, false, 1959, 9999, 34, 60 * K, 5 * K, 110, 0, 0, 16, 180, 60, 1000, Cargo::Wood, 48, 12, FLAT, Rail::Plain, -1},
-		{"Long tank", "Shiny outside, spotless inside.", false, false, 1961, 9999, 32, 80 * K, 6 * K, 105, 0, 0, 20, 150, 50, 1000, Cargo::Oil, 46, 15, TANK, Rail::Plain, -1},
-		{"Straw car", "Two floors for animals.", false, false, 1964, 9999, 30, 62 * K, 5 * K, 105, 0, 0, 17, 160, 53, 1000, Cargo::Animals, 42, 9, PEN, Rail::Plain, -1},
+		{"Steel hopper", "Opens below, so it is empty in a moment.", false, false, 1958, 2010, 34, 66 * K, 5 * K, 100, 0, 0, 18, 140, 46, 1000, Cargo::Coal, 46, 14, OPEN, Rail::Plain, -1},
+		{"Grain hopper", "Round roof, large mouth.", false, false, 1960, 2012, 34, 68 * K, 5 * K, 100, 0, 0, 18, 150, 50, 1000, Cargo::Grain, 46, 14, HOPPER, Rail::Plain, -1},
+		{"Sliding van", "Walls that slide away for quick loading.", false, false, 1957, 2008, 32, 72 * K, 5 * K, 110, 0, 0, 19, 160, 53, 1000, Cargo::Goods, 38, 9, BOX, Rail::Plain, -1},
+		{"Long flat", "For wood, steel and containers.", false, false, 1959, 2008, 34, 60 * K, 5 * K, 110, 0, 0, 16, 180, 60, 1000, Cargo::Wood, 48, 12, FLAT, Rail::Plain, -1},
+		{"Long tank", "Shiny outside, spotless inside.", false, false, 1961, 2011, 32, 80 * K, 6 * K, 105, 0, 0, 20, 150, 50, 1000, Cargo::Oil, 46, 15, TANK, Rail::Plain, -1},
+		{"Straw car", "Two floors for animals.", false, false, 1964, 2014, 30, 62 * K, 5 * K, 105, 0, 0, 17, 160, 53, 1000, Cargo::Animals, 42, 9, PEN, Rail::Plain, -1},
 		{"Swift coach", "Quiet, cool, and quick at the doors.", false, false, 1992, 9999, 28, 140 * K, 9 * K, 200, 0, 0, 36, 198, 66, 1000, Cargo::People, 82, 18, 0, Rail::Plain, -1},
 
 		{"Bluebell", "Electric. Pulls hard and gets going quickly. Needs wires.", true, true, 1928, 1975, 32, 540 * K, 44 * K, 100, 1300, 200, 82, 148, 46, 830, NO, 0, 0, 0, Rail::Electric, -1, 15},
 		{"Thistle", "Heavy electric engine for mountains. Needs wires.", true, true, 1953, 2005, 32, 860 * K, 62 * K, 120, 3600, 390, 112, 184, 60, 840, NO, 0, 0, 0, Rail::Electric, -1, 15},
-		{"Larkspur", "Fast electric engine for expresses. Needs wires.", true, true, 1974, 9999, 30, 1240 * K, 78 * K, 220, 5200, 270, 84, 180, 58, 860, NO, 0, 0, 0, Rail::Electric, -1, 15},
+		{"Larkspur", "Fast electric engine for expresses. Needs wires.", true, true, 1974, 2012, 30, 1240 * K, 78 * K, 220, 5200, 270, 84, 180, 58, 860, NO, 0, 0, 0, Rail::Electric, -1, 15},
 
 		/* A monorail train sits on a beam. Its wagons are short of nothing but patience: freight goes at half the speed of people. */
 		{"Heron", "Monorail for expresses, on rubber tyres. Climbs well.", true, true, 1984, 2019, 26, 1580 * K, 112 * K, 260, 4600, 300, 58, 186, 62, 830, NO, 0, 0, 0, Rail::Monorail, -1, 15},
@@ -96,6 +96,21 @@ const std::vector<TrainModel> &OwnTrains()
 		{"Treasure chest", "A long box with four locks and no keys.", false, false, 1955, 9999, 32, 72 * K, 5 * K, 110, 0, 0, 19, 160, 53, 1000, Cargo::Moonberries, 63, 15, BOX, Rail::Plain, -1, TOY},
 		{"Long tray", "Room for the longest kite tail.", false, false, 1955, 9999, 34, 60 * K, 5 * K, 110, 0, 0, 16, 180, 60, 1000, Cargo::Yarn, 120, 30, FLAT, Rail::Plain, -1, TOY},
 		{"Paint barrels", "Two colours at once, never mixed.", false, false, 1955, 9999, 32, 80 * K, 6 * K, 105, 0, 0, 20, 150, 50, 1000, Cargo::Paint, 51, 17, TANK, Rail::Plain, -1, TOY},
+
+		/* Since version 48, at the end, so that saves and pictures keep their numbers. */
+		{"Primrose", "Two electric coaches with a cab at each end, always together. Needs wires.", true, true, 1984, 9999, 28, 520 * K, 30 * K, 150, 1200, 100, 44, 198, 66, 870, Cargo::People, 78, 20, 0, Rail::Electric, 64, 15},
+		{"Foxglove", "Electric, for fast coaches by day and heavy goods by night. Needs wires.", true, true, 1996, 9999, 32, 1120 * K, 66 * K, 200, 6400, 320, 86, 192, 62, 900, NO, 0, 0, 0, Rail::Electric, -1, 15},
+		{"Gentian", "Very fast, with a nose like a bird. Needs wires.", true, true, 2002, 9999, 30, 1700 * K, 96 * K, 280, 8000, 250, 78, 198, 66, 890, NO, 0, 0, 0, Rail::Electric, -1, 15},
+		{"Edelweiss", "Pulls a mountain over a mountain. Needs wires.", true, true, 2014, 9999, 34, 1380 * K, 74 * K, 140, 9000, 560, 132, 200, 67, 910, NO, 0, 0, 0, Rail::Electric, -1, 15},
+		{"Clover", "Two coaches that run on hydrogen, and leave only steam behind.", true, true, 2018, 9999, 28, 560 * K, 24 * K, 140, 700, 90, 48, 198, 66, 900, Cargo::People, 82, 20, 0, Rail::Plain, 68},
+		{"Aspen", "Hydrogen and batteries, for lines without wires.", true, true, 2031, 9999, 30, 1300 * K, 62 * K, 160, 4200, 480, 124, 200, 67, 920, NO, 0, 0, 0, Rail::Plain, -1},
+		{"Arrow coach", "Pressed tight, so that tunnels do not hurt the ears.", false, false, 2002, 9999, 30, 190 * K, 11 * K, 280, 0, 0, 34, 198, 66, 1000, Cargo::People, 84, 22, 0, Rail::Plain, -1},
+		{"Quick hopper", "Empties itself while it rolls, and runs faster than any before.", false, false, 2000, 9999, 36, 90 * K, 6 * K, 120, 0, 0, 19, 150, 50, 1000, Cargo::Coal, 52, 22, OPEN, Rail::Plain, -1},
+		{"Quick silo", "For grain. A pipe takes it out without a crumb.", false, false, 2002, 9999, 36, 92 * K, 6 * K, 120, 0, 0, 19, 160, 53, 1000, Cargo::Grain, 52, 22, HOPPER, Rail::Plain, -1},
+		{"Quick van", "High and smooth, with walls that vanish.", false, false, 1998, 9999, 34, 98 * K, 6 * K, 140, 0, 0, 21, 180, 60, 1000, Cargo::Goods, 42, 15, BOX, Rail::Plain, -1},
+		{"Quick flat", "Low and light, for containers, wood and steel.", false, false, 1998, 9999, 36, 84 * K, 6 * K, 140, 0, 0, 17, 196, 65, 1000, Cargo::Wood, 54, 20, FLAT, Rail::Plain, -1},
+		{"Quick tank", "Wide and low, and never in a hurry to leak.", false, false, 2001, 9999, 34, 108 * K, 7 * K, 120, 0, 0, 21, 165, 55, 1000, Cargo::Oil, 52, 24, TANK, Rail::Plain, -1},
+		{"Quick stable", "Water, fans and straw on both floors.", false, false, 2004, 9999, 32, 86 * K, 6 * K, 120, 0, 0, 18, 170, 56, 1000, Cargo::Animals, 47, 15, PEN, Rail::Plain, -1},
 	};
 	return all;
 }

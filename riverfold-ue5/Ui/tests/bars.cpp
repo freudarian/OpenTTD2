@@ -300,6 +300,43 @@ static void TestBelow()
 	Check(dry >= 20 && !wrong, "and on dry land nobody hears of ships", wrong);
 }
 
+/** Curves where two tracks cross: both with one click, or one of them, and elsewhere the reason why not. */
+static void TestSlip()
+{
+	auto w = Rails(3);
+	const uint8_t who = Largest(*w);
+	Bench b;
+	b.Open(*w, Me(who), Window::RailBar);
+	b.Click(*w, Find(Make(*w, b.bar), BarItem::Slip)->act, true);
+	auto switches = [&] { int n = 0; for (const NodePtr &x : w->Net()->nodes) n += x && x->edges.size() > 2 && w->Net()->GetEdge(x->edges[0])->kind == rv::Kind::Track; return n; };
+	int crossed = 0, two = 0, one = 0, none = 0;
+	std::string why;
+	const auto edges = w->Net()->edges; // As it was before the crossings.
+	for (const EdgePtr &e : edges) {
+		if (!e || e->kind != rv::Kind::Track || e->owner != who || e->Length() < 300 || crossed >= 2) continue;
+		const Vec2 m = e->path.At(e->Length() / 2), along = e->path.Direction(e->Length() / 2), way = along * std::cos(0.35) + along.Left() * std::sin(0.35);
+		auto seen = [&] { Hand h = *b.hand; h.at = m + Vec2{2, 1}; h.over = true; return See(*w, h); };
+		if (!crossed) none += !seen().ok && seen().problem.find("must cross") != std::string::npos;
+		Draft d;
+		d.kind = rv::Kind::Track; d.steady = true;
+		const Vec2 from = m - way * 120, to = m + way * 120;
+		d.ax = int32_t(from.x * 1000); d.ay = int32_t(from.y * 1000); d.bx = int32_t(to.x * 1000); d.by = int32_t(to.y * 1000);
+		if (!w->Do({who, Build{d}, who}, Threads).ok || SlipsAt(*w->Net(), m, true, why).empty()) continue;
+		const int before = switches();
+		if (crossed) b.Click(*w, Find(Make(*w, b.hand->ask), "One curve")->act, false);
+		const Preview p = seen();
+		if (!p.ok) { std::printf("     %s\n", p.problem.c_str()); continue; }
+		Reply r;
+		int64_t paid = 0;
+		for (const bool down : {false, true}) { r = Use(*w, *b.hand, {m + Vec2{2, 1}, true, down, 300, 0.05}); b.hand = r.hand; }
+		if (!Carry(*w, p, r, why, paid)) { std::printf("     refused: %s\n", why.c_str()); continue; }
+		(crossed++ ? one : two) = switches() - before;
+	}
+	Check(none == 1, "where no tracks cross it says so", none);
+	Check(two == 4, "a slip with both curves has four switches", two);
+	Check(one == 2, "one with one curve has two", one);
+}
+
 /** A road between two towns says that it connects them, and only when they were apart. */
 static void TestConnects()
 {
@@ -600,6 +637,7 @@ int main(int argc, char **argv)
 	if (part.empty() || part == "whole") rvui::TestWhole();
 	if (part.empty() || part == "below") rvui::TestBelow();
 	if (part.empty() || part == "over") rvui::TestOver();
+	if (part.empty() || part == "slip") rvui::TestSlip();
 	if (part.empty() || part == "connects") rvui::TestConnects();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
