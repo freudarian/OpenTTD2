@@ -75,6 +75,7 @@ std::vector<Placement> BuildPatch(const PatchArt &art);
 struct GreenArt {
 	Frame frame;                      ///< Its middle on the land, with x to the nearest street.
 	double radius = 8;                ///< Free all around. Up to GREEN_MOST.
+	double street = 0;                ///< Metres from there to the pavement of the nearest street. Paved squares only below PLAZA_NEAR.
 	uint64_t seed = 0;
 	int year = 1900;
 	bool city = false;                ///< Between flats and offices: a small park. Else also vegetables, washing and animals.
@@ -87,6 +88,7 @@ struct GreenArt {
 };
 constexpr double GREEN_MOST = 15;     ///< The largest circle.
 constexpr double GREEN_LEAST = 2.6;
+constexpr double PLAZA_NEAR = 3;      ///< Farther from a street a paved square lies loose in the lawn.
 enum class Green : uint8_t { Tree, Flowers, Rest, Orchard, Play, Allotment, Washing, Paddock, Pond, Goals, Music, Meadow, Plaza, Pump, Grove, End };
 /** What a lawn becomes. The same answer for the same seed. */
 Green GreenOf(const GreenArt &art);
