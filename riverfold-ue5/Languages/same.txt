@@ -407,3 +407,4 @@ en .?AVexception{1}std{2}
 en GET
 en User-Agent
 en {1} {2}.png
+en Tale{1}

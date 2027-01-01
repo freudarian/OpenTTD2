@@ -39734,6 +39734,120 @@ en It is not there now.
 to Het is nu niet beschikbaar.
 en The address is not safe.
 to Het adres is niet veilig.
+en And now where it ends, beside the mill.
+to En nu waar het eindigt, naast de meelfabriek.
+en Click where the track begins, beside the farm.
+to Klik waar het spoor begint, naast de boerderij.
+en Click where the road begins, beside the farm.
+to Klik waar de weg begint, naast de boerderij.
+en Click on Track.
+to Klik op Spoor.
+en Click on Road.
+to Klik op Weg.
+en The road needs a stop at both ends. Click on Truck stop.
+to Aan beide uiteinden van de weg moet een laadplaats komen. Klik op Laadplaats.
+en Click on the road, beside the farm.
+to Klik op de weg, naast de boerderij.
+en Click on Passing loop. That is a second track, which leaves yours and comes back.
+to Klik op Passeerspoor. Dat is een tweede spoor dat zich van je spoor afsplitst en er verderop weer op aansluit.
+en And now where it comes back to your track.
+to En nu waar het weer op je spoor aansluit.
+en Click on your track, where the loop begins.
+to Klik op je spoor, waar het passeerspoor begint.
+en Signals divide the track into pieces, and a train only goes on when the next piece is free. Click on Signals.
+to Seinen verdelen het spoor in blokken. Een trein rijdt pas door als het volgende blok vrij is. Klik op Seinen.
+en Click on the switch. A train that waits must stand before it, and never on it.
+to Klik op de wissel. Een wachtende trein moet ervoor stoppen, nooit erop.
+en Click on Around a junction. Then one click puts all the signals that a switch needs.
+to Klik op Rond een splitsing. Dan zet je met één klik alle seinen die bij een wissel nodig zijn.
+en Now look: the second train leaves the depot. Each waits at a signal until its way is free, and they pass each other in the loop. Wait until both have brought grain to the mill.
+to Kijk, de tweede trein vertrekt uit het depot. Elke trein wacht bij een sein tot het spoor vrij is, en op het passeerspoor gaan ze langs elkaar. Wacht tot ze allebei graan bij de meelfabriek hebben afgeleverd.
+en Not every truck carries grain. Click on All cargo, and choose Grain.
+to Niet elke vrachtwagen kan graan vervoeren. Klik op Alle lading, en kies Graan.
+en Now wagons for grain: click on one, and then on Add, some times. After that click on Buy.
+to Nu wagons voor het graan: klik op een wagon, en dan een paar keer op Toevoegen. Klik daarna op Kopen.
+en Lesson
+to Les
+en Learn it by doing it, in a world of its own
+to Leer het stap voor stap, in een aparte oefenwereld
+en Lessons
+to Lessen
+en Two stops, a depot and a bus. This is the easiest beginning.
+to Twee haltes, een depot en een bus. De makkelijkste manier om te beginnen.
+en Bring people from one end of this town to the other, and earn money with it. Click on Roads.
+to Breng mensen van de ene kant van deze stad naar de andere, en verdien er geld mee. Klik op Wegen.
+en Well done, your first bus line earns money. Longer ways pay more, and a stop where buses come often gets more people.
+to Goed gedaan, je eerste buslijn verdient geld. Langere ritten leveren meer op, en een halte waar vaak een bus komt, trekt meer reizigers.
+en Your first freight
+to Je eerste vracht
+en A road from a farm to a mill, and a truck that brings the grain.
+to Een weg van een boerderij naar een meelfabriek, en een vrachtwagen voor het graan.
+en This farm grows grain, and the mill behind the town needs it. A truck can bring it there. Click on Roads.
+to Deze boerderij verbouwt graan, en de meelfabriek achter de stad heeft dat nodig. Een vrachtwagen kan het brengen. Klik op Wegen.
+en Well done, your truck earns money. The mill makes food of the grain. Bring that to a town, and it pays once more.
+to Goed gedaan, je vrachtwagen verdient geld. De meelfabriek maakt voedsel van het graan. Breng dat naar een stad, en je verdient er nog een keer aan.
+en A track with two stations, and a train with an engine and wagons.
+to Een spoor met twee stations, en een trein met een locomotief en wagons.
+en This farm grows grain, and the mill behind the town needs it. A train brings more of it than many trucks. Click on Railway.
+to Deze boerderij verbouwt graan, en de meelfabriek achter de stad heeft dat nodig. Eén trein vervoert meer dan een hele rij vrachtwagens. Klik op Spoorlijn.
+en Well done, your railway earns money. When there is more grain than one train can take, it needs a second one. The lesson about signals shows how.
+to Goed gedaan, je spoorlijn verdient geld. Is er meer graan dan één trein aankan, zet dan een tweede in. In de les over seinen leer je hoe.
+en Two trains on one track
+to Twee treinen op één spoor
+en The second train never gets out of the depot. Give it a place to pass, and signals.
+to De tweede trein komt het depot niet uit. Bouw een passeerspoor en plaats seinen.
+en One train drives here. A second one waits in the depot until the whole track is free, and that is never. They need a place to pass. Click on Railway.
+to Hier rijdt één trein. Een tweede wacht in het depot tot het hele spoor vrij is, en dat gebeurt nooit. Ze moeten elkaar kunnen passeren. Klik op Spoorlijn.
+en Well done, the trains passed each other, and both earn money. With more places to pass, more trains can use the same track.
+to Goed gedaan, de treinen zijn elkaar gepasseerd en verdienen allebei geld. Met meer passeersporen kunnen er meer treinen op hetzelfde spoor rijden.
+en Your first ship
+to Je eerste schip
+en Two docks, a shipyard and a ship. The water needs no road.
+to Twee aanlegplaatsen, een scheepswerf en een schip. Een weg is niet nodig.
+en Ships carry much and need no road, only a dock on each side. Click on Water.
+to Schepen vervoeren veel en hebben geen weg nodig, alleen een aanlegplaats aan elke kant. Klik op Water.
+en Well done, your ship is on its way. People only come to a dock after a ship was there, so the first money takes a while. The buttons beside the date let the time go faster.
+to Goed gedaan, je schip is onderweg. Reizigers komen pas naar een aanlegplaats als er een schip is geweest, dus je eerste inkomsten laten even op zich wachten. Met de knoppen naast de datum versnel je het spel.
+en Your first aircraft
+to Je eerste vliegtuig
+en Two airports and an aircraft that flies between them.
+to Twee vliegvelden, en een vliegtuig dat ertussen vliegt.
+en Aircraft are fast and dear. They earn most with many people and long ways. Click on Air.
+to Vliegtuigen zijn snel en duur. Ze verdienen het meest met veel reizigers en lange afstanden. Klik op Lucht.
+en Well done, your aircraft is on its way. The first flights are nearly empty, because people only come to an airport after an aircraft was there. The buttons beside the date let the time go faster.
+to Goed gedaan, je vliegtuig is onderweg. De eerste vluchten zijn bijna leeg, want reizigers komen pas naar een vliegveld als er een vliegtuig is geweest. Met de knoppen naast de datum versnel je het spel.
+en No trains are sold in this year.
+to Dit jaar zijn er geen treinen te koop.
+en In a world of its own
+to In een aparte oefenwereld
+en Leave this game? It is saved first.
+to Dit spel verlaten? Het wordt eerst opgeslagen.
+en Leave this game? It goes on without you.
+to Dit spel verlaten? Het gaat zonder jou verder.
+en Learn by doing: a light shows each step. A lesson has a world of its own, with as much money as you need.
+to Leer al doende: bij elke stap licht op waar je moet klikken. Elke les heeft een eigen oefenwereld, met genoeg geld.
+en You have finished this lesson
+to Deze les heb je afgerond
+en Begin this lesson
+to Les starten
+en Look there
+to Toon de plek
+en All lessons
+to Alle lessen
+en End this lesson. You can go on playing here
+to Les beëindigen. Je kunt hier gewoon verder spelen
+en Begins in
+to Beginjaar
+en Difficulty
+to Moeilijkheid
+en Begin this scenario
+to Scenario starten
+en Your own, and those from others
+to Van jezelf en van anderen
+en None yet. In a game, Goals has an editor that makes a scenario of it.
+to Nog geen scenario's. In een spel kun je er een maken met de editor, onder Doelen.
+en It opens as it was made. Your game gets a name of its own when you save it
+to Het scenario zelf blijft ongewijzigd. Je spel krijgt een eigen naam zodra je het opslaat
 
 # Ready for when the English gets a word of its own
 
