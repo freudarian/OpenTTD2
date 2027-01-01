@@ -518,7 +518,7 @@ Sheet MakeNewGame(const Shelf &shelf, const Ask &given)
 	struct Pace { const char *icon, *name, *tip; int32_t costs; };
 	static constexpr Pace PACES[] = {{"Play", "Normal", "A good railway earns its price back in about 3 to 5 years", 100}, {"Clock", "Slow", "Everything costs two thirds more, so it takes longer until a line earns its price back", 165}, {"Clock", "Very slow", "Everything costs three times as much. Each line has to be planned well", 300}};
 	Part pace;
-	pace.kind = Part::Kind::Buttons; pace.title = "Prices"; pace.side = Part::Side::Left;
+	pace.kind = Part::Kind::Buttons; pace.title = "Pace of building"; pace.side = Part::Side::Left;
 	for (int i = 0; i < 3; i++) {
 		Button b = Press(20 + i, PACES[i].icon, PACES[i].name, PACES[i].tip, Send(ask, {By(ask, EconomyCommand{ChangeSetting{Setting::BuildingCosts, PACES[i].costs}})}));
 		b.pressed = shelf.settings[Setting::BuildingCosts] == PACES[i].costs;

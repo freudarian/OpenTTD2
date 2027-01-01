@@ -107,21 +107,7 @@ Examples of the second Dutch round:
 
 ### English words with two meanings
 
-The translation can't see where a word stands, so these get one word where the language needs two. Since version 48 each has another English word in the code. The Dutch for it is ready at the end of `nl.txt`.
-
-| English | Where | Better English | Dutch now, and then |
-|---|---|---|---|
-| Last year | setting for the year of the final result (`Sim/src/economy.cpp`) | Final year | Vorig jaar: wrong. Laatste jaar |
-| Service | tab of the map (`map.cpp`) | Coverage | Onderhoud: wrong. Bereik |
-| Flows | tab of the map | Transport flows | Doorstroming. Vervoersstromen |
-| Building | over the bays of a yard (`bars.cpp`, `stops.cpp`) | Roof over bays | Bouwen: wrong. Overkapping |
-| People | line of departed travellers in the graph of a town (`towns.cpp`) | Passengers | Inwoners: wrong. Reizigers |
-| Number | sorting vehicles (`fleet.cpp`) | Vehicle number | Aantal: wrong. Voertuignummer |
-| Road | tab of lists of vehicles (`fleet.cpp`, `groups.cpp`, `shed.cpp`) | Road vehicles | Weg, which also means "gone". Wegvoertuigen |
-| What it does | title of a column in the list of vehicles | Status | Status, but in the settings it should be Uitleg |
-| Take away | switch in the building bars, beside Remove | Remove mode | Slopen. Sloopmodus |
-| Picture | button of a vehicle (`vehicle.cpp`) | Camera window | Beeld. Cameravenster |
-| Name | button to change a name | Rename | Naam. Naam wijzigen |
+The translation can't see where a word stands, so one English word gets one word in the other language, everywhere. When that is wrong in one of the places, the English there needs a word of its own, which is mostly clearer in English too. Changed for this reason in version 48: "Final year" (was Last year), "Coverage" (Service, on the map), "Roof over bays" (Building), "Pace of building" (Prices, in a new game), "Camera window" (Picture) and seven more. Send such a word to who owns the window.
 
 ## What stays English for now
 
