@@ -296,8 +296,8 @@ void ARvWorld::FindSignalBridges()
 	}
 }
 
-/** An own look from an add-on has no cab: one looks from just before its front. */
-static art::Seat RvBefore(double Half) { art::Seat Seat; Seat.eye = {Half + 0.2, 0, 2.5}; return Seat; }
+/** The body comes first. With a model of an add-on the driver gets a plain cab. */
+static bool RvIsOwn(const std::vector<art::Placement>& Parts) { return !Parts.empty() && Parts[0].piece >= art::piece::COUNT; }
 
 void ARvWorld::SitIn(const art::Seat& Seat, const art::Frame& Is, const art::V3& Company, double Speed, double Fill, float Delta, std::vector<art::Placement>& Parts)
 {
@@ -310,6 +310,7 @@ void ARvWorld::SitIn(const art::Seat& Seat, const art::Frame& Is, const art::V3&
 	if (Seat.cab == art::Cab::None) return;
 	art::CabArt Art;
 	Art.company = Company; Art.speed = FMath::Clamp(Speed / FMath::Max(D.Most * 1.15, 1.0), 0.0, 1.0); Art.load = Fill; Art.power = D.Pulls; Art.turn = D.Wheel; Art.hour = Light.hour;
+	Art.wipe = D.Wipers.Step(Delta, FMath::Max(Sky.rain, Sky.snow));
 	art::PoseRide(Seat, Art, Is, Parts);
 }
 
@@ -436,7 +437,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 				Back = OnTrack(Now - X * Pivot, X).Rolled(-Roll);
 			}
 			Out.clear();
-			if (const int32 Own = EyesTo(Middle) < OWN_FAR ? RvOwnPiece(Good::Train, C.Model) : 0) Out.push_back(RvOwnAt(Own, art::BodyOf(Car, Front, Back), Car.company));
+			if (const int32 Own = EyesTo(Middle) < OWN_FAR ? RvOwnPiece(Good::Train, C.Model) : 0) RvOwnDrives(Own, art::BodyOf(Car, Front, Back), Car.company, C.bTurned != T.bFlipped ? -Travelled : Travelled, Out);
 			else
 			{
 				art::PoseCar(Car, Front, Back, C.bTurned != T.bFlipped ? -Travelled : Travelled, Out);
@@ -444,8 +445,8 @@ void ARvWorld::UpdateTraffic(float Delta)
 			}
 			if (T.Id == Driven.Id && c == First)
 			{
-				const double Half = art::SizeOf(Car.car).length / 2;
-				art::Seat Seat = Out.size() == 1 && Out[0].piece >= art::piece::COUNT ? RvBefore(Half) : art::SeatOf(Car.car);
+				const double Half = RvIsOwn(Out) ? TrainModels()[C.Model].length / 20.0 : art::SizeOf(Car.car).length / 2;
+				art::Seat Seat = RvIsOwn(Out) ? art::PlainSeat(art::SeatOf(Car.car), Half) : art::SeatOf(Car.car);
 				const art::Frame Is = art::SeatFrame(Seat, art::BodyOf(Car, Front, Back), ToA(Goes), Half * 2);
 				SitIn(Seat, Is, Car.company, T.Speed, C.Fill, Delta, Out);
 			}
@@ -520,8 +521,9 @@ void ARvWorld::UpdateTraffic(float Delta)
 			{
 				static const bool bCarts = RvHas(TEXT("Carts"));
 				if (!bCarts) continue;
+				const art::Clime Clime = RvClimeOf(Moment->Map.get());
 				art::LifeView View = PeopleView(120); // Further away nobody sits on it.
-				art::PoseCart(V.Look, std::span<const art::V3>(Holds.GetData(), Holds.Num()), V.Speed, Travelled, RvClimeOf(Moment->Map.get()), RvDryAt(Shared->World->land, {V.Holds[0].X, V.Holds[0].Y}), View, Out);
+				art::PoseCart(V.Look, std::span<const art::V3>(Holds.GetData(), Holds.Num()), V.Speed, Travelled, Clime, Clime == art::Clime::Hot && RvDryAt(Shared->World->land, {V.Holds[0].X, V.Holds[0].Y}), View, Out, false, Far < 160 && PackPulls() ? &Pullers : nullptr); // Further away ours are cheaper, and nobody sees the difference.
 				if (bNight) { art::NightLight& L = Pose.lights.emplace_back(); L.kind = art::NightLight::Kind::Always; L.at = Holds[1] + art::V3{0, 0, 1.7}; L.colour = {1, 0.72, 0.40}; L.reach = 5; }
 			}
 			else if (bNight && V.bCar) art::LightCar(std::span<const art::V3>(Holds.GetData(), Holds.Num()), Pose);
@@ -538,14 +540,14 @@ void ARvWorld::UpdateTraffic(float Delta)
 				Doors = FMath::FInterpConstantTo(Doors, V.bDoors ? 1.f : 0.f, Delta, 1.2f);
 				Art.doors = Doors;
 				Art.turned = V.bTurned;
-				if (const int32 Own = Far < OWN_FAR ? RvOwnPiece(Good::Road, V.Model) : 0) Out.push_back(RvOwnAt(Own, OnRoad(Holds[0], Holds.Last(), V.Model, Art.turned), Art.company));
+				if (const int32 Own = Far < OWN_FAR ? RvOwnPiece(Good::Road, V.Model) : 0) RvOwnDrives(Own, OnRoad(Holds[0], Holds.Last(), V.Model, Art.turned), Art.company, Art.turned ? -Travelled : Travelled, Out);
 				else art::PoseRoad(Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), Travelled, Out);
 				if (bNight) art::LightRoad(Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), V.bTurned, Pose);
 				if (V.Id == Driven.Id)
 				{
-					const bool bOwn = Out.size() == 1 && Out[0].piece >= art::piece::COUNT;
+					const bool bOwn = RvIsOwn(Out);
 					const art::Frame Is = bOwn ? OnRoad(Holds[0], Holds.Last(), V.Model, false) : art::SeatFrame(Art.road, std::span<const art::V3>(Holds.GetData(), Holds.Num()));
-					SitIn(bOwn ? RvBefore(RoadModels()[V.Model].length / 20.0) : art::SeatOf(Art.road), Is, Art.company, V.Speed, V.Fill, Delta, Out);
+					SitIn(bOwn ? art::PlainSeat(art::SeatOf(Art.road), RoadModels()[V.Model].length / 20.0) : art::SeatOf(Art.road), Is, Art.company, V.Speed, V.Fill, Delta, Out);
 				}
 				if (Far < 900 && Shared->World->land.Height(V.Holds[0].X, V.Holds[0].Y) < V.Holds[0].Z + 5) SmokeRoad(V.Id, Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), V.Speed, O && V.Speed > O->Speed + 1e-3, V.bBroken, Delta); // Not in a tunnel.
 			}
@@ -570,7 +572,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 				Art.road = art::Road(RvDrawn(Good::Road, W.model));
 				Art.company = RvPaint(RvMe(), rvui::LiveryOf(Good::Road, W.model)); // The rules forget whose it was.
 				for (double B : art::HoldsOf(Art.road)) Holds.Add(ToA(At - Way * B));
-				if (const int32 Own = RvOwnPiece(Good::Road, W.model)) Out.push_back(RvOwnAt(Own, OnRoad(Holds[0], Holds.Last(), W.model, false), Art.company));
+				if (const int32 Own = RvOwnPiece(Good::Road, W.model)) RvOwnDrives(Own, OnRoad(Holds[0], Holds.Last(), W.model, false), Art.company, 0, Out);
 				else art::PoseRoad(Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), 0, Out);
 			}
 			else if (W.model == 1) // A cart, without its horse.
@@ -648,7 +650,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 				art::LightPlane(Art.plane, F, true, Pose);
 				ShowNight(Pose);
 			}
-			if (V.Id == Driven.Id) SitIn(Out.size() && Out[0].piece >= art::piece::COUNT ? RvBefore(PlaneModels()[V.Model].length / 20.0) : art::SeatOf(Art.plane), F, Art.company, V.Speed, 0, Delta, Out);
+			if (V.Id == Driven.Id) SitIn(RvIsOwn(Out) ? art::PlainSeat(art::SeatOf(Art.plane), PlaneModels()[V.Model].length / 20.0) : art::SeatOf(Art.plane), F, Art.company, V.Speed, 0, Delta, Out);
 			for (const art::Placement& Q : Out) if (Q.piece >= 0) Loose.Add(Q);
 		}
 		for (const FRvAirWreck& K : Moment->AirWrecks)
@@ -804,7 +806,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 				art::LightBoat(Art.boat, F, Pose);
 				ShowNight(Pose);
 			}
-			if (V.Id == Driven.Id) SitIn(Out.size() && Out[0].piece >= art::piece::COUNT ? RvBefore(ShipModels()[V.Model].length / 20.0) : art::SeatOf(Art.boat), F, Art.company, V.Speed, V.Fill, Delta, Out);
+			if (V.Id == Driven.Id) SitIn(RvIsOwn(Out) ? art::PlainSeat(art::SeatOf(Art.boat), ShipModels()[V.Model].length / 20.0) : art::SeatOf(Art.boat), F, Art.company, V.Speed, V.Fill, Delta, Out);
 			for (const art::Placement& Q : Out) Loose.Add(Q);
 		}
 		/* The gates of all locks. A lock without ships rests with closed gates. */

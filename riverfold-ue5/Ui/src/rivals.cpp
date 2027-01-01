@@ -124,6 +124,24 @@ Sheet MakeCreative(const World &w, const Ask &ask)
 	tools.buttons.push_back(Grey(Press(7, "House", "Place a building", "A building of a chosen kind, beside a street", Go(Open(ask, Window::Houses))), all_free ? "" : "First choose All free."));
 	s.parts.push_back(std::move(tools));
 
+	/* The land and what stands on it. */
+	Part land;
+	land.kind = Part::Kind::Buttons; land.title = "Make the world";
+	const std::string first = all_free ? "" : "First choose All free.";
+	Ask river = Open(ask, Window::River), ground = Open(ask, Window::ShapeLand);
+	river.tab = 1; ground.tab = 4;
+	land.buttons.push_back(Grey(Press(30, "River", "New river", "Draw a river from its spring to the sea, a lake or another river", Go(river)), first));
+	land.buttons.push_back(Grey(Press(31, "Design", "Paint ground", "Desert, rocks or green land", Go(ground)), first));
+	for (const bool towns : {true, false}) {
+		Input many;
+		many.need = Need::Pick; many.question = towns ? "How many new towns" : "How many new industries";
+		for (const int n : {5, 10, 25, 50}) many.options.push_back({n, "", std::to_string(n)});
+		const uint32_t seed = uint32_t(w.tick * 64 + w.Cities()->list.size() + e.industries.size());
+		land.buttons.push_back(Grey(Press(towns ? 32 : 33, towns ? "Towns" : "Industries", towns ? "More towns" : "More industries", towns ? "Put new towns of all sizes at good places, everywhere on the map" : "Put new industries everywhere on the map, those that are missed most first", many,
+			[ask, towns, seed](const Given &g) { return Send(ask, {By(ask, FillMap{towns, int32_t(g.number), seed})}, towns ? "The new towns are there. Undo takes them away." : "The new industries are there. Undo takes them away."); }), first));
+	}
+	s.parts.push_back(std::move(land));
+
 	/* Mines and farms by hand. */
 	auto maker = [](const Industry &i) { return SpecOf(i.kind).type == WorksClass::Producer; };
 	Part mine;

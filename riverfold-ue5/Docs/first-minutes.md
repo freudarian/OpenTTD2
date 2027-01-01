@@ -1,5 +1,7 @@
 # The first ten minutes of a new player
 
+For learning one thing at a time there are lessons, which use the same strip: [lessons.md](lessons.md).
+
 **The strip is built** since version 30 (`rvui/first.h`, `Ui/src/first.cpp`, drawn in `RvTips.cpp`), and the four words elsewhere are built for version 34. What is to decide is still only a proposal. This page says where nothing on the screen tells a new player what to do next, and the smallest help for each place.
 
 **How it was looked at:** the text of the code for the menu, the new game and the bars was read, and all windows of a first bus line were written out, step by step, with the clicks of `rvui/trial.h` (24 steps, from the bar to the first money). Nobody has watched a real new player yet, and no picture of the game was looked at. An hour beside somebody who has never seen it is worth more than this page.

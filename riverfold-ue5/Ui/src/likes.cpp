@@ -167,7 +167,7 @@ std::string TextOfLikes(const Taste &t)
 	put("units", int(t.style.units), int(usual.style.units)); put("days", int(t.style.days), int(usual.style.days)); put("thousands", int(t.style.groups), int(usual.style.groups));
 	put("save-every", t.save_every, usual.save_every); put("save-slots", t.save_slots, usual.save_slots);
 	put("sign-behind", t.style.behind, usual.style.behind); put("frames", t.frames, usual.frames); put("keep-tool", t.keep_tool, usual.keep_tool); put("first-line", t.first_line, usual.first_line); put("news-runs", t.news_runs, usual.news_runs);
-	put("makers", t.makers, usual.makers); put("outline", t.outline, usual.outline); put("year-books", t.year_books, usual.year_books); put("tip-wait", t.tip_wait, usual.tip_wait);
+	put("lessons", t.lessons, usual.lessons); put("makers", t.makers, usual.makers); put("outline", t.outline, usual.outline); put("year-books", t.year_books, usual.year_books); put("tip-wait", t.tip_wait, usual.tip_wait);
 	put("window", t.display.window, usual.display.window); put("sharp", t.display.sharp, usual.display.sharp); put("light", t.display.light, usual.display.light);
 	for (const auto &[word, which] : LEVELS) put(word, int(t.display.*which), int(usual.display.*which));
 	put("choose", t.display.choose, usual.display.choose);
@@ -192,7 +192,7 @@ void ReadLikes(Taste &t, const std::string &text)
 {
 	const Taste usual;
 	t.orders = usual.orders; t.steering = usual.steering; t.display = usual.display; t.style = usual.style; t.frames = usual.frames; t.keep_tool = usual.keep_tool; t.first_line = usual.first_line; t.news_runs = usual.news_runs; t.year_books = usual.year_books; t.tip_wait = usual.tip_wait; t.save_every = usual.save_every; t.save_slots = usual.save_slots;
-	t.makers = usual.makers; t.outline = usual.outline; t.dark = usual.dark; t.size = usual.size; t.near_mouse = usual.near_mouse; t.see = usual.see; t.tags = usual.tags; t.own = usual.own; t.favourites.clear();
+	t.lessons = usual.lessons; t.makers = usual.makers; t.outline = usual.outline; t.dark = usual.dark; t.size = usual.size; t.near_mouse = usual.near_mouse; t.see = usual.see; t.tags = usual.tags; t.own = usual.own; t.favourites.clear();
 	std::istringstream all(text);
 	for (std::string line; std::getline(all, line);) {
 		while (!line.empty() && line.back() == '\r') line.pop_back();
@@ -235,6 +235,7 @@ void ReadLikes(Taste &t, const std::string &text)
 		one("detail", 4, [&](int x) { t.display.shadows = t.display.glow = t.display.mirrors = t.display.air = Display::Level(x + 1); }); // Up to version 37.
 		for (const auto &[name, which] : LEVELS) one(name, int(Display::Level::COUNT), [&, which = which](int x) { t.display.*which = Display::Level(x); });
 		yes("choose", t.display.choose);
+		one("lessons", 1 << int(Lesson::COUNT), [&](int x) { t.lessons = x; });
 		yes("makers", t.makers); yes("outline", t.outline); yes("dark", t.dark); yes("near-mouse", t.near_mouse);
 		for (size_t i = 0; i < t.see.size(); i++) one((std::string("see-") + THINGS[i]).c_str(), int(See::COUNT), [&](int x) { t.see[i] = static_cast<enum See>(x); });
 		for (size_t i = 0; i < t.tags.size(); i++) yes((std::string("names-") + TAGS[i]).c_str(), t.tags[i]);

@@ -313,7 +313,7 @@ static Sheet AllSheds(const World &w, const Ask &ask)
 	Each(w, kind, ask.company, [&](Kind k, const Unit &u) { if (u.state == TrainState::InDepot) inside[KeyOf(k, u.depot)]++; });
 	Part kinds;
 	kinds.kind = Part::Kind::Buttons;
-	static const char *const ICONS[] = {"List", "Train", "Bus", "Ship", "Aircraft"}, *const NAMES[] = {"All", "Trains", "Road", "Ships", "Aircraft"};
+	static const char *const ICONS[] = {"List", "Train", "Bus", "Ship", "Aircraft"}, *const NAMES[] = {"All", "Trains", "Road vehicles", "Ships", "Aircraft"};
 	for (int k = 0; k < 5; k++) { Ask then = About(ask, Window::Shed, Kind(k), 0); then.sort = ask.sort; then.down = ask.down; Button b = Press(1 + k, ICONS[k], NAMES[k], std::string("Depots for ") + Word(Kind(k), true), Go(then)); b.shape = Shape::Tab; b.pressed = kind == Kind(k); kinds.buttons.push_back(b); }
 	kinds.buttons.push_back(Search(10, ask, "a depot"));
 	s.parts.push_back(kinds);
@@ -411,7 +411,7 @@ Sheet MakeShed(const World &w, const Ask &ask)
 	if (kind != Kind::Plane) {
 		Input i;
 		i.need = Need::Text; i.question = "New name"; i.text = d->name; i.filled = true;
-		top.buttons.push_back(Press(13, "Edit", "Name", "Give it another name", i, [ask, kind, id = d->id](const Given &g) { return Send(ask, {Tell(ask, kind, NameMark{id, g.text})}); }));
+		top.buttons.push_back(Press(13, "Edit", "Rename", "Give it another name", i, [ask, kind, id = d->id](const Given &g) { return Send(ask, {Tell(ask, kind, NameMark{id, g.text})}); }));
 	}
 	{
 		/* Copy one from outside. */

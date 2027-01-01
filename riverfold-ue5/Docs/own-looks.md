@@ -46,6 +46,8 @@ The name of a material says what the game does with it:
 | `lamp` | shines at night. So does every material that glows (Emission) |
 | anything else | keeps its own colour |
 
+**Wheels that turn** (since version 48), for trains and road vehicles. The name of the object says it, in Blender its name in the list at the right: `wheel`, `Wheel.003` or `wheel left`, but not `wheelhouse`. What is below it belongs to it. It turns around the middle of its own size, as fast as its rim rolls over the ground, so make each wheel an object of its own, or two wheels with their axle. Something that is not round stays still. At most 32 wheels of 4 different shapes; copies of one wheel (Alt + D in Blender) count as one shape.
+
 The game reads the colour, how rough and how metallic a material is, colours of points, and one picture for the colour (PNG or JPEG, in the file). It does not read pictures for bumps, roughness or light.
 
 | Limit | |
@@ -55,7 +57,7 @@ The game reads the colour, how rough and how metallic a material is, colours of 
 | Pictures on a model | 4, each at most 2048 points on a side |
 | All add-ons of a game together | 256 models and 256 MB |
 
-What does not work yet: wheels that turn, doors that open, bones, clocks that show the time, and models for cargo and people. The pictures in the windows still show what it is `like`. Beyond 2 km a train or road vehicle also shows that, because it is made for far away.
+What does not work yet: wheels that steer, doors that open, bones, clocks that show the time, and models for cargo and people. The pictures in the windows still show what it is `like`, and so does the cab in the view from the driver's place: that stands a quarter of a metre behind the front of the model, which its driver does not see. Beyond 2 km a train or road vehicle also shows that, because it is made for far away.
 
 ## A sound
 
@@ -75,6 +77,7 @@ A guest gets the files from the host, but only after a click on "Get them", whic
 ## How it works in the game
 
 - `rvui::LoadOwn` looks at `Catalog::from` and reads only what this game uses, on a worker. `ARvWorld::UpdateOwn` then makes one model in each frame. Until then the thing shows what it is `like`.
+- `RvOwnDrives` adds a vehicle with its wheels. Each shape of a wheel is a piece of its own, and the body always comes first.
 - `RvOwnPiece(kind, number)` gives the number of the piece, from `art::piece::COUNT` on. The arrays of pieces have `RV_PIECES` places, so own models are drawn with all others.
 - The meshes are filled directly (`FStaticMeshRenderData`), without Nanite and without parts of the editor. The material is `M_ArtOwn`, made by `RvMakeAssets`: that of all models, with a picture.
 - Unreal unpacks the `.ogg` (`FVorbisAudioInfo`). Without the two lines about Vorbis in `Riverfold.Build.cs` only `.wav` plays.

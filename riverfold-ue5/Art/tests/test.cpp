@@ -2823,8 +2823,21 @@ static void Carts()
 		most = std::max(most, triangles);
 		for (const Placement &p : alone) CHECK(p.piece < piece::HORSE || p.piece > piece::TOY_HORSE, "An animal after an accident");
 	}
-	for (int i = piece::HORSE; i <= piece::CART_TOY; i++) CHECK(used[i] > 0, "%s is never used", PieceAt(i).name.c_str());
 	std::printf("a cart has at most %zu triangles\n", most);
+	/* With the animals of a pack: one in front of each cart, which is the same, in a harness of its own. */
+	for (int world = 0; world < 5; world++) for (const double speed : {0.0, 1.3, 3.2}) {
+		const V3 holds[] = {{0, 0, 0}, {-CART_HOLDS[1], .1, 0}, {-CART_HOLDS[2], .3, 0}};
+		std::vector<Placement> ours, packs;
+		std::vector<Deer> pack;
+		PoseCart(11, holds, speed, 5, climes[world], world == 2, view, ours);
+		PoseCart(11, holds, speed, 5, climes[world], world == 2, view, packs, false, &pack);
+		CHECK(pack.size() == (world < 4), "%zu animals", pack.size());
+		if (pack.empty()) { CHECK(packs.size() == ours.size(), "The toy world has another horse"); continue; }
+		CHECK(pack[0].beast == (world < 2 ? Beast::Horse : world == 2 ? Beast::Donkey : Beast::Ox) && pack[0].walks + pack[0].runs < 1.001 && (speed > 0) == (pack[0].walks + pack[0].runs > .99), "Its legs do not fit its speed");
+		CHECK(packs.size() < ours.size() && packs[0].piece == ours[0].piece && packs.back().piece >= piece::HARNESS && packs.back().piece <= piece::YOKE, "The cart is another one");
+		used[packs.back().piece]++;
+	}
+	for (int i = piece::HORSE; i <= piece::CART_TOY; i++) CHECK(used[i] > 0, "%s is never used", PieceAt(i).name.c_str());
 	/* A hoof on the ground stands still, and never goes below it. */
 	for (const double speed : {1.3, 3.2}) for (int world = 1; world < 4; world++) {
 		std::vector<V3> before;
@@ -3260,7 +3273,7 @@ static void Seats()
 	int cabs = 0, used[static_cast<int>(Cab::End)] = {};
 	std::set<int> hoods;
 	const auto look = [&](const std::string &name, Seat seat, const Frame &at, std::vector<Placement> parts, double least) {
-		if (seat.cab == Cab::None) return;
+		if (seat.cab == Cab::None) { CHECK(name.starts_with("car ") || seat.eye.x > .2, "%s has no seat of its own in SeatOf", name.c_str()); return; } // A wagon needs none.
 		cabs++; used[static_cast<int>(seat.cab)]++;
 		const size_t own = parts.size();
 		const std::vector<Placement> before = parts;
@@ -3299,6 +3312,20 @@ static void Seats()
 	}
 	for (int i = 0; i < static_cast<int>(Boat::End); i++) { BoatArt a; a.boat = static_cast<Boat>(i); a.fill = 1; std::vector<Placement> parts; PoseBoat(a, {}, parts); look("ship " + std::to_string(i), SeatOf(a.boat), {}, parts, .6); }
 	for (int i = 0; i < static_cast<int>(Plane::End); i++) { PlaneArt a; a.plane = static_cast<Plane>(i); a.turns = .3; std::vector<Placement> parts; PosePlane(a, {}, parts); look("aircraft " + std::to_string(i), SeatOf(a.plane), {}, parts, a.plane == Plane::Dandelion ? .25 : .5); }
+	/* A model of an add-on: as many pieces more as the cab has, nothing of the model around the driver, and the cab right behind its front. */
+	for (const Seat &like : {SeatOf(Road::Ladybird), SeatOf(Road::Firefly), SeatOf(Car::Badger), SeatOf(Car::Breeze), SeatOf(Boat::Narwhal), SeatOf(Plane::Curlew)}) {
+		const Seat seat = PlainSeat(like, 9);
+		CHECK(seat.cab == like.cab && seat.at.x > 8.5 && seat.at.x < 9 && std::abs(seat.eye.x - seat.at.x - like.eye.x + like.at.x) < 1e-9, "a plain cab stands at the front");
+		std::vector<Placement> parts(3, Placement{piece::COUNT + 2, {}, 1, {}, {1, 1, 1}}), cab;
+		PoseRide(seat, {}, {}, parts); PoseCab(seat, {}, {}, cab);
+		CHECK(parts.size() == 3 + cab.size() && parts[0].piece == -1 && parts[2].piece == -1, "the model of an add-on is hidden");
+	}
+	CHECK(PlainSeat(SeatOf(Car::End), 9).cab == Cab::None && PlainSeat(SeatOf(Car::End), 9).eye.x > 9, "without a cab one looks from before the front");
+	/* Wipers: still when it is dry, one stroke and a rest in drizzle, without a rest in heavy rain, and back at their place afterwards. */
+	const auto strokes = [](double wet) { Wipers w; int n = 0; double was = 0; for (int i = 0; i < 3600; i++) { const double is = w.Step(1 / 60.0, i < 3000 ? wet : 0); CHECK(is >= 0 && is <= 1 && std::abs(is - was) < .07, "wipers jump from %f to %f", was, is); n += was < .5 && is >= .5; was = is; } CHECK(was == 0, "wipers end at their place"); return n; };
+	CHECK(strokes(0) == 0, "no wipers in the sun");
+	CHECK(strokes(.1) > 8 && strokes(.1) < 20 && strokes(1) > 45, "wipers: %d and %d strokes in 50 seconds", strokes(.1), strokes(1));
+	for (int i = 1; i < static_cast<int>(Cab::End); i++) { const Cab cab = static_cast<Cab>(i); CHECK(HeardIn(cab, true).cut >= HeardIn(cab, false).cut && HeardIn(cab, true).loud >= HeardIn(cab, false).loud, "the own engine is the clearest in cab %d", i); }
 	CHECK(hoods.size() == piece::DRIVER_HOODS, "%zu of %d hoods are used", hoods.size(), static_cast<int>(piece::DRIVER_HOODS));
 	for (int i = 1; i < static_cast<int>(Cab::End); i++) CHECK(used[i] > 0, "nobody uses cab %d", i);
 	std::printf("%d views from a driver's place\n", cabs);

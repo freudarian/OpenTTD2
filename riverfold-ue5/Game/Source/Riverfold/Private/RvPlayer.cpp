@@ -999,7 +999,7 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add(Tap(EKeys::K));
 		Steps.Add({0.2, [=] { Key(EKeys::LeftControl, false); }, [=, this] { Check(bChart, TEXT("the new key opens the map")); ShowMap(false); GRvTaste.keys.clear(); }});
 		Steps.Add(Tap(EKeys::F1));
-		Steps.Add({0.3, [] {}, [=, this] { Check(FrontUi() && FrontUi()->window == rvui::Window::Keys, TEXT("F1 opens the window with all keys")); }});
+		Steps.Add({0.3, [] {}, [=, this] { Check(FrontUi() && FrontUi()->window == rvui::Window::Help, TEXT("F1 opens the help")); }});
 		Steps.Add(Tap(EKeys::BackSpace));
 		Steps.Add({0.2, [] {}, [=, this] { Check(!bUi, TEXT("Backspace closes all windows")); }});
 		/* The middle button pulls the land along, and Tab looks straight down. */
@@ -1054,9 +1054,10 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add({0.2, [this] { rvui::Ask Next = Panes.Last().Ask; Next.picked = {0}; OpenUi(Next, Panes.Num() - 1); }, [=, this] { Check(RvAddOnCount() == 1, TEXT("one add-on is chosen for the next game")); }});
 		Steps.Add({0.2, [this] { rvui::Ask Next = Panes.Last().Ask; Next.picked.clear(); OpenUi(Next, Panes.Num() - 1); }, [=, this] { Check(RvAddOnCount() == 0, TEXT("and taken away again")); CloseUi(); }});
 		Steps.Add({0.2, [this] { PressSheet({FBox2D(), ERvAct::Menu, 16}); }, [=, this] { Check(Shows(rvui::Window::Scores), TEXT("a button opens the high scores")); CloseUi(); }});
+		Steps.Add({0.2, [this] { PressSheet({FBox2D(), ERvAct::Menu, 20}); }, [=, this] { Check(Shows(rvui::Window::Finds), TEXT("a button opens what is on the web")); CloseUi(); }});
 		/* A new game: the small map comes by itself, and another land has another one. */
 		Steps.Add({6, [this] { PressSheet({FBox2D(), ERvAct::Menu, 1}); }, [=, this] { Check(Shows(rvui::Window::NewGame) && RvShelf().sketch && RvShelf().sketch->key == rvui::KeyOf(RvShelf().map), TEXT("the window for a new game shows its land")); }});
-		Steps.Add({6, [this] { rvui::Act Act; Act.map = RvShelf().map; Act.map->seed++; DoUi(Act, Panes.Last().Slot); }, [=, this] { Check(RvShelf().sketch && RvShelf().sketch->key == rvui::KeyOf(RvShelf().map), TEXT("and another world has another land")); CloseUi(); }});
+		Steps.Add({6, [this] { rvui::Act Act; Act.map = RvShelf().map; Act.map->seed++; DoUi(Act, Panes.Last().Slot); }, [=, this] { Check(RvShelf().sketch && RvShelf().sketch->key == rvui::KeyOf(RvShelf().map), TEXT("and another world has another land")); Check(RvShelf().lands != nullptr, TEXT("with a picture of each ready-made land")); CloseUi(); }});
 		Steps.Add(Tap(EKeys::N));
 		Steps.Add({0.3, [] {}, [=, this] { Check(!bNames, TEXT("N hides the names")); bNames = true; OpenSheet(RvNoSheet); }});
 		Steps.Add({0.5, [this] { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT(".png"), true, false); }, [] {}});
@@ -1540,6 +1541,7 @@ void ARvPlayer::Tick(float Delta)
 	World->bHold = false;
 	bMenu = Evening.bMenu && !Sheet && !Panes.ContainsByPredicate([](const FPane& P) { return !P.bShelf; }); // Languages open over the menu.
 	WatchSketch();
+	WatchFinds();
 	Recent.Add(Delta * 1000);
 	if (Recent.Num() > 240) Recent.RemoveAt(0, Recent.Num() - 240);
 	if (Evening.bCovers)
@@ -1908,6 +1910,8 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 	}
 	PaperBox(X - 14 * S, Y - 6 * S, W + 28 * S, H + 12 * S, 0, P.MessageTime > 0 && !P.bGoodNews);
 	WriteText(Text, Pale, X, Y, Font, S * 1.1f);
+	/* It was refused: the page about this tool is one click away. */
+	if (float Bx = X + W + 20 * S; P.MessageTime > 0 && !P.bGoodNews && (P.Bench.hand || P.bHand)) Button(const_cast<ARvPlayer&>(P), TEXT("?"), Bx, Y - 2 * S, S, ERvAct::Show, int32(rvui::Window::Help), false, true);
 }
 
 /** The money and the date, at the top. */
@@ -2061,7 +2065,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 		const int32 Tunes = int32(Songs().size());
 		float Longest = 0, Tall = 0; // As wide as the longest line, so that every name is there as a whole.
 		for (const TCHAR* Name : Names) { float W = 0; GetTextSize(Name, W, Tall, Font, S); Longest = FMath::Max(Longest, W); }
-		const float Wide = FMath::Max(1010 * S, Longest + 28 * S), High = (74 + UE_ARRAY_COUNT(Names) * 20 + 42 + Tunes * 20 + 48) * S, X = FMath::Max(0.f, (Canvas->ClipX - Wide) / 2), Y = (Canvas->ClipY - High) / 2;
+		const float Wide = FMath::Max(1010 * S, Longest + 28 * S), High = (74 + UE_ARRAY_COUNT(Names) * 20 + 42 + Tunes * 20 + 68) * S, X = FMath::Max(0.f, (Canvas->ClipX - Wide) / 2), Y = (Canvas->ClipY - High) / 2;
 		PaperBox(X, Y, Wide, High);
 		P->Buttons.Add({FBox2D(FVector2D(X, Y), FVector2D(X + Wide, Y + High)), ERvAct::Ui, -1000000 - RV_PANES}); // A click here is not for what lies below.
 		float Shut = X + Wide - 32 * S;
@@ -2078,6 +2082,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 		}
 		WriteText(TEXT("Letters: Nunito by The Nunito Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts/nunito"), Pale, X + 14 * S, My + (36 + Tunes * 20) * S, Font, S);
 		WriteText(TEXT("Encryption between players: Monocypher by Loup Vaillant, Michael Savage and Fabio Scotoni, in the public domain (CC0 1.0), https://monocypher.org"), Pale, X + 14 * S, My + (56 + Tunes * 20) * S, Font, S);
+		WriteText(TEXT("Names of towns: a selection from GeoNames, https://www.geonames.org, CC BY 4.0, https://creativecommons.org/licenses/by/4.0"), Pale, X + 14 * S, My + (76 + Tunes * 20) * S, Font, S);
 		return;
 	}
 	if (!P->bHelp || P->Window.bIsValid) return;

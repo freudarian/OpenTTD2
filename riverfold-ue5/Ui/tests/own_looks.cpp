@@ -69,7 +69,12 @@ static Box Painted() { Box b; b.picture = true; b.material = R"({"name":"Body","
 static bool Whole(const OwnModel &m)
 {
 	int triangles = 0;
-	for (const OwnPart &p : m.parts) {
+	std::vector<OwnPart> all = m.parts;
+	for (const OwnModel::Wheel &w : m.wheels) {
+		if (w.shape < 0 || size_t(w.shape) >= m.turning.size() || !(w.round > 0) || m.wheels.size() > MOST_WHEELS || m.turning.size() > MOST_TURNING) return false;
+		for (const OwnPart &p : m.turning[size_t(w.shape)]) all.push_back(p);
+	}
+	for (const OwnPart &p : all) {
 		if (p.picture < -1 || p.picture >= int(m.pictures.size()) || p.corners.size() % 3) return false;
 		triangles += int(p.corners.size() / 3);
 		for (uint32_t c : p.corners) if (c >= p.points.size()) return false;
@@ -115,6 +120,24 @@ static void Models()
 	{ const std::string why = ReadModel(b.Make(), m); Check(why.empty() && Whole(m) && m.triangles == 24 && m.parts[0].points[0].kind == -2, "both sides of a window: " + why); }
 	b.material = R"({"name":"x","emissiveFactor":[1,0.5,0]})"; if (read(b, "a lamp")) Check(m.parts[0].points[0].kind == -1, "what glows is a lamp");
 	if (read(Painted(), "with a picture")) Check(m.pictures.size() == 1 && m.pictures[0].wide == 64 && m.pictures[0].high == 32 && m.parts[0].picture == 0 && near(m.parts[0].points[2].uv[0], 1), "its picture");
+
+	/* Wheels: the box again and again, by the names of its nodes. */
+	auto parts = [&](const std::string &nodes, const std::string &roots, bool wheels) {
+		Box x = Painted(); x.wide = .3; x.high = x.length = 1;
+		x.node = R"(,"name":"body"})" + nodes + R"(,{"name":"end")";
+		File f = x.Make();
+		std::string s(f.begin() + 20, f.begin() + 20 + int(f[12] | f[13] << 8));
+		const File bin(f.begin() + 28 + int(s.size()), f.end());
+		s.replace(s.find(R"("nodes":[0])"), 11, R"("nodes":[)" + roots + "]");
+		const std::string why = ReadModel(Glb(s, bin), m, wheels);
+		Check(why.empty() && Whole(m), "wheels: " + why);
+	};
+	const std::string four = R"(,{"mesh":0,"name":"Wheel.001","translation":[1,0,2]},{"mesh":0,"name":"wheel","translation":[-1,0,2]},{"name":"WHEEL 3","translation":[1,0,-2],"children":[6]},{"mesh":0,"name":"Wheelhouse","translation":[0,3,0]},{"mesh":0,"name":"wheel_flat","scale":[1,0.5,1],"translation":[0,1,-3]},{"mesh":0,"name":"rim"})";
+	parts(four, "0,1,2,3,4,5", true);
+	Check(m.wheels.size() == 3 && m.turning.size() == 1 && m.parts.size() == 1 && m.triangles == 72, "three wheels of one shape, and the rest stands still", double(m.wheels.size()));
+	if (m.wheels.size() == 3) Check(near(m.wheels[0].at[0], 2) && near(m.wheels[0].at[1], -1) && near(m.wheels[0].at[2], .5) && near(m.wheels[0].round, .5) && near(m.turning[0][0].points[0].p[2], -.5) && near(m.high[2], 4) && near(m.low[0], -3.5), "each around its own middle, and the size is that of all together");
+	parts(four, "0,1,2,3,4,5", false);
+	Check(m.wheels.empty() && m.parts.size() == 1 && m.triangles == 72 && near(m.high[2], 4), "a house has no wheels that turn");
 
 	auto refused = [&](const Box &x, const char *with) { const std::string why = ReadModel(x.Make(), m); Check(why.find(with) != std::string::npos && m.parts.empty(), std::string("refused because of ") + with + ": " + why); };
 	Box p = Painted(); p.picture_size = 4096; refused(p, "2048");
@@ -255,6 +278,7 @@ static void Loading()
 	if (!box) return;
 	const OwnThings toy = LoadOwn({examples}, *box);
 	Check(toy.looks.size() == 6 && toy.tones.size() == 2 && toy.left.empty(), toy.left.empty() ? "the example brings six looks and two sounds" : toy.left[0], double(toy.looks.size()));
+	for (const auto &l : toy.looks) if (l.kind == rv::Good::Road) Check(l.model->wheels.size() == 4 && l.model->turning.size() == 2, "the wheels of its bus turn", double(l.model->wheels.size()));
 	for (const auto &l : toy.looks) Check(Whole(*l.model) && (l.kind != rv::Good::House || l.model->pictures.size() == 1), "the models of the example");
 }
 
@@ -263,7 +287,8 @@ static void Wild()
 {
 	const char *more = std::getenv("RV_WILD");
 	const int rounds = more ? std::atoi(more) : 20000;
-	const std::vector<File> models{Box().Make(), Painted().Make()};
+	Box rolls = Painted(); rolls.wide = .3; rolls.high = rolls.length = 1; rolls.node = R"(,"name":"body","children":[1,2]},{"mesh":0,"name":"wheel 1","translation":[1,0,2]},{"mesh":0,"name":"wheel 2","scale":[1,1,1])";
+	const std::vector<File> models{Box().Make(), Painted().Make(), rolls.Make()};
 	std::vector<File> sounds{Wave(1, 16, 2, 22050, 60), Wave(3, 32, 1, 48000, 60)};
 	{ File f = Load(fs::path(SOUNDS) / "recorded" / "buy.ogg"); f.resize(std::min<size_t>(f.size(), 9000)); sounds.push_back(f); }
 	uint64_t state = 12345;
@@ -284,7 +309,7 @@ static void Wild()
 			if (next() % 8 == 0) f.resize(next() % (f.size() + 1));
 		}
 		OwnModel m;
-		if (ReadModel(f, m).empty()) { read++; Check(Whole(m), "a damaged model that was read is whole", i); } else Check(m.parts.empty() && m.pictures.empty(), "nothing is left of a wrong one", i);
+		if (ReadModel(f, m, true).empty()) { read++; Check(Whole(m), "a damaged model that was read is whole", i); } else Check(m.parts.empty() && m.pictures.empty(), "nothing is left of a wrong one", i);
 		File g = sounds[next() % sounds.size()];
 		for (uint64_t k = next() % 3 + 1; k; k--) g[next() % std::min<size_t>(g.size(), 200)] = uint8_t(next());
 		if (next() % 8 == 0) g.resize(next() % (g.size() + 1));

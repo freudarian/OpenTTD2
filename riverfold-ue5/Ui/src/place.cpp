@@ -528,6 +528,7 @@ static Preview StopWork(const Ground &g, const Terrain &land, const Hand &h)
 /* ---------------------------------------------------------------- Signals */
 
 enum { I_SORT, I_LOOK, I_BOTH, I_EVERY, I_FILL, I_TURN, I_JUNCTION };
+static_assert(I_JUNCTION == SIGNAL_JUNCTION);
 static constexpr int32_t LAMPS_FROM = 1935;  ///< From this year signals that look "by year" have lamps in the pictures.
 static Sheet SignalPanel(const World &w, const Ask &ask)
 {
@@ -743,6 +744,8 @@ static Preview MouldWork(const Ground &g, const Terrain &land, const Hand &h)
 	c.microseconds = int32_t(std::clamp(h.level, 0.0, 0.1) * 1e6); c.stroke = h.stroke;
 	if (tab == 3) c.level = Mm(h.ends.empty() ? land.Height(h.at.x, h.at.y) : h.ends[0].z);
 	p.problem = g.council; p.ok = p.problem.empty();
+	if (tab == 1) WarnOfWater(g, land, h.at, radius, {}, p);
+	if (tab == 3) WarnOfWater(g, land, h.at, radius, c.level / 1000.0, p);
 	p.commands = {By(h.ask, c)};
 	return p;
 }

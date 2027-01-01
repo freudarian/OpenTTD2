@@ -3,9 +3,11 @@
 #include "rvart/build.h"
 #include "rvart/canal.h"
 #include "rvart/choice.h"
+#include "rvart/panel.h"
 #include "rvart/feast.h"
 #include "rvart/harbour.h"
 #include "rvart/head.h"
+#include "rvart/industry.h"
 #include "rvart/leaf.h"
 #include "rvart/line.h"
 #include "rvart/place.h"
@@ -14,6 +16,8 @@
 #include "rvart/roadside.h"
 #include "rvart/ship.h"
 #include "rvart/station.h"
+#include "rvart/street.h"
+#include "rvart/town.h"
 #include "rvart/train.h"
 #include "rvart/way.h"
 #include <algorithm>
@@ -31,7 +35,7 @@ using Height = std::function<double(double, double)>;
 const V3 RED = Rgb(0xC23B2C), GREEN = Rgb(0x2F6B5E), BLUE = Rgb(0x2E5E93), GOLD = Rgb(0xE0A02E);
 const Paint GRASS = Made(Surface::Plain, 0x86B044, .95), SOIL = Made(Surface::Plain, 0x9A6B43, .95), WATER = Made(Surface::Plain, 0x3E93A8, .12), DEEP = Made(Surface::Plain, 0x2F7587, .3), BALLAST = Made(Surface::Stone, 0xA2978A, .95),
 	SLEEPER = Made(Surface::Wood, 0x6B4C36, .9), STEEL = Made(Surface::Metal, 0xB4B0AA, .35), ASPHALT = Made(Surface::Stone, 0x6A676C, .92), PAVING = Made(Surface::Stone, 0xCFC3AC, .9), KERB = Made(Surface::Stone, 0xE4DBC8, .9),
-	WHITE = Made(Surface::Plain, 0xFAF6EA, .7), GRAVEL = Made(Surface::Stone, 0xC9AE84, .95), CLAY = Made(Surface::Plain, 0xB5543A, .9);
+	SNOW = Made(Surface::Plain, 0xF2F5F8, .8), WHITE = Made(Surface::Plain, 0xFAF6EA, .7), GRAVEL = Made(Surface::Stone, 0xC9AE84, .95), CLAY = Made(Surface::Plain, 0xB5543A, .9);
 
 /** What is drawn. Tracks and roads go along y, and the camera looks from +x and -y. */
 struct Scene {
@@ -42,6 +46,8 @@ struct Scene {
 	double water = -1e9;           ///< Its height.
 	double turn = -50, tilt = 32;  ///< Where the camera is: degrees from x, and above the land.
 	double base = 0;               ///< Thickness of the land. 0: as fits.
+	std::function<Paint(V3 at, double steep)> cover; ///< Colour of the land, where it is not grass. Steep: metres up for each metre.
+	bool snow = false;             ///< It lies on all that looks up.
 
 	void Box(double a, double b, double c, double d) { this->x0 = a; this->x1 = b; this->y0 = c; this->y1 = d; }
 	void Take(const std::vector<Placement> &more) { this->all.insert(this->all.end(), more.begin(), more.end()); }
@@ -256,6 +262,183 @@ void Airfield(Scene &s, int look)
 	s.Box(run - (runs - 1) * (wide + 14) - wide / 2 - 5, wall + TERMINAL_DEEP + 4, begin, end);
 }
 
+/* ---- Pages of the help. ---- */
+
+/** Plain rails along any line. */
+void Bent(Scene &s, const Line &line, double from, double to)
+{
+	for (double k = from; k < to - .01; k += 1) {
+		const Frame a = line(k), b = line(std::min(to, k + 1));
+		s.body.Quad(a.At({0, -2.1, -.12}), b.At({0, -2.1, -.12}), b.At({0, 2.1, -.12}), a.At({0, 2.1, -.12}), BALLAST);
+		for (double side : {-1.0, 1.0}) { const V3 p = a.At({0, side * 2.1, -.12}), q = b.At({0, side * 2.1, -.12}), u = a.At({0, side * 2.5, -.3}), v = b.At({0, side * 2.5, -.3}); if (side > 0) s.body.Quad(p, q, v, u, BALLAST); else s.body.Quad(u, v, q, p, BALLAST); }
+		for (double q : {-.75, .75}) s.body.Beam(a.At({0, q, .07}), b.At({0, q, .07}), a.y, .11, .17, STEEL, .015);
+	}
+	for (double k = from + .35; k < to; k += .7) { const Frame a = line(k); s.body.Beam(a.At({0, -1.35, -.07}), a.At({0, 1.35, -.07}), a.x, .30, .14, SLEEPER, .015); }
+}
+/** From one place to another, high above what is between. */
+void Arrow(Scene &s, V3 a, V3 b, double high, const Paint &paint)
+{
+	std::vector<V3> way;
+	for (int i = 0; i <= 24; i++) { const double t = i / 24.0 * .9; V3 p = Mix(a, b, t); p.z += high * 4 * t * (1 - t); way.push_back(p); }
+	s.body.Tube(way, .55, .55, 12, paint);
+	const V3 d = Norm(way[24] - way[23]);
+	s.body.Bar(way[24], way[24] + d * 3.4, 1.5, .02, 16, paint);
+}
+void Help(Choice what, Scene &s)
+{
+	using C = Choice;
+	const Paint CREAM = Made(Surface::Plain, 0xFBF3DF, .6), INK = Made(Surface::Plain, 0x4A3B32, .7), AMBER = Made(Surface::Plain, 0xE0A02E, .5), BRICK = Made(Surface::Plain, 0xC4573A, .5);
+	if (what == C::HelpSignals) {
+		/* A loop where two trains pass. */
+		s.Box(-5.5, 11, -28, 28); s.turn = -38; s.tilt = 32;
+		const auto loop = [](double y) { const double t = std::clamp((27 - std::abs(y)) / 13, 0.0, 1.0); return 5.2 * t * t * (3 - 2 * t); };
+		const Line side = [=](double y) { Frame f; f.x = Norm(V3{loop(y + .1) - loop(y - .1), .2, 0}); f.y = {-f.x.y, f.x.x, 0}; f.o = {loop(y), y, .285}; return f; }; // A little lower, so that the two do not lie in one plane.
+		Bent(s, Along(0, .3), s.y0, s.y1); Bent(s, side, -27, 27);
+		Train(s, {{Car::Kestrel, RED}, {Car::Coach, RED}}, 0, .45, -14);
+		Train(s, {{Car::Kestrel, BLUE}, {Car::Coach, BLUE}}, 5.2, .45, 14, Way::Rails, 1);
+		for (int k = 0; k < 2; k++) { SignalArt a; a.look = SignalArt::Look::Arms; a.clear = k ? 0 : 1; Frame f; f.o = k ? V3{8.4, 17.5, 0} : V3{-3.2, -17.5, 0}; f.x = {0, k ? 1.0 : -1.0, 0}; f.y = {k ? -1.0 : 1.0, 0, 0}; PoseSignal(a, f, s.all); }
+		s.Tree(piece::BIRCH, 8.4, -21, .8); s.Tree(piece::OAK, 8.4, 24, .7); s.Tree(piece::HAZEL, -4, 22, .8);
+	} else if (what == C::HelpOrders) {
+		s.Box(-10, 5.8, -24, 24); s.turn = -34; s.tilt = 26;
+		Road_(s, 0);
+		for (double at : {-15.0, 15.0}) { StopArt a; a.what = StopFor::Bus; a.company = GREEN; a.seed = at > 0 ? 5 : 9; a.year = 1990; a.room = 2; a.length = 12; a.along = [at](double q) { return Behind(-4, at - q, .02); }; s.Keep(BuildStop(a)); PoseWaiting(a, 4, s.all); Shape paint = PaintStop(a); for (Triangle &t : paint.triangles) for (V3 &p : t.p) p.z += .012; s.Join(paint); }
+		Drive(s, Road::Dragonfly, GREEN, {2.2, 5, .03}, {0, 1, 0});
+		Arrow(s, {-3, -15, 4.5}, {-3, 15, 4.5}, 8, AMBER); Arrow(s, {3.5, 15, 3}, {3.5, -15, 3}, 6, BRICK);
+	} else if (what == C::HelpIndustry) {
+		s.all = SampleWorks(0, 3, true); s.Box(-33, 46, -32, 30); s.turn = -38; s.tilt = 32;
+		Track(s, 40, .3, s.y0, s.y1);
+		Train(s, {{Car::Kestrel, RED}, {Car::Coal, RED, Rgb(0x2A2B2E), 1}, {Car::Coal, RED, Rgb(0x2A2B2E), 1}, {Car::Coal, RED, Rgb(0x2A2B2E), 1}}, 40, .45, -28);
+	} else if (what == C::HelpTown) {
+		s.Box(-19, 19, -25, 25); s.turn = -40; s.tilt = 36;
+		Road_(s, 0);
+		Random r(12);
+		for (int k = 0; k < 2; k++) { double y = s.y0 + 1.5; for (int i = 0; i < 4; i++) {
+			Site site; site.body = static_cast<Body>((i + k * 2) % HOUSES); site.seed = r.Bits();
+			const V3 low = PlanOf(site.body).Low(), high = PlanOf(site.body).High(); const double wide = high.y - low.y;
+			if (y + wide > s.y1 - 1) break;
+			site.front = site.body == Body::Shop ? 0 : 1.6;
+			site.frame.o = {(k ? 1 : -1) * (6.5 + site.front + high.x), y + wide / 2, .14}; if (k) site.frame = site.frame.Turned(Pi);
+			s.Take(BuildHouse(site)); y += wide + 2.4;
+		} }
+		Drive(s, Road::Dragonfly, GREEN, {2.2, 4, .03}, {0, 1, 0}); Auto(s, 7, {-2, -12, .03}, {0, -1, 0});
+		for (double y : {-17.0, 0.0, 17.0}) s.Tree(piece::BIRCH, 5.6, y, .45);
+	} else if (what == C::HelpTime) {
+		s.Box(-9, 9, -9, 9); s.turn = -58; s.tilt = 14;
+		const V3 d = Norm(V3{std::cos(-58 * Pi / 180), std::sin(-58 * Pi / 180), 0}), side{-d.y, d.x, 0}, c{0, 0, 7.2};
+		auto at = [&](double x, double z, double out) { return c + side * x + V3{0, 0, z} + d * out; };
+		s.body.Bar(at(0, 0, -1.3), at(0, 0, 1.0), 5.9, 5.9, 48, BRICK); s.body.Bar(at(0, 0, .9), at(0, 0, 1.15), 5.1, 5.1, 48, CREAM);
+		for (int i = 0; i < 12; i++) { const double a = i * Pi / 6, in = i % 3 ? 4.3 : 3.8; s.body.Beam(at(std::sin(a) * in, std::cos(a) * in, 1.2), at(std::sin(a) * 4.75, std::cos(a) * 4.75, 1.2), d, .16, i % 3 ? .28 : .5, INK, .02); }
+		s.body.Beam(at(0, 0, 1.35), at(-2.3, 1.5, 1.35), d, .16, .6, INK, .05); s.body.Beam(at(0, 0, 1.5), at(1.9, 3.5, 1.5), d, .16, .42, INK, .05); s.body.Bar(at(0, 0, 1.1), at(0, 0, 1.75), .5, .5, 20, AMBER);
+		for (double k : {-1.0, 1.0}) { s.body.Bar(at(k * 3.4, -4.6, -.2), at(k * 4.9, -7.2, -.2), .5, .4, 14, INK); const V3 bell = at(k * 3.5, 6.2, -.2); s.body.Blob(bell, {1.9, 1.9, 1.5}, 24, AMBER); }
+		s.body.Bar(at(0, 5.6, -.2), at(0, 7.9, -.2), .25, .25, 12, INK); s.body.Blob(at(0, 8.1, -.2), {.7, .7, .7}, 16, INK);
+		s.Tree(piece::FLOWERS, 6.5, -5.5, 1.6); s.Tree(piece::HAZEL, -6.5, 5.5, .8); s.Tree(piece::FLOWERS, 5.5, 5.5, 1.5);
+	} else if (what == C::HelpTogether) {
+		s.Box(-15, 21, -31, 31); s.turn = -36; s.tilt = 32;
+		for (int k = 0; k < 2; k++) { HeadArt h; h.size = k ? 1 : 1; h.seed = 2 + k * 3; h.colours[0] = k ? BLUE : RED; h.colours[1] = k ? GOLD : Rgb(0xF2E3C2); h.frame.o = {0, k ? 15.5 : -15.5, .1}; s.Keep(BuildHead(h)); }
+		s.Flat(14, 20, s.y0, s.y1, .03, PAVING);
+		std::vector<Crew> all; for (int k = 0; k < 2; k++) for (int i = 0; i < 2; i++) { Frame f; f.o = {16.5 + i * 1.4, k ? 1.7 + i : -1.7 - i, .03}; f.y = {k ? 1.0 : -1.0, 0, 0}; f.x = {0, k ? -1.0 : 1.0, 0}; all.push_back({f, i ? Doing::Cheer : Doing::Wave}); }
+		PoseCrew(all, false, 5, {}, s.all);
+	} else if (what == C::HelpKeys) {
+		s.Box(-8, 8, -11, 11); s.turn = -30; s.tilt = 44;
+		s.body.Box({-7.6, -10.6, 0}, {7.6, 10.6, .35}, Made(Surface::Wood, 0xB98A5A, .7), .15);
+		/* Four keys with arrows, and a mouse. */
+		auto key = [&](double x, double y, double turn, const Paint &p) {
+			s.body.Box({x - 1.75, y - 1.75, .35}, {x + 1.75, y + 1.75, .9}, INK, .2); s.body.Box({x - 1.6, y - 1.6, .8}, {x + 1.6, y + 1.6, 1.8}, p, .32);
+			Frame f; f.o = {x, y, 1.83}; f = f.Turned(turn);
+			s.body.Tri(f.At({1.0, 0, 0}), f.At({-.1, .85, 0}), f.At({-.1, -.85, 0}), INK); s.body.Quad(f.At({-.95, -.3, 0}), f.At({-.05, -.3, 0}), f.At({-.05, .3, 0}), f.At({-.95, .3, 0}), INK);
+		};
+		key(-.6, -5, Pi, CREAM); key(3.3, -5, 0, CREAM); key(3.3, -8.9 + .1, -Pi / 2, CREAM); key(3.3, -1.2, Pi / 2, AMBER);
+		s.body.Blob({1.2, 5.6, .5}, {4.0, 2.5, 2.0}, 40, CREAM);
+		const std::vector<V3> cable{{-2.6, 5.6, .9}, {-4.2, 5.4, .7}, {-5.6, 6.4, .6}, {-7.0, 6.0, .6}, {-8, 6.3, .55}};
+		s.body.Tube(cable, .18, .18, 10, INK);
+		s.body.Bar({-1.3, 5.25, 2.05}, {-1.3, 5.95, 2.05}, .62, .62, 20, BRICK);
+		s.body.Tube(std::vector<V3>{{-2.5, 5.6, 1.4}, {-1.9, 5.6, 1.85}, {-.6, 5.6, 2.33}, {.5, 5.6, 2.48}}, .07, .07, 8, INK);
+		s.body.Tube(std::vector<V3>{{.5, 3.5, 1.65}, {.5, 4.5, 2.3}, {.5, 5.6, 2.49}, {.5, 6.7, 2.3}, {.5, 7.7, 1.65}}, .07, .07, 8, INK);
+	}
+}
+
+/* ---- Scenarios. ---- */
+
+/** All of it somewhere else, turned around its own middle. */
+void Set(Scene &s, const std::vector<Placement> &all, V3 at, double turn = 0, double size = 1)
+{
+	Frame f; f.o = at; f = f.Turned(turn);
+	for (Placement p : all) { const Frame g = p.frame; p.frame.o = f.At(g.o * size); p.frame.x = f.Way(g.x); p.frame.y = f.Way(g.y); p.frame.z = f.Way(g.z); p.scale *= size; s.all.push_back(p); }
+}
+/** A building of a town, with its front to x before it is turned. */
+void House(Scene &s, Town kind, double x, double y, double turn, double width, double depth, int floors, uint64_t seed, Clime clime = Clime::Mild, double z = 0)
+{
+	TownArt a; a.kind = kind; a.seed = seed; a.width = width; a.depth = depth; a.floors = floors; a.front = 1; a.clime = clime; a.dressed = true; a.year = 1925;
+	a.frame.o = {x, y, z + .05}; a.frame = a.frame.Turned(turn);
+	s.Keep(BuildTown(a));
+}
+void Tale(Choice what, Scene &s)
+{
+	using C = Choice;
+	const auto ease = [](double t) { t = std::clamp(t, 0.0, 1.0); return t * t * (3 - 2 * t); };
+	if (what == C::TaleRiver) {
+		/* A farm, a mill, and the river around both. */
+		s.Box(-46, 42, -42, 46); s.turn = -42; s.tilt = 34; s.base = 4;
+		s.water = -1; s.land = [=](double x, double y) { const double off = std::abs(x - 27 + 15 * std::cos((y - 2) / 26)) - 9; return -3 + 3 * ease(off / 4 + .5); };
+		Set(s, SampleWorks(2, 3, true), {-24, -18, 0}, 0, .9); Set(s, SampleWorks(3, 3, true), {-21, 27, 0}, 0, .9);
+		BoatArt b; b.boat = Boat::Otter; b.company = RED; b.look = Goods::Logs; Frame f; f.o = {12.5, 4, -1}; f.x = {0, 1, 0}; f.y = {-1, 0, 0}; PoseBoat(b, f, s.all);
+		for (V3 p : {V3{38, -30, 0}, {37, -8, 1}, {38, 8, 0}, {36, 26, 1}, {37, 38, 0}, {-42, 4, 0}, {-36, 6, 1}}) s.Tree(p.z > 0 ? piece::BIRCH : piece::OAK, p.x, p.y, .8);
+		s.Tree(piece::WILLOW, 7, -35, .8);
+	} else if (what == C::TaleIslands) {
+		s.Box(-43, 43, -43, 43); s.turn = -45; s.tilt = 36; s.base = 5; s.water = 0;
+		const V3 isles[] = {{-20, -20, 22}, {21, 20, 20}, {-22, 24, 17}};
+		s.land = [=](double x, double y) { double h = -4; for (const V3 &i : isles) h = std::max(h, -4 + 6 * ease((i.z - std::hypot(x - i.x, y - i.y)) / 7)); return h; };
+		const Paint sand = Made(Surface::Plain, 0xE3CD95, .95); s.cover = [=](V3 p, double) { return p.z < 1.1 ? sand : GRASS; };
+		uint64_t seed = 3;
+		for (const V3 &i : isles) {
+			House(s, i.z > 20 ? Town::Church : Town::Inn, i.x - 5, i.y + 4, -Pi / 4, i.z > 20 ? 10 : 11, i.z > 20 ? 17 : 9, 2, seed++, Clime::Mild, 2);
+			House(s, Town::GableHouse, i.x + 6, i.y + 5, -Pi / 4, 8, 7, 2, seed++, Clime::Mild, 2); House(s, Town::Cottage, i.x + 1, i.y - 7, -Pi / 4, 8, 7, 1, seed++, Clime::Mild, 2);
+			s.Tree(piece::PINE, i.x - 12, i.y - 3, .7); s.Tree(piece::BIRCH, i.x - 2, i.y + 11, .7);
+			/* A landing of planks. */
+			const V3 d{.7071, -.7071, 0}; const V3 a = V3{i.x, i.y, .9} + d * (i.z - 6), b = a + d * 11;
+			s.body.Beam(a, b, {0, 0, 1}, .3, 3, SLEEPER, .05); for (double t : {.5, .95}) for (double k : {-1.2, 1.2}) { const V3 p = Mix(a, b, t) + V3{.7071, .7071, 0} * k; s.body.Bar({p.x, p.y, -2}, {p.x, p.y, 2}, .3, .3, 10, SLEEPER); }
+		}
+		const auto boat = [&](Boat kind, V3 company, V3 at, double turn) { BoatArt b; b.boat = kind; b.company = company; std::vector<Placement> parts; Frame f; PoseBoat(b, f, parts); Set(s, parts, at, turn, 1.15); };
+		boat(Boat::Duckling, RED, {22, -19, 0}, Pi * .3); boat(Boat::Duckling, BLUE, {-1, 2, 0}, Pi * .75);
+	} else if (what == C::TaleWinter) {
+		s.Box(-26, 24, -30, 30); s.turn = -40; s.tilt = 34; s.snow = true; s.cover = [](V3, double) { return SNOW; };
+		s.Flat(-3.6, 3.6, s.y0, s.y1, .03, Made(Surface::Plain, 0xC9CED6, .9)); for (double x : {-2.4, -1.2, 1.2, 2.4}) s.Flat(x - .25, x + .25, s.y0, s.y1, .05, Made(Surface::Plain, 0x9DA3AD, .8)); // Where wheels drive.
+		House(s, Town::Church, -14, 19, 0, 11, 17, 2, 5, Clime::Cold); House(s, Town::Merchant, -10.5, 2, 0, 10, 9, 3, 6, Clime::Cold); House(s, Town::GableHouse, -10, -10, 0, 9, 8, 2, 7, Clime::Cold); House(s, Town::Cottage, -10, -22, 0, 10, 8, 1, 8, Clime::Cold);
+		House(s, Town::GableHouse, 11, 22, Pi, 10, 8, 2, 9, Clime::Cold); House(s, Town::Cottage, 11, 9, Pi, 9, 7, 1, 10, Clime::Cold);
+		for (double y : {-19.0, 0.0}) Drive(s, Road::Donkey, RED, {1.8, y, .06}, {0, 1, 0}, 0, Goods::Heap, 1);
+		for (V3 p : {V3{-22, -25, 1}, {-22, -8, .9}, {-22, 6, 1.1}, {13, -25, .7}, {18, -14, .9}, {20, 1, 1}, {20, 27, 1}}) s.Tree(piece::SPRUCE, p.x, p.y, p.z * .8);
+	} else if (what == C::TalePass) {
+		/* A wall of mountains with one low place, and a train that climbs to it. */
+		s.Box(-48, 48, -50, 46); s.turn = -62; s.tilt = 27; s.base = 5;
+		const auto up = [=](double y) { return .5 + 13 * ease((y + 46) / 66); };
+		const Line line = [=](double y) { Frame f; f.o = {0, y, up(y)}; f.x = Norm(V3{0, .2, up(y + .1) - up(y - .1)}); f.y = {-1, 0, 0}; f.z = Cross(f.x, f.y); return f; };
+		s.land = [=](double x, double y) {
+			const double wall = std::exp(-std::pow((y - 22) / 20, 2)), side = ease((std::abs(x) - 4) / 26), rough = 2.2 * std::sin(x * .31 + y * .2) * std::sin(y * .27 - x * .11) + 1.3 * std::sin(x * .7) * std::sin(y * .6);
+			const double peaks = (34 + 9 * std::sin(x * .13 + 1)) * (1 - .8 * ease((x - 22) / 24)) + rough * 1.6, near = ease((std::abs(x) - 3) / 7), free = up(y) - .3;
+			return free * (1 - near) + near * std::max(0.0, peaks * wall * side + (1 - side) * free * .6 + rough * wall);
+		};
+		const Paint rock = Made(Surface::Plain, 0x9A958C, .95), bare = Made(Surface::Plain, 0x8C9A5A, .95); s.cover = [=](V3 p, double steep) { return p.z > 27 ? SNOW : steep > .95 || p.z > 20 ? rock : p.z > 12 ? bare : GRASS; };
+		Bent(s, line, s.y0, s.y1);
+		double head = 6; const auto on = [&](double at) { Frame f = line(at); f.o = f.At({0, 0, .15}); return f; };
+		for (const CarArt &c : {CarArt{Car::Badger, RED}, CarArt{Car::Coal, RED, Rgb(0x8C4A32), 1}, CarArt{Car::Coal, RED, Rgb(0x8C4A32), 1}, CarArt{Car::Coal, RED, Rgb(0x8C4A32), 1}}) { const CarSize z = SizeOf(c.car); const double m = head - z.length / 2; PoseCar(c, on(m + z.pivot), on(m - z.pivot), 1.3, s.all); head -= z.length; }
+		std::vector<Placement> mine = SampleWorks(4, 3, true); Set(s, mine, {-28, -30, 0}, 0, .62);
+		for (V3 p : {V3{14, -44, 1}, {22, -38, .8}, {33, -42, 1}, {16, -26, .9}, {28, -24, 1}, {40, -30, .8}, {38, -15, .9}, {-12, -12, .9}, {-44, -12, 1}, {-30, -9, .8}, {18, -12, .8}}) s.Tree(piece::SPRUCE, p.x, p.y, p.z * .75);
+	} else {
+		const Paint sand = Made(Surface::Plain, 0xE2C48A, .95), green = Made(Surface::Plain, 0x7FA046, .95);
+		s.Box(-32, 28, -32, 32); s.turn = -42; s.tilt = 34; s.base = 3; s.cover = [=](V3, double) { return sand; };
+		s.Flat(-3.4, 3.4, s.y0, s.y1, .03, Made(Surface::Plain, 0xC9A76C, .95));
+		Set(s, SampleWorks(24, 3, true, 0, Clime::Hot), {-16, 20, 0}, 0, .85);
+		const auto garden = [&](double x0, double x1, double y0, double y1) {
+			s.Flat(x0, x1, y0, y1, .06, green); for (double x : {x0, x1}) s.body.Beam({x, y0, .3}, {x, y1, .3}, {1, 0, 0}, .35, .6, CLAY, .05); s.body.Beam({x0, y0, .3}, {x1, y0, .3}, {0, 1, 0}, .35, .6, CLAY, .05); s.body.Beam({x0, y1, .3}, {x1, y1, .3}, {0, 1, 0}, .35, .6, CLAY, .05);
+			for (double x = x0 + 1; x < x1 - .5; x += 1.9) for (double y = y0 + 1; y < y1 - .5; y += 1.9) { s.body.Blob({x, y, .6}, {.75, .75, .7}, 12, Made(Surface::Plain, 0x4F7A35, .9)); for (int k = 0; k < 4; k++) s.body.Blob({x + .45 * std::cos(k * 1.7 + x), y + .45 * std::sin(k * 1.7 + x), 1.1 + .12 * (k % 2)}, {.42, .42, .36}, 8, k % 3 ? Made(Surface::Plain, 0xD23B4E, .6) : Made(Surface::Plain, 0xF2A0A8, .6)); }
+		};
+		House(s, Town::GableHouse, -11, -24, 0, 10, 9, 2, 3, Clime::Hot); House(s, Town::Cottage, -11, -2, 0, 10, 9, 1, 4, Clime::Hot); House(s, Town::Merchant, 11, 20, Pi, 11, 9, 2, 5, Clime::Hot); House(s, Town::Cottage, 19, 3, Pi, 10, 9, 1, 6, Clime::Hot);
+		garden(-16, -6, -17, -8.5); garden(5.5, 13, -3, 8); garden(5.5, 15, -20, -11);
+		Drive(s, Road::Bison, BLUE, {1.8, -2, .05}, {0, 1, 0}, 0, Goods::Tank, 1);
+		for (V3 p : {V3{-26, -26, 1}, {-25, -5, .8}, {22, 28, .9}, {20, -24, 1}, {5.5, 12, .8}, {-5.5, 9, .8}}) s.Tree(piece::PALM, p.x, p.y, p.z); for (V3 p : {V3{-28, 8, 0}, {24, -8, 0}, {-22, -15, 0}}) s.Tree(piece::CACTUS, p.x, p.y, .9);
+	}
+}
+
 void Make(Choice what, Scene &s)
 {
 	using C = Choice;
@@ -376,6 +559,8 @@ void Make(Choice what, Scene &s)
 		Track(s, 0, .3, s.y0, .5);
 		Train(s, {{Car::Kestrel, RED}}, 0, .45, -12);
 	}
+	else if (is(C::TaleRiver, C::TaleDesert)) Tale(what, s);
+	else Help(what, s);
 	std::erase_if(s.all, [&](const Placement &p) { return p.piece < 0 || p.frame.o.x < s.x0 - .2 || p.frame.o.x > s.x1 + .2 || p.frame.o.y < s.y0 - .2 || p.frame.o.y > s.y1 + .2; });
 }
 
@@ -415,12 +600,13 @@ void Land(Scene &s)
 	Random r(4);
 	for (int i = 0; i < N; i++) for (int j = 0; j < N; j++) {
 		const V3 a = up(at(i, j)), b = up(at(i + 1, j)), c = up(at(i + 1, j + 1)), d = up(at(i, j + 1)), m = (a + c) * .5;
-		s.body.Quad(a, b, c, d, wet(m) ? WATER : GRASS.Times(1 + .06 * std::sin(m.x * 40 / size) * std::sin(m.y * 31 / size)));
+		const V3 n = Cross(c - a, d - b);
+		s.body.Quad(a, b, c, d, wet(m) ? WATER : (s.cover ? s.cover(m, std::hypot(n.x, n.y) / std::abs(n.z)) : GRASS).Times(1 + .06 * std::sin(m.x * 40 / size) * std::sin(m.y * 31 / size)));
 	}
 	auto side = [&](V3 a, V3 b) { // Counterclockwise seen from above.
 		const V3 p = up(a), q = up(b), m = (a + b) * .5; const bool sea = wet(m); const double turf = thick * .22;
 		const V3 l{0, 0, turf};
-		s.body.Quad({a.x, a.y, low}, {b.x, b.y, low}, q - l, p - l, sea ? DEEP : SOIL); s.body.Quad(p - l, q - l, q, p, sea ? WATER : GRASS.Times(.8));
+		s.body.Quad({a.x, a.y, low}, {b.x, b.y, low}, q - l, p - l, sea ? DEEP : SOIL); s.body.Quad(p - l, q - l, q, p, sea ? WATER : (s.cover ? s.cover((p + q) * .5, 0) : GRASS).Times(.8));
 	};
 	for (int i = 0; i < N; i++) { side(at(i, 0), at(i + 1, 0)); side(at(N, i), at(N, i + 1)); side(at(N - i, N), at(N - i - 1, N)); side(at(0, N - i), at(0, N - i - 1)); }
 }
@@ -430,22 +616,47 @@ void Number(FILE *f, int v) { std::fwrite(&v, 4, 1, f); }
 
 } // namespace
 
+/** A vehicle for the shop, such as "Train12", on nothing: the number of its model in the rules. The third word is the colour of its company, 0 to 15. */
+bool Vehicle(const std::string &name, V3 company, Scene &s)
+{
+	const auto number = [&](const char *kind, int end) { const size_t n = std::string(kind).size(); const int i = name.starts_with(kind) && name.size() > n ? std::atoi(name.c_str() + n) : -1; return i < end ? i : -1; };
+	s.turn = 62; s.tilt = 17;
+	if (const int i = number("Train", int(Car::End)); i >= 0) {
+		CarArt c; c.car = Car(i); c.company = company; c.fill = 1; c.wire = true;
+		const double pivot = SizeOf(c.car).pivot; Frame front, back; front.o = {pivot, 0, 0}; back.o = {-pivot, 0, 0};
+		PoseCar(c, front, back, 1.3, s.all);
+	} else if (const int i = number("Road", int(Road::End)); i >= 0) {
+		RoadArt r; r.road = Road(i); r.company = company; r.fill = 1;
+		std::vector<V3> holds; for (const double b : HoldsOf(r.road)) holds.push_back({-b, 0, 0});
+		PoseRoad(r, holds, 3, s.all);
+	} else if (const int i = number("Ship", int(Boat::End)); i >= 0) { BoatArt b; b.boat = Boat(i); b.company = company; b.fill = 1; PoseBoat(b, {}, s.all); }
+	else if (const int i = number("Plane", int(Plane::End)); i >= 0) { PlaneArt p; p.plane = Plane(i); p.company = company; s.turn = 40; s.tilt = 28; PosePlane(p, {}, s.all); }
+	std::erase_if(s.all, [](const Placement &p) { return p.piece < 0; }); // What is not there now, such as the load of an empty wagon.
+	return !s.all.empty();
+}
+
 int main(int argc, char **argv)
 {
 	/* Without a name: the list of names. */
-	if (argc < 3) { for (int i = 0; i < CHOICES; i++) std::printf("%s\n", std::string(NameOf(static_cast<Choice>(i))).c_str()); return 0; }
+	if (argc < 3) {
+		for (int i = 0; i < CHOICES; i++) std::printf("%s\n", std::string(NameOf(static_cast<Choice>(i))).c_str());
+		for (const auto &[kind, end] : {std::pair{"Train", int(Car::End)}, {"Road", int(Road::End)}, {"Ship", int(Boat::End)}, {"Plane", int(Plane::End)}}) for (int i = 0; i < end; i++) std::printf("%s%d\n", kind, i);
+		return 0;
+	}
 	const Choice what = ChoiceOf(argv[1]);
-	if (what == Choice::End) return 1;
 	Scene s;
-	Make(what, s);
-	Cut(s.body, s); Land(s);
-	s.all.push_back({piece::COUNT, {}, 1, {1, 1, 1}, {1, 1, 1}});
+	if (what != Choice::End) {
+		Make(what, s);
+		Cut(s.body, s); Land(s);
+		s.all.push_back({piece::COUNT, {}, 1, {1, 1, 1}, {1, 1, 1}});
+	} else if (!Vehicle(argv[1], argc > 3 ? std::string(argv[3]) == "black" ? V3{} : std::string(argv[3]) == "grey" ? V3{.5, .5, .5} : PaintOf(std::atoi(argv[3])) : GREEN, s)) return 1;
 	std::set<int> used; for (const Placement &p : s.all) used.insert(p.piece);
 	FILE *f = std::fopen(argv[2], "wb");
 	if (f == nullptr) return 1;
 	Number(f, static_cast<int>(used.size()));
 	for (int i : used) {
-		const Shape shape = i == piece::COUNT ? s.body : MakePiece(i);
+		Shape shape = i == piece::COUNT ? s.body : MakePiece(i);
+		if (s.snow && i != piece::COUNT) for (Triangle &t : shape.triangles) if (t.paint.surface != Surface::Glass && t.paint.surface != Surface::Lamp && (t.n[0].z + t.n[1].z + t.n[2].z) / 3 > (t.paint.surface == Surface::Leaf ? .75 : .45)) t.paint = SNOW;
 		Number(f, i); Number(f, static_cast<int>(shape.triangles.size()));
 		for (const Triangle &t : shape.triangles) { for (int k = 0; k < 3; k++) Put(f, {t.p[k].x, t.p[k].y, t.p[k].z, t.n[k].x, t.n[k].y, t.n[k].z}); Put(f, {t.paint.rgb.x, t.paint.rgb.y, t.paint.rgb.z, t.paint.rough, static_cast<double>(t.paint.surface), t.paint.tinted ? 1.0 : 0.0}); }
 	}

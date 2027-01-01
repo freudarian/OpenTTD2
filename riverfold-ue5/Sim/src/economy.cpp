@@ -14,7 +14,7 @@ const SettingSpec &SpecOf(Setting setting)
 	static const SettingSpec specs[SETTINGS] = {
 		{"Climate", "Mild, north, south or toy world.", 0, 3, false, {0, 0, 0}},
 		{"First year", "The year in which the game starts.", 1850, 2100, false, {1925, 1925, 1925}},
-		{"Last year", "The final result is shown after this year. You can go on after it. 0: never.", 0, 3000, true, {2050, 2050, 2050}},
+		{"Final year", "The final result is shown after this year. You can go on after it. 0: never.", 0, 3000, true, {2050, 2050, 2050}},
 		{"Number of industries", "Per cent of the normal number.", 0, 400, true, {120, 100, 80}},
 		{"Changes of production", "Frozen, smooth, or lively with jumps.", 0, 2, true, {1, 1, 1}},
 		{"New industries by companies", "Not possible, on a place that you choose, mines only by searching, or both.", 0, 3, true, {3, 3, 2}},
@@ -309,7 +309,7 @@ void Economy::Close(uint32_t id, Outside &outside, const std::string &why)
 	Industry i = rv::ItemOf(this->industries, id);
 	const Slots &slots = SlotsOf(i.kind);
 	for (size_t s = 0; s < slots.out.size(); s++) this->lost[int(slots.out[s])] += i.out[s];
-	this->Tell(NewsKind::IndustryCloses, 2, 0, {Party::Type::Industry, id}, i.site->x, i.site->y, i.name + " closes. " + why, i.name);
+	if (!why.empty()) this->Tell(NewsKind::IndustryCloses, 2, 0, {Party::Type::Industry, id}, i.site->x, i.site->y, i.name + " closes. " + why, i.name);
 	this->industries.erase(id);
 	Party gone{Party::Type::Industry, id};
 	std::erase_if(this->subsidies, [&](const auto &s) { return s.second.from == gone || s.second.to == gone; });

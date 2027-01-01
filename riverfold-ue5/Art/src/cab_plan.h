@@ -19,6 +19,8 @@ struct CabPlan {
 	std::vector<Dial> dials;     ///< Round faces. Rest: its needle never moves.
 	struct Part { int piece; Frame at; Shows shows; double from, to; double scale = 1; }; ///< Turned around its z from one angle to another.
 	std::vector<Part> parts;
+	struct Wiper { Frame at; double reach, from, to; }; ///< On the outside of the glass. 0 is upright, above 0 to the left.
+	std::vector<Wiper> wipers;
 };
 const CabPlan &PlanOf(Cab cab);
 /** Whether the cab stands at a place in the frame of the body. `ahead`: how far before the lower edge of the windscreen. */
@@ -27,6 +29,8 @@ const Seat &SeatOfHood(int hood);
 
 /** Axes of something flat that looks at the driver: z comes out of it, y is its top and x its right. `lie`: 0 upright, 1 flat. */
 inline Frame DeskAt(V3 at, double lie) { Frame f; f.o = at; f.z = Norm({-(1 - lie), 0, lie}); f.x = {0, -1, 0}; f.y = Cross(f.z, f.x); return f; }
+/** Axes on a surface that leans: z runs up along it, y to the left and x away from the driver. */
+inline Frame Lean(V3 at, double back) { Frame f; f.o = at; f.z = Norm({-back, 0, 1}); f.x = Cross(f.y, f.z); return f; }
 /** The same thing in the mirror, for a part that is the same on both sides of its own x = 0. */
 inline Frame Mirrored(const Frame &f) { const auto m = [](V3 v) { return V3{v.x, -v.y, v.z}; }; return {m(f.o), -m(f.x), m(f.y), m(f.z)}; }
 

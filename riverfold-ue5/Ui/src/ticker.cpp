@@ -14,8 +14,7 @@ static constexpr double FADE = 0.4;  // Seconds, when nothing may run.
 void Ticker::Add(const rv::Line &line, const Taste &taste, const Language *language)
 {
 	News n;
-	n.text = Written(taste.style, line.text);
-	if (language) n.text = language->Say(n.text);
+	n.text = language ? language->Say(line.text) : Written(taste.style, line.text); // A language writes money and dates itself: Finish().
 	n.icon = IconOf(line.group);
 	n.tone = line.group == NewsGroup::Accidents ? Tone::Bad : line.mine ? Tone::Normal : Tone::Dim;
 	n.has_place = line.has_place;

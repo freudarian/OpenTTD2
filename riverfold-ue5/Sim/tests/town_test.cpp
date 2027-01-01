@@ -433,6 +433,37 @@ static void TestGreat()
 	Sound(w, "at the end");
 }
 
+/** Many towns or industries at once, and all of them away again. */
+static void TestFill()
+{
+	World w(Game(21, 16), Threads);
+	Check(!w.Do({1, FillMap{true, 5, 1}}, Threads).ok, "only in Creative");
+	w.Do({1, EconomyCommand{ChangeSetting{Setting::Creative, 1}}}, Threads);
+	const size_t towns = w.Cities()->list.size(), works = w.Money()->industries.size();
+	auto roads = [&] { size_t n = 0; for (const EdgePtr &e : w.Net()->edges) n += e && e->kind == Kind::Road; return n; };
+	auto houses = [&] { size_t n = 0; for (auto &[cell, list] : w.Cities()->buildings.Cells()) n += list->size(); return n; };
+	const size_t streets = roads(), homes = houses();
+	auto start = std::chrono::steady_clock::now();
+	auto ms = [&] { const auto now = std::chrono::steady_clock::now(); const double d = std::chrono::duration<double, std::milli>(now - start).count(); start = now; return d; };
+	const Result t = w.Do({1, FillMap{true, 10, 7}}, Threads);
+	const double town_ms = ms();
+	Check(t.ok && w.Cities()->list.size() > towns + 5, t.message, town_ms);
+	for (auto &[id, c] : w.Cities()->list) if (id > towns) std::printf("      %s: %d people of %d\n", c.name.c_str(), c.homes, c.people);
+	start = std::chrono::steady_clock::now();
+	const Result i = w.Do({1, FillMap{false, 12, 7}}, Threads);
+	const double works_ms = ms();
+	Check(i.ok && w.Money()->industries.size() > works + 6, i.message, works_ms);
+	Sound(w, "a fuller map");
+	std::string why;
+	const std::unique_ptr<World> copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why);
+	Check(copy && copy->Digest() == w.Digest(), "it can be saved " + why);
+	for (int k = 0; k < World::UNDO_STEPS / 2; k++) { w.Step(); w.changed.clear(); }
+	Check(w.Do({1, Undo{}}, Threads).ok && w.Money()->industries.size() == works, "undo takes the industries away", double(w.Money()->industries.size()));
+	Check(w.Do({1, Undo{}}, Threads).ok && w.Cities()->list.size() == towns, "and the towns", double(w.Cities()->list.size()));
+	Check(roads() <= streets + 6 && houses() <= homes + 20, "with their streets and houses", double(roads()) - double(streets));
+	Sound(w, "without them");
+}
+
 /** Shops that are full let a town grow, and those that are overfull pay less. */
 static void TestShops()
 {
@@ -826,7 +857,7 @@ static void TestTowers()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"made1", [] { TestMade(1); }}, {"made2", [] { TestMade(2); }}, {"made3", [] { TestMade(3); }}, {"growth", TestGrowth}, {"lay", TestLay}, {"towers", TestTowers}, {"shape", TestShape}, {"council", TestCouncil}, {"plots", TestPlots}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"great", TestGreat}, {"scenic", TestScenic}, {"debt", TestDebt}, {"shops", TestShops}, {"works", TestWorks}, {"hard", TestHard}, {"tunnels", TestTunnels}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"made1", [] { TestMade(1); }}, {"made2", [] { TestMade(2); }}, {"made3", [] { TestMade(3); }}, {"growth", TestGrowth}, {"lay", TestLay}, {"towers", TestTowers}, {"shape", TestShape}, {"council", TestCouncil}, {"plots", TestPlots}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"great", TestGreat}, {"fill", TestFill}, {"scenic", TestScenic}, {"debt", TestDebt}, {"shops", TestShops}, {"works", TestWorks}, {"hard", TestHard}, {"tunnels", TestTunnels}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

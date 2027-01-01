@@ -9,6 +9,7 @@
 //
 // These names are in namespace rvui, because rv has other things called Ask, Row and Part. Don't write `using namespace rvui`.
 #pragma once
+#include "rv/language.h"
 #include "rv/sound.h"
 #include "rv/world.h"
 #include "rv/safe.h"
@@ -40,6 +41,7 @@ enum class Window : uint16_t {
 	/* 200 to 299: the own company. See company.h. */
 	Company = 200, FaceMaker = 201, Books = 202, Subsidies = 203, Graphs = 204, League = 205, Final = 206,
 	Scores = 222,                          ///< The best results of all games. Only from the shelf: see game.h.
+	Finds = 223,                           ///< What can be found on the web. Only from Finds::Make: see finds.h.
 	/* 300 to 399: tools and their panels. See tools.h. */
 	AddOrders = 318,                       ///< Orders with the tool to click on stops in the hand: see tools.h.
 	Tools = 300, ChangeTrack = 301, ChangeRoad = 302, ChangeBridge = 303, ClearArea = 304, Crossing = 305, CloseTrack = 306, ShapeLand = 307, Trees = 308,
@@ -57,6 +59,8 @@ enum class Window : uint16_t {
 	Houses = 339,                          ///< Only in Creative: a building of a chosen kind, beside a street.
 	Speeds = 340,                          ///< How long each part of the game takes, for makers: see pace.h.
 	Inspect = 338,                         ///< All that the game knows about one thing, for makers: see makers.h.
+	Help = 350,                            ///< Pages to look things up: see help.h.
+	Lessons = 351, Tales = 352,            ///< To begin a lesson or a scenario: see lessons.h. Only from GameLoop::Make, as Saves.
 	/* And the game itself. See game.h. */
 	Settings = 207, Here = 208, Story = 209, Page = 210, Scripts = 211, Rivals = 212, Scenario = 213, GoalMaker = 214, PageMaker = 215, AddOns = 216, Languages = 217, Creative = 218,
 	/* Looking. See camera.h. */
@@ -147,6 +151,7 @@ struct Taste {
 	bool paused = false;
 	MusicFrom from = MusicFrom::Riverfold;  ///< Whose songs play.
 	std::map<std::string, std::array<std::string, 2>> keys; ///< Only other keys than usual: see TextOfKeys() of keys.h to keep them.
+	std::shared_ptr<const rv::Language> tongue; ///< For a search in the words that the player reads. Null: English. The game fills it in. Not kept.
 	std::shared_ptr<const OwnState> mine;  ///< The player's own songs, from OwnMusic::State() in own_music.h. Not kept.
 	std::shared_ptr<const struct Album> kept; ///< Designs and faces for other games, from ReadKept() of kept.h. Not a choice, so not in the text of likes.h.
 	std::vector<Favourite> favourites;     ///< In the order in which they were made.
@@ -161,10 +166,14 @@ struct Taste {
 	static constexpr int32_t TIP_WAITS[] = {0, 350, 700, 1500};
 	bool first_line = true;                ///< One sentence above the build bars says what comes next, until the first line earns money: see first.h.
 	bool news_runs = true;                 ///< Small news runs by at the lower edge. Otherwise each line stands there for a moment: see ticker.h.
+	int32_t lessons = 0;                   ///< Those that the player has finished: a bit for each Lesson.
 	bool outline = true;                   ///< What lies under the mouse gets a soft outline: see select.h.
 	bool makers = false;                   ///< Tools for makers: the console and the inspector. See makers.h.
 	bool operator==(const Taste &) const = default;
 };
+
+/** What a player learns in a world that was made for it: see lessons.h. None: the help for the first line in a game of one's own. */
+enum class Lesson : uint8_t { None, Bus, Freight, Railway, Signals, Ship, Aircraft, COUNT };
 
 /** How a player looks at a window. Equal questions about an equal world give equal answers. */
 struct Ask {
@@ -250,8 +259,11 @@ struct Act {
 	enum class Reports : uint8_t { No, Folder, Write, Drop, COUNT } reports = Reports::No; ///< BlackBox: show its folder, Report(), or Drop(report). Afterwards fill the shelf again.
 	std::string report;
 	std::string copy;                      ///< Put this on the clipboard of the computer.
+	std::string web;                       ///< Show this page in the browser of the computer. It begins with https://.
+	struct Show { Window bar = Window::None; uint32_t item = 0; }; ///< A build bar, and the BarItem on it. 0: only the bar.
+	std::optional<Show> show;              ///< Open this bar, and put a soft light around that button for some seconds: see Pointer() in help.h.
 	bool frames_back = false;              ///< Frames::Clear(), and put the open windows where they usually are.
-	bool Nothing() const { return !this->frames_back && this->copy.empty() && this->commands.empty() && !this->go && !this->look && !this->close && !this->run && !this->keep && !this->taste && !this->shoot && !this->next_song && !this->last_song && !this->pause_song && !this->open_music && this->reports == Reports::No && !this->map && !this->start; }
+	bool Nothing() const { return !this->frames_back && !this->show && this->copy.empty() && this->web.empty() && this->commands.empty() && !this->go && !this->look && !this->close && !this->run && !this->keep && !this->taste && !this->shoot && !this->next_song && !this->last_song && !this->pause_song && !this->open_music && this->reports == Reports::No && !this->map && !this->start; }
 };
 
 /** What must be asked before a button can do its work. */
@@ -354,6 +366,8 @@ struct Line { std::string name; Tone tone = Tone::Normal; uint8_t company = 0; s
 
 /** A picture that comes with the window. The first pixel is the one at the top on the left; 0xAARRGGBB. */
 struct Image { int32_t wide = 0, high = 0; std::vector<uint32_t> pixels; uint64_t key = 0; }; ///< Another picture has another key.
+/** A name on such a picture, such as that of a town on a map: below a dot at x and y, from 0 to 1. Not translated. */
+struct MapLabel { double x = 0, y = 0; std::string text; };
 
 /** A piece of a window. They stand below each other. */
 struct Part {
@@ -379,7 +393,10 @@ struct Part {
 	bool bars = false;                     ///< Bars instead of lines.
 	Subject subject;
 	Way way = Way::Round;
-	std::shared_ptr<const Image> image;
+	std::shared_ptr<const Image> image;    ///< For Buttons: one picture for each of them, beside each other.
+	std::vector<MapLabel> marks;              ///< On the image of a View. The first ones matter most: one that would lie over another is left out.
+	enum class Side : uint8_t { Whole, Left, Right } side = Side::Whole; ///< Parts at the left and at the right stand beside each other, in a wide window.
+	const char *picture = "";              ///< Of a Text: a picture (rvart/choice.h), large at the left side of the sentences.
 };
 
 struct Sheet {
@@ -388,6 +405,7 @@ struct Sheet {
 	uint8_t company = 0;                   ///< Whose it is, for a band in its colour. 0: nobody's.
 	bool gone = false;                     ///< What it was about no longer exists: close it, or go to `back`.
 	std::optional<Ask> back;               ///< The window before it. None: only close.
+	std::optional<Ask> help;               ///< The page of help about it, for the question mark in its title. Finish() fills it in.
 	std::vector<Part> parts;
 	int32_t from = 0;                      ///< Ask::from as it really is, when the list became shorter. Put it in your Ask.
 	std::optional<Ask> is;                 ///< The window has found what it is about: put this in the place of your Ask, so that it stays with it.
@@ -397,7 +415,7 @@ struct Sheet {
 /* ---------------------------------------------------------------- For the game */
 
 Sheet Make(const rv::World &world, const Ask &ask); ///< Any window. On a world that stands still: between two steps, or on a copy. An unknown window is `gone`.
-Sheet Finish(Sheet sheet, const Ask &ask); ///< The way of writing that the player chose, and the stamp: for a window that did not come from Make.
+Sheet Finish(Sheet sheet, const Ask &ask); ///< The way of writing that the player chose, the question mark, and the stamp: for a window that did not come from Make.
 /** Changes only when the window would change. It is as quick as Make, because it is made of the same: when you want the sheet anyway, compare Sheet::stamp instead. */
 uint64_t Stamp(const rv::World &world, const Ask &ask);
 bool Slow(Window window);                  ///< Can take more than a millisecond in a large game: make it on a worker, some times in a second.

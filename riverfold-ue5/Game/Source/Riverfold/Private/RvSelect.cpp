@@ -201,7 +201,7 @@ void ARvPlayer::SelectAt(const FVector2D& At, const FVector2D& On, bool bAdds)
 	LastClick = Clock; LastVehicle = Is.Vehicle; LastName = Is.Thing.name;
 	if (bTwice)
 	{
-		if (Is.Vehicle) { RideAlong(nullptr); Chosen = Is.Vehicle; bFollow = true; WantedDistance = FMath::Min(WantedDistance, 260.0); }
+		if (Is.Vehicle) { if (IsDriving()) RideAlong(nullptr); Chosen = Is.Vehicle; bFollow = true; WantedDistance = FMath::Min(WantedDistance, 260.0); }
 		else GoTo(FVector2D(Is.Thing.p.x, Is.Thing.p.y), 420);
 		return;
 	}

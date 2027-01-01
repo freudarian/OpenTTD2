@@ -11,6 +11,7 @@ Everything that a key does stands in one table, in `Ui/src/keys.cpp`. The player
 5. Escape, the left button, the wheel and Alt + F4 stay as they are. Which button turns the camera is a choice of its own: [likes.md](likes.md).
 6. Keep the player's keys with the settings: `TextOfKeys(taste)` and `ReadKeys(taste, text)`. Only what differs from usual is in there, so later versions can bring new keys. A strange file does no harm.
 7. A button with `Need::Key`: show `input.question`, then call `keyboard.Catch(down)` in each picture instead of `Step`, with the state of `AllKeys()`. When it gives a text, that is `given.text`. Escape closes the question.
+   F1 is `Deed::Help`, the page of the help about what the player does now ([help.md](help.md)); this list is `Deed::KeyList`, Shift + F1.
 8. On tips and buttons of the game: `KeyText(taste, Deed::Road)` gives "5", or what the player chose.
 9. `KeyHelp(taste, scopes)` is a short list for the corner of the picture, in place of the fixed one.
 

@@ -136,7 +136,8 @@ void RvKeepLikes(bool bWrite)
 	}
 	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Keys"), Text, GGameUserSettingsIni)) rvui::ReadKeys(GRvTaste, RvUnpacked(Text));
 	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Likes"), Text, GGameUserSettingsIni)) rvui::ReadLikes(GRvTaste, RvUnpacked(Text));
-	else if (!GConfig->GetString(TEXT("Riverfold"), TEXT("Loud0"), Text, GGameUserSettingsIni)) GRvTaste.display.choose = true; // The first start on this computer. Who played before keeps the picture as it was.
+	else if (!GConfig->GetString(TEXT("Riverfold"), TEXT("Loud0"), Text, GGameUserSettingsIni)) { GRvTaste.display.choose = true; RvFirstTongue(); } // The first start on this computer. Who played before keeps the picture and the language as they were.
+	RvRestyle();
 	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Frames"), Text, GGameUserSettingsIni)) GRvFrames.Read(RvUnpacked(Text));
 	RvReadScreen();
 	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("See"), Text, GGameUserSettingsIni))
@@ -336,7 +337,13 @@ void ARvPlayer::DoDeed(Deed D)
 		case Deed::Load: World->Loop().QuickLoad(); return;
 
 		case Deed::Chat: if (!World->Evening->Now.bOthers) return; break; // Alone there is nobody to talk with.
-		case Deed::Help: bHelp = false; break; // Whoever knows this window does not need the short list any more.
+		case Deed::Help:
+			bHelp = false; // Whoever knows this window does not need the short list any more.
+			if (const int32 Is = Panes.IndexOfByPredicate([](const FPane& P) { return P.Ask.window == rvui::Window::Help; }); Is >= 0 && Is == Panes.Num() - 1) ClosePane(Is);
+			else if (!bLand || World->Evening->Now.bMenu) ShowShelf(rvui::Window::Help);
+			else OpenUi(rvui::HelpHere(Who(), Bench.hand ? &*Bench.hand : bHand ? &Hand : nullptr, FrontUi()), -2); // -2: the tool stays in the hand.
+			return;
+		case Deed::KeyList: bHelp = false; break;
 		default: break;
 	}
 	/* All others are windows, or the same as a button in one. */

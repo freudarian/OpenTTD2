@@ -122,7 +122,8 @@ struct ModelReader {
 	int nodes = 0;
 	uint64_t work = 0;                           ///< Points that were read. The same ones can be asked for again and again.
 	std::vector<int> pictures;                   ///< For each picture of the file: its number in the model, -1 not looked at, -2 none.
-	std::map<int, size_t> parts;                 ///< By picture.
+	bool wheels = false;                         ///< Look for them.
+	std::vector<OwnPart> *wheel = nullptr;       ///< The one that is being read.
 
 	bool No(const char *text) { if (this->why.empty()) this->why = text; return false; }
 
@@ -254,9 +255,11 @@ struct ModelReader {
 		const bool glows = shine.At(0).Number(0) + shine.At(1).Number(0) + shine.At(2).Number(0) > 0.05;
 		like.kind = name.starts_with("company") ? 1.f : name.starts_with("window") ? -2.f : name.starts_with("lamp") || glows ? -1.f : 0.f;
 
-		const auto [at, fresh] = this->parts.try_emplace(picture, this->out.parts.size());
-		if (fresh) { this->out.parts.emplace_back(); this->out.parts.back().picture = picture; }
-		OwnPart &part = this->out.parts[at->second];
+		std::vector<OwnPart> &all = this->wheel ? *this->wheel : this->out.parts;
+		size_t number = 0;
+		while (number < all.size() && all[number].picture != picture) number++;
+		if (number == all.size()) { all.emplace_back(); all.back().picture = picture; }
+		OwnPart &part = all[number];
 		/* A model looks along +z with y up and x at its left. The game looks along +x with z up and y at its right. */
 		auto turn = [](const double (&v)[3], float (&to)[3]) { to[0] = float(v[2]); to[1] = float(-v[0]); to[2] = float(v[1]); };
 		const double sign = stand.Turned() < 0 ? -1 : 1;
@@ -303,7 +306,55 @@ struct ModelReader {
 		this->out.triangles += int(more);
 		return true;
 	}
+	/** "Wheel", "wheel.003" or "Wheel left", but not "Wheelhouse". */
+	static bool IsWheel(const std::string &name) { const std::string s = Small(name); return s.starts_with("wheel") && (s.size() == 5 || s[5] < 'a' || s[5] > 'z'); }
+	/** A wheel that was read gets its own middle. What is not round, or too much, joins the rest and stands still. */
+	void Place(std::vector<OwnPart> &&made)
+	{
+		float low[3] = {1e30f, 1e30f, 1e30f}, high[3] = {-1e30f, -1e30f, -1e30f};
+		for (const OwnPart &p : made) for (const OwnPart::Point &q : p.points) for (int k = 0; k < 3; k++) { low[k] = std::min(low[k], q.p[k]); high[k] = std::max(high[k], q.p[k]); }
+		const float along = high[0] - low[0], tall = high[2] - low[2];
+		OwnModel::Wheel w;
+		for (int k = 0; k < 3; k++) w.at[k] = (low[k] + high[k]) / 2;
+		w.round = std::max(along, tall) / 2;
+		const bool round = w.round > 0.05f && w.round < 5 && std::min(along, tall) > 0.8f * 2 * w.round;
+		if (round && this->out.wheels.size() < MOST_WHEELS) {
+			std::vector<OwnPart> own = made;
+			for (OwnPart &p : own) for (OwnPart::Point &q : p.points) for (int k = 0; k < 3; k++) q.p[k] -= w.at[k];
+			auto same = [&](const std::vector<OwnPart> &o) {
+				return std::equal(o.begin(), o.end(), own.begin(), own.end(), [](const OwnPart &a, const OwnPart &b) {
+					return a.picture == b.picture && a.corners == b.corners && std::equal(a.points.begin(), a.points.end(), b.points.begin(), b.points.end(), [](const OwnPart::Point &p, const OwnPart::Point &q) {
+						const float *x = p.p, *y = q.p;
+						for (size_t i = 0; i < sizeof(OwnPart::Point) / 4; i++) if (!(std::fabs(x[i] - y[i]) < 1e-3f)) return false;
+						return true;
+					});
+				});
+			};
+			std::vector<std::vector<OwnPart>> &all = this->out.turning;
+			w.shape = int(std::find_if(all.begin(), all.end(), same) - all.begin());
+			if (size_t(w.shape) == all.size() && all.size() < MOST_TURNING) all.push_back(std::move(own));
+			if (size_t(w.shape) < all.size()) { this->out.wheels.push_back(w); return; }
+		}
+		for (OwnPart &p : made) {
+			const auto at = std::find_if(this->out.parts.begin(), this->out.parts.end(), [&](const OwnPart &o) { return o.picture == p.picture; });
+			if (at == this->out.parts.end()) { this->out.parts.push_back(std::move(p)); continue; }
+			OwnPart &to = *at;
+			const uint32_t first = uint32_t(to.points.size());
+			to.points.insert(to.points.end(), p.points.begin(), p.points.end());
+			for (const uint32_t i : p.corners) to.corners.push_back(first + i);
+		}
+	}
 	bool Node(int64_t number, const Stand &under, int deep)
+	{
+		if (!this->wheels || this->wheel || !IsWheel(this->doc["nodes"].At(size_t(number))["name"].text)) return this->Branch(number, under, deep);
+		std::vector<OwnPart> made;
+		this->wheel = &made;
+		const bool ok = this->Branch(number, under, deep);
+		this->wheel = nullptr;
+		if (ok && !made.empty()) this->Place(std::move(made));
+		return ok;
+	}
+	bool Branch(int64_t number, const Stand &under, int deep)
 	{
 		const Word &n = this->doc["nodes"].At(size_t(number));
 		if (number < 0 || !n.Has() || deep > 32 || ++this->nodes > 4000) return this->No("Its parts hang together in a way that the game cannot read.");
@@ -348,10 +399,18 @@ struct ModelReader {
 		for (size_t i = 0; i < scene.Count(); i++) if (!this->Node(scene.At(i).Whole(), Stand(), 0)) return false;
 		if (!this->out.triangles) return this->No("There is nothing to see in it.");
 		for (int k = 0; k < 3; k++) { this->out.low[k] = 1e30f; this->out.high[k] = -1e30f; }
-		for (const OwnPart &p : this->out.parts) for (const OwnPart::Point &q : p.points) for (int k = 0; k < 3; k++) {
-			if (!(std::fabs(q.p[k]) < 1000)) return this->No("It is larger than a kilometre. One unit in the model is one metre.");
-			this->out.low[k] = std::min(this->out.low[k], q.p[k]); this->out.high[k] = std::max(this->out.high[k], q.p[k]);
-		}
+		auto measure = [&](const std::vector<OwnPart> &parts, const float (&from)[3]) {
+			for (const OwnPart &p : parts) for (const OwnPart::Point &q : p.points) for (int k = 0; k < 3; k++) {
+				const float v = q.p[k] + from[k];
+				if (!(std::fabs(v) < 1000)) return false;
+				this->out.low[k] = std::min(this->out.low[k], v); this->out.high[k] = std::max(this->out.high[k], v);
+			}
+			return true;
+		};
+		bool near = measure(this->out.parts, {0, 0, 0});
+		for (const OwnModel::Wheel &w : this->out.wheels) near = near && measure(this->out.turning[size_t(w.shape)], w.at);
+		if (!near) return this->No("It is larger than a kilometre. One unit in the model is one metre.");
+		if (this->out.parts.empty()) return this->No("It has wheels only.");
 		return true;
 	}
 };
@@ -362,14 +421,15 @@ uint64_t OwnModel::Weight() const
 {
 	uint64_t sum = 0;
 	for (const OwnPart &p : this->parts) sum += p.points.size() * 40 + p.corners.size() * 4;
+	for (const auto &shape : this->turning) for (const OwnPart &p : shape) sum += p.points.size() * 40 + p.corners.size() * 4;
 	for (const Picture &p : this->pictures) sum += uint64_t(p.wide) * uint64_t(p.high) * 16 / 3; // With its smaller copies for far away.
 	return sum;
 }
 
-std::string ReadModel(Bytes file, OwnModel &out)
+std::string ReadModel(Bytes file, OwnModel &out, bool wheels)
 {
 	out = {};
-	ModelReader r{file, {}, {}, out, {}, 0, 0, {}, {}};
+	ModelReader r{file, {}, {}, out, {}, 0, 0, {}, wheels, nullptr};
 	if (r.Read()) return "";
 	out = {};
 	return r.why.empty() ? "Its description cannot be read." : r.why;
@@ -585,12 +645,12 @@ OwnThings LoadOwn(const std::vector<std::filesystem::path> &roots, const Catalog
 			const auto no = [&](const std::string &why) { out.left.push_back(name.first + ", " + name.second + ": " + why); };
 			if (const auto w = wanted.find(name); w != wanted.end()) {
 				auto model = std::make_shared<OwnModel>();
-				std::string why = Is(*f.bytes, 0, "glTF") ? ReadModel(*f.bytes, *model) : "Only a .glb can be the look of a thing.";
-				if (why.empty() && (count >= MOST_MODELS || models + model->Weight() > MOST_OF_MODELS)) why = "All add-ons together need too much memory.";
+				std::string why = Is(*f.bytes, 0, "glTF") ? ReadModel(*f.bytes, *model, std::all_of(w->second.begin(), w->second.end(), [](const auto &is) { return is.first == Good::Train || is.first == Good::Road; })) : "Only a .glb can be the look of a thing.";
+				if (why.empty() && (count + int(model->turning.size()) >= MOST_MODELS || models + model->Weight() > MOST_OF_MODELS)) why = "All add-ons together need too much memory.";
 				if (!why.empty()) { no(why); continue; }
 				bool used = false;
 				for (const auto &[kind, number] : w->second) if (std::string odd = WhyNotFits(goods, kind, number, *model); odd.empty()) { out.looks.push_back({kind, number, model}); used = true; } else no(odd);
-				if (used) { models += model->Weight(); count++; }
+				if (used) { models += model->Weight(); count += 1 + int(model->turning.size()); }
 			} else if (const auto s = sounds.find(name); s != sounds.end()) {
 				auto sound = std::make_shared<OwnSound>();
 				std::string why = ReadSound(*f.bytes, *sound);

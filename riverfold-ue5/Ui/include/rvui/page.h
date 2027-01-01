@@ -35,7 +35,7 @@ struct Element {
 		Picture,   ///< `name`: a picture for a choice (rvart/choice.h). `alpha`.
 		Story,     ///< The picture of `key`: of a page of the story, or of a saved game.
 		Graph,     ///< `part`: its lines, as large as w and h. Kit::Graph has made it already.
-		View,      ///< `part`: the land through a camera of its own.
+		View,      ///< `part`: the land through a camera of its own, or its image: of that `piece` of `pieces` beside each other.
 		Icon,      ///< `name`, `badge`. Square, `alpha`.
 		Glyph,     ///< `glyph` in `ink`. Square.
 		Sign,      ///< The sign of line `part` of a graph, in `ink`. Square.
@@ -49,12 +49,14 @@ struct Element {
 	int32_t paint = -1;                    ///< A number for rv::art::PaintOf. -1: the usual one.
 	Ink ink = Ink::Ink;
 	int32_t rgb = 0;
+	int32_t edge = -1;                     ///< Of a text on a picture: an edge in this colour, so that it can be read on everything. -1: none.
 	bool head = false;                     ///< The bold font.
 	float alpha = 1;
 	rv::art::Glyph glyph = rv::art::Glyph::Left;
 	std::string text;
 	const char *name = "", *badge = "";
 	int32_t part = -1;
+	int32_t piece = 0, pieces = 1;
 	uint64_t key = 0;
 	std::optional<Face> face;
 };
@@ -65,6 +67,7 @@ struct Hit {
 		Window,    ///< Nothing happens, but the click is not for the land either.
 		Title,     ///< Pull here to move the window.
 		Close, Back,
+		Help,      ///< The question mark: open Sheet::help.
 		Button,    ///< `button`. With `option` 0 or more: button->Do({number: button->input.options[option].value}). Otherwise, when it needs something: ask that first.
 		Slide,     ///< `button`: a bar with a value. SlideTo() gives the number.
 		Act,       ///< `act`: of a row, a cell or the title of a column.
