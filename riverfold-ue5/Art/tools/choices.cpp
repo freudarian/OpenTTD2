@@ -342,7 +342,7 @@ void Make(Choice what, Scene &s)
 		Shape none; if (look != 2) s.all = SampleHarbour(look, none);
 		else { DockArt d; d.size = 3; d.length = 120; d.deep = 58; d.shore = 34; d.company = RED; d.seed = 8; d.busy = .6; Frame f; s.Keep(BuildDock(d, f)); PoseDockCranes(d, f, 34, s.all); BoatArt b; b.boat = Boat::Walrus; b.company = BLUE; b.look = Goods::Containers; b.goods = Rgb(0xD9B98A); b.fill = .8; PoseBoat(b, Along(SizeOf(b.boat).beam / 2 + .5, -DOCK_ABOVE)(0), s.all); }
 		s.turn = -36; s.tilt = 34;
-		const double deep[] = {26, 40, 58, SHIPYARD_BACK}, shore[] = {14, 22, 34, SHIPYARD_BACK}, half[] = {31, 46, 58, 25}, out[] = {12, 18, 27, 62};
+		const double deep[] = {46, 40, 58, SHIPYARD_BACK}, shore[] = {14, 22, 34, SHIPYARD_BACK}, half[] = {31, 46, 58, 25}, out[] = {12, 18, 27, 62};
 		const double edge = look == 3 ? 0 : -(deep[look] - shore[look]);
 		s.Box(-deep[look] - 8, out[look], -half[look], half[look]); s.water = -DOCK_ABOVE; s.base = 5;
 		s.land = [=](double x, double) { return x > edge ? -6.0 : -.2; };

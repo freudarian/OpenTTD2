@@ -1043,6 +1043,7 @@ static void Docks()
 		d.ground = [&](double x, double) { return x < -d.deep + d.shore ? -.3 : -.3 - (x + d.deep - d.shore) * .5; };
 		int wild = 0;
 		for (const Placement &p : BuildDock(d, {}).still) if (p.frame.o.x < -d.deep || std::abs(p.frame.o.y) > d.length / 2 + .01) { wild++; CHECK(std::abs(p.frame.o.z - d.ground(p.frame.o.x, p.frame.o.y)) < .05 && p.frame.o.z < 0, "%s beside a dock floats", PieceAt(p.piece).name.c_str()); }
+		if (k == 0) for (const Placement &p : look.still) CHECK(p.piece != piece::BOAT && ((p.piece != piece::ROW_BOAT && p.piece != piece::FISHING_BOAT) || p.frame.o.z <= -DOCK_ABOVE), "A boat lies on the planks of a landing");
 		CHECK(wild > 10 && wild < 200, "%d plants and stones around a dock", wild);
 		size_t count = 0;
 		for (double work : {0.0, 3.0, 35.0}) {
