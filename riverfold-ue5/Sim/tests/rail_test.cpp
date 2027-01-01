@@ -872,6 +872,17 @@ static void TestSound()
 	Check(sum / asked < 1, "milliseconds to ask what goes on", sum / asked);
 	Check(w.Digest() == quiet.Digest() && w.Money()->companies.at(1).cash == quiet.Money()->companies.at(1).cash, "the money and everything else is the same as without it");
 
+	/* A cart in a town: hooves, as many beats as its animal makes steps. */
+	int carts = 0, heard = 0, wrong = 0;
+	for (auto &[car, c] : w.Roads()->cars) {
+		Vec3 p;
+		if (!c.Cart() || c.speed < 2.5 || !w.Roads()->Point(c, 0, p)) continue;
+		carts++;
+		Listener beside; beside.ear = {p.x + 5, p.y, p.z + 5};
+		for (const Voice &v : VoicesNear(w, beside)) if (v.sound == Sound::Hooves && v.p.x == p.x && v.p.y == p.y) { heard++; wrong += FileOf(v.sound, v.timbre) != "hooves" || std::abs(RateOf(v) * 3.2 - c.speed / 1.2) > 0.8; } // Not slower than 0.85, or it sounds wrong.
+	}
+	Check(carts > 0 && heard == carts && !wrong, "before a cart one hears the hooves of a trot " + std::to_string(heard) + " " + std::to_string(wrong), carts);
+
 	/* From high above only the background. */
 	const Vec3 head = w.Rail()->HeadOf(w.Rail()->trains.at(id));
 	Listener high; high.ear = {head.x, head.y, 2600};

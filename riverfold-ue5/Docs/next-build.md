@@ -300,13 +300,14 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 ## Version 47, models
 
-On top of e71fee584, not built in Unreal. No change of saves or rules. **19 new pieces, 1637 in all**, no materials: `Scripts/dev.sh assets -RvOnly=SM_Track_Pole+SM_Track_Span+SM_Horse+SM_Donkey_Head+SM_Ox_+SM_Toy_Horse+SM_Cart_`, which must end with "SAVED all 19 files" (calculated, never run).
+On top of e71fee584, not built in Unreal. No change of saves or rules. **19 new pieces, 1637 in all**, no materials: `Scripts/dev.sh assets -RvOnly=SM_Track_Pole+SM_Track_Span+SM_Horse+SM_Donkey_Head+SM_Ox_+SM_Toy_Horse+SM_Cart_`, which must end with "SAVED all 19 files" (calculated, never run). **Two new sounds**: `RvMakeAssets -RvSounds`, the log must say 119 sounds.
 
 | What | Where | How to see it |
 | --- | --- | --- |
 | Telegraph poles, fences, shrubs and tall grass beside tracks outside towns | [near.md](near.md), "Sides of tracks" | a track through open land, from 30 m: wires hang from pole to pole, nothing stands on a crossing, before a signal or at a platform. Off with -RvNoTrackSides. To measure: a low flight along a track with and without it |
 | Depots, garages, hangars and terminals belong to their region in the cold, desert and rainforest worlds | [look.md](look.md), "Depots, hangars and terminals of a region" | a depot and a large airport in each of the three, built after 1985. Off with -RvNoRegions |
 | Horses, donkeys and oxen with carts in the streets of towns until 1940 | [near.md](near.md), "Horses and carts" | a new game of 1930, a town from 50 m: one animal before each cart, feet on the street; after 1940 none. Off with -RvNoCarts |
+| The hooves of carts: a trot, a walk in bends | [atmosphere.md](atmosphere.md) | stand beside a cart: as many beats as steps |
 
 ## Version 46
 
