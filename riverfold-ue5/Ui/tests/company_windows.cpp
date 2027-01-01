@@ -5,6 +5,8 @@
 #include "rvui/game.h"
 #ifdef FACES
 #include "rvart/face.h"
+#include "rvart/seat.h"
+#include "rvart/train.h"
 #endif
 
 namespace rvui {
@@ -216,6 +218,8 @@ static void TestFaces()
 #ifdef FACES
 	for (size_t k = 0; k < FACE_CHOICES.size(); k++) good &= FACE_CHOICES[k] == art::FACE_CHOICES[k];
 	Check(good, "faces are the same as those of the models");
+	/* Somebody has to sit in everything that pulls. */
+	for (size_t i = 0; i < size_t(art::Car::End) && i < TrainModels().size(); i++) if (TrainModels()[i].power > 0) Check(art::SeatOf(art::Car(i)).cab != art::Cab::None, TrainModels()[i].name + std::string(" has a driver's place"));
 #else
 	Check(good, "faces stay within their choices");
 #endif

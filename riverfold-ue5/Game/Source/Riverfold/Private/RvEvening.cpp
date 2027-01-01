@@ -105,7 +105,7 @@ void URvEvening::Init()
 	Game->together.server_said = [this](const std::string& Text) { if (Answered.size() < 300) Answered.push_back(Text); };
 	Game->together.files = [this](const std::string&) { bFiles = true; };
 	PlayerFile = FPaths::ProjectSavedDir() / (bTest ? TEXT("Tests/player.dat") : TEXT("player.dat"));
-	Game->together.file = TCHAR_TO_UTF8(*FPaths::ConvertRelativePathToFull(PlayerFile));
+	Game->together.show_file = [this] { FPlatformProcess::ExploreFolder(*FPaths::GetPath(FPaths::ConvertRelativePathToFull(PlayerFile))); };
 	if (TArray<uint8> Bytes; FFileHelper::LoadFileToArray(Bytes, *PlayerFile, FILEREAD_Silent))
 		if (!Game->together.Recall(std::vector<uint8_t>(Bytes.GetData(), Bytes.GetData() + Bytes.Num()))) UE_LOG(LogTemp, Warning, TEXT("Riverfold: player.dat is damaged, so the names and addresses for playing together are gone"));
 	KeptPlayer = Game->together.Remember();

@@ -277,11 +277,7 @@ void ARvHud::DrawStart(ARvPlayer& P, float S)
 	DrawRect(FLinearColor(0, 0, 0, (P.bMenu && !bAsks ? 0.2f : 0.35f) * Here), 0, 0, Canvas->ClipX, Canvas->ClipY);
 	if (!(P.bMenu || bAsks) || !Look) return; // A window is open that has the screen for itself.
 	const rvui::GameLoop::Menu& Can = P.World->Evening->Now.Offers;
-	rvui::StartMenu Menu{.can_continue = Can.can_continue, .can_go_back = Can.can_go_back, .guest = Can.guest, .company = Can.company, .date = Can.day ? std::string(TCHAR_TO_UTF8(*RvBare(RvOwn(UTF8_TO_TCHAR(TextOf(DateOf(Can.day)).c_str()))))) : std::string()};
-	using Of = rvui::Window;
-	using rvui::Start;
-	for (const auto& [Which, Lit] : {std::pair(Of::Languages, Start::Languages), std::pair(Of::Scores, Start::Scores), std::pair(Of::Finds, Start::Finds), std::pair(Of::Help, Start::Help)}) if (P.Shows(Which)) Menu.open.push_back(Lit);
-	if (P.bCredits) Menu.open.push_back(Start::Credits);
+	rvui::StartMenu Menu{.can_continue = Can.can_continue, .can_go_back = Can.can_go_back, .guest = Can.guest, .company = Can.company, .date = Can.day ? std::string(TCHAR_TO_UTF8(*RvBare(RvOwn(UTF8_TO_TCHAR(TextOf(DateOf(Can.day)).c_str()))))) : std::string(), .credits = P.bCredits};
 
 	/* The signs take what they need, and the logo what is left. With very large letters there is no room for it. */
 	const double U = Look->Unit, Edge = 34 * S, Foot = Canvas->ClipY - 44 * S;

@@ -168,20 +168,19 @@ Shot Chaser::Step(double seconds, const World &w, const Subject &s, Way way, dou
 		return this->last = out;
 	}
 	if (way == Way::Round) this->turn += this->round * seconds;
-	double at = this->turn, up = this->slope;
+	double at = this->turn, up = this->slope, swing = way == Way::Round ? this->round : way == Way::Still ? 0 : this->swing;
 	switch (way) {
 		case Way::Beside: at = this->heading + 1.95; up = 0.16; break;
 		case Way::Behind: at = this->heading + TURN / 2; up = 0.32; break;
 		case Way::Above: at = this->heading + TURN / 2; up = 1.35; break;
 		default: break;
 	}
-	const Vec2 away{std::cos(at), std::sin(at)};
 	const Vec3 look{this->p.x, this->p.y, this->p.z + (s.kind ? 2.5 : 5)};
-	auto eye = [&](double slope) { return Vec3{look.x + away.x * std::cos(slope) * this->far, look.y + away.y * std::cos(slope) * this->far, look.z + std::sin(slope) * this->far}; };
-	/* Higher, until neither a hill nor a roof is before it. Also where it will be in a second and a half. */
+	auto eye = [&](double slope, double later) { const double a = at + swing * later; return Vec3{look.x + std::cos(a) * std::cos(slope) * this->far, look.y + std::sin(a) * std::cos(slope) * this->far, look.z + std::sin(slope) * this->far}; };
+	/* Higher, until neither a hill nor a roof is before it. Also where it will be in a second and a half, for it swings round in a bend. */
 	double need = up;
 	for (double later : {0.0, 1.5}) for (; need < 1.45; need += 0.05) {
-		const Vec3 e = eye(need);
+		const Vec3 e = eye(need, later);
 		const Vec2 go{this->v.x * later, this->v.y * later};
 		bool free = e.z >= ClearAt(w, e.XY() + go);
 		for (double k : {0.3, 0.5, 0.7, 0.85}) if (free) free = Lerp(look.z, e.z, k) > TopAt(w, Vec2{Lerp(look.x, e.x, k), Lerp(look.y, e.y, k)} + go, 3) + 1;
@@ -192,7 +191,7 @@ Shot Chaser::Step(double seconds, const World &w, const Subject &s, Way way, dou
 	/* A house that is suddenly there must not throw the camera up: at most 110 m/s2. */
 	Spring(this->lift, this->rising, std::min(need, this->lift + 110 / (2.2 * 2.2 * std::max(1.0, this->far))), 0, need > this->lift ? 2.2 : 0.7, seconds);
 	this->lift = std::max(0.0, this->lift);
-	out.eye = eye(std::min(1.5, up + this->lift)); out.at = look;
+	out.eye = eye(std::min(1.5, up + this->lift), 0); out.at = look;
 	out.eye.z = std::max(out.eye.z, LandAt(w, out.eye.XY()) + 2);
 	return this->last = out;
 }

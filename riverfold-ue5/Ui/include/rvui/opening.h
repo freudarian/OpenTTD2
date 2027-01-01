@@ -23,7 +23,7 @@ enum class Start : int32_t { Continue = 0, New = 1, Choices = 2, SaveAndQuit = 3
 struct StartMenu {
 	bool can_continue = false, can_go_back = false, guest = false; ///< As GameLoop::Menu.
 	std::string company, date;             ///< Of the newest saved game, in the language of the player already. Empty: there is none.
-	std::vector<Start> open;               ///< Their windows lie over the menu.
+	bool credits = false;                  ///< They lie over the menu. Every window takes its place.
 };
 /** Signs in the middle, and a strip with small buttons at the lower edge. PageLook::tall: from the first sign to that edge; the page is higher when it needs more. Hit::give is a Start. */
 Page StartPage(const StartMenu &menu, const PageLook &look, Kit &kit);

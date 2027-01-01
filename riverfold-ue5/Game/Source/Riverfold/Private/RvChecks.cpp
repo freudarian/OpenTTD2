@@ -159,7 +159,7 @@ void ARvPlayer::PressChecks(float Delta)
 		const int32 i = Panes.IndexOfByPredicate([Which](const FPane& P) { return P.Ask.window == Which; });
 		if (i < 0 || !Panes[i].Box.bIsValid) return false;
 		bool bFresh = false;
-		const auto Page = World->UiSheet(bFresh, Panes[i].Slot);
+		const auto Page = Panes[i].bShelf ? Panes[i].Own : World->UiSheet(bFresh, Panes[i].Slot); // What needs no world is made by the player itself.
 		return Page && !Page->gone && !Page->parts.empty();
 	};
 	/** Finds something to click on, waits for it, goes there with the mouse and clicks. */
@@ -996,9 +996,11 @@ void ARvPlayer::PressChecks(float Delta)
 				}
 				else if (Act == TEXT("follow") || Act == TEXT("drive"))
 				{
-					Do([this, Check, Name, Turn, bDrives = Act == TEXT("drive"), Id = uint32(Number(10)), Weather = int32(Number(11))] {
-						FVector P, F;
-						const bool bThere = World->TrainAt(Id, P, F);
+					const bool bInside = Scene[1] == TEXT("inside"); // In its depot one looks from outside.
+					if (!bInside) Until(40, [this, Id = uint32(Number(10))] { FVector P, F; return World->TrainAt(Id, P, F); }); // It may still stand in its depot.
+					Do([this, Check, Name, Turn, bInside, bDrives = Act == TEXT("drive"), Id = uint32(Number(10)), Weather = int32(Number(11))] {
+						FVector P(0, 0, 0), F(1, 0, 0);
+						const bool bThere = World->TrainAt(Id, P, F) || bInside;
 						Check(bThere, Name + TEXT(": it is on its way"));
 						if (!bThere) return;
 						Chosen = Id; bFollow = true;
@@ -1007,7 +1009,8 @@ void ARvPlayer::PressChecks(float Delta)
 						if (const rvui::Way Ride = rvui::Way::Ride; bDrives) RideAlong(&Ride);
 					});
 					Until(12, [this] { return World->IsComplete(); });
-					if (Act == TEXT("drive")) return [this] { return IsDriving() && World->Driven.Is.IsSet(); };
+					/* The bars for building are away too. */
+					if (Act == TEXT("drive")) return [this, bInside] { return IsDriving() && World->Driven.Is.IsSet() != bInside && !Buttons.ContainsByPredicate([](const FRvButton& B) { return B.Act == ERvAct::Bar; }); };
 				}
 				else if (Act == TEXT("line"))
 				{
@@ -1142,6 +1145,14 @@ void ARvPlayer::PressChecks(float Delta)
 				Do([Which, Check] { RvSpeak(Which); Check(RvTongue() == Which && (RvSay(TEXT("Covered bridge")) != TEXT("Covered bridge")) == (Which > 0), FString(TEXT("the language is there: ")) + Of[Which]); });
 				Wait(0.5);
 			};
+			auto Begin = [this] { Run().High = Run().Solid = 0; LastCycles = FPlatformTime::Cycles64(); };
+			auto Watch = [this] { // For Until: notes the longest frame.
+				FRun& Is = Run();
+				const uint64 Cycles = FPlatformTime::Cycles64();
+				if (const double Ms = FPlatformTime::ToMilliseconds64(Cycles - LastCycles); Ms > Is.High) { Is.High = Ms; Is.Solid = Is.Time; }
+				LastCycles = Cycles;
+				return false;
+			};
 			if (!R.bLoads)
 			{
 				Until(60, [this] { return World->Evening->Now.bMenu; });
@@ -1152,8 +1163,9 @@ void ARvPlayer::PressChecks(float Delta)
 					Do([this] { CloseUi(); OpenSheet(RvNoSheet); OpeningInTest = 0.6; });
 					Wait(4); // The train has to come so far.
 					Snap(*(FString(TEXT("loading")) + Of[k]));
-					Do([this] { OpeningInTest = -1; });
-					Wait(1);
+					Do([this, Begin] { OpeningInTest = -1; Begin(); });
+					Until(1, Watch);
+					Do([Note, k] { Note(FString::Printf(TEXT("from the loading picture to the menu%s: the longest frame took %.0f ms"), Of[k], Run().High)); }); // The number in the corner also counts the frame that wrote the picture before.
 					Do([this, Check] { Check(bMenu, TEXT("the menu lies open")); });
 					Snap(*(FString(TEXT("menu")) + Of[k]));
 					/* The credits, over them what each player accepts, and closed again. */
@@ -1172,7 +1184,7 @@ void ARvPlayer::PressChecks(float Delta)
 						Do([this, Menu = Each.Menu] { PressSheet({FBox2D(), ERvAct::Menu, Menu}); });
 						Until(20, [Stands, Which = Each.Which] { return Stands(Which); });
 						Wait(1.5); // Its pictures come a little later.
-						Do([Check, Stands, Name, Which = Each.Which] { Check(Stands(Which), Name + TEXT(": its window is there")); });
+						Do([this, Check, Stands, Name, Which = Each.Which] { Check(Stands(Which) && !bMenu, Name + TEXT(": its window is there, and the menu is not")); });
 						Snap(*Name);
 						Do([this] { CloseUi(); });
 						Wait(0.2);
@@ -1181,21 +1193,15 @@ void ARvPlayer::PressChecks(float Delta)
 				/* From the show behind the menu back to the game of the player: everything that differs is made again. */
 				Until(60, [this] { return World->Loop().Shows(); });
 				Wait(20);
-				Do([this, Check] {
+				Do([this, Check, Begin] {
 					FString Name;
 					FParse::Value(FCommandLine::Get(), TEXT("RvMenu="), Name);
 					Check(World->Loop().Shows(), TEXT("the world goes on behind the menu"));
 					Check(World->Loop().From() == TCHAR_TO_UTF8(*Name), TEXT("the game behind the menu is ") + Name);
-					Run().High = Run().Solid = 0; LastCycles = FPlatformTime::Cycles64();
+					Begin();
 					PressSheet({FBox2D(), ERvAct::Menu, 0});
 				});
-				Until(6, [this] {
-					FRun& Is = Run();
-					const uint64 Cycles = FPlatformTime::Cycles64();
-					if (const double Ms = FPlatformTime::ToMilliseconds64(Cycles - LastCycles); Ms > Is.High) { Is.High = Ms; Is.Solid = Is.Time; }
-					LastCycles = Cycles;
-					return false;
-				});
+				Until(6, Watch);
 				Do([this, Check, Note] {
 					Check(!World->Evening->Now.bMenu && !World->Loop().Shows(), TEXT("Continue goes into the game without loading"));
 					Note(FString::Printf(TEXT("from the menu into the game: the longest frame took %.0f ms, %.1f s after the click"), Run().High, Run().Solid));

@@ -658,6 +658,7 @@ int main(int argc, char **argv)
 		for (int i = 0; i < CHOICES; i++) std::printf("%s\n", std::string(NameOf(static_cast<Choice>(i))).c_str());
 		for (const auto &[kind, end] : {std::pair{"Train", int(Car::End)}, {"Road", int(Road::End)}, {"Ship", int(Boat::End)}, {"Plane", int(Plane::End)}}) for (int i = 0; i < end; i++) std::printf("%s%d\n", kind, i);
 		for (int i = int(Car::Bluebell); i < int(Car::Teapot); i++) std::printf("Train%dToy\n", i);
+		for (int i = int(Car::Primrose); i <= int(Car::Edelweiss); i++) std::printf("Train%dToy\n", i); // Needs a wire. The later ones run on plain track, and are not sold there.
 		return 0;
 	}
 	const Choice what = ChoiceOf(argv[1]);

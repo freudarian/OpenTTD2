@@ -79,7 +79,7 @@ std::vector<Part> LikesOf(const Ask &ask)
 	mouse.buttons.push_back(Choice(now, 63, "Map", "At the edge", "Move over the land when the mouse is at the edge of the screen", "When must the edge of the screen move the view?", {"Never", "Only on the whole screen", "Also in a window"}, size_t(s.edge), [](Taste &t, int64_t v) { t.steering.edge = Steering::Edge(v); }));
 	mouse.buttons.push_back(Choice(now, 64, "Camera", "Turn with", "The other one pulls the land along", "Which button turns the camera while you hold it?", {"The right button", "The middle button"}, s.middle, [](Taste &t, int64_t v) { t.steering.middle = v != 0; }));
 	mouse.buttons.push_back(Slide(now, 65, "Speed", "Moving", "How fast keys and the edge move over the land", s.move, [](Taste &t, int32_t v) { t.steering.move = v; }));
-	mouse.buttons.push_back(Slide(now, 66, "TurnRound", "Turning", "How fast the camera turns", s.turn, [](Taste &t, int32_t v) { t.steering.turn = v; }));
+	mouse.buttons.push_back(Slide(now, 66, "TurnRound", "Turning speed", "How fast the camera turns", s.turn, [](Taste &t, int32_t v) { t.steering.turn = v; }));
 	mouse.buttons.push_back(Slide(now, 67, "Search", "Wheel", "How far one step of the wheel goes", s.wheel, [](Taste &t, int32_t v) { t.steering.wheel = v; }));
 	mouse.buttons.push_back(Switch(now, 68, "Down", "Wheel the other way", "Turn the wheel towards you to come nearer", s.wheel_back, [](Taste &t, bool v) { t.steering.wheel_back = v; }));
 	mouse.buttons.push_back(Switch(now, 69, "Up", "Tilt the other way", "Pull the mouse down to look up", s.tilt_back, [](Taste &t, bool v) { t.steering.tilt_back = v; }));
@@ -179,7 +179,7 @@ std::string TextOfLikes(const Taste &t)
 	for (const auto &[word, which] : LEVELS) put(word, int(t.display.*which), int(usual.display.*which));
 	put("choose", t.display.choose, usual.display.choose);
 	put("most-pictures", t.display.most, usual.display.most); put("wait-for-screen", t.display.wait, usual.display.wait); put("meter", t.display.meter, usual.display.meter);
-	put("dark", t.dark, usual.dark); put("size", t.size, usual.size); put("near-mouse", t.near_mouse, usual.near_mouse);
+	put("dark", t.dark, usual.dark); put("clear-colours", t.clear, usual.clear); put("size", t.size, usual.size); put("near-mouse", t.near_mouse, usual.near_mouse);
 	for (size_t i = 0; i < t.see.size(); i++) put((std::string("see-") + THINGS[i]).c_str(), int(t.see[i]), int(usual.see[i]));
 	for (size_t i = 0; i < t.tags.size(); i++) put((std::string("names-") + TAGS[i]).c_str(), t.tags[i], usual.tags[i]);
 	if (!t.own.empty()) {
@@ -201,7 +201,7 @@ void ReadLikes(Taste &t, const std::string &text)
 {
 	const Taste usual;
 	t.orders = usual.orders; t.steering = usual.steering; t.display = usual.display; t.style = usual.style; t.frames = usual.frames; t.keep_tool = usual.keep_tool; t.first_line = usual.first_line; t.news_runs = usual.news_runs; t.year_books = usual.year_books; t.tip_wait = usual.tip_wait; t.save_every = usual.save_every; t.save_slots = usual.save_slots;
-	t.lessons = usual.lessons; t.makers = usual.makers; t.outline = usual.outline; t.dark = usual.dark; t.size = usual.size; t.near_mouse = usual.near_mouse; t.see = usual.see; t.tags = usual.tags; t.own = usual.own; t.favourites.clear(); t.medals.clear();
+	t.lessons = usual.lessons; t.makers = usual.makers; t.outline = usual.outline; t.dark = usual.dark; t.clear = usual.clear; t.size = usual.size; t.near_mouse = usual.near_mouse; t.see = usual.see; t.tags = usual.tags; t.own = usual.own; t.favourites.clear(); t.medals.clear();
 	std::istringstream all(text);
 	for (std::string line; std::getline(all, line);) {
 		while (!line.empty() && line.back() == '\r') line.pop_back();
@@ -253,7 +253,7 @@ void ReadLikes(Taste &t, const std::string &text)
 		for (const auto &[name, which] : LEVELS) one(name, int(Display::Level::COUNT), [&, which = which](int x) { t.display.*which = Display::Level(x); });
 		yes("choose", t.display.choose);
 		one("lessons", 1 << int(Lesson::COUNT), [&](int x) { t.lessons = x; });
-		yes("makers", t.makers); yes("outline", t.outline); yes("dark", t.dark); yes("near-mouse", t.near_mouse);
+		yes("makers", t.makers); yes("outline", t.outline); yes("dark", t.dark); yes("clear-colours", t.clear); yes("near-mouse", t.near_mouse);
 		for (size_t i = 0; i < t.see.size(); i++) one((std::string("see-") + THINGS[i]).c_str(), int(See::COUNT), [&](int x) { t.see[i] = static_cast<enum See>(x); });
 		for (size_t i = 0; i < t.tags.size(); i++) yes((std::string("names-") + TAGS[i]).c_str(), t.tags[i]);
 		speed("move", t.steering.move); speed("turn", t.steering.turn); speed("wheel", t.steering.wheel);

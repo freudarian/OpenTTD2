@@ -111,6 +111,7 @@ struct PageLook {
 	int64_t number = 0;                    ///< For a number.
 	bool caret = true;                     ///< It blinks.
 	uint8_t own = 1;                       ///< The company of the player: its colour is that of windows about nobody.
+	bool clear = false;                    ///< Taste::clear: the spots of legends get their colours and patterns from ClearAt().
 	rv::SafeFunction<int32_t(uint8_t company)> paint;                       ///< The number of its colour. None: the number of the company.
 	rv::SafeFunction<std::string(const std::string &)> say;                 ///< Every text goes through this: a translation. None: as it is.
 };

@@ -185,6 +185,21 @@ While a road is drawn, the row "Connects" names the towns that can reach each ot
 
 "Lines of height" are 5 m apart near by and up to 40 m from far away; each fifth is thicker. "Where you may drive" shows roads and tracks that are joined to a depot of yours, those that are open to you but not joined, and tracks of others that are closed to your trains. It does not look at signals, one-way roads or wires: for one vehicle that finds no way, its own window says why.
 
+## For who is colour-blind
+
+`Taste::clear`, the switch "Colour-blind mode" in the settings, off at first. `ClearAt(colour, x, y)` of `wash.h` turns a colour of a legend into one that can be told apart with each of the three common kinds of colour blindness, and lays a pattern over it: nothing for good, more lines for worse. The map (`MapWindow`), the colours on the land (`MakeWash`), the spots in legends (`PageLook::clear`, and `RvMap.cpp` for its own list) and the spot of a vehicle's year all go through it, so they always look alike. The table `CLEAR` in `wash.cpp` names every colour; a legend with a new colour needs a row there. `ui_wash` measures each pair of a legend as somebody with each kind sees it, and fails below 15.
+
+Without the switch, for everybody:
+
+- The map says in words what the colour below the mouse means: `MapHit::means`.
+- What can't be built has pale crosses on its red (`AddRibbon` in `RvLines.cpp`), what is too dear has stripes.
+- The plate of a light signal has a shape for each kind: see [TRACKSIDE.md](../Art/TRACKSIDE.md).
+- Colours of groups have names.
+
+Not done: the colours of companies. Rivals take colours that differ, and the map, lists and tips name the company, but two of the sixteen can look alike (Brick and Chestnut, Harbour and Iris).
+
+Guidelines: [Xbox 103](https://learn.microsoft.com/en-gb/gaming/accessibility/xbox-accessibility-guidelines/103), and [Game accessibility guidelines](https://gameaccessibilityguidelines.com/ensure-no-essential-information-is-conveyed-by-a-fixed-colour-alone/). The simulation is that of [Machado and others, 2009](https://www.inf.ufrgs.br/~oliveira/pubs_files/CVD_Simulation/CVD_Simulation.html).
+
 ## Windows that stay
 
 - Two clicks on a title roll a window up until only its title is left. Two more open it again. While it is rolled up nothing in it is worked out for the screen, and its corner does not change its size.

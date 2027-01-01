@@ -5,6 +5,7 @@
 #include "rvui/first.h"
 #include "rvui/style.h"
 #include "rvui/drag.h"
+#include "rvui/wash.h"
 #include "rv/safe.h"
 #include <algorithm>
 #include <cmath>
@@ -155,7 +156,14 @@ private:
 	/** A spot of colour before a text. Returns how much room it took. */
 	double Spot(const Cell &c, double x, double middle)
 	{
-		if (c.rgb >= 0) { Element &i = this->pen.Add(K::Rule, x, middle - 7, 14, 14); i.ink = Ink::Exact; i.rgb = c.rgb; return 22; }
+		auto rule = [&](double at, double down, double side, int32_t rgb) { Element &i = this->pen.Add(K::Rule, at, down, side, side); i.ink = Ink::Exact; i.rgb = rgb; };
+		if (c.rgb >= 0) {
+			const auto of = [&](int i, int j) { return this->look.clear ? int32_t(ClearAt(uint32_t(c.rgb), i, j)) : c.rgb; };
+			const int32_t ground = of(4, 1);    // Between the lines of every pattern.
+			rule(x, middle - 7, 14, ground);
+			if (this->look.clear) for (int j = 0; j < 7; j++) for (int i = 0; i < 7; i++) if (of(i, j) != ground) rule(x + i * 2, middle - 7 + j * 2, 2, of(i, j));
+			return 22;
+		}
 		const int32_t paint = c.colour >= 0 ? c.colour % 16 : c.tone == Tone::Company && c.company ? this->pen.PaintOf(c.company) : -1;
 		if (paint < 0) return 0;
 		this->pen.Skin(Skin::Fill, x, middle - 7, 14, 14, paint);

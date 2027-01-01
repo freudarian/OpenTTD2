@@ -146,7 +146,7 @@ static void TestStart()
 		StartMenu menu;
 		menu.can_continue = state > 0; menu.can_go_back = state > 1; menu.guest = state == 3;
 		if (state == 1) { menu.company = "Northam Railway and Shipping Company of the North"; menu.date = "28 september 1950"; }
-		menu.open = {Start::Languages};
+		menu.credits = state == 1;
 		PageLook look;
 		if (n >= 4) look.say = [&](const std::string &text) { return dutch.Say(text); };
 		look.tall = 0;

@@ -738,7 +738,7 @@ UTexture2D* ARvHud::Choice(const char* Name, bool& bComes, int32 Wide)
 
 static FLinearColor SeenColour(rvui::Tone Tone, uint8 Company)
 {
-	return Tone == rvui::Tone::Bad ? UiBad : Tone == rvui::Tone::Warning ? UiGold : Tone == rvui::Tone::Company ? RvPaintColour(Company) : Tone == rvui::Tone::Dim ? UiDim : Tone == rvui::Tone::Good ? UiGood : UiInk;
+	return Tone == rvui::Tone::Bad ? UiBad : Tone == rvui::Tone::Warning ? UiGold : Tone == rvui::Tone::Company ? RvPaintColour(Company) : Tone == rvui::Tone::Dim ? UiDim : Tone == rvui::Tone::Good ? GRvTaste.clear ? FLinearColor(0.35f, 0.7f, 1) : UiGood : UiInk;
 }
 
 /** One mark over the land, drawn on the screen. */

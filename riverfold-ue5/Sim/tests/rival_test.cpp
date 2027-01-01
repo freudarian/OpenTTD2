@@ -151,11 +151,12 @@ static void TestLoop()
 	for (uint32_t seed : {11u, 2u, 9u, 5u, 7u}) {
 		World w = NewWorld(seed, 8, 2, 4);
 		std::vector<uint32_t> both;
+		std::pair<uint8_t, uint32_t> line; // Its company and its number there.
 		for (int half = 0; half < 8 && !two; half++) {
 			Run(w, World::MONTH * 6);
 			jams += w.Rail()->jams.size();
 			both.clear();
-			for (auto &[id, r] : w.Others().all) for (const RivalLine &l : r.lines) if (both.empty() && l.loop == 1 && l.vehicles.size() == 2) both = l.vehicles;
+			for (auto &[id, r] : w.Others().all) for (const RivalLine &l : r.lines) if (both.empty() && l.loop == 1 && l.vehicles.size() == 2) { both = l.vehicles; line = {id, l.id}; }
 			if (both.empty()) continue;
 			two = int(both.size());
 			Run(w, World::MONTH * 12);
@@ -170,6 +171,10 @@ static void TestLoop()
 			sum = earned[0] + earned[1];
 		}
 		if (!two) continue;
+		/* A works that gives too little for two trains: its railway closes by itself, and another map has a better one. */
+		bool open = false;
+		for (auto &[id, r] : w.Others().all) for (const RivalLine &l : r.lines) open |= line == std::pair(id, l.id) && !l.closing;
+		if (!open) { two = 0; continue; }
 		Show(w);
 		/* When both lose money, the line goes on with one of them. */
 		size_t had = 0, left = 0;
@@ -177,7 +182,7 @@ static void TestLoop()
 			for (auto &[id, t] : const_cast<Railway *>(w.Rail())->trains) { t.earned = t.earned_before = 100; t.cost_before = 100000000; }
 			Run(w, World::MONTH);
 			had = std::max(had, left);
-			for (auto &[id, r] : w.Others().all) for (const RivalLine &l : r.lines) if (l.kind == RivalLine::Kind::Train && std::find(l.vehicles.begin(), l.vehicles.end(), both[0]) != l.vehicles.end()) left = l.closing ? 0 : l.vehicles.size();
+			for (auto &[id, r] : w.Others().all) for (const RivalLine &l : r.lines) if (l.kind == RivalLine::Kind::Train && line == std::pair(id, l.id)) left = l.closing ? 0 : l.vehicles.size();
 		}
 		Check(left > 0 && left == had - 1, "a railway that loses money goes on with one train less", double(left));
 		break;
@@ -639,7 +644,7 @@ static void TestMail()
 	}
 	Check(!lines.empty() && !wrong, "lines with mail vans", double(lines.size()));
 	Check(earned > 0, "and letters are paid", double(earned) / 100);
-	/* The bus line closes, and its stops and depot stay for the van. */
+	/* The bus line closes, when its owner has finished what it plans, and its stops and depot stay for the van. */
 	Rival &r = const_cast<Rival &>(w.Others().all.begin()->second);
 	const auto van = std::find_if(r.lines.begin(), r.lines.end(), [](const RivalLine &l) { return l.cargo == Cargo::Mail && !l.closing && !l.vehicles.empty(); });
 	const auto bus = van == r.lines.end() ? van : std::find_if(r.lines.begin(), r.lines.end(), [&](const RivalLine &l) { return l.cargo == Cargo::People && l.stops[0] == van->stops[0] && l.stops[1] == van->stops[1] && l.kind == van->kind; });
@@ -648,7 +653,7 @@ static void TestMail()
 	const uint32_t mail = van->id, people = bus->id, yard = van->yard, stops[2] = {van->stops[0], van->stops[1]};
 	bus->closing = true;
 	auto has = [&](uint32_t id) { return std::any_of(r.lines.begin(), r.lines.end(), [&](const RivalLine &l) { return l.id == id; }); };
-	for (int month = 0; month < 12 && has(people); month++) Run(w, World::MONTH);
+	for (int month = 0; month < 36 && has(people); month++) Run(w, World::MONTH);
 	Run(w, World::MONTH);
 	Check(!has(people) && has(mail) && w.Roads()->Plan()->yards.contains(yard) && w.Stops()->all.contains(stops[0]) && w.Stops()->all.contains(stops[1]), "the buses go, and the van keeps the stops and the depot");
 }

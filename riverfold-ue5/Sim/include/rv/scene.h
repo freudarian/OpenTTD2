@@ -23,6 +23,11 @@ inline bool Happened(const World &w, std::string_view what, Vec2 p)
 	if (what == "stands" && w.Roads()) for (const auto &[id, v] : w.Roads()->vehicles) if (v.state == TrainState::AtStation && (w.Roads()->HeadOf(v).XY() - p).Length() < 25) return true;
 	/* A van has letters from a stop of the buses. */
 	if (what == "mail" && w.Roads()) for (const auto &[id, v] : w.Roads()->vehicles) if (v.state == TrainState::AtStation && (w.Roads()->HeadOf(v).XY() - p).Length() < 25) for (const Hold &h : v.holds) if (h.kind == Cargo::Mail && h.load.Amount()) return true;
+	/* The front of a train, bus or truck is here on its way, or one stands in the depot with its door here. */
+	if (what == "passes" || what == "inside") {
+		const auto any = [&](const auto *all, const auto &list, double near) { for (const auto &[id, v] : list) if ((v.state == TrainState::InDepot) == (what == "inside") && (all->HeadOf(v).XY() - p).Length() < near) return true; return false; };
+		return (w.Rail() && any(w.Rail(), w.Rail()->trains, 12)) || (w.Roads() && any(w.Roads(), w.Roads()->vehicles, 5));
+	}
 	/* What a tool built. */
 	if (what == "dock" || what == "airport") { for (const auto &[id, s] : w.Stops()->Plan()->slabs) if ((what == "dock" ? s.dock : s.field.size > 0) && (s.At(s.Length() / 2).XY() - p).Length() < 150) return true; return false; }
 	if (what == "road" || what == "lane" || what == "over") { const Hit h = w.Net()->Nearest(p, 5, Kind::Road); if (!h.edge) return false; const Edge &e = *w.Net()->GetEdge(h.edge); return what == "road" || (what == "lane" ? e.road == RoadKind::Lane : e.OnBridge(h.s)); }

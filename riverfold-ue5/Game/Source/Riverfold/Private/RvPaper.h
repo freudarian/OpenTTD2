@@ -27,7 +27,7 @@ struct FRvDrawn
 		const void* Sheet = nullptr;
 		double Wide = 0, Tall = 0, Scroll = 0, Scale = 0;
 		int32 Hover = -1;
-		bool bDown = false, bPulls = false, bAsked = false, bCaret = true, bDark = false, bRolled = false, bPinned = false, bPins = false;
+		bool bDown = false, bPulls = false, bAsked = false, bCaret = true, bDark = false, bRolled = false, bPinned = false, bPins = false, bClear = false;
 		int64 Number = 0;
 		uint32 Tongue = 0;
 		std::string Typed, Asked;

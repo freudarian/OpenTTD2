@@ -306,7 +306,7 @@ Open since 2027-01-01 on top of 47, not built in Unreal. Saves are version 18 (t
 **First on the PC:**
 
 1. `Scripts/dev.sh animals`, which must now end with 47 of 47 files, or the package stops.
-2. The materials and all assets again: `Scripts/dev.sh assets`. 1941 pieces; the last line must say "SAVED all 2070 files" (calculated, never run). Without the materials everything of a company is white.
+2. The materials and all assets again: `Scripts/dev.sh assets`. 1994 pieces; the last line must say "SAVED all 2123 files" (calculated, never run). Without the materials everything of a company is white.
 3. `RvMakeAssets -RvSounds`, 125 sounds.
 
 4. New files of code since the first test compile (Ui/src/UiOpening.cpp and others), so the project files have to be made again.
@@ -318,6 +318,8 @@ Open since 2027-01-01 on top of 47, not built in Unreal. Saves are version 18 (t
 **Epic's relay** (`RvEpic.cpp`, never built; [connection.md](connection.md), "The codes for Epic"). The codes are in `Secrets/epic-relay.txt` on the PC. New: the plugin EOSShared, so the project files have to be made again. Two names are from memory, because Epic's pages don't show them: `IEOSSDKManager::Initialize` and `CreatePlatform(EOS_Platform_Options&)`, in `Engine/Plugins/Online/EOSShared`. Then start once with `-RvTryRelay` and look for codes in the logs, as that page says.
 
 **Carts, and depots and airports of a region**: `look 48-cart` shows a cart from close by and fails when none is drawn. In 1925 there is one cart for about two hundred people, so a picture of any street seldom has one. `look 48-depot`, `look 48-airport`: a rail depot, a road depot and an international airport, each in the cold, the desert and the rainforest.
+
+**Colour-blind mode** ([windows.md](windows.md), "For who is colour-blind"; not built in Unreal). No assets and no materials. To look at, with the switch in the settings on: the map with Traffic and Towns, with the legend beside it; "See through" with Speed limits, where the pattern must be seen from near and from far; then the switch off again, and everything must look as before. Always there: pale crosses on a road that can't be built (they must lie on the red and not tremble), and light signals of four kinds, where the plates of entrance and combined stand on a corner.
 
 **The colours of a company** (asked for after the pictures of 47): `look 48-colours`. Three pictures of the same place, with a bus, a mail van and the window: another first colour for all, another one for buses alone, another second colour for all.
 
@@ -333,6 +335,17 @@ No new pieces and no materials. The hoods (`DRIVER_HOOD` and the 85 behind it) h
 | Horns of buses and trucks, six recordings that Joris chose by listening: `RvMakeAssets -RvSounds` again, 125 sounds in the log | the button in the bar of the driver, or a second click on a bus or truck whose window is open |
 
 Off: `-RvNoHush` (all sounds as before), `-RvNoCabs` (no cab, no wipers).
+
+**From the driver's place, third part** (after the first pictures of 47 from the game; not built in Unreal).
+
+53 new hoods, 1994 pieces in all with the great works: **all assets again**, because the numbers behind them move. `far_data.cpp` needed only its first number, since nothing that has a shape for far away stands behind the hoods.
+
+| What | How to see it |
+| --- | --- |
+| The bars for building, and the button that takes back, are away while one rides along: they covered the steering wheel. Messages stand lower then | `look 47-driver`: nothing at the bottom. `look 48-ride-depot` fails when a bar is there |
+| The instrument with sky and land was a brown box. Now it is round, and two yellow wings in it lean as the aircraft does | `look 47-driver-plane`, in a bend |
+| Rides through a tunnel, into depots and out, and a train at the end of its line | `look 48-ride`, 13 pictures |
+| Seats, cabs and hoods for all new vehicles of 48. The ones without a driver are seen from their front, and the Beluga from its mast | get in, in a game of 1960 (Stag beetle: half a cab beside its bonnet), 1930 (Sparrow: open, behind two wings) and 2035 (Flying fish: the view rises with it) |
 
 **The world lives behind the main menu** (branch 35n5rn, not built in Unreal; how: [loop.md](loop.md), "The show behind the menu"). The camera travelled there since 30, but the world stood still, so no vehicle ever drove and every scene with one broke off after nine seconds. Now a copy of the saved game goes on, with longer scenes and slow flights. No assets.
 
@@ -406,8 +419,9 @@ Not built in Unreal. No new files of the game, no assets. Another font inside th
 | Station signs with the logo above them | start the game: the logo glides up from the loading picture and gets smaller without a jump or a blink, the signs appear below it |
 | All situations | without saved games "New game" is the large sign; with one "Continue" with the company and the date; Escape in a game brings "Back to the game" and two signs to leave; as a guest "Leave this game" |
 | "Before you play", once | the first start of a player: the sheet stands below the logo, and no key, no click elsewhere and no window works before "I agree". "Quit" closes the program, and the next start asks again. After "I agree" the signs come, and the next start goes straight to them. In the credits the button "Before you play" shows it again. To see it once more: take the line `Agreed` out of `GameUserSettings.ini` |
-| The strip with seven pictures | the words appear above a picture at the mouse; the language window opens over the menu and its picture is lit |
+| The strip with seven pictures | the words appear above a picture at the mouse; each window takes the place of the whole menu, and closing it brings the menu back |
 | No bars, names or money behind the menu, also with "Saved games" open | a click on the land behind it does nothing. Closing the window brings the signs back |
+| The speed in the corner is off for a new player | delete `GameUserSettings.ini`, start and begin a game: no speed in the corner; "Show the speed" in Settings brings it back. With settings of 47 or older, and never switched off: it stays |
 | Sizes | 3440 x 1440, 1920 x 1080 and 1280 x 720, with 100, 150 and 200 per cent: nothing is cut off, the logo gets smaller and then goes |
 
 ## Version 48, lessons and scenarios

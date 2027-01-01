@@ -618,6 +618,38 @@ en bronze
 # to
 en silver
 # to
+en On
+# to
+en chapel
+# to
+en church
+# to
+en cottage
+# to
+en farmhouse
+# to
+en hospital
+# to
+en inn
+# to
+en museum
+# to
+en school
+# to
+en shop
+# to
+en stadium
+# to
+en supermarket
+# to
+en theatre
+# to
+en villa
+# to
+en warehouse
+# to
+en workshop
+# to
 
 # Sim cipher
 en Riverfold
@@ -9742,8 +9774,6 @@ en Colour of the group
 # to
 en None
 # to
-en Colour {1}
-# to
 en A colour for its vehicles, and to find it in lists
 # to
 en Where does {1} go, with everything inside?
@@ -11188,6 +11218,8 @@ en Number for chance
 # to
 en Last change
 # to
+en Changed on
+# to
 en In stock {1} of {2}, came {3} and used {4} this month
 # to
 en Came {1} and used {2} this month
@@ -12393,6 +12425,8 @@ en The middle button
 en Moving
 # to
 en How fast keys and the edge move over the land
+# to
+en Turning speed
 # to
 en How fast the camera turns
 # to
@@ -14254,7 +14288,7 @@ en Your name can change before a game starts or when you join one.
 # to
 en Your companies in the games of others belong to this computer. To keep them when it breaks, copy the file player.dat to a safe place, and give it to nobody.
 # to
-en Your companies in the games of others belong to this computer. To keep them when it breaks, copy the file {1} to a safe place, and give it to nobody.
+en Shows the folder with player.dat on your computer
 # to
 en Your game is open
 # to
@@ -15422,7 +15456,7 @@ en A small window with the buttons for the music
 # to
 en Now: {1}, by {2}
 # to
-en Places
+en Surroundings
 # to
 en Weather
 # to
@@ -15443,6 +15477,10 @@ en Dark
 en Dark windows, for the evening
 # to
 en Windows of light paper
+# to
+en Colour-blind mode
+# to
+en For colour-blind players: the map, the land and their legends get colours that are easy to tell apart, each with its own pattern
 # to
 en How large must windows and their texts be?
 # to

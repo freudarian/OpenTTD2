@@ -124,6 +124,7 @@ void RvKeepLikes(bool bWrite)
 	{
 		GConfig->SetString(TEXT("Riverfold"), TEXT("Keys"), *RvPacked(rvui::TextOfKeys(GRvTaste)), GGameUserSettingsIni);
 		GConfig->SetString(TEXT("Riverfold"), TEXT("Likes"), *RvPacked(rvui::TextOfLikes(GRvTaste)), GGameUserSettingsIni);
+		GConfig->SetBool(TEXT("Riverfold"), TEXT("Speed"), GRvTaste.display.meter, GGameUserSettingsIni);
 		GConfig->SetString(TEXT("Riverfold"), TEXT("Frames"), *RvPacked(GRvFrames.Text()), GGameUserSettingsIni);
 		/* What can be seen through, near the mouse, which names, and dark windows: one digit for each. */
 		std::string See;
@@ -135,6 +136,8 @@ void RvKeepLikes(bool bWrite)
 		return;
 	}
 	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Keys"), Text, GGameUserSettingsIni)) rvui::ReadKeys(GRvTaste, RvUnpacked(Text));
+	/* Until 48 the speed stood in the corner for everybody, and the likes only tell what is not as usual. So who has settings without this word played before, and keeps it. */
+	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Loud0"), Text, GGameUserSettingsIni) && !GConfig->GetString(TEXT("Riverfold"), TEXT("Speed"), Text, GGameUserSettingsIni)) GRvTaste.display.meter = true;
 	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Likes"), Text, GGameUserSettingsIni)) rvui::ReadLikes(GRvTaste, RvUnpacked(Text));
 	else if (!GConfig->GetString(TEXT("Riverfold"), TEXT("Loud0"), Text, GGameUserSettingsIni)) { GRvTaste.display.choose = true; RvFirstTongue(); } // The first start on this computer. Who played before keeps the picture and the language as they were.
 	RvRestyle();
