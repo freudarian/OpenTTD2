@@ -44,6 +44,7 @@ Shape MakePiece(int i)
 	else if (i >= piece::OWNER_STATUE_COLD && i <= piece::OWNER_STATUE_TOY) MakeBuild(s, i);
 	else if (i >= piece::PRIMROSE && i <= piece::QUICK_STABLE) MakeTrainNew(s, i);
 	else if (i >= piece::PORPOISE && i <= piece::ROTOR_SAIL) MakeShip(s, i);
+	else if (i >= piece::GLASS_MAIN && i <= piece::GARDEN_LAWN) MakeLarge(s, i);
 	else if (i >= piece::STAG_BEETLE && i <= piece::GINKGO_TRAM) MakeRoadNew(s, i);
 	else if (i >= piece::TERMINAL_FOLD && i <= piece::TERMINAL_WAVE_END) MakeAirport(s, i);
 	else if (i >= piece::SPARROW && i <= piece::GEAR_SIX) MakePlane(s, i);

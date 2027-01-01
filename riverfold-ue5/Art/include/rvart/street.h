@@ -202,8 +202,11 @@ namespace piece {
 		STAG_BEETLE, GRASSHOPPER, GLOWWORM, SILKWORM, SILKWORM_BACK, ANT_BUS, BUTTERFLY_BUS, CHIFFCHAFF, REDSTART, ROBIN_VAN, PONY, YAK, MUSK_OX, IBEX, REINDEER, SMOOTH_TRAILER, LARCH_TRAM, ROWAN_TRAM, WILLOW_TRAM, GINKGO_TRAM, ///< Later road vehicles. Each tram is one half. The trailer is behind three trucks.
 		PRIMROSE, FOXGLOVE, GENTIAN, EDELWEISS, CLOVER, ASPEN, ARROW_COACH, QUICK_HOPPER, QUICK_SILO, QUICK_VAN, QUICK_FLAT, QUICK_TANK, QUICK_STABLE, ///< Later trains.
 		PORPOISE, PILCHARD, SWORDFISH, MANATEE, FIN_WHALE, PETREL, KITTIWAKE, BELUGA, FLYING_FISH, BOWHEAD, MARLIN, STIFF_SAIL, ROTOR_SAIL, ///< Later ships, and what turns on the last two.
+		GLASS_MAIN, GLASS_MAIN_TOP = GLASS_MAIN + 5, GLASS_WING = GLASS_MAIN_TOP + 5, GLASS_WING_TOP = GLASS_WING + 5, GLASS_END = GLASS_WING_TOP + 5, GLASS_END_TOP = GLASS_END + 5, GARDEN_THING = GLASS_END_TOP + 5, GARDEN_BASIN = GARDEN_THING + 5, GARDEN_BED = GARDEN_BASIN + 5, GARDEN_ROWS = GARDEN_BED + 5, ///< The three largest great works, each part five times as above, and the larger ones cut in two or four, for their building steps. See LARGE_CUTS in great.h.
+		MUSEUM_MAIN = GARDEN_ROWS + 5, MUSEUM_MAIN_TOP = MUSEUM_MAIN + 5, MUSEUM_RIGHT = MUSEUM_MAIN_TOP + 5, MUSEUM_RIGHT_TOP = MUSEUM_RIGHT + 5, MUSEUM_LEFT = MUSEUM_RIGHT_TOP + 5, MUSEUM_LEFT_TOP = MUSEUM_LEFT + 5, MUSEUM_THING = MUSEUM_LEFT_TOP + 5,
+		VIEW_TOWER = MUSEUM_THING + 5, VIEW_TOWER_LOW = VIEW_TOWER + 5, VIEW_TOWER_HIGH = VIEW_TOWER_LOW + 5, VIEW_TOWER_TOP = VIEW_TOWER_HIGH + 5, GARDEN_LAWN = VIEW_TOWER_TOP + 5,
 		BODY_KINDS = 19,
-		BODY_CHEST = ROTOR_SAIL + 1, BODY_HEAD = BODY_CHEST + BODY_KINDS, ///< The same people in two, for near the camera. Plus BodyKind().
+		BODY_CHEST = GARDEN_LAWN + 1, BODY_HEAD = BODY_CHEST + BODY_KINDS, ///< The same people in two, for near the camera. Plus BodyKind().
 		COUNT = BODY_HEAD + BODY_KINDS
 	};
 	/** Foundation for a wall that shows `down` metres above the land. From 1.3 m it is still over two pixels where small things end at Low, 1,750 m away. */

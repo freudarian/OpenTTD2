@@ -273,7 +273,7 @@ struct FFinder
 				for (int32 i = 0; i < Many && Room > 0.5; i++)
 				{
 					const double X0 = B.depth / 2 + Room * i / Many, X1 = B.depth / 2 + Room * (i + 1) / Many, Z0 = Art.ground(X0, 0), Z1 = Art.ground(X1, 0);
-					Site.still.push_back({art::piece::GREAT_GROUND + art::WorldOf(Art.clime, Art.dry), Art.frame.Moved({(X0 + X1) / 2, 0, (Z0 + Z1) / 2 + 0.05 + 0.005 * (i % 2)}).Tipped(-std::atan2(Z1 - Z0, X1 - X0)), 1, {1, 1, 1}, {(X1 - X0 + 0.1) / 10, Art.kind == art::Great::Park ? 0.5 : 0.8, 1}});
+					Site.still.push_back({art::piece::GREAT_GROUND + art::WorldOf(Art.clime, Art.dry), Art.frame.Moved({(X0 + X1) / 2, 0, (Z0 + Z1) / 2 + 0.05 + 0.005 * (i % 2)}).Tipped(-std::atan2(Z1 - Z0, X1 - X0)), 1, {1, 1, 1}, {(X1 - X0 + 0.1) / 10, Art.kind == art::Great::Park || Art.kind == art::Great::Garden ? 0.5 : 0.8, 1}});
 				}
 			}
 			if (!Name) std::erase_if(Site.still, [](const art::Placement& P) { return P.piece == art::piece::WORD_SIGN; });
@@ -345,7 +345,7 @@ struct FFinder
 			BuildingPtr Best;
 			double Least = 1e9;
 			for (const BuildingPtr& B : Now.Homes->Near(Spot->centre - Vec2(250, 250), Spot->centre + Vec2(250, 250)))
-				if (const double D = (B->p.XY() - Spot->centre).Length(); B->town == Town && B->kind == BuildingKind::Square && D < Least) { Least = D; Best = B; }
+				if (const double D = (B->p.XY() - Spot->centre).Length(); B->town == Town && B->kind == BuildingKind::Square && B->great == GreatStep::None && D < Least) { Least = D; Best = B; }
 			if (!Best) continue;
 			uint32 State = Best->id;
 			for (uint8 C : All) State = Join(State, uint32(C));
@@ -1808,7 +1808,8 @@ art::GreatArt RvGreatArt(const Terrain& Land, const Building& B, const MapPlan* 
 {
 	art::GreatArt Art;
 	const BuildingKind Kind = LikeOf(B.kind);
-	Art.kind = Kind == BuildingKind::MarketHall ? art::Great::MarketHall : Kind == BuildingKind::Theatre ? art::Great::Theatre : Kind == BuildingKind::Stadium ? art::Great::Stadium : art::Great::Park;
+	/* The larger ones use the kinds of ordinary buildings, see GREAT in Sim/src/great.cpp. */
+	Art.kind = B.kind == BuildingKind::Square ? art::Great::Garden : B.kind == BuildingKind::Museum ? art::Great::Museum : B.kind == BuildingKind::GlassTower ? art::Great::Tower : Kind == BuildingKind::MarketHall ? art::Great::MarketHall : Kind == BuildingKind::Theatre ? art::Great::Theatre : Kind == BuildingKind::Stadium ? art::Great::Stadium : art::Great::Park;
 	Art.frame = FrameAt(B.p, B.Front());
 	Art.width = B.width; Art.depth = B.depth; Art.year = Year; Art.seed = B.seed;
 	Art.clime = RvClimeOf(Map); Art.dry = Art.clime != art::Clime::Hot || RvDryAt(Land, B.p.XY());
@@ -1841,7 +1842,7 @@ art::Folk RvFolkAt(const FRvMoment& Now, Vec2 P)
 	if (!Town || Town->people < 1000) return art::Folk::Country;
 	if (Town->people < 4000) return art::Folk::City;
 	int32 Floors = 0;
-	for (const BuildingPtr& B : Now.Homes->Near(P - Vec2(90, 90), P + Vec2(90, 90))) if ((B->kind == BuildingKind::Offices || B->kind == BuildingKind::GlassTower) && !B->empty) Floors += B->floors;
+	for (const BuildingPtr& B : Now.Homes->Near(P - Vec2(90, 90), P + Vec2(90, 90))) if ((B->kind == BuildingKind::Offices || B->kind == BuildingKind::GlassTower) && B->great == GreatStep::None && !B->empty) Floors += B->floors;
 	return Floors >= 12 ? art::Folk::Office : art::Folk::City; // Two or three houses with offices, or one glass tower.
 }
 

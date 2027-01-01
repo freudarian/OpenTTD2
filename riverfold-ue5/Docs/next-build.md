@@ -300,7 +300,7 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 ## Version 48, models
 
-Not built in Unreal. No change of saves or rules, no new sounds, 1726 pieces. **The materials and all assets again**: all vehicles have a place for the second colour, and M_Art, M_ArtGlass and M_ArtOwn read two colours from one tint. With only one of the two made again, vehicles have wrong colours.
+Not built in Unreal. No change of saves or rules, no new sounds, 1832 pieces. **The materials and all assets again**: all vehicles have a place for the second colour, and M_Art, M_ArtGlass and M_ArtOwn read two colours from one tint. With only one of the two made again, vehicles have wrong colours.
 
 | New | To look at |
 |---|---|
@@ -313,6 +313,7 @@ Not built in Unreal. No change of saves or rules, no new sounds, 1726 pieces. **
 | Models of 11 ships (17 to 27 of `Boat`), wrapper `ArtShipNew.cpp` | `riverfold-art/unreal-vehicles/new-ships.png`. The Flying fish rises on its foils when it leaves and lies down in the harbour; cylinders of the Marlin and sails of the Bowhead turn at sea and stand still at a dock; gangways at the Petrel, Kittiwake and Flying fish |
 | Models of 13 trains and wagons (64 to 76 of `Car`), wrapper `ArtTrainNew.cpp`. Primrose and Clover are sold as two coaches, as Breeze | `riverfold-art/unreal-vehicles/new-trains.png`. Of two Primroses only the one behind reaches the wire; doors open at a platform; the Quick hopper fills, and the Quick flat carries containers, wood and steel |
 | The smallest dock is a quay along the ships, a pier 9 m wide and a yard on the shore, with water between them, instead of one deck of 60 x 40 m. Small boats float at narrow side bridges, and none lies on the planks. Same length, same place, same rules. Code only (`BuildDock` in `Art/src/harbour.cpp`). A landing closer than 32 m to deep water stays one deck | `riverfold-art/unreal-life/landing-with-piers.png`. A landing on a flat shore and one on a steep shore: nobody walks on the water, and no boat lies on dry land |
+| Three larger great works in all five worlds, with their building steps: a botanical garden, a museum and an observation tower. 106 new pieces, wrapper `ArtGreatLarge.cpp`. They only come with the rules 4ed1ccad2 of the maps thread and `GREATS_ASKED = GREATS` | `riverfold-art/unreal-great-works/larger-great-works.png` and `larger-great-works-as-parts.png`. Each of the six steps: no gap between walls and roof, the crane stands beside the tower and not in it. Finished: people stand on the paving and not in a wall, pigeons on the path of the garden, the tower is there from 5 km. Far away the whole garden must keep its glass. Off with -RvNoGreats |
 
 ## Version 47, models
 

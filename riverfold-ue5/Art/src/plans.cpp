@@ -536,7 +536,11 @@ Piece PieceAt(int i)
 		"Sparrow", "Starling", "Pelican", "Crane", "Lark", "Mayfly", "Jackdaw", "Plover", "Sandpiper", "Bustard", "Siskin", "Martlet", "Toucan", "Condor", "Hawkmoth", "Merlin", "Tern", "Nightingale", "Goldcrest", "Falcon", "Dove", "Hummingbird", "Kingfisher", "Snowy_Owl", "Partridge", "Wide_Windows", "Cargo_Door", "Pelican_Left", "Pelican_Right", "Dove_Nose", "Tilt_Engine", "Jet_Round", "Jet_Thin", "Jet_Teeth", "Prop_Six", "Prop_Eight", "Rotor_Five", "Gear_Six",
 		"Terminal_Fold", "Terminal_Fold_End", "Tower_On_Roof", "Terminal_Wave", "Terminal_Wave_End", "Stag_Beetle", "Grasshopper", "Glowworm", "Silkworm", "Silkworm_Back", "Ant_Bus", "Butterfly_Bus", "Chiffchaff", "Redstart", "Robin_Van", "Pony", "Yak", "Musk_Ox", "Ibex", "Reindeer", "Smooth_Trailer", "Larch_Tram", "Rowan_Tram", "Willow_Tram", "Ginkgo_Tram", "Primrose", "Foxglove", "Gentian", "Edelweiss", "Clover", "Aspen", "Arrow_Coach", "Quick_Hopper", "Quick_Silo", "Quick_Van", "Quick_Flat", "Quick_Tank", "Quick_Stable", "Porpoise", "Pilchard", "Swordfish", "Manatee", "Fin_Whale", "Petrel", "Kittiwake", "Beluga", "Flying_Fish", "Bowhead", "Marlin", "Stiff_Sail", "Rotor_Sail",
 	};
-	static_assert(std::size(OTHER) == piece::BODY_CHEST - piece::WINDOW);
+	static_assert(std::size(OTHER) == piece::GLASS_MAIN - piece::WINDOW);
+	static constexpr const char *LARGE[] = {"Glass_Main", "Glass_Main_Top", "Glass_Wing", "Glass_Wing_Top", "Glass_End", "Glass_End_Top", "Garden_Thing", "Garden_Basin", "Garden_Bed", "Garden_Rows", "Museum_Main", "Museum_Main_Top", "Museum_Right", "Museum_Right_Top", "Museum_Side", "Museum_Side_Top", "Museum_Thing", "View_Tower", "View_Tower_Low", "View_Tower_High", "View_Tower_Top"}, *WORLDS[] = {"Mild", "North", "Desert", "Jungle", "Toy"};
+	static_assert(std::size(LARGE) * std::size(WORLDS) == piece::GARDEN_LAWN - piece::GLASS_MAIN);
+	if (i == piece::GARDEN_LAWN) return {"Garden_Lawn"};
+	if (i >= piece::GLASS_MAIN && i < piece::GARDEN_LAWN) { const int k = i - piece::GLASS_MAIN; return {std::string(LARGE[k / 5]) + "_" + WORLDS[k % 5] + (k / 5 == 14 || k / 5 == 15 ? "_Left" : "")}; }
 	if (i >= piece::BODY_CHEST && i < piece::COUNT) return {PieceAt(piece::BodyOf((i - piece::BODY_CHEST) % piece::BODY_KINDS)).name + (i < piece::BODY_HEAD ? "_Chest" : "_Head")};
 	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
 	if (i < piece::FEET) return {std::string("Roof_") + BODY[(i - piece::ROOFS) / COVERS] + "_" + COVER[(i - piece::ROOFS) % COVERS]};
@@ -616,7 +620,7 @@ bool LiesFlat(int i)
 	using namespace piece;
 	if (i >= DRESS_BLIND && i < DRESS_OPEN) return true; // Behind glass.
 	if (i >= MURAL_TRAIN && i <= MURAL_FLOWERS) return true;
-	if (i >= GREAT_GROUND && i < GREAT_LAKE) return true;
+	if ((i >= GREAT_GROUND && i < GREAT_LAKE) || i == GARDEN_LAWN) return true;
 	for (int k : {SITE_GROUND, PAVING, WORN, FURROWS, PARK_LINE, LAWN, PATIO, STONE_PATH, LIGHT_PATH, LEAF_LINE, TRAM_LINE, HOPSCOTCH, CIRCLE, PEBBLES, EDGE, ROAD_DEPOT_GROUND, TRAM_DEPOT_GROUND, WILD_VERGE, WALL_GRASS, WALL_WEEDS}) if (i == k) return true;
 	return false;
 }

@@ -115,6 +115,7 @@ void WorldPlinth(Shape &s, int world); ///< Below a statue: 2.10 m high, in the 
 void MakeShore(Shape &s, int index); ///< Small boats, jetties and beaches.
 void MakeFence(Shape &s, int index); ///< Fences beside tracks: fence_models.cpp.
 void MakeGreat(Shape &s, int index); ///< The great works of towns: great_models.cpp.
+void MakeLarge(Shape &s, int index); ///< The three largest of them: great_large.cpp.
 void MakeBank(Shape &s, int index); ///< Nature along the water: bank_models.cpp.
 void ShopWindow(Shape &s, int goods);  ///< 0 loaves, 1 flowers, 2 hats, 3 books and 4 toys.
 void MakeYard(Shape &s, int index);  ///< Gardens, pavements and awnings.
