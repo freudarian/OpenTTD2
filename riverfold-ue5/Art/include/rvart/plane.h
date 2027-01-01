@@ -23,6 +23,32 @@ enum class Plane : uint8_t {
 	PencilJet,  ///< Its wings are rulers.
 	PiggyBank,  ///< For cargo.
 	Whirligig,  ///< Helicopter like a spinning top.
+	Sparrow, ///< For mail, with two wings.
+	Starling, ///< Two propellers, of shiny metal.
+	Pelican, ///< For cargo, with doors in its nose.
+	Crane, ///< Four propellers.
+	Lark, ///< Four slender propeller turbines.
+	Mayfly, ///< Helicopter like a boat.
+	Jackdaw, ///< Small jet for valuables.
+	Plover, ///< Small, with struts.
+	Sandpiper, ///< Two thin jets.
+	Bustard, ///< Large, with a third jet in its fin.
+	Siskin, ///< Two propellers with six blades.
+	Martlet, ///< Small jet.
+	Toucan, ///< Large, for cargo.
+	Condor, ///< Very large.
+	Hawkmoth, ///< Helicopter.
+	Merlin, ///< Slender jet.
+	Tern, ///< Large, with wings that bend up.
+	Marabou, ///< The Condor without windows, for cargo.
+	Nightingale, ///< Jet with tall wing tips.
+	Goldcrest, ///< Four electric propellers.
+	Falcon, ///< Very fast.
+	Dove, ///< For cargo, without a pilot.
+	Hummingbird, ///< Its two rotors tilt.
+	Kingfisher, ///< Six propellers, and hydrogen behind its windows.
+	SnowyOwl, ///< One large wing.
+	Partridge, ///< The Siskin without windows, for cargo.
 	End
 };
 struct PlaneSize { double length, span, high; };
@@ -33,9 +59,9 @@ struct PlaneArt {
 	Plane plane = Plane::Dandelion;
 	V3 company = Rgb(0x2F6B5E);
 	double turns = 0;  ///< How far the propellers or the rotor have turned, in radians. Let it grow by about 25 in a second in flight.
-	double gear = 1;   ///< Wheels: 1 out, 0 away. The old ones and the helicopters keep them out.
+	double gear = 1;   ///< Wheels: 1 out, 0 away. The old ones and most helicopters keep them out. The rotors of the Hummingbird look up while they are out.
 	double ground = 1; ///< 1 on the ground and 0 in flight: the two oldest ones sit on their tail wheel when they stand.
-	double open = 0;   ///< 0 to 1: the ramp of the Stork and the nose of the Mastodon.
+	double open = 0;   ///< 0 to 1: the ramp of the Stork, and the noses of the Mastodon, the Pelican and the Dove.
 };
 /** Frame of the aircraft itself, for its marks. It only differs from the frame you gave for the two oldest ones on the ground. */
 Frame Stance(const PlaneArt &plane, const Frame &frame);
@@ -61,5 +87,6 @@ std::vector<PlaneMark> MarksOf(Plane plane);
 /** 0 the old ones, 1 propellers, 2 the first jets, 3 the fast one and the helicopters, 4 modern jets, 5 the cargo jet. `body` gets the ground. */
 std::vector<Placement> SamplePlanes(int look, Shape &body);
 constexpr int PLANE_SAMPLES = 6;
+bool HasJets(Plane plane);
 
 } // namespace rv::art

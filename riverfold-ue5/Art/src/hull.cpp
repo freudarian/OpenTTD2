@@ -297,8 +297,9 @@ void Doorway(Shape &s, const Hull &h, double k, double x, double wide, double lo
 	h.Side(s, k, x - .012, x + .012, low + .6, high - .3, 0, .034, Brass);
 }
 
-void Board(Shape &s, const Hull &h, bool back, double half, double z0, double z1, const Paint &letters, const Paint &frame)
+void Board(Shape &s, const Hull &h, bool back, double half, double z0, double z1, const Paint &ink, const Paint &frame)
 {
+	Paint letters = ink; letters.second = false; // They must be read.
 	h.End(s, back, -half - .03, half + .03, z0 - .03, z1 + .03, .03, .024, frame);
 	h.End(s, back, -half, half, z0, z1, .01, .030, Night);
 	const double high = z1 - z0, a = z0 + high * .24, b = z1 - high * .24;
@@ -308,8 +309,10 @@ void Board(Shape &s, const Hull &h, bool back, double half, double z0, double z1
 	while (u > -half * .8 && i < 10) { const double wide = w[i] * high / .16; if (wide > 0) h.End(s, back, u - wide, u, a, i % 3 == 1 ? b - high * .12 : b, .0, .036, letters); u -= wide + .028 * high / .16 + (wide > 0 ? 0 : .06); i++; }
 }
 
+thread_local bool no_wipers = false;
 void Wiper(Shape &s, const Hull &h, double u, double z, double lean, double high)
 {
+	if (no_wipers) return;
 	const double z1 = z + high, u1 = u + lean;
 	const V3 a = h.P(h.OnEnd(u, z, false), z, u >= 0 ? 1 : -1) + V3{.045, 0, 0}, b = h.P(h.OnEnd(u1, z1, false), z1, u1 >= 0 ? 1 : -1) + V3{.045, 0, 0};
 	s.Bar(a, b, .010, .008, 6, Black); s.Bar(Mix(a, b, .35) - V3{.015, 0, 0}, b + (b - a) * .25 - V3{.015, 0, 0}, .012, .010, 6, Rubber);

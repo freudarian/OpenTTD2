@@ -85,7 +85,7 @@ std::vector<Fact> WhatIsHere(const World &world, Vec2 p, uint8_t company)
 	}
 	if (t.building) {
 		const Building &b = *world.Cities()->buildings.Find(t.building, p);
-		std::string name = Say("%s, built in %d", SpecOf(b.kind).name, b.year);
+		std::string name = Say("%s, built in %d", b.great == GreatStep::None ? SpecOf(b.kind).name : GreatOf(b.kind).name, b.year);
 		if (name[0] >= 'a' && name[0] <= 'z') name[0] = char(name[0] - 32);
 		add(About::Thing, name);
 		if (b.Homes() + b.Jobs()) add(About::Work, b.empty ? "It stands empty" : b.Homes() && b.Jobs() ? Say("Room for %d people, and work for %d", b.Homes(), b.Jobs()) : b.Homes() ? Say("Room for %d people", b.Homes()) : Say("Work for %d people", b.Jobs()));

@@ -106,7 +106,34 @@ WorksLook BuildDock(const DockArt &d, const Frame &f)
 	const double wx = d.deep / nx, wy = d.length / ny;
 	/* A deep dock is a small harbour quarter: a street along the quay, one from the land to the water, and blocks between lanes. */
 	const DockPlan plan = PlanDock(d, wood, nx, ny);
-	for (int i = 0; i < nx; i++) for (int j = 0; j < ny; j++) Add(s, wood ? piece::DOCK_WOOD : piece::DOCK_STONE, f.Moved({-(i + .5) * wx, -half + (j + .5) * wy, 0}), wood || d.plain ? PLAIN : plan.rows > 0 ? (plan.InBlock(i, j, ny) ? PLAIN : V3{.74, .75, .79}) : i == nx / 2 ? V3{.50, .51, .54} : V3{.72, .67, .60}, {wx / 10, wy / 10, 1}); // Without blocks: worn stones, and a dark street before the stores. All pale it was one large empty floor.
+	/* A landing that reaches far out is no floor but a quay, a pier and a yard, with water between them. The way of people in WayOffShip lies on it. */
+	constexpr double FRONT = 8, YARD = 19, YARD_HALF = 18, PIER = 4.5;
+	const bool open = wood && !d.plain && d.deep >= FRONT + YARD + 5;
+	const double pier0 = -d.deep + YARD, pier1 = -FRONT;
+	const auto deck = [&](double x, double y, double q) { return !open || x > pier1 + q || std::abs(y) < PIER - q || (x < pier0 - q && std::abs(y) < YARD_HALF - q); };
+	if (open) {
+		const auto floor = [&](double x0, double x1, double y0, double y1) { const int n = std::max(1, static_cast<int>(std::lround((x1 - x0) / 10))), m = std::max(1, static_cast<int>(std::lround((y1 - y0) / 10))); const double dx = (x1 - x0) / n, dy = (y1 - y0) / m; for (int i = 0; i < n; i++) for (int j = 0; j < m; j++) Add(s, piece::DOCK_WOOD, f.Moved({x0 + (i + .5) * dx, y0 + (j + .5) * dy, 0}), PLAIN, {dx / 10, dy / 10, 1}); };
+		const auto rail = [&](V3 a, V3 b, double turn) { const int n = std::max(1, static_cast<int>(std::lround(Len(b - a) / 5))); for (int i = 0; i < n; i++) Add(s, piece::QUAY_RAIL, f.Moved(Mix(a, b, (i + .5) / n)).Turned(turn), Rgb(0x8A5F3E), {1, Len(b - a) / n / 5, 1}); };
+		floor(-FRONT, 0, -half, half); floor(pier0, pier1, -PIER, PIER); floor(-d.deep, pier0, -YARD_HALF, YARD_HALF);
+		/* Small boats lie in the still water behind the quay, at narrow bridges from the pier. */
+		const int bridges = std::max(1, static_cast<int>((pier1 - pier0) / 11)); const double step = (pier1 - pier0) / bridges;
+		for (double k : {1.0, -1.0}) {
+			rail({pier1, k * (PIER + .6), 0}, {pier1, k * half, 0}, Pi); rail({pier0, k * PIER, 0}, {pier0, k * YARD_HALF, 0}, 0);
+			rail({-d.deep, k * (YARD_HALF - .12), 0}, {pier0, k * (YARD_HALF - .12), 0}, k * Pi / 2); rail({-FRONT, k * (half - .12), 0}, {0, k * (half - .12), 0}, k * Pi / 2);
+			for (int i = 0; i < bridges; i++) {
+				const double x = pier0 + (i + .5) * step; constexpr double REACH = 11;
+				floor(x - .7, x + .7, k * PIER - (k > 0 ? 0 : REACH), k * PIER + (k > 0 ? REACH : 0)); Add(s, piece::RING_POST, f.Moved({x, k * (PIER + REACH - .5), 0}));
+				if (d.life && i == 0) out.crew.push_back({f.Moved({x, k * (PIER + REACH * .5), 0}).Turned(k > 0 ? 0 : Pi), k > 0 ? Doing::Hammer : Doing::Look});
+				rail({x - step / 2, k * (PIER - .12), 0}, {x - .8, k * (PIER - .12), 0}, k * Pi / 2); rail({x + .8, k * (PIER - .12), 0}, {x + step / 2, k * (PIER - .12), 0}, k * Pi / 2);
+				constexpr uint32_t HULLS[] = {0x5F8A6A, 0xB98458, 0x5F7FA0, 0xC2473A, 0xE0A93C};
+				for (double e : {1.0, -1.0}) {
+					const double bx = x + e * 2.5, by = k * (PIER + REACH * .55);
+					if (!r.Chance(.72) || (d.ground && d.ground(bx, by) > -DOCK_ABOVE - .5)) continue; // Not where it is dry.
+					Add(s, r.Chance(.35) ? piece::FISHING_BOAT : piece::ROW_BOAT, f.Moved({bx, by + r.Around(.6), -DOCK_ABOVE}).Turned(k * Pi / 2 + r.Around(.05)), Rgb(HULLS[r.Below(5)]));
+				}
+			}
+		}
+	} else for (int i = 0; i < nx; i++) for (int j = 0; j < ny; j++) Add(s, wood ? piece::DOCK_WOOD : piece::DOCK_STONE, f.Moved({-(i + .5) * wx, -half + (j + .5) * wy, 0}), wood || d.plain ? PLAIN : plan.rows > 0 ? (plan.InBlock(i, j, ny) ? PLAIN : V3{.74, .75, .79}) : i == nx / 2 ? V3{.50, .51, .54} : V3{.72, .67, .60}, {wx / 10, wy / 10, 1}); // Without blocks: worn stones, and a dark street before the stores. All pale it was one large empty floor.
 	/* The side for ships: fenders, bollards and ladders. */
 	const int edges = std::max(1, static_cast<int>(std::lround(d.length / 5)));
 	for (int i = 0; i < edges; i++) {
@@ -116,7 +143,7 @@ WorksLook BuildDock(const DockArt &d, const Frame &f)
 		if (i % 5 == 3) { for (double z = 0; z > -3; z -= 1) Add(s, piece::LOCK_LADDER, f.Moved({-.02, y + 1.2, z - 1}).Turned(Pi)); Add(s, piece::RING_POST, f.Moved({-1.3, y + 2.1, 0}).Turned(Pi)); }
 	}
 	/* Both ends, and the way along them on the piles. */
-	for (double k : {1.0, -1.0}) {
+	if (!open) for (double k : {1.0, -1.0}) {
 		const int n = std::max(1, static_cast<int>(std::lround(d.deep / 5)));
 		for (int i = 0; i < n; i++) Add(s, piece::QUAY_RAIL, f.Moved({-(i + .5) * d.deep / n, k * (half - .12), 0}).Turned(k * Pi / 2), wood ? Rgb(0x8A5F3E) : d.company, {1, d.deep / n / 5, 1});
 	}
@@ -130,7 +157,7 @@ WorksLook BuildDock(const DockArt &d, const Frame &f)
 	const double row = -d.deep + SHED_DEEP / 2 + 1;
 	struct Box { double x0, x1, y0, y1; };
 	std::vector<Box> taken{{-d.deep, 0, -4.5, 4.5}}; // The way from the land to the quay stays free.
-	auto free = [&](double x, double y, double q) { for (const Box &b : taken) if (x + q > b.x0 && x - q < b.x1 && y + q > b.y0 && y - q < b.y1) return false; return true; };
+	auto free = [&](double x, double y, double q) { if (!deck(x, y, q)) return false; for (const Box &b : taken) if (x + q > b.x0 && x - q < b.x1 && y + q > b.y0 && y - q < b.y1) return false; return true; };
 	const Frame office = f.Moved({-d.deep + 5.2, end * 9.6, 0});
 	Add(s, world >= 0 ? piece::PORT_OFFICE_LOG + world : piece::HARBOUR_HOUSE, office, d.company);
 	out.marks.push_back({Mark::Kind::Lamp, office.At({3.6, 0, 2.6}), 6}); out.marks.push_back({Mark::Kind::Smoke, office.At({-1.6, 2.4, 7.7}), .15});
@@ -253,7 +280,7 @@ WorksLook BuildDock(const DockArt &d, const Frame &f)
 			case 7: Add(s, piece::ROPE_COIL, at); break;
 			case 8: Add(s, piece::GULL, at.Turned(turn)); Add(s, piece::GULL, at.Moved({.9, .6, 0}).Turned(turn + 2)); break;
 			case 9: Add(s, piece::TUB, at); break;
-			case 10: Add(s, d.size == 1 ? piece::BOAT : piece::STEEL_STACK, at.Turned(turn), Rgb(TINTS[color2]), {1, 1, 1}, d.size == 1 ? .8 : 1); break;
+			case 10: Add(s, !wood ? piece::STEEL_STACK : d.plain ? piece::BOAT : piece::CRAB_POTS, at.Turned(turn), wood && !d.plain ? PLAIN : Rgb(TINTS[color2]), {1, 1, 1}, wood && d.plain ? .8 : 1); break;
 			default: if (d.size == 3) for (int l = 0; l < 1 + color2 % 2; l++) Add(s, piece::CONTAINER, at.Moved({0, 0, l * 2.46}).Turned(Pi / 2 * (color2 % 2)), Rgb(TINTS[(color2 + l * 2) % 5]), {1, 1, 1}, .82); else Add(s, piece::CRATES, at.Turned(turn)); break;
 		}
 	}
@@ -389,7 +416,7 @@ std::vector<Placement> SampleHarbour(int look, Shape &body)
 	std::vector<Placement> out;
 	const Paint water = Made(Surface::Glass, 0x35737A, .06), land = Made(Surface::Plain, 0x86A552, .95);
 	const V3 colors[] = {Rgb(0x2F6B5E), Rgb(0x2E5E93), Rgb(0xA8342E), Rgb(0xD9962E)};
-	const double deep = look == 0 ? 26 : look == 1 ? 40 : look == 2 ? 58 : SHIPYARD_BACK, shore = look == 0 ? 14 : look == 1 ? 22 : look == 2 ? 34 : SHIPYARD_BACK, edge = look >= 3 ? 0 : -(deep - shore);
+	const double deep = look == 0 ? 46 : look == 1 ? 40 : look == 2 ? 58 : SHIPYARD_BACK, shore = look == 0 ? 14 : look == 1 ? 22 : look == 2 ? 34 : SHIPYARD_BACK, edge = look >= 3 ? 0 : -(deep - shore);
 	Frame f; // z = 0 is the deck, x the water.
 	body.Quad({-400, -400, -DOCK_ABOVE}, {400, -400, -DOCK_ABOVE}, {400, 400, -DOCK_ABOVE}, {-400, 400, -DOCK_ABOVE}, water);
 	Random r(5);

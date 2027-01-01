@@ -70,6 +70,20 @@ struct PlantTrees {
 	int32_t thick = 100;                        ///< 1 to 100.
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.x, s.y, s.radius); a.OrNone(s.kind, TreeKind::Mix); a(s.thick); }
 };
+/** Another ground, only in Creative: towns in a painted desert need water, and nothing is dug there. */
+struct PaintGround {
+	int32_t x = 0, y = 0, radius = 0;           ///< Millimetres.
+	GroundPaint paint = GroundPaint::Desert;
+	uint32_t stroke = 0;                        ///< As in Sculpt.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.x, s.y, s.radius, s.paint, s.stroke); }
+};
+/** More towns or industries at places that suit them, anywhere on the map. Only in Creative. Undo takes them away again. */
+struct FillMap {
+	bool towns = true;
+	int32_t count = 10;
+	uint32_t seed = 0;                          ///< Another one gives other places.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.towns, s.count, s.seed); }
+};
 struct FellTrees { int32_t x = 0, y = 0, radius = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.x, s.y, s.radius); } }; ///< Millimetres.
 
 struct BuildStation { StationDraft draft; template <class S, class A> static void Fields(S &s, A &a) { a(s.draft); } };  ///< Platforms with or without new tracks, or a stop on a road.
@@ -89,7 +103,7 @@ struct BuildHarbour { HarbourDraft draft; template <class S, class A> static voi
 struct Settle { template <class S, class A> static void Fields(S &, A &) {} };
 
 /** One action, as it is also sent to others. The company pays: several players can work for the same one. */
-struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand, Settle, NewBridge, ChangeRail, Redo, BuildRails, TrainCommand, Clear, BuyLand, PutSign, ChangeRoad, BuildRoads, BuildRing, DriveSide, TrafficCommand, DeepenRiver, BuildHarbour, ShipCommand, StoryCommand, PlaneCommand, ScriptCommand, KeepDrafts, PutMark> what; uint8_t company = 1; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.what, s.company); } };
+struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand, Settle, NewBridge, ChangeRail, Redo, BuildRails, TrainCommand, Clear, BuyLand, PutSign, ChangeRoad, BuildRoads, BuildRing, DriveSide, TrafficCommand, DeepenRiver, BuildHarbour, ShipCommand, StoryCommand, PlaneCommand, ScriptCommand, KeepDrafts, PutMark, PaintGround, FillMap> what; uint8_t company = 1; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.what, s.company); } };
 /** Changes the rules of the game, or concerns everybody. In multiplayer only the host may do it. */
 bool ForHost(const Command &command);
 
@@ -184,11 +198,16 @@ public:
 
 private:
 	friend std::unique_ptr<World> Unpack(const std::vector<uint8_t> &, const Parallel &, std::string &, const MapProgress &, std::shared_ptr<const MapPlan>);
-	explicit World(std::shared_ptr<const MapPlan> map);  ///< Empty, to be filled by Unpack().
+	friend std::unique_ptr<World> Thaw(const Frozen &, const Parallel &);
+	explicit World(std::shared_ptr<const MapPlan> map);  ///< Empty, to be filled by Unpack() or Thaw().
+	bool Joined(uint8_t waits, const Parallel &parallel);
 	WorldHere here;                                      ///< The add-ons stay as they are while it exists.
 	struct Past {
 		std::vector<Woods::Change> woods;
 		std::vector<Scars::Change> scars;
+		std::vector<Painted::Change> paint;
+		std::vector<uint32_t> towns, works;              ///< That FillMap made.
+		uint32_t first_street = 0;                       ///< Streets of those towns have this number, or a higher one.
 		uint32_t stroke = 0;
 		bool tied = false;                               ///< Goes together with the one before it.
 		std::vector<Command> commands;                   ///< That made it, for Redo.
@@ -267,6 +286,12 @@ private:
 	void LetIn(const std::vector<FloodFront> &fronts);
 	void WashAway(uint32_t edge);
 	Result Run(uint8_t player, const DeepenRiver &c, const Parallel &parallel); ///< See river.cpp.
+	Result Run(uint8_t player, const PaintGround &c, const Parallel &parallel);
+	Result Run(uint8_t player, const FillMap &c, const Parallel &parallel);
+	void Unfill(const Past &p, std::vector<int> &tiles);
+	Result Found(const FoundTown &c, bool tell);
+	void DropTown(uint32_t id);
+	void RedrawGround(const std::vector<Painted::Change> &cells, std::vector<int> &tiles) const; ///< Adds the tiles that look different now.
 	Result Run(uint8_t player, const Redo &c, const Parallel &parallel);
 	Result Run(uint8_t player, const BuildRails &c, const Parallel &parallel);
 	Result Run(uint8_t player, const TrainCommand &c, const Parallel &parallel);

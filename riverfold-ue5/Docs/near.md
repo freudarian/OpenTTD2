@@ -187,7 +187,7 @@ Cost, measured on the cloud computer: 65 animals with 200 threats are 219 pieces
 
 Joris, 2026-12-31, after a clip of both: "use the pack it looks much better". So stag, doe and fawn come from "Animals - Low Poly Animated Pack" by ithappy, from Fab. Our own deer are only shown where the pack is missing, as in the cloud. **Its files may never be in git while the repository is public**: `Game/Content/Animals` is ignored.
 
-1. `Scripts/dev.sh animals ["/f/folder of the project with the pack"]` copies the 19 files that the game needs, 4 MB, and tells whether git ignores them. It must be done once for each folder of the game, before `package`; the package stops with a message without it. Nothing must be imported or converted: the files were saved by Unreal 5.0 and open in 5.9. They keep the folder `/Game/Animals`, because they name each other by it.
+1. `Scripts/dev.sh animals ["/f/folder of the project with the pack"]` copies the 47 files that the game needs (19 for the deer, 28 for the animals before carts), 8 MB, and tells whether git ignores them. It must be done once for each folder of the game, before `package`; the package stops with a message without it. Nothing must be imported or converted: the files were saved by Unreal 5.0 and open in 5.9. They keep the folder `/Game/Animals`, because they name each other by it.
 2. `build`, then `shots deer- -RvDeer`: 6 pictures from close by while the nearest deer graze and walk, 8 while they run from the camera, one from 90 m. The log must say `Riverfold deer: those of the pack, read in … ms`, and then every 60 frames how many are shown and what they cost. `Riverfold deer: our own, because …` names the file that is missing.
 3. `package` cooks the folder (`DirectoriesToAlwaysCook`). The same line stands in the log of the packaged game, but it only says that the files opened: make the pictures with the package too (`-RvShots -RvDeer`), and look whether legs move and colours are right.
 
@@ -799,3 +799,15 @@ Cost, counted in the full world from 30, 100 and 500 m above a line: 156, 430 an
 An animal walks up to 1.7 m/s and trots above that, except the ox. A hoof on the ground stands still within 0.4 mm for each centimetre (test `Carts`). In a bend the feet slide a little to the side, and for half a second between a walk and a trot. Drivers and passengers are the people of `PoseSitter`, so they follow the decade and are only there within its distance.
 
 Cost, counted: at most 101,000 triangles for a cart with its people and load up close, all in pieces that the far shapes cover. Not measured on a graphics card.
+
+### Horses, donkeys and oxen from the pack
+
+The pack of the deer also has a horse in five coats, a donkey in two and a bull. With its files on the computer they go before the carts within 160 m of the camera; further away, and where the files are missing, ours do. `-RvNoPackCarts` always shows ours. The toy world keeps its horse of wood. Carts, loads, people and the sound of hooves stay as they are.
+
+`PoseCart` lists the animal in `pack` (`art::Deer` with a `Beast`) instead of giving its pieces, and gives a harness that fits it: three pieces, `SM_Harness`, `SM_Harness_Small` for the donkey and `SM_Yoke`. `PACK_BEASTS` in road.h holds sizes, metres of one round of the legs, and how the back goes up and down, so that the harness stays on it. `ReadPack` and `ShowPack` do the rest.
+
+The pack has no trot, but the run of its horse is one: the legs go in pairs, 2.5 m a round. Its donkey gallops above 1.7 m/s, and the ox only walks. In the clips of the pack the hooves slide, on average 2 to 4 cm in a frame at 24 frames a second, and sink up to 4 cm. `PlantHooves` corrects that once, while the clips are read: now 0.5 to 1 cm, mostly when a hoof comes down. Between a walk and a trot they still slide for half a second. Its result was compared outside Unreal with the one in the clip for Joris: the same within 0.03 mm.
+
+shortcut: the pack's animals wear no bridle, and the reins end at the saddle. Hang a bridle on the bone `scull` when somebody misses it.
+
+Look at in Unreal: a town of 1930 from 15 m in the mild, desert and rainforest world, standing at a crossing, walking and trotting; the log line `Riverfold deer: those of the pack, and its horses, donkeys and oxen before carts`, and how much longer the reading takes (370 ms before, behind the loading picture); what a full street costs with and without `-RvNoPackCarts`.

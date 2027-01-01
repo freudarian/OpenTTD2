@@ -88,7 +88,7 @@ Button Rename(const Ask &ask, int32_t id, const std::string &now, const std::str
 {
 	Input i;
 	i.need = Need::Text; i.question = "New name. Leave it empty for the usual one"; i.text = now;
-	return Press(id, "Edit", "Name", tip, i, [ask, make = std::move(make)](const Given &g) { return Send(ask, {make(g.text)}); });
+	return Press(id, "Edit", "Rename", tip, i, [ask, make = std::move(make)](const Given &g) { return Send(ask, {make(g.text)}); });
 }
 
 static const char *const TROUBLE[] = {"", "It finds no way to its goal. Look for a gap in the way there, or for a signal in the wrong direction.", "It has no orders, so it has nowhere to go.", "Its orders never arrive anywhere.", "It finds no depot.", "It is too heavy for the slope."};
@@ -272,7 +272,7 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 	{
 		Ask view = About(ask, Window::View, kind, u.id);
 		view.tab = int32_t(Way::Beside);
-		work.buttons.push_back(Press(12, "Look", "Picture", "A small window that keeps looking at it", Go(view)));
+		work.buttons.push_back(Press(12, "Look", "Camera window", "A small window that keeps looking at it", Go(view)));
 		Act goal;
 		std::string where, none = "It has no goal now.";
 		if (list && u.order < int(list->orders.size()) && !u.to_depot) {

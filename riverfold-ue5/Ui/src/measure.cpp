@@ -119,7 +119,7 @@ Preview TipOf(std::string what, bool ok, std::string problem, Vec3 where, int64_
 	p.shown = true; p.ok = ok; p.what = std::move(what);
 	if (ok) p.cost = cost; else { p.problem = problem.empty() ? "This is not possible here." : std::move(problem); if (where.x || where.y) p.where = where; }
 	Afford(p, purse);
-	if (taste) Dress(taste->style, p);
+	if (taste) Dress(*taste, p);
 	return p;
 }
 Riding RidingOn(const World &world, uint8_t company, rv::Kind kind, Rail rail)
@@ -192,7 +192,7 @@ Preview TipOf(const Plan &plan, const Taste *taste, const Riding *riding, const 
 		if (plan.trees > 0) p.facts.push_back(Fact("Trees to fell", Number(plan.trees, Measure::Count)));
 		if (riding) AddRide(p, {&plan}, *riding);
 	}
-	if (taste) Dress(taste->style, p);
+	if (taste) Dress(*taste, p);
 	return p;
 }
 Preview TipOf(const StationPlan &plan, const Taste *taste, const Purse *purse)
@@ -206,7 +206,7 @@ Preview TipOf(const StationPlan &plan, const Taste *taste, const Purse *purse)
 	if (m.rise && *m.rise >= 0.05) { p.facts.back() = Fact("Height difference", Say(High(*m.rise))); p.facts.push_back(Fact("Slope", Say(Slope(plan.slope)))); }
 	if (plan.wagons > 0) p.facts.push_back(Fact("Room for", Say(Many(plan.wagons, "wagon", "wagons") + " on each platform")));
 	if (plan.trees > 0) p.facts.push_back(Fact("Trees to fell", Number(plan.trees, Measure::Count)));
-	if (taste) Dress(taste->style, p);
+	if (taste) Dress(*taste, p);
 	return p;
 }
 

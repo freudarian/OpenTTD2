@@ -39,7 +39,7 @@ void PoseSmoke(SmokeKind kind, const Path &path, double size, double work, V3 wi
 	}
 }
 
-bool LeavesTrail(Plane plane, double high) { return high > 180 && (plane == Plane::Goldfinch || plane == Plane::Swan || plane == Plane::Arrowtail || plane == Plane::Wren || plane == Plane::Oriole || plane == Plane::Mastodon); }
+bool LeavesTrail(Plane plane, double high) { return high > 180 && HasJets(plane) && plane != Plane::PencilJet; }
 
 void PoseTrail(const Path &path, double began, double ended, uint64_t seed, std::vector<Puff> &out)
 {

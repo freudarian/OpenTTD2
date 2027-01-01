@@ -1101,6 +1101,23 @@ Result World::TakeBack(uint8_t player)
 	if (p.houses_before) this->houses = p.houses_before;
 	if (this->woods && !p.woods.empty()) { this->woods->Undo(p.woods); this->woods_copy = nullptr; }
 	this->scars.Undo(p.scars);
+	if (!p.paint.empty()) {
+		/* Where somebody painted again after it, that stays. */
+		const auto was = this->map->Repainted();
+		std::map<int32_t, uint8_t> at;
+		for (size_t k = p.paint.size(); k-- > 0;) {
+			const Painted::Change &c = p.paint[k];
+			const auto known = at.find(c.cell);
+			const uint8_t here = known != at.end() ? known->second : was ? was->At(c.cell % (2 * Painted::HALF) - Painted::HALF, c.cell / (2 * Painted::HALF) - Painted::HALF) : uint8_t(0);
+			if (here == c.after) at[c.cell] = c.before;
+		}
+		std::vector<Painted::Change> back;
+		for (auto [cell, v] : at) back.push_back({cell, 0, v});
+		this->map->Repaint(Painted::With(was.get(), back));
+		this->RedrawGround(back, r.tiles);
+		this->woods_copy = nullptr;
+	}
+	if (!p.towns.empty() || !p.works.empty()) this->Unfill(p, r.tiles);
 	if (this->economy) this->economy->Post(p.company, Row::Building, -(r.cost = -p.cost)); else this->spent += r.cost = -p.cost;
 	const bool tied = p.tied;
 	list.pop_back();
@@ -1372,6 +1389,54 @@ Result World::Run(uint8_t player, const PlantTrees &c, const Parallel &)
 	return r;
 }
 
+Result World::Run(uint8_t player, const PaintGround &c, const Parallel &)
+{
+	Result r;
+	if (!GoodCircle(this->map.get(), c.x, c.y, c.radius, r)) return r;
+	if (!this->Creative()) { r.message = "The ground can only be painted in Creative."; return r; }
+	const Vec2 p{c.x / 1000.0, c.y / 1000.0};
+	const double radius = c.radius / 1000.0;
+	const auto old = this->map->Repainted();
+	const int i0 = int(std::floor(p.x / Painted::CELL)), j0 = int(std::floor(p.y / Painted::CELL)), far = int(radius / Painted::CELL) + 1;
+	Past now;
+	for (int j = j0 - far; j <= j0 + far; j++) for (int i = i0 - far; i <= i0 + far; i++) {
+		const Vec2 q{(i + 0.5) * Painted::CELL, (j + 0.5) * Painted::CELL};
+		if ((q - p).Length() > radius || !this->map->Inside(q.x, q.y)) continue;
+		const uint8_t was = old ? old->At(i, j) : uint8_t(0);
+		if (was != uint8_t(c.paint)) now.paint.push_back({(j + Painted::HALF) * 2 * Painted::HALF + i + Painted::HALF, was, uint8_t(c.paint)});
+	}
+	r.ok = true;
+	if (now.paint.empty()) return r; // It is like that already.
+	this->map->Repaint(Painted::With(old.get(), now.paint));
+	if (c.paint == GroundPaint::Desert || c.paint == GroundPaint::Rock) { this->woods->Log(&now.woods); this->woods->Fell(p, radius); this->woods->Log(nullptr); }
+	this->woods_copy = nullptr;
+	this->RedrawGround(now.paint, r.tiles);
+	auto &list = this->past[player];
+	if (!list.empty() && c.stroke != 0 && list.back().stroke == c.stroke && list.back().company == this->payer) {
+		Past &before = list.back();
+		before.tick = this->tick;
+		if (this->running) before.commands.push_back(*this->running);
+		this->remembered++;
+		before.paint.insert(before.paint.end(), now.paint.begin(), now.paint.end());
+		before.woods.insert(before.woods.end(), now.woods.begin(), now.woods.end());
+	} else {
+		now.stroke = c.stroke;
+		this->Remember(player, std::move(now));
+	}
+	return r;
+}
+
+void World::RedrawGround(const std::vector<Painted::Change> &cells, std::vector<int> &tiles) const
+{
+	std::set<int> all;
+	for (const Painted::Change &c : cells) {
+		/* The edge moves a little, see MapPlan::GroundAt. */
+		const int x = (c.cell % (2 * Painted::HALF) - Painted::HALF) * Painted::CELL, y = (c.cell / (2 * Painted::HALF) - Painted::HALF) * Painted::CELL;
+		for (const int a : {x - 24, x + 32}) for (const int b : {y - 24, y + 32}) if (const int tx = (a + REGION_HALF) / TILE, ty = (b + REGION_HALF) / TILE; tx >= 0 && ty >= 0 && tx < TILE_COUNT && ty < TILE_COUNT) all.insert(ty * TILE_COUNT + tx);
+	}
+	tiles.insert(tiles.end(), all.begin(), all.end());
+}
+
 Result World::Run(uint8_t player, const FellTrees &c, const Parallel &)
 {
 	Result r;
@@ -1422,6 +1487,7 @@ uint64_t World::Digest() const
 	h = net.hash;
 	for (const House &p : *this->houses) { real(p.p.x); real(p.p.y); real(p.p.z); real(p.turn); add(p.kind); }
 	for (const Train &t : this->trains) { real(t.head); real(t.speed); add(t.pushing); add(uint64_t(t.wait)); add(t.random.state); for (Train::Part p : t.path) add(p.edge * 2 + p.forward); }
+	if (this->map) if (const auto paint = this->map->Repainted()) for (auto &[n, square] : paint->squares) { add(uint64_t(n)); for (uint8_t v : *square) add(v); }
 	if (this->map) { add(this->map_digest); add(this->woods->Digest()); add(this->scars.Digest()); add(this->economy->Digest()); add(this->towns->Digest()); add(this->stations->Digest()); add(this->railway->Digest()); add(this->traffic->Digest()); add(this->ships->Digest()); add(this->planes->Digest()); { Hasher more; more(this->story, this->disasters, this->rivals); add(more.hash); } if (!this->scripts.all.empty()) { Hasher more; more(this->scripts); add(more.hash); } if (!this->lands->owner.empty() || this->next_sign > 1) { Hasher more; more(*this->lands, this->signs, this->next_sign); if (!this->kept.empty()) more(this->kept); add(more.hash); } if (!this->locks.chambers.empty() || !this->flood.fronts.empty()) { Hasher more; more(this->locks, this->flood); add(more.hash); } if (!this->leaves.states.empty()) { Hasher more; more(this->leaves); add(more.hash); } }
 	return h;
 }
@@ -1444,6 +1510,7 @@ uint64_t World::Piece(uint32_t number) const
 	if (n % 8 == 7) h.Add(this->traffic->Digest());
 	if (n % 8 == 1) h.Add(this->ships->Digest());
 	if (n % 8 == 3) h.Add(this->planes->Digest());
+	if (n == 1) if (const auto paint = this->map->Repainted()) for (auto &[k, square] : paint->squares) { h.Add(uint64_t(k)); for (uint8_t v : *square) h.Add(v); }
 	if (n == 1) { h.Add(this->woods->Digest()); h.Add(this->scars.Digest()); }
 	if (n == 3) { h(*this->lands, this->signs, this->next_sign); if (!this->kept.empty()) h(this->kept); }
 	if (n == 5) { h(this->locks, this->flood); if (!this->leaves.states.empty()) h(this->leaves); }
@@ -1496,6 +1563,7 @@ World::World(uint32_t seed, const Parallel &parallel) : land(seed) { this->MakeR
 
 World::World(const NewGame &game, const Parallel &parallel) : land(game.map), map(game.map), map_digest(map->Digest()), woods(std::make_unique<Woods>(map))
 {
+	this->map->Repaint(nullptr); // Of a game before this one on the same map.
 	this->net = std::make_shared<Network>();
 	this->houses = std::make_shared<const std::vector<House>>();
 	Settings settings = game.settings;

@@ -18,6 +18,7 @@ enum class Sound : uint8_t {
 	LayTrack, LayRoad, Hammer, Dig, Splash, Demolish, Plant, Fell, Buy, Sell, Click,
 	Tyres, ///< Goes on: rubber on the road, beside the engine.
 	Hooves, ///< Goes on: a trot, and as its second kind a walk.
+	RoadHorn, ///< Once: of a bus or truck.
 	COUNT
 };
 constexpr int SOUNDS = int(Sound::COUNT);
@@ -101,9 +102,10 @@ Timbre TimbreOf(const TrainModel &model, uint32_t id);
 Timbre TimbreOf(const RoadModel &model, uint32_t id);
 Timbre TimbreOf(const ShipModel &model, uint32_t id);
 Timbre TimbreOf(const PlaneModel &model, uint32_t id);
-/** Its whistle or horn. Whistle: middle, small, large. Horn: diesel, electric, monorail. Ship's horn: large, small. */
+/** Its whistle or horn. Whistle: middle, small, large. Horn: diesel, electric, monorail. Ship's horn: large, small. On the road: a bulb to squeeze, an old truck, an old bus, a van, a city bus, a large truck. Trams have none. */
 Timbre CallOf(const TrainModel &model, uint32_t id);
 Timbre CallOf(const ShipModel &model, uint32_t id);
+Timbre CallOf(const RoadModel &model, uint32_t id);
 bool Awake(const Industry &industry, int32_t day); ///< It works, and vehicles come: smoke, moving parts, light. Day: Clock::day.
 
 /* ---------------------------------------------------------------- Music */

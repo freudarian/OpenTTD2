@@ -399,7 +399,65 @@ Ground MapPlan::GroundAt(double x, double y, double z) const
 	double top = 1 - SmoothStep(line, line + 80, z);
 	woods = std::max(SmoothStep(0.04, 0.20, woods), c.trees == Amount::None ? 0 : wood * SmoothStep(-0.45, -0.25, small));
 	g.forest = float(woods * top * (1 - g.farm) * (1 - g.sand) * free * (1 - 0.8 * g.rock) * (1 - 0.75 * g.marsh) * SmoothStep(0.5, 2.5, z));
+	if (const auto painted = this->Repainted()) {
+		/* Between the middles of four cells, and with an edge that is not quite straight. */
+		const double u = (x + 9 * small + 7 * patch) / Painted::CELL - 0.5, v = (y + 9 * patch - 7 * small) / Painted::CELL - 0.5;
+		const int i0 = int(std::floor(u)), j0 = int(std::floor(v));
+		std::array<double, size_t(GroundPaint::COUNT)> much{};
+		for (int k = 0; k < 4; k++) much[painted->At(i0 + k % 2, j0 + k / 2)] += (k % 2 ? u - i0 : 1 - u + i0) * (k / 2 ? v - j0 : 1 - v + j0);
+		const double green = much[size_t(GroundPaint::Green)], desert = much[size_t(GroundPaint::Desert)], rock = much[size_t(GroundPaint::Rock)], rest = 1 - green - desert - rock;
+		auto less = [](float &of, double by) { of = float(of * by); };
+		for (float *of : {&g.forest, &g.farm}) less(*of, 1 - desert - rock);
+		for (float *of : {&g.rock, &g.marsh, &g.desert, &g.jungle}) less(*of, rest);
+		less(g.sand, 1 - rock);
+		g.desert += float(desert); g.rock += float(rock);
+		if (c.climate == Climate::South) g.jungle += float(green);
+	}
 	return g;
+}
+
+/* ---------------------------------------------------------------- Paint */
+
+uint8_t Painted::At(int i, int j) const
+{
+	i += HALF; j += HALF;
+	if (i < 0 || j < 0 || i >= 2 * HALF || j >= 2 * HALF) return 0;
+	const auto s = this->squares.find(j / SIDE * SQUARES + i / SIDE);
+	return s == this->squares.end() ? uint8_t(0) : (*s->second)[size_t(j % SIDE * SIDE + i % SIDE)];
+}
+
+std::shared_ptr<const Painted> Painted::With(const Painted *old, const std::vector<Change> &cells)
+{
+	auto out = old ? std::make_shared<Painted>(*old) : std::make_shared<Painted>();
+	std::map<int32_t, std::shared_ptr<Square>> open;
+	for (const Change &c : cells) {
+		const int i = c.cell % (2 * HALF), j = c.cell / (2 * HALF), n = j / SIDE * SQUARES + i / SIDE;
+		auto &square = open[n];
+		if (!square) { const auto was = out->squares.find(n); square = was == out->squares.end() ? std::make_shared<Square>() : std::make_shared<Square>(*was->second); }
+		(*square)[size_t(j % SIDE * SIDE + i % SIDE)] = c.after;
+	}
+	for (auto &[n, square] : open) if (std::all_of(square->begin(), square->end(), [](uint8_t v) { return v == 0; })) out->squares.erase(n); else out->squares[n] = square;
+	return out;
+}
+
+void Painted::Save(Saver &s) const
+{
+	s.Size(this->squares);
+	for (auto &[n, square] : this->squares) { s.Number(n); s.bytes.insert(s.bytes.end(), square->begin(), square->end()); }
+}
+
+bool Painted::Load(Loader &l)
+{
+	uint32_t count = 0;
+	l.Number(count);
+	for (uint32_t k = 0; k < count && l.Good(); k++) {
+		int32_t n = 0;
+		l.Number(n);
+		auto square = std::make_shared<Square>();
+		for (uint8_t &v : *square) { l.Number(v); if (v >= uint8_t(GroundPaint::COUNT)) return false; }
+		if (n < 0 || n >= SQUARES * SQUARES || !this->squares.emplace(n, square).second) return false;
+	}
+	return l.Good();
 }
 
 uint64_t MapPlan::Digest() const

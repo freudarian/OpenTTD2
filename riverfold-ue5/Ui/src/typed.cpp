@@ -94,6 +94,7 @@ std::vector<Knob> AllOf(const Shelf &shelf)
 	std::vector<Knob> all;
 	std::set<int32_t> known;
 	Ask ask;
+	all.push_back(LandKnob(shelf)); // First: the others change what it made.
 	for (ask.tab = 0; ask.tab < 4; ask.tab++) for (Knob &k : KnobsOfNew(shelf, ask)) if (known.insert(k.id).second) all.push_back(std::move(k));
 	for (Knob &k : KnobsOf(nullptr, shelf.settings, shelf.towns, ask)) if (k.id != int32_t(Setting::Climate) + 1 && known.insert(k.id).second) all.push_back(std::move(k));
 	return all;

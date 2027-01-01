@@ -28,15 +28,20 @@ art::Frame FrameAt(const Vec3& P, Vec2 Way)
 	return F;
 }
 
-/* For each company and kind of vehicle its colour and 1. 0: not known yet. The last one is that of the whole company. */
-static std::atomic<uint8> GPaints[256][int32(Livery::COUNT) + 1];
+/* For each company and kind of vehicle its first colour and 1, and 256 times its second one. 0: not known yet. The last one is that of the whole company. */
+static std::atomic<uint16> GPaints[256][int32(Livery::COUNT) + 1];
 static std::atomic<uint32> GPaintTurn{0};
 static int32 PaintNumber(uint8 Company, Livery Kind)
 {
 	const int32 Known = GPaints[Company][int32(Kind)].load(std::memory_order_relaxed);
-	return Known ? Known - 1 : FMath::Max(0, int32(Company) - 1);
+	return Known ? (Known & 255) - 1 : FMath::Max(0, int32(Company) - 1);
 }
 art::V3 RvPaint(uint8 Company, Livery Kind) { return art::PaintOf(PaintNumber(Company, Kind)); }
+art::V3 RvPaints(uint8 Company, Livery Kind)
+{
+	const int32 First = PaintNumber(Company, Kind), Second = GPaints[Company][int32(Kind)].load(std::memory_order_relaxed) >> 8;
+	return Second && Second != First + 1 ? art::BothPaints(art::PaintOf(First), art::PaintOf(Second - 1)) : art::PaintOf(First);
+}
 FLinearColor RvPaintColour(uint8 Company) { const art::V3 C = RvPaint(Company); return FLinearColor(FMath::Pow(C.x, 1 / 2.2) , FMath::Pow(C.y, 1 / 2.2), FMath::Pow(C.z, 1 / 2.2)); }
 void RvTakePaints(const Economy& Money)
 {
@@ -44,9 +49,10 @@ void RvTakePaints(const Economy& Money)
 	for (const auto& [Id, C] : Money.companies) for (int32 i = 0; i <= int32(Livery::COUNT); i++)
 	{
 		const auto Own = C.liveries.find(Livery(i));
-		const uint8 Now = uint8((Own != C.liveries.end() ? Own->second : C.colours)[0] % COLOURS + 1);
-		const uint8 Was = GPaints[uint8(Id)][i].exchange(Now, std::memory_order_relaxed);
-		if (Was && Was != Now && i == int32(Livery::COUNT)) bOther = true; // Of a new company nothing stands yet.
+		const auto& Both = Own != C.liveries.end() ? Own->second : C.colours;
+		const uint16 Now = uint16((Both[0] % COLOURS + 1) | (Both[1] % COLOURS + 1) << 8);
+		const uint16 Was = GPaints[uint8(Id)][i].exchange(Now, std::memory_order_relaxed);
+		if (Was && ((Was ^ Now) & 255) && i == int32(Livery::COUNT)) bOther = true; // Of a new company nothing stands yet.
 	}
 	if (bOther) GPaintTurn++;
 }
@@ -180,7 +186,7 @@ bool AirportArtOf(const Slab& S, const Layout& Stops, art::AirportArt& Art)
 	if (!Plan) return false;
 	const FieldPlan& P = *Plan;
 	const int32 Size = S.field.size;
-	Art.field = Size == 1 ? art::Field::Grass : Size == 3 ? art::Field::City : Size == 4 || Size == 8 ? art::Field::Large : art::Field::Town;
+	Art.field = Size == 1 ? art::Field::Grass : Size == 3 ? art::Field::City : Size == 4 ? art::Field::Large : Size == 7 ? art::Field::Commuter : Size == 8 ? art::Field::Hub : art::Field::Town;
 	if (const auto Who = Stops.owners.find(S.station); Who != Stops.owners.end()) Art.company = RvPaint(Who->second);
 	else Art.company = CompanyColour;
 	Art.seed = S.id;
@@ -220,11 +226,11 @@ bool AirportArtOf(const Slab& S, const Layout& Stops, art::AirportArt& Art)
 	if (High >= Low)
 	{
 		Art.terminals.push_back({V(P.At((Low + High) / 2, P.wall)), TurnOf(P.aside * -1), FMath::Max(24.0, High - Low + P.spec.pitch)});
-		if (P.spec.tower > 0) Art.towers.push_back({V(P.At(High + P.spec.pitch / 2 + 18, P.wall + 10)), TurnOf(P.aside * -1), 0});
+		if (P.spec.tower > 0) Art.towers.push_back({V(P.At(Size == 7 ? (Low + High) / 2 : High + P.spec.pitch / 2 + 18, P.wall + 10)), TurnOf(P.aside * -1), 0});
 	}
 	/* Hangars: the way into each one ends where the aircraft stops, half the depth of the hangar behind its door. */
 	int32 HangarSize = 0;
-	while (HangarSize < 2 && Size < 5 && art::SizeOfHangar(HangarSize).wide < P.spec.span + 6) HangarSize++;
+	while (HangarSize < 2 && Size != 5 && Size != 6 && art::SizeOfHangar(HangarSize).wide < P.spec.span + 6) HangarSize++;
 	for (int32 H = 0; H < int32(S.field.hangars) && H < int32(P.slots.size()); H++)
 	{
 		const FieldPlan::Link& L = P.links[P.slots[H]];

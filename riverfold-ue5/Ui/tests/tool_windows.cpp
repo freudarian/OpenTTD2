@@ -320,6 +320,29 @@ static void TestSteps()
 	std::printf("     slope from %.1f to %.1f m: the middle went from %.2f to %.2f m for %s\n", za, zb, old, now, Cash(dug).c_str());
 	Check(std::abs(now - (za + zb) / 2) <= std::abs(old - (za + zb) / 2) + 0.05, "the middle comes to the slope", now);
 	Check(Cancel(h) && h.ends.empty() && !Cancel(h), "the right button begins again");
+	/* Painting the ground and a new river: only in Creative. */
+	h = Take(*w, With(who, Window::ShapeLand, 4));
+	Check(move(h, a, true).act.commands.empty() && !See(*w, h).ok, "no painting outside Creative");
+	move(h, a, false);
+	w->Do({0, EconomyCommand{ChangeSetting{Setting::Creative, 1}}, 0}, Threads);
+	h = Take(*w, With(who, Window::ShapeLand, 4));
+	const float sand = w->land.CoverAt(a.x, a.y, w->land.Height(a.x, a.y)).desert;
+	const Reply paint = move(h, a, true);
+	Check(See(*w, h).ok && !paint.act.commands.empty() && send(paint.act).ok && w->land.CoverAt(a.x, a.y, w->land.Height(a.x, a.y)).desert > sand + 0.5f, "the ground is desert now: " + paint.say);
+	move(h, a, false);
+	bool flows = false;
+	std::string why;
+	for (int i = 0; i < 60 && !flows; i++) {
+		h = Take(*w, With(who, Window::River, 1));
+		const auto &river = w->Map()->Rivers()[size_t(i) % w->Map()->Rivers().size()];
+		const Vec2 mouth = river.points[river.points.size() / 2].p.XY(), spring = mouth + Vec2{std::cos(i * 1.0), std::sin(i * 1.0)} * 500;
+		move(h, spring, true); move(h, mouth, true);
+		const Preview seen = See(*w, h);
+		why = seen.problem;
+		if (!seen.ok) continue;
+		flows = send(move(h, mouth, false).act).ok;
+	}
+	Check(flows, "a new river: " + why);
 	/* Letting go outside the land does nothing, and the wheel stays between its limits. */
 	h = Take(*w, With(who, Window::ClearArea));
 	move(h, a, true); r = Use(*w, h, {b, false, false, 200, 0.05});
@@ -628,6 +651,51 @@ static void TestDesigns()
 	std::printf("     %d designs, %d tries\n", int(OwnDesigns().size()), tried);
 }
 
+/** The brush that lowers says that water will run in, and then it does. Away from water it says nothing. */
+static void TestFlood()
+{
+	MapChoices c;
+	c.seed = 5; c.width = c.depth = 8;
+	NewGame g;
+	g.map = MapPlan::Make(c, Threads);
+	g.settings[Setting::Unlimited] = 1; g.settings[Setting::Rivals] = 0; g.settings[Setting::Councils] = 0;
+	World w(g, Threads);
+	Random r{9};
+	int warned = 0, came = 0, quiet = 0, dry = 0;
+	double worst = 0;
+	for (int k = 0; k < 40000 && (warned < 12 || dry < 12); k++) {
+		const double x = r.Below(7001) - 3500.0;
+		const double y = r.Below(7001) - 3500.0;
+		const Vec2 p{x, y};
+		auto wet = [&](double far) { for (double d = 0; d <= far; d += 5) for (int i = 0; i < 16; i++) if (const Vec2 q = p + Vec2{Cos(i * PI / 8), Sin(i * PI / 8)} * d; w.land.Water(q.x, q.y) != Terrain::NO_WATER) return true; return false; };
+		if (w.land.Water(x, y) != Terrain::NO_WATER || !w.Net()->Near(x - 60, y - 60, x + 60, y + 60).empty()) continue;
+		const bool close = wet(25);
+		if (close ? warned >= 12 : dry >= 12 || wet(80)) continue;
+		Hand h = Take(w, With(1, Window::Mould, 1));
+		h.at = p; h.over = true;
+		const double begin = Now();
+		const Preview v = See(w, h);
+		worst = std::max(worst, Now() - begin);
+		std::string said;
+		for (const Row &row : v.facts) if (row.cells[0].text == "Look out") said = row.cells[1].text;
+		if (!v.ok) continue;
+		if (!close) { dry++; quiet += said.empty(); continue; }
+		if (said.empty()) continue; // High above the water.
+		warned++;
+		bool in = false;
+		for (int i = 0; i < 400 && !in; i++) {
+			Reply now = Use(w, h, {p, true, true, 200, 0.05});
+			h = now.hand;
+			for (const Command &what : now.act.commands) { const Result x2 = w.Do(what, Threads); in |= x2.message.find("ater runs in") != std::string::npos || x2.message.find("run away") != std::string::npos; }
+		}
+		came += in;
+		if (!in) std::printf("      at %.0f, %.0f: %s\n", x, y, said.c_str());
+	}
+	Check(warned == 12 && came == 12, "where the brush warns, water comes", came);
+	Check(dry == 12 && quiet == 12, "away from water it says nothing", quiet);
+	std::printf("     the slowest preview took %.1f ms\n", worst);
+}
+
 } // namespace rvui
 
 int main(int argc, char **argv)
@@ -645,6 +713,7 @@ int main(int argc, char **argv)
 	if (part.empty() || part == "reach") rvui::TestReach();
 	if (part.empty() || part == "rigs") rvui::TestRigs();
 	if (part.empty() || part == "designs") rvui::TestDesigns();
+	if (part.empty() || part == "flood") rvui::TestFlood();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
 }

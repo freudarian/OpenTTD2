@@ -31,6 +31,8 @@ const std::vector<Maker> &GameWindows();
 
 /* ---------------------------------------------------------------- Without a world, in the main menu */
 
+rv::MapChoices UsualMap();                 ///< The land of a new game when nobody chose another: as MapChoices begins, with names of real places.
+
 /** What this computer has, and how the next game begins. The game keeps it. */
 struct Shelf {
 	rv::Settings settings;                 ///< For NewGame.
@@ -38,8 +40,9 @@ struct Shelf {
 	std::vector<std::string> addons;       ///< The text of each addon.txt that was found.
 	std::vector<rv::Preset> presets;
 	std::vector<rv::Language> languages;   ///< Without English.
-	rv::MapChoices map;                    ///< The land of the next game: the window NewGame.
+	rv::MapChoices map = UsualMap();       ///< The land of the next game: the window NewGame.
 	std::shared_ptr<const struct Sketch> sketch; ///< Its picture, when that is ready: see start.h.
+	std::shared_ptr<const struct Image> lands; ///< A small picture of each of Lands(), from DrawLands() of start.h.
 	std::vector<std::string> reports;      ///< BlackBox::Reports().
 	double memory = 0;                     ///< Gigabytes that this computer has. 0: not known.
 	std::vector<Best> best;                ///< Results of all games that ended on this computer, for Window::Scores.

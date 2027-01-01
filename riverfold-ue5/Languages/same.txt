@@ -1,0 +1,410 @@
+# What is the same in every language: names of places, people and models, and words that only the makers of the game see.
+# A translation doesn't need them: Scripts/words.py nl.txt leaves them out. By hand.
+
+en {1} Transport
+en {1} Lines
+en {1} Carriers
+en {1} Railway
+en {1} Haulage
+en {1} Express
+en Ada
+en Bram
+en Cleo
+en Dirk
+en Edda
+en Finn
+en Greta
+en Hugo
+en Iris
+en Joost
+en Kaya
+en Lars
+en Mila
+en Nils
+en Olga
+en Piet
+en Appelman
+en Brook
+en Castell
+en Duin
+en Ember
+en Fairway
+en Grove
+en Hazel
+en Iversen
+en Kestrel
+en Lindqvist
+en Marsh
+en Northam
+en Overbeek
+en Plume
+en Wheelwright
+en Alderbend
+en Ash
+en Oak
+en Alder
+en Whit
+en Black
+en Red
+en Win
+en Hart
+en Fox
+en Mill
+en Stan
+en Thorn
+en Wether
+en King
+en Nor
+en Sut
+en Wes
+en Eas
+en Lang
+en Kirk
+en Raven
+en Elm
+en Corn
+en Dun
+en Farn
+en Holl
+en Marl
+en Rook
+en Swan
+en Tad
+en Wick
+en Cold
+en Bright
+en Barrow
+en Upper
+en Little
+en Great
+en Old
+en Long
+en Berk
+en Eik
+en Els
+en Linde
+en Water
+en Mole
+en Oud
+en Nieuw
+en Zand
+en Veen
+en Broek
+en Kerk
+en Gras
+en Riet
+en Wilgen
+en Vogel
+en Roden
+en Hoog
+en Lage
+en Ooster
+en Wester
+en Noorder
+en Zuider
+en Korten
+en Heide
+en Zwane
+en Bever
+en Doorn
+en Klein
+en Groot
+en Birken
+en Eichen
+en Linden
+en Tannen
+en Stein
+en Gold
+en Silber
+en Hirsch
+en Wolfs
+en Hasel
+en Neu
+en Alt
+en Ober
+en Unter
+en Kirch
+en Schwarz
+en Weiss
+en Rosen
+en Falken
+en Auer
+en Grün
+en Buchen
+en Erlen
+en Mühl
+en Reh
+en Bad
+en Mont
+en Beau
+en Clair
+en Haute
+en Belle
+en Ville
+en Roche
+en Font
+en Champ
+en Val
+en Bois
+en Pont
+en Neuf
+en Grand
+en Saint-Au
+en Mar
+en Char
+en Ver
+en Cour
+en Lan
+en Mou
+en Per
+en Petit-
+en Vieux-
+en Berg
+en Skog
+en Fjell
+en Lille
+en Stor
+en Nord
+en Sør
+en Øst
+en Vest
+en Elg
+en Ulv
+en Furu
+en Gran
+en Bjørk
+en Hav
+en Sol
+en Snø
+en Ørn
+en Tor
+en Frø
+en Kvit
+en Gamle
+en Nye
+en Øvre
+en Nedre
+en Alta
+en Buena
+en Casta
+en Monte
+en Villa
+en Oli
+en Sierra
+en Roble
+en Fuente
+en Campo
+en Ala
+en Mira
+en Torre
+en Palo
+en Agua
+en Peña
+en Valde
+en Santa
+en Rosa
+en Lagu
+en {1} del Río
+en {1} del Mar
+en {1} del Monte
+en Vieja
+en Nueva
+en San
+en Los
+en Pim
+en Bub
+en Zur
+en Lolli
+en Tik
+en Snor
+en Fizz
+en Wob
+en Marm
+en Pep
+en Kling
+en Tum
+en Dorr
+en Glim
+en Hop
+en Zip
+en Muf
+en Bim
+en New
+en Very
+en Big
+en Tiny
+en Molehill
+en Badger
+en Marigold
+en Lantern
+en Juniper
+en Granite
+en Comet
+en Tundra
+en Breeze
+en Bluebell
+en Thistle
+en Larkspur
+en Heron
+en Buffalo
+en Damselfly
+en Peregrine
+en Moonbeam
+en Whisper
+en Glacier
+en Meteor
+en Teapot
+en Tick-Tock
+en Nutcracker
+en Zipper
+en Dandelion
+en Lapwing
+en Curlew
+en Stork
+en Goldfinch
+en Arrowtail
+en Wren
+en Oriole
+en Mastodon
+en Bumblebee
+en Hoverfly
+en Whirligig
+en {1} City Buses
+en {1} Coaches
+en {1} Shipping
+en {1} Airways
+en Cricket
+en Ladybird
+en Dragonfly
+en Swallowtail
+en Firefly
+en Magpie
+en Wagtail
+en Swift
+en Donkey
+en Bison
+en Mammoth
+en Maple
+en Silver birch
+en Quack
+en company page button
+en company goal
+en list[] thing*
+en a b
+en from to
+en industry cargo$
+en place cargo$
+en town company
+en goal company
+en company amount
+en industry percent
+en Otter
+en Beaver
+en Duckling
+en Puffin
+en Gannet
+en Albatross
+en Skimmer
+en Walrus
+en Narwhal
+en Blue whale
+en Herring
+en Sturgeon
+en select failed
+en WSAPoll
+en reached itself
+en line {1} ends: {2}
+en connect to {1} gives {2}
+en stops listening, the thread had let go
+en stops listening, the thread had NOT let go
+en looking up {1} gives {2}, addresses: {3}
+en Riverfold? 1
+en Riverfold! 1
+en Alpine valley
+en Another
+en onedrive -
+en Riverfold{1} {2}.png
+en Riverfold{1}.png
+en Riverfold {1} {2}.png
+en Riverfold {1}.png
+en server password
+en describe train kestrel
+en find "a name"
+en Westland Clipper 200
+en From now on this one comes in its place{1}
+en COM
+en LPT
+en Upper Longbridge coal mine
+en This takes away {1} part of a station or depot and . Go on?
+en This takes away {1} part of a station or depot{2} building. Go on?
+en This takes away {1} part of a station or depot{2} buildings. Go on?
+en This takes away {1} parts of stations and depots and . Go on?
+en This takes away {1} parts of stations and depots{2} building. Go on?
+en This takes away {1} parts of stations and depots{2} buildings. Go on?
+en This takes away {1} and . Go on?
+en Iversen Transport & Sons
+en Upper Longbridge
+en {1} {2}s ago
+en Evening Lines & Co
+en Little Alderstead depot 2
+en Upper Longbridge North
+en Upper Longbridge North, Mill End
+en Upper Longbridge Harbour
+en Little Alderstead
+en The {1}s that {2} can go by
+en the static objects of the game go
+en BROKEN: error %08lx at
+en the engine begins to close
+en the game runs
+en the engine lets go of its parts
+en the engine is closed, its objects go
+en the program itself ends
+en BROKEN: a thread or an object ended the program
+en asked to close
+en {1} ms of it was work for many threads and took {2} ms
+en the evening ends
+en the world is gone
+en the player quits
+en Riverfold, {1}
+en RHIThread
+en Worker
+en RHISubmission
+en RHIInterrupt
+en Opens window {1}, about {2}
+en the test is done
+en Art/
+en GameInstanceClass in DefaultEngine.ini must be /Script/Riverfold.RvEvening
+en a level ends
+en nobody looks at its world any more
+en these lines
+en FAILED {1}
+en worlds: {1}, mean {2} s, longest {3} s
+en {1} of {2} checks are ok
+en world {1}, a new one: {2} s
+en world {1}, the saved one: {2} s
+
+# Names of files and addresses, and words of the lists of add-ons.
+en preset {1}
+en use {1} {2}
+en {1}.part
+en {1}.local
+en {1}.riverfold
+en {1}.txt
+en {1}.left
+en {1}.old
+en {1}.png
+en {1}.mp3
+en finds 1
+en find {1} {2} {3}
+en window {1} {2} {3}
+en {1}.new
+en {1}.players
+en {1}.world
+en {1}.com
+en {1}.net
+en {1}.org
+en .?AVexception{1}std{2}
+en GET
+en User-Agent
+en {1} {2}.png
+en Tale{1}
