@@ -10,6 +10,7 @@
 #include "RvEvening.h"
 #include "rv/addon.h"
 #include "rvart/life.h"
+#include "rvart/seat.h"
 #include "rvui/drag.h"
 #include "Tasks/Task.h"
 #include "RvWorld.generated.h"
@@ -23,7 +24,6 @@ void RvAddToSheet(const rv::World& World, const rvui::Ask& Ask, rvui::Sheet& She
 
 /* Add-ons, in RvShelf.cpp. */
 std::vector<rv::UsedAddOn> RvChosenAddOns();     ///< For rvui::NewWorld: those that the player chose for the next game.
-bool RvLooksBack(const FRvTrainView& T, int32 Car); ///< Whether this wagon stands the other way round.
 int32 RvDrawn(rv::Good What, int32 Number);      ///< The built-in model that is drawn for this one. Always use it to go from a number of the rules to one of the models.
 
 /** What a worker thread needs to go on when the level is already gone. */
@@ -386,6 +386,19 @@ public:
 	UPROPERTY() TArray<TObjectPtr<class USpotLightComponent>> BeamLights; ///< The two beams of the nearest lighthouse.
 	std::shared_ptr<const rv::MapPlan> MarksOf; ///< The map whose lighthouses, transmitters and other objects are shown,
 	std::shared_ptr<const rv::Lands> MarksWith; ///< and what players placed and removed since.
+	/** The vehicle in which the player sits at the place of the driver, as it is drawn in this frame. See Docs/driver-view.md. */
+	struct FRvDriven
+	{
+		uint32 Id = 0;                     ///< The camera asks for this one. 0: for none.
+		double Most = 30;                  ///< Metres in a second at which its dial ends.
+		TOptional<rv::art::Frame> Is;      ///< Where its seat is now. None: it is not drawn, as in a depot.
+		rv::art::Seat Seat;
+		double Speed = 0, Pulls = 0, Wheel = 0; ///< What moves in the cab, softly.
+		rv::art::V3 Ahead;
+	} Driven;
+	void SitIn(const rv::art::Seat& Seat, const rv::art::Frame& Is, const rv::art::V3& Company, double Speed, double Fill, float Delta, std::vector<rv::art::Placement>& Parts); ///< Changes the pieces of the vehicle into what its driver sees.
+	void LightCab();
+	UPROPERTY() TObjectPtr<class UPointLightComponent> CabLight;
 	UPROPERTY() TArray<TObjectPtr<class UPointLightComponent>> LampLights; ///< For the lamps nearest to the camera.
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> PoolPart; ///< Light on the ground below all other lamps.
 	TSharedPtr<struct FRvNightShown> Night;

@@ -26,6 +26,7 @@
 #include "rvart/train.h"
 #include "rvart/way.h"
 #include "rvart/landmark.h"
+#include "rvart/seat.h"
 #include "rvart/leaf.h"
 #include "rvart/life.h"
 #include "rvart/shore.h"
@@ -3162,8 +3163,59 @@ static void LocalHalls()
 	d.year = e.year = 2010; const auto now = BuildDepot(d, {}).still; CHECK(std::none_of(now.begin(), now.end(), [](const Placement &p) { return p.piece == piece::SHED_WALL || p.piece == piece::DEPOT_STEEL; }), "a late depot has walls of steel in the cold");
 }
 
+/** In every vehicle the driver sits in the cab, sees the world through the windscreen, and nothing hangs right before the eyes. */
+static void Seats()
+{
+	int cabs = 0, used[static_cast<int>(Cab::End)] = {};
+	std::set<int> hoods;
+	const auto look = [&](const std::string &name, Seat seat, const Frame &at, std::vector<Placement> parts, double least) {
+		if (seat.cab == Cab::None) return;
+		cabs++; used[static_cast<int>(seat.cab)]++;
+		const size_t own = parts.size();
+		const std::vector<Placement> before = parts;
+		PoseRide(seat, {}, at, parts);
+		std::vector<Placement> cab; PoseCab(seat, {}, at, cab);
+		CHECK(parts.size() == own + cab.size() && parts.size() > own, "%s: no piece more or less", name.c_str());
+		int hood = 0; double close = 1e9;
+		for (size_t i = 0; i < own; i++) { if (parts[i].piece >= piece::DRIVER_HOOD && parts[i].piece < piece::BODY_CHEST) { hood++; hoods.insert(parts[i].piece); CHECK(HoodOf(before[i].piece) == parts[i].piece && BodyOfHood(parts[i].piece) == before[i].piece, "%s: its own hood", name.c_str()); } }
+		CHECK(hood >= 1, "%s has a hood", name.c_str());
+		/* Rays to the horizon and a little above it, 11 degrees to each side: below lies the hood. */
+		const V3 eye = at.At(seat.eye); constexpr int N = 5; V3 ray[N * 3]; bool shut[N * 3] = {};
+		for (int i = 0; i < N * 3; i++) ray[i] = at.Way(Norm(V3{1, (i % N - 2) * .1, (i / N) * .05}));
+		for (const Placement &p : parts) if (p.piece >= 0) for (const Triangle &t : MakePiece(p.piece).triangles) {
+			V3 w[3]; for (int i = 0; i < 3; i++) { const V3 q = t.p[i], k = p.stretch * p.scale; w[i] = p.frame.At({q.x * k.x, q.y * k.y, q.z * k.z}) - eye; }
+			const V3 n = Cross(w[1] - w[0], w[2] - w[0]); const double off = -Dot(n, w[0]);
+			if (off <= 0) continue; // It shows its back.
+			for (const V3 &q : w) close = std::min(close, Len(q));
+			for (int i = 0; i < N * 3; i++) if (!shut[i] && Dot(n, ray[i]) < 0) shut[i] = Dot(Cross(w[0], w[1]), ray[i]) <= 0 && Dot(Cross(w[1], w[2]), ray[i]) <= 0 && Dot(Cross(w[2], w[0]), ray[i]) <= 0;
+		}
+		const int free = static_cast<int>(std::count(std::begin(shut), std::end(shut), false));
+		CHECK(free >= least * N * 3, "%s: only %d of %d rays go out of the window", name.c_str(), free, N * 3);
+		CHECK(close > .28, "%s: something %.2f m before the eyes", name.c_str(), close);
+	};
+	for (int i = 0; i < static_cast<int>(Road::End); i++) for (int turned = 0; turned < 2; turned++) {
+		RoadArt a; a.road = static_cast<Road>(i); a.turned = turned; if (turned && !SeatOf(a.road).both) continue;
+		std::vector<V3> holds; for (double b : HoldsOf(a.road)) holds.push_back({40 - b, 7, 2});
+		std::vector<Placement> parts; PoseRoad(a, holds, 3, parts); look("road vehicle " + std::to_string(i) + (turned ? " turned" : ""), SeatOf(a.road), SeatFrame(a.road, holds), parts, .6);
+	}
+	for (int i = 0; i < static_cast<int>(Car::End); i++) for (int way = 0; way < 4; way++) {
+		CarArt a; a.car = static_cast<Car>(i); a.toy = way & 1; const bool back = way & 2; const CarSize size = SizeOf(a.car);
+		Frame f, b; f.o = {size.pivot, 0, 0}; b.o = {-size.pivot, 0, 0};
+		std::vector<Placement> parts; PoseCar(a, f, b, 3, parts);
+		Seat seat = SeatOf(a.car); const Frame at = SeatFrame(seat, BodyOf(a, f, b), {back ? -1.0 : 1.0, 0, 0}, size.length);
+		if (back) CHECK(at.x.x < -.99 && (seat.cab != Cab::None || at.At(seat.eye).x < -size.length / 2), "car %d: from its other end", i);
+		look("car " + std::to_string(i) + (a.toy ? " in the toy world" : "") + (back ? ", backwards" : ""), seat, at, parts, .6);
+	}
+	for (int i = 0; i < static_cast<int>(Boat::End); i++) { BoatArt a; a.boat = static_cast<Boat>(i); a.fill = 1; std::vector<Placement> parts; PoseBoat(a, {}, parts); look("ship " + std::to_string(i), SeatOf(a.boat), {}, parts, .6); }
+	for (int i = 0; i < static_cast<int>(Plane::End); i++) { PlaneArt a; a.plane = static_cast<Plane>(i); a.turns = .3; std::vector<Placement> parts; PosePlane(a, {}, parts); look("aircraft " + std::to_string(i), SeatOf(a.plane), {}, parts, a.plane == Plane::Dandelion ? .25 : .5); }
+	CHECK(hoods.size() == piece::DRIVER_HOODS, "%zu of %d hoods are used", hoods.size(), static_cast<int>(piece::DRIVER_HOODS));
+	for (int i = 1; i < static_cast<int>(Cab::End); i++) CHECK(used[i] > 0, "nobody uses cab %d", i);
+	std::printf("%d views from a driver's place\n", cabs);
+}
+
 int main()
 {
+	Seats();
 	Lanes();
 	LocalHalls();
 	LocalBuildings();

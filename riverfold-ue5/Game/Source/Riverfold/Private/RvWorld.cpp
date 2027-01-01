@@ -1160,7 +1160,7 @@ void ARvWorld::UpdateSky(float Delta)
 		if (Count) RainPart->AddInstances(Fresh, false, true, false);
 	}
 	if (!Count) return;
-	const double Wide = 56, Tall = 36, Speed = bSnow ? 1.6 : 11;
+	const double Wide = 56, Tall = 36, Speed = bSnow ? 1.6 : 11, Dry = !Driven.Is ? 2.5 : RvFleetOf(Driven.Id) == 2 ? 7.5 : 2.8; // It does not rain in a cab.
 	const FVector Middle = ViewPoint + ViewWay * 24;
 	const FVector Wind(Sky.wind.x, Sky.wind.y, 0);
 	const FQuat Lean = FRotationMatrix::MakeFromZX(FVector(0, 0, 1) * Speed - Wind * 0.6, FVector(1, 0, 0)).ToQuat();
@@ -1179,7 +1179,7 @@ void ARvWorld::UpdateSky(float Delta)
 		if (bSnow) { P.X += FMath::Sin(Seconds * 1.1 + i) * 0.5; P.Y += FMath::Cos(Seconds * 0.9 + i * 1.7) * 0.5; }
 		P = FVector(Wrap(P.X, Middle.X, Wide), Wrap(P.Y, Middle.Y, Wide), Wrap(P.Z, Middle.Z, Tall));
 		/* One right before the lens would be a broad stripe over the picture. */
-		const float Close = float(FMath::Clamp((FVector::Dist(P, ViewPoint) - 2.5) / 4, 0.0, 1.0));
+		const float Close = float(FMath::Clamp((FVector::Dist(P, ViewPoint) - Dry) / 4, 0.0, 1.0));
 		Where.Add(FTransform(bSnow ? FQuat::Identity : Lean, P * 100, (bSnow ? FVector(0.035) : FVector(0.011, 0.011, 0.5)) * FMath::Max(Close, 0.001f)));
 		Data.Append({0.86f * Day, 0.9f * Day, 0.96f * Day, bSnow ? 0.9f : 0.42f});
 	}

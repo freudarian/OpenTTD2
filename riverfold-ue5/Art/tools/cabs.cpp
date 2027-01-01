@@ -30,7 +30,7 @@ const Paint Ink = Made(Surface::Plain, 0x1E1C1C, .6);
 
 /* ---- Places. ---- */
 
-struct Scene { Shape body; std::vector<Placement> all; V3 company = Rgb(0xB8392C); Frame at; V3 eye, look; double lens = 82; int haze = 1500; size_t cab = 0; };
+struct Scene { Shape body; std::vector<Placement> all; V3 company = Rgb(0xB8392C); Frame at; V3 eye, look; double lens = 82; int haze = 1500; };
 
 void Join(Scene &c, const std::vector<Placement> &more, V3 by, double yaw) { Frame b; b = b.Moved(by).Turned(yaw); for (Placement p : more) { const Frame f = p.frame; p.frame = {b.At(f.o), b.Way(f.x), b.Way(f.y), b.Way(f.z)}; c.all.push_back(p); } }
 void Flat(Scene &c, double x0, double x1, double y0, double y1, double z, const Paint &p) { c.body.Quad({x0, y0, z}, {x1, y0, z}, {x1, y1, z}, {x0, y1, z}, p); }
@@ -366,7 +366,6 @@ int main(int argc, char **argv)
 	for (int i = 0; i < 161 * 161; i++) put({-1000});
 	number(0);
 	std::fclose(f);
-	std::fprintf(stderr, "The cab has %zu triangles.\n", c.cab ? c.body.triangles.size() - c.cab : 0);
 	const V3 e = c.at.At(c.eye), l = c.at.At(c.look);
 	std::printf("%d %f %f %f %f %f %f %f\n", c.haze, e.x, e.y, e.z, l.x, l.y, l.z, 18 / std::tan(c.lens * Pi / 360));
 	return 0;

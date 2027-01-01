@@ -1,55 +1,54 @@
 # The view from the driver's place
 
-A concept, asked for by Joris on 1 January 2027: first person when you follow a vehicle, from the driver's place, with a different front for each. **Nothing of this is in the game yet.** The pictures come from `Art/tools/cabs.cpp` (`rvart_cabs NAME out.bin`, then `Art/tools/preview.py`): our own models, drawn with Blender, not with Unreal.
+First person while you follow a vehicle: from the driver's seat, over the vehicle's own front. Asked for by Joris on 1 January 2027, made for version 47. **Not built in Unreal yet.** The pictures come from our own models, drawn with Blender.
 
-## What is there
+## For the player
 
-`Way::Ride` ("Ride along, and look ahead") stands 0.4 m before the front and 3.1 m high (ships 14 m, aircraft 4 m), and shows nothing of the vehicle itself. It knows already how a train turns round (`Chaser`, the closed eyes) and how to wait in a depot. Keep all of that.
+- **Get in:** the button with the steering wheel in the window of a vehicle, "See the world as its driver does" in the window Camera, or Shift + T for the vehicle that is chosen. **Get out:** the same key, Esc, "Get out" in the bar at the top, or any tool.
+- Pull with any mouse button, or hold the keys that move and turn, to look around: 120 degrees to each side. One button looks ahead again. The wheel makes the view wider or narrower.
+- The bar at the top: name, load, speed, what the vehicle does now, the horn of trains and ships, and the vehicle's own window.
+- A click on the land builds nothing. A click on another vehicle opens its window, two clicks get out and follow it.
+- In a depot one looks from outside until the vehicle comes out. When a train turns round it is dark for a moment, and one sits at the other end.
 
-## What is new
+## How it is made
 
-1. **A seat in each vehicle.** One place for each kind, in the axes of the vehicle, beside `MarksOf` in `Art`: `Seat{eye, look, cab}`. Ships have one already: `ShipPlan::bridge`.
-2. **The front comes from the vehicle itself.** Bodies are skins that only show their outside, so from the seat the walls are open, and the bonnet, the boiler, the bow with its cargo are there, in the colour of the company. This gives each vehicle its own front without new models. The sketches leave out the same triangles by a sum; **not tried in Unreal**. Plates with two sides are in the way (the front wall of Kestrel, people in the seat): put those in pieces of their own and hide them while somebody sits there.
-3. **A cab around it**, as one mesh for each kind, 5,000 to 15,000 triangles, drawn for the vehicle that one rides in and for no other. Needles, wheels and levers are pieces of their own, and show what the rules say: speed, doors, steam, height.
-4. **A line with what matters**, in the paper look: name, speed, next stop, load, and for trains the signal. On the right the horn, hide the line, leave. `HideAll` hides it too.
+| Part | Where |
+| --- | --- |
+| The seat of each of the 88 vehicles, and its cab | `SeatOf` in `Art/src/seat.cpp`, `rvart/seat.h` |
+| Ten cabs that families share, in the colour of the company, with needles, wheels and levers that move | `Art/src/cab_models.cpp`, pieces `CAB_*` |
+| The own front of each vehicle: its body without what stands around the seat | pieces `DRIVER_HOOD`, 86 of them, `HoodOf` |
+| Changing a vehicle into what its driver sees | `PoseRide`, called by `ARvWorld::SitIn` |
+| The head: looking around, zoom, closed eyes. The numbers in the bar | `rvui::Driver` and `DashOf` in `Ui/src/camera.cpp` |
+| Keys, bar and camera | `RvEyes.cpp`, `ARvPlayer::CalcCamera` |
 
-## Cabs
+- **The camera stands still in the cab**, because it gets its place after the vehicle has its own, in the same frame: `CalcCamera` comes after all actors ([Actor ticking](https://dev.epicgames.com/documentation/en-us/unreal-engine/actor-ticking-in-unreal-engine)). Nothing shakes or sways by itself ([Xbox guideline 117](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/117)).
+- **The angle is measured from top to bottom**, 50 degrees, with the wheel 20 to 65. So a wide screen sees more at its sides, and not less above and below.
+- **Light:** a lamp without shadows hangs in the cab, as strong as 0.06 of the sun and at least 25 candela. `-RvCabLight=2` is twice as much, `-RvCabLight=0` puts it out.
+- `-RvNoCabs` is the camera of before: in front of the vehicle, without a cab. The small views and the journey always use that one.
+- It costs one vehicle that is drawn differently. Nothing is looked up for the others.
+- No mirrors that work: each one would draw the world again.
 
-There are 87 kinds with a driver: 28 on roads, 25 engines and sets, 17 ships and 17 aircraft. Each has its own front by 2. Inside, families share a cab, with other colours, instruments and small things:
+## Look at this first on the PC
 
-| Family | For | Sketch |
-| --- | --- | --- |
-| Open seat of brass and wood | The first bus, truck and van | `truck06` |
-| Round bus | Ladybird, Dragonfly, Swallowtail, and trucks and vans up to 1980 | `bus55` |
-| Modern road | Firefly, and trucks and vans after 1980 | `bus96` |
-| Tram with a crank | Hazel, Linden, Oak. Maple and Silver Birch take the desk of a train | `tram26` |
-| Steam | Kestrel, Molehill, Badger, Marigold | `steam` |
-| Desk of a train | Diesel, electric, monorail, maglev | `diesel` |
-| Bridge of a ship | All ships. The smallest ones get a narrow one | `ship` |
-| Cockpit | All aircraft. Helicopters get glass down to the floor, Dandelion is open | `plane` |
-| Toy world | Buttons, blocks and clockwork instead of instruments | not drawn yet |
+`Scripts/dev.sh look 47-driver` makes five pictures without the mouse: a bus, a truck, a train, a ship, an aircraft. Then drive a few minutes yourself.
 
-## Rules for the camera
+1. **Is the cab too dark or too bright**, at noon, at night, in a tunnel? Try `-RvCabLight=2` or `0.5`, then tell the number that is right.
+2. Does anything tremble at 300 km/h, or far from the middle of a 32 km map? It should not.
+3. Is a near part of the cab cut off? All of it is at least 28 cm from the eye, and the camera should draw from 10 cm.
+4. Does a cab or a hood come a moment late the first time? Its program for the graphics card may be missing.
+5. Speed at 3440 x 1440: a bus through a large town, a train through a large station, a landing. The street has never been measured from 2 m high on a moving vehicle.
+6. **Trains that turned round.** They were drawn with their fronts to the wrong side and their lamps at the wrong end, seen in the code and repaired in `RvTraffic.cpp`. Look at one from outside before and after a terminus: front, lamps, smoke, doors.
 
-- It is fixed to the body, never to a spring of its own, or the cab trembles against the eye. Only the way it looks may be smooth. The position comes from the same sum as the vehicle in that frame.
-- Look around with the mouse, 120 degrees to each side, and back to the front with one click. The wheel zooms. Vertical angle about 50 degrees on every screen, so a wide screen sees more at its sides and not less above; a setting from 40 to 65.
-- No shaking, swaying or blur of movement by itself. A small sway is a setting that is off.
-- One visible button in the window of the vehicle and in the Camera window, beside the key. Esc goes back to where the camera was.
-- While riding, a click on the land builds nothing.
+## Known, and left as it is
 
-Why: [Xbox Accessibility Guideline 117](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/117) (shaking can be switched off, an angle one can set), [Game accessibility guidelines](https://gameaccessibilityguidelines.com/?p=3295) (the angle).
+- While somebody drives, a small view and the shadow show only cab and hood of that vehicle.
+- Buses and trucks have no horn: there is no sound for it.
+- Vehicles with a look from an add-on have no cab. One looks from before their front.
+- A crash leaves the driver in the seat.
+- The angle is not a setting yet, only the wheel. Wipers, and a sound from inside, are not made.
 
-## To measure and to try
+## Tests
 
-- Light: with its body around it a cab is dark. Either the own body throws no shadow while one rides, and the roof of the cab does, or a small lamp hangs behind the eye. The sketches use such a lamp.
-- The near plane of the camera: 10 cm by default. Everything in a cab stays further away than 30 cm.
-- [First person rendering](https://dev.epicgames.com/documentation/en-us/unreal-engine/first-person-rendering) of Unreal is not needed: a cab stands at its true place and size, so sun and shadows fit. It helps only if a cab is cut off by something.
-- Speed at 3440 x 1440: a bus through a large town, a train through a station, a landing. The cab adds almost nothing. The street from 2 m high has not been measured on a moving vehicle. No real mirrors: each one would draw the world again.
-- What looks wrong from so near: the land beside tracks, ends of platforms, the insides of depots and tunnels.
-
-## Order
-
-1. Seats for all vehicles, with their own fronts, the line and the button. This alone is first person for everything.
-2. The eight cabs of the sketches, for the vehicles that they fit best, then for their families.
-3. Needles and levers that move, wipers in the rain, lights at night, the sound from inside.
-4. The toy world, helicopters, the open biplane.
+- `rvart_test`, `Seats`: every vehicle with its seat, also turned trams, trains that go back and trains dressed for the toy world. From each the way ahead is free, and nothing is nearer than 28 cm.
+- `ui_cameras_driver`: the head, the bar for all vehicles of a living world, and the button.
+- `rvart_cabs sheet KIND out.ppm` draws the view from every seat of a kind beside each other, in a second. `rvart_cabs NAME out.bin` with `Art/tools/preview.py` makes one good picture.

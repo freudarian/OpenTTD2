@@ -298,6 +298,21 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
+## Version 47, so far
+
+**From the driver's place** (branch 35n5rn, on top of e71fee584, not built in Unreal; all about it: [driver-view.md](driver-view.md)).
+
+**106 new pieces** (`CAB_BRASS` to the last `DRIVER_HOOD`) and one icon, `Drive`. No new materials. All assets have to be made, because the numbers of the pieces behind them move. When pieces of another branch join: put these behind the others, set `BODY_CHEST` behind the last one, and run `rvart_bake_far` again (two minutes, writes `Art/src/far_data.cpp`).
+
+| What | How to see it |
+| --- | --- |
+| A seat, a cab and the own front for each vehicle | `look 47-driver`: five pictures. Then the list "Look at this first on the PC" in driver-view.md |
+| The camera gets its place in `CalcCamera`. The name of the function, its two arguments and the header `Camera/CameraTypes.h` are from memory: Epic's page could not be read to its end | when the compiler refuses it: RvPlayer.h and RvEyes.cpp, one place each |
+| **Repaired:** trains that turned round looked the wrong way, with their lamps at the wrong end (`RvTraffic.cpp`, `RvLooksBack` is gone) | a train from outside, before and after a terminus: front, lamps, smoke, doors |
+| Repaired: `rvart_bake_far` asked for a piece with the number -1 and could stop. `far_data.cpp` had a shape for it that nobody used | nothing to see |
+
+Off: `-RvNoCabs` (the camera in front of the vehicle, as before), `-RvCabLight=0` (no lamp in the cab).
+
 ## Version 46
 
 Closed on 2027-01-01, on top of 45 (4fcff504a and its repair 4203f768f), not built in Unreal; only repairs still go in. Saves stay version 17.

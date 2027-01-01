@@ -199,6 +199,7 @@ struct Look {
 	double far = 500;                      ///< Metres from there.
 	uint32_t follow = 0;                   ///< Go on with this vehicle, until the player moves the camera. 0: stay there.
 	uint8_t kind = 0;                      ///< Of that vehicle, as in Ask.
+	bool drive = false;                    ///< Not beside it, but in the place of its driver.
 };
 
 /** What a camera looks at. */
