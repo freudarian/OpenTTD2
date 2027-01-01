@@ -817,12 +817,23 @@ void FBuilder::AddGreens(const FRvMoment& Now, const FBox2D& Square)
 		for (const art::Frame& F : RvCorners(Land, Now, B, Paths)) Kept.push_back({{F.o.x, F.o.y}, art::NOOK + 0.3});
 	}
 	if (Now.Lanes && Now.Lanes->streets) for (const auto& [Id, Y] : Now.Lanes->streets->yards) if (Y.p.x > Square.Min.X - 20 && Y.p.y > Square.Min.Y - 20 && Y.p.x < Square.Max.X + 20 && Y.p.y < Square.Max.Y + 20) for (const art::Frame& F : RvCorners(Land, Now, Y)) Kept.push_back({{F.o.x, F.o.y}, art::NOOK + 0.3});
+	/* Around a town the land is not at once empty: trees, orchards and vegetables, fewer with each step away from the last house. */
+	constexpr double EDGE = 160;
+	static const bool bOutskirts = RvHas(TEXT("Outskirts"));
+	const bool bEdges = bOutskirts && Homes->Any({Square.Min.X - EDGE, Square.Min.Y - EDGE}, {Square.Max.X + EDGE, Square.Max.Y + EDGE}, [](const Building&) { return true; });
 	for (int32 J = FMath::CeilToInt(Square.Min.Y / CELL - 0.5); (J + 0.5) * CELL < Square.Max.Y; J++) for (int32 I = FMath::CeilToInt(Square.Min.X / CELL - 0.5); (I + 0.5) * CELL < Square.Max.X; I++)
 	{
 		const Vec2 Corner{I * CELL, J * CELL}, Mid = Corner + Vec2{CELL / 2, CELL / 2};
-		if (Land.CoverAt(Mid.x, Mid.y, Land.Height(Mid.x, Mid.y)).town < 0.3) continue;
+		const auto Cover = Land.CoverAt(Mid.x, Mid.y, Land.Height(Mid.x, Mid.y));
 		std::vector<BuildingPtr> Near = Homes->Near({Mid.x - 60, Mid.y - 60}, {Mid.x + 60, Mid.y + 60});
-		if (Near.size() < 3) continue;
+		const bool bEdge = Cover.town < 0.3 || Near.size() < 3;
+		if (bEdge)
+		{
+			if (!bEdges || Cover.forest > 0.4 || Cover.farm > 0.3 || Cover.sand > 0.2 || Cover.rock > 0.3 || Cover.marsh > 0.3) continue;
+			double Far = EDGE;
+			Homes->Any(Mid - Vec2{EDGE, EDGE}, Mid + Vec2{EDGE, EDGE}, [&](const Building& H) { Far = FMath::Min(Far, (H.p.XY() - Mid).Length()); return false; });
+			if (Hash01(I, J, 139) > 1.6 * (1 - Far / EDGE)) continue;
+		}
 		/* A great work can lie here with its middle farther away. */
 		const Vec2 Wide{LONGEST + CELL, LONGEST + CELL};
 		Homes->Any(Mid - Wide, Mid + Wide, [&](const Building& H) { if (H.great != GreatStep::None && (FMath::Abs(H.p.x - Mid.x) > 60 || FMath::Abs(H.p.y - Mid.y) > 60)) Near.push_back(std::make_shared<Building>(H)); return false; });
@@ -861,7 +872,7 @@ void FBuilder::AddGreens(const FRvMoment& Now, const FBox2D& Square)
 			return R;
 		};
 		std::vector<std::pair<Vec2, double>> Used;
-		for (int32 Turn = 0; Turn < 3; Turn++)
+		for (int32 Turn = 0; Turn < (bEdge ? 1 : 3); Turn++)
 		{
 			Vec2 Best = Mid;
 			double R = 0;
@@ -892,7 +903,7 @@ void FBuilder::AddGreens(const FRvMoment& Now, const FBox2D& Square)
 			art::GreenArt Art;
 			Art.radius = R;
 			Art.seed = uint64(Hash(I, J, 137 + Turn)) << 20 ^ uint64(Now.Map ? Now.Map->Choices().seed : 0);
-			Art.year = Year; Art.clime = Clime; Art.dry = Clime != art::Clime::Hot || RvDryAt(Land, Best); Art.city = High * 3 > int32(Near.size()); Art.folk = FolkAt(Best);
+			Art.year = Year; Art.clime = Clime; Art.dry = Clime != art::Clime::Hot || RvDryAt(Land, Best); Art.city = !bEdge && High * 3 > int32(Near.size()); Art.edge = bEdge; Art.folk = FolkAt(Best);
 			/* It looks at the street. */
 			Vec2 Way{FMath::Cos(double(I * 3 + J)), FMath::Sin(double(I * 3 + J))};
 			if (const Hit H = Net.Nearest(Best, 60, Kind::Road); const Edge* E = Net.GetEdge(H.edge)) if (const Vec2 To = E->At(H.s).XY() - Best; To.Length() > 1) Way = To.Unit();

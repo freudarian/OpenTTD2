@@ -2279,7 +2279,7 @@ static void Greens()
 	int kinds[static_cast<int>(Green::End)] = {};
 	size_t most = 0;
 	for (int i = 0; i < 6000; i++) {
-		GreenArt a; a.seed = i; a.radius = 2 + i % 131 * .1; a.clime = static_cast<Clime>(i % 4); a.year = 1880 + i % 7 * 20; a.city = i % 3 == 0; a.folk = static_cast<Folk>(i / 7 % 3);
+		GreenArt a; a.seed = i; a.radius = 2 + i % 131 * .1; a.clime = static_cast<Clime>(i % 4); a.year = 1880 + i % 7 * 20; a.city = i % 3 == 0; a.folk = static_cast<Folk>(i / 7 % 3); a.edge = i % 5 == 4;
 		if (i % 5 == 0) a.ground = [](double x, double) { return x * .06; };
 		if (i % 4 == 0) a.taken = [](double x, double y) { return std::hypot(x - 3, y - 2) < 1; };
 		const auto out = BuildGreen(a);

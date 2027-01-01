@@ -1275,6 +1275,7 @@ void ARvWorld::BuildWater()
 	const auto Map = Shared->World->Map();
 	if (!Map) return;
 	constexpr int32 SQUARE = 1024;
+	const bool bLakes = RvHas(TEXT("LakeShores"));
 	const int32 Side = FMath::CeilToInt(FMath::Max(Map->Half().x, Map->Half().y) * 2 / SQUARE) + 2;
 	TArray<TSharedPtr<FRvGpuMesh>> Squares;
 	Squares.SetNum(Side * Side);
@@ -1287,7 +1288,9 @@ void ARvWorld::BuildWater()
 		for (size_t i = 0; i < W.points.size(); i++)
 		{
 			const FVector3f P(Cm(W.points[i]) - FVector(From.X, From.Y, 0) * 100);
-			M.Positions.Add(P); M.Normals.Add(FVector3f(0, 0, 1)); M.UVs.Add(FVector2f(W.flow[i].x, W.flow[i].y)); M.Colours.Add(FColor::White); M.Box += P;
+			M.Positions.Add(P); M.Normals.Add(FVector3f(0, 0, 1)); M.UVs.Add(FVector2f(W.flow[i].x, W.flow[i].y)); M.Box += P;
+			/* Narrow water moves towards the camera (PullForward), so that coarse land never covers it. A lake is made of whole squares of 32 m that go on below its banks, and there the same step showed their straight edges from a few hundred metres on. Its water stands still, so it has no flow. */
+			M.Colours.Add(bLakes && W.flow[i].x == 0 && W.flow[i].y == 0 ? FColor::Black : FColor::White);
 		}
 		for (size_t i = 0; i < W.indices.size(); i += 3) M.Indices.Append({W.indices[i], W.indices[i + 2], W.indices[i + 1]});
 		Squares[k] = FRvGpuMesh::Make(M, nullptr);

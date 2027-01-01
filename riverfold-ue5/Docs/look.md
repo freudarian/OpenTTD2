@@ -338,3 +338,24 @@ For version 40. Not built in Unreal. One new piece (`SHIP_SHOP`), no new materia
 Switches: `-RvNoStoneWorlds` aqueducts, `-RvNoPortWorlds` shipyards. `-RvNoStreetWorlds` headquarters.
 
 What to look for: the gap between the roof and the front beam of a shipyard, from the water; a headquarters on a slope, where the stones below its walls must reach the land; and the largest one with helicopters landing beside its towers.
+
+## The ten weakest places that a player sees often (after version 42)
+
+The real pictures of 39 to 42 held beside the chosen ones ("Warm miniature", riverfold-art/miniature-street.png). In the chosen picture nothing is empty: every house stands between trees and gardens, and no large surface has one pale colour.
+
+| | What | Where seen | State |
+|---|---|---|---|
+| 1 | Lakes have straight, square shores from a few hundred metres on, and farms beside them seem to stand in the water | look-42-whole-line | repaired for 44, -RvNoLakeShores |
+| 2 | Villages and towns end at once in an empty meadow, also at the end of a street | look-42-village, look-41-shops | repaired for 44, -RvNoOutskirts |
+| 3 | A quay is one large pale empty floor | real-40-04 | repaired for 44 |
+| 4 | Dust and dirt too weak, pavements too clean | look-42-worn | in 43 |
+| 5 | Dark blue band at the horizon | look-40-sea-low | in 42 |
+| 6 | Fields without hedges, rows too wide and straight | real-40-03, real-40-07 | in 42 and 43 |
+| 7 | Tracks lie in the land like a ruler: no fence, no shrubs, no poles beside them | real-40-03, real-40-03b | idea, asked |
+| 8 | River banks are bare behind the strip of reeds and stones | real-40-05, real-40-04 | idea, asked |
+| 9 | From 300 m and higher the land is large even green with few trees | real-40-06, look-42-whole-line | idea, asked |
+| 10 | Ribs in steep slopes at an angle to the grid | look-39 | maps thread |
+
+**The lakes** (`BuildWater`, `PullForward(true)` of M_River). Narrow water moves a little towards the camera in the material, 0.6% of the distance, so that coarse land never covers it. The water of a lake is made of whole squares of 32 m that go on below its banks, so the same step lifted their edges above a shore that is only one or two metres high. Lakes now have black points and stay where they are; rivers, canals and floods have white ones and move as before. The materials must be made again, together with the code. To look at: a lake from 300 m, 1 km and 5 km, with and without the switch, and a river that flows into it.
+
+**The edge of towns** (`AddGreens`, `Green::Grove`). Squares of 32 m up to 160 m from a building get a grove, an orchard, a vegetable garden, a paddock, a pond or wild flowers, fewer with each step away from the last house, and never on painted fields, in woods, on sand, rock or marsh. They follow the rules of the lawns in towns: nothing where something is built, and made again when a road or a building comes. Counted in the full world of 2020: 36,000 parts and 738,000 pieces around a village become 37,000 and 778,000; from 3 km the largest city takes 3% more triangles. Not measured.

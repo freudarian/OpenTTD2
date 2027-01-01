@@ -669,6 +669,12 @@ std::vector<Placement> Greener::Run()
 			if (this->art.year < 1970) this->Put(piece::MILK_CANS, .9, side * 1.5, .55, side * .5);
 			break;
 		}
+		case Green::Grove: { // A few trees that nobody planted in a row, with shrubs below them.
+			const int count = 3 + static_cast<int>(R / 3);
+			for (int i = 0; i < count; i++) { const double a = this->r.In(0, 2 * Pi), q = R * std::sqrt(this->r.In(0, .8)); this->Shade(q * std::cos(a), q * std::sin(a), this->r.In(.9, 1.5)); }
+			this->Wild(3 + count / 2);
+			break;
+		}
 		case Green::Goals: { // Two goals and a worn lawn between them.
 			const double q = std::min(9.5, R - 2.4);
 			for (double k : {-1.0, 1.0}) this->Put(piece::GOAL, 0, k * q, 2.2, k * Pi / 2, .8, WHITE, .6);
@@ -708,9 +714,10 @@ Green GreenOf(const GreenArt &art)
 		{Green::Tree, GREEN_LEAST, art.radius < 5 ? 3. : 0, art.radius < 5 ? 3. : 0}, {Green::Flowers, 3.4, 3, 1.5}, {Green::Rest, 4, 2.5, 1.5}, {Green::Orchard, 6, .3, 3},
 		{Green::Play, 6.8, late ? 3. : 1, late ? 2.5 : 1}, {Green::Allotment, 6.5, .5, old ? 4. : 2.5}, {Green::Washing, 5, old ? .6 : .2, old ? 2. : .8},
 		{Green::Paddock, 6, 0, old ? 1.8 : .5}, {Green::Pond, 7.5, 1.5, 1}, {Green::Goals, 9.5, late ? 1.5 : 0, late ? 1.5 : 0}, {Green::Music, 9.5, 1.6, .5}, {Green::Meadow, 4, 1.5, 2},
-		{Green::Plaza, 4.4, 16, 0}, {Green::Pump, 4.2, 0, .5},
+		{Green::Plaza, 4.4, 16, 0}, {Green::Pump, 4.2, 0, .5}, {Green::Grove, 5, 0, 0},
 	};
 	const auto want = [&](const Wish &w) {
+		if (art.edge) switch (w.what) { case Green::Grove: return 8.; case Green::Tree: return art.radius < 5 ? 5. : 0.; case Green::Orchard: return 4.; case Green::Allotment: return old ? 2.5 : 1.5; case Green::Paddock: return old ? 2.5 : 1.; case Green::Pond: return .8; case Green::Meadow: return 1.5; default: return 0.; }
 		if (w.what == Green::Plaza) return art.folk == Folk::Office ? w.city : 0.;
 		if (art.folk == Folk::Office) return w.city < 1.6 || w.what == Green::Play ? 0. : w.city;
 		if (w.what == Green::Pump) return art.folk == Folk::Country ? w.village : 0.;
