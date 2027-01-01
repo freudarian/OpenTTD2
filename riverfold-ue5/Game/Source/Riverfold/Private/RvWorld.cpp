@@ -529,8 +529,8 @@ static void TakeRoads(const World& W, const FRvMoment* Before, FRvMoment& M)
 		Vec3 P;
 		if (!Road->Point(C, 0, P) || FVector2D::DistSquared(View, FVector2D(P.x, P.y)) > FMath::Square(1700.0)) continue;
 		FRvRoadView V;
-		if (!Hold(C, art::CAR_HOLDS, V)) continue;
-		V.Id = Id; V.bCar = true; V.Look = C.look; V.Speed = float(C.speed); V.Travelled = C.travelled;
+		if (!Hold(C, C.Cart() ? std::span<const double>(art::CART_HOLDS) : std::span<const double>(art::CAR_HOLDS), V)) continue;
+		V.Id = Id; V.bCar = true; V.bCart = C.Cart(); V.Look = C.look; V.Speed = float(C.speed); V.Travelled = C.travelled;
 		M.Wheels.Add(MoveTemp(V));
 	}
 

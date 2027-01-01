@@ -41,6 +41,7 @@ struct FRvRoadView
 	uint32 Id = 0;
 	uint16 Model = 0;
 	uint8 Company = 0, Cargo = 0, Look = 0;
+	bool bCart = false;                        ///< With bCar: a horse and a cart.
 	bool bCar = false, bTurned = false, bDoors = false, bBroken = false;
 	float Fill = 0, Speed = 0;
 	double Travelled = 0;

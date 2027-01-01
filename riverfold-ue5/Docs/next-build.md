@@ -306,7 +306,7 @@ On top of e71fee584, not built in Unreal. No change of saves or rules. **19 new 
 | --- | --- | --- |
 | Telegraph poles, fences, shrubs and tall grass beside tracks outside towns | [near.md](near.md), "Sides of tracks" | a track through open land, from 30 m: wires hang from pole to pole, nothing stands on a crossing, before a signal or at a platform. Off with -RvNoTrackSides. To measure: a low flight along a track with and without it |
 | Depots, garages, hangars and terminals belong to their region in the cold, desert and rainforest worlds | [look.md](look.md), "Depots, hangars and terminals of a region" | a depot and a large airport in each of the three, built after 1985. Off with -RvNoRegions |
-| Horses, donkeys and oxen with carts in the streets of towns until 1940 | [near.md](near.md), "Horses and carts" | waits for the rule `rv::Car::Cart()` |
+| Horses, donkeys and oxen with carts in the streets of towns until 1940 | [near.md](near.md), "Horses and carts" | a new game of 1930, a town from 50 m: one animal before each cart, feet on the street; after 1940 none. Off with -RvNoCarts |
 
 ## Version 46
 
