@@ -1690,7 +1690,7 @@ static void TestBeams()
 	}
 	Check(sound, "trains and track of a kind come in the same year, and there is a wagon for each cargo");
 
-	struct Way { Rail kind; const char *engine, *wagon; int year; double bend, top, seconds; } ways[] = {{Rail::Electric, "Larkspur", "Swift coach", 2030, 0, 0, 0}, {Rail::Monorail, "Peregrine", "Beam coach", 2030, 0, 0, 0}, {Rail::Maglev, "Meteor", "Glide coach", 2030, 0, 0, 0}};
+	struct Way { Rail kind; const char *engine, *wagon; int year; double bend, top, seconds; } ways[] = {{Rail::Electric, "Larkspur", "Swift coach", 2010, 0, 0, 0}, {Rail::Monorail, "Peregrine", "Beam coach", 2030, 0, 0, 0}, {Rail::Maglev, "Meteor", "Glide coach", 2030, 0, 0, 0}};
 	for (Way &w : ways) {
 		Settings s = Quiet();
 		s[Setting::FirstYear] = w.year;
