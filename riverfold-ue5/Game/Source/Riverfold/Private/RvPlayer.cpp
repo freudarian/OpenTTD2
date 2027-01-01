@@ -999,7 +999,7 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add(Tap(EKeys::K));
 		Steps.Add({0.2, [=] { Key(EKeys::LeftControl, false); }, [=, this] { Check(bChart, TEXT("the new key opens the map")); ShowMap(false); GRvTaste.keys.clear(); }});
 		Steps.Add(Tap(EKeys::F1));
-		Steps.Add({0.3, [] {}, [=, this] { Check(FrontUi() && FrontUi()->window == rvui::Window::Keys, TEXT("F1 opens the window with all keys")); }});
+		Steps.Add({0.3, [] {}, [=, this] { Check(FrontUi() && FrontUi()->window == rvui::Window::Help, TEXT("F1 opens the help")); }});
 		Steps.Add(Tap(EKeys::BackSpace));
 		Steps.Add({0.2, [] {}, [=, this] { Check(!bUi, TEXT("Backspace closes all windows")); }});
 		/* The middle button pulls the land along, and Tab looks straight down. */
@@ -1908,6 +1908,8 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 	}
 	PaperBox(X - 14 * S, Y - 6 * S, W + 28 * S, H + 12 * S, 0, P.MessageTime > 0 && !P.bGoodNews);
 	WriteText(Text, Pale, X, Y, Font, S * 1.1f);
+	/* It was refused: the page about this tool is one click away. */
+	if (float Bx = X + W + 20 * S; P.MessageTime > 0 && !P.bGoodNews && (P.Bench.hand || P.bHand)) Button(const_cast<ARvPlayer&>(P), TEXT("?"), Bx, Y - 2 * S, S, ERvAct::Show, int32(rvui::Window::Help), false, true);
 }
 
 /** The money and the date, at the top. */
