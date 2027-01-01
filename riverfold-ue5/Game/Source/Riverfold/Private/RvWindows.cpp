@@ -87,6 +87,15 @@ void ARvPlayer::WatchWorld()
 		Once.sound = Books->Closed.good ? Sound::Fanfare : Sound::Warning; Once.everywhere = true; Once.loud = 0.7;
 		World->SoundOnce(Once);
 	}
+	/* Achievements. They belong to the player, so they go into the settings at once. */
+	if (std::vector<rvui::MedalNote> Notes; rvui::Earn(Books->Feats, GRvTaste, &Notes))
+	{
+		RvKeepLoud(true);
+		for (const rvui::MedalNote& Each : Notes) Medals.Add(Each);
+		Noted Once;
+		Once.sound = Sound::Applause; Once.everywhere = true; Once.loud = 0.7;
+		World->SoundOnce(Once);
+	}
 	SeenYear = Books->Closed.year ? Books->Closed.year : FMath::Max(SeenYear, 1); // A company without a whole year: its first books come, too.
 	/* A vehicle that needs attention, in a small window. One at a time: the next one waits until this one is read. */
 	if (!Shows(rvui::Window::Advice) && !World->Evening->Now.bMenu) if (const auto Is = World->NextAdvice())
@@ -177,6 +186,7 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 				case 20: ShowShelf(rvui::Window::Finds); break;
 				case 21: RvAgreed(true); break;
 				case 22: bTerms = !bTerms; break;
+				case 23: ShowShelf(rvui::Window::Medals); break;
 				default: break;
 			}
 			break;
@@ -322,11 +332,16 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 		{art::Scene::Desk, art::Icon::News, TEXT("News"), rvui::Deed::News, News},
 		{art::Scene::Town, art::Icon::Companies, TEXT("All companies"), rvui::Deed::League, League},
 		{art::Scene::Land, art::Icon::Info, TEXT("What is here?"), rvui::Deed::Here, Here}};
-	const int32 Count = 3 + UE_ARRAY_COUNT(Tops);
-	float X = Canvas->ClipX / 2 - FMath::Max(MoneyHalf + 22 * S, 204 * S) - (Count * 41 - 3) * S; // Its right end stays beside the money.
+	const float Room = Canvas->ClipX / 2 - FMath::Max(MoneyHalf + 22 * S, 204 * S); // Its right end stays beside the money.
+	const int32 Few = 3 + UE_ARRAY_COUNT(Tops);
+	const bool bAll = Room > ((Few + 2) * 41 + 5) * S; // On a narrow screen the book and the medals are only in the window of the company.
+	const int32 Count = bAll ? Few + 2 : Few;
+	float X = Room - (Count * 41 - 3) * S;
 	Ledge(X, 14 * S, (Count * 41 - 3) * S, S, 0.62f);
 	TopButton(P, int32(art::Scene::Land), int32(art::Icon::Map), RvWithKey(TEXT("Map"), rvui::Deed::Map), X, 14 * S, S, ERvAct::Sheet, 1001, P.bChart, true);
 	for (const FTop& T : Tops) TopButton(P, int32(T.Land), int32(T.Sign), RvWithKey(T.Name, T.Deed), X, 14 * S, S, ERvAct::Show, int32(T.Which), T.Which == Here ? P.bUiAsked && P.UiAskedSlot < 0 : P.Shows(T.Which), true);
+	if (bAll) TopButton(P, int32(art::Scene::Desk), int32(art::Icon::Story), TEXT("History book: what your company did, year after year"), X, 14 * S, S, ERvAct::Show, int32(rvui::Window::History), P.Shows(rvui::Window::History), true);
+	if (bAll) TopButton(P, int32(art::Scene::Desk), int32(art::Icon::Medal), TEXT("Achievements: the medals that you have earned"), X, 14 * S, S, ERvAct::Show, int32(rvui::Window::Medals), P.Shows(rvui::Window::Medals), true);
 	TopButton(P, int32(art::Scene::Desk), int32(art::Icon::Game), TEXT("Game: sound, music, settings and saved games"), X, 14 * S, S, ERvAct::Sheet, RvGame, P.Sheet == RvGame, true);
 	TopButton(P, int32(art::Scene::Desk), int32(art::Icon::Help), RvWithKey(TEXT("Help: short pages about everything"), rvui::Deed::Help), X, 14 * S, S, ERvAct::Show, int32(rvui::Window::Help), P.Shows(rvui::Window::Help), true);
 }

@@ -321,6 +321,8 @@ public:
 	void KeepNews(rvui::Ask* Ask, bool bOpens);
 	void WatchWorld();                 ///< Opens the windows that come by themselves: a page of the story, and the result at the end.
 	uint64 SeenTick = 0;               ///< A lower number: another game was loaded.
+	TArray<rvui::MedalNote> Medals;    ///< Earned, and still to show: one after the other.
+	double MedalUntil = 0;             ///< So long the first of them is seen.
 	int32 SeenYear = -1;               ///< The last year of which the books were shown.
 	int64 SeenStory = -1, SeenEnd = -1; ///< The page and the news that opened them last. -1: nothing was looked at yet.
 	/* The map window, key M. See RvMap.cpp. */
@@ -494,6 +496,7 @@ public:
 private:
 	void DrawMark(const ARvPlayer& P, const rvui::Mark& M, float S, bool bLies = false);
 	void DrawFloats(const ARvPlayer& P, float S);
+	void DrawMedal(ARvPlayer& P, float S);                ///< An achievement that was just earned.
 	void DrawFirst(ARvPlayer& P, float S);                ///< The strip with the sentence,
 	void DrawFirstLight(const ARvPlayer& P, float S);     ///< and a soft light around the button or the place that it is about.
 	void DrawTip(const ARvPlayer& P, const rvui::Preview& Seen, float S);

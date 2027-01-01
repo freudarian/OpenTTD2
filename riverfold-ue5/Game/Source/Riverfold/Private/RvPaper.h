@@ -5,6 +5,9 @@
 #include "rvui/paint.h"
 #include <optional>
 
+struct FPostProcessSettings;
+void RvFade(FPostProcessSettings& S, int32 How); ///< RvPress.cpp: a photo as it was made in its time.
+
 /** The colours, made from the palette of Art at the start of a frame, when light or dark was chosen. A file gives them its own short names: static const FLinearColor& Dim = GRvInks.Soft; */
 struct FRvInks
 {

@@ -102,6 +102,7 @@ Answer Economy::Run(uint8_t, const StartCompany &c, Outside &)
 	this->NewBook(made, this->MoneyDate().year);
 	made.loan = std::min(MulDiv(this->settings[Setting::StartLoan] * 100000ll, this->costs_index, 1000000) / tune::LOAN_STEP * tune::LOAN_STEP, this->MostLoan());
 	made.Post(Row::Loan, made.loan);
+	this->history.erase(made.id); // That of a closed company with this number.
 	this->Tell(NewsKind::CompanyNew, 1, 0, {Party::Type::Head, uint32_t(id)}, 0, 0, made.manager + " starts a company.", made.manager, id);
 	this->companies.emplace(uint8_t(id), std::move(made));
 	return {true, "", 0, uint32_t(id)};
@@ -130,6 +131,7 @@ Answer Economy::Run(uint8_t company, const Repay &c, Outside &)
 	amount = std::min(amount, most);
 	me.loan -= amount;
 	me.Post(Row::Loan, -amount);
+	if (me.loan == 0 && me.years.size() > 1) this->Reach(company, int32_t(Feat::NoLoan), 1, " has paid back all that it borrowed.");
 	return {true, "", 0, 0};
 }
 
@@ -205,6 +207,7 @@ Answer Economy::Run(uint8_t company, const PlaceHead &c, Outside &outside)
 	me.head.x = c.x; me.head.y = c.y; me.head.z = plan.z;
 	me.head.turn = (c.turn % 360000) / 180000.0 * PI;
 	outside.SiteChanged({Party::Type::Head, company});
+	this->Reach(company, int32_t(Feat::Headquarters), 1, " builds its headquarters.", int32_t(Feat::LargestHead), {}, c.x, c.y);
 	return {true, "", plan.cost, 0};
 }
 
@@ -359,7 +362,7 @@ void Economy::Begin(int32_t year)
 	this->finished = false;
 	this->recession = 0; this->quiet_months = 0;
 	this->costs_index = this->pay_index = 1000000;
-	this->news.clear(); this->subsidies.clear(); this->flows.clear();
+	this->news.clear(); this->history.clear(); this->subsidies.clear(); this->flows.clear();
 	for (auto &[id, c] : this->companies) {
 		c.cash = c.loan = 0;
 		c.debt_months = 0; c.for_sale = false;
@@ -393,8 +396,20 @@ void Economy::MonthOfCompanies(Outside &outside)
 	const int64_t interest = this->settings[Setting::Interest];
 	const bool quarter = this->MoneyDate().month % 3 == 0;
 	std::vector<uint8_t> closing;
+	/* Only the highest step that it has passed: a company that is bought can bring many vehicles at once. */
+	auto climb = [&](uint8_t company, Feat ladder, int64_t now, std::initializer_list<int64_t> steps, const auto &text) {
+		int32_t at = -1;
+		int64_t passed = 0;
+		for (int64_t step : steps) if (now > step) { at++; passed = step; }
+		if (at >= 0) this->Reach(company, int32_t(ladder) + at, 1, text(std::to_string(passed)), int32_t(ladder) + 9);
+	};
+	uint8_t best = 0;
+	int32_t most = 0;
 	for (auto &[id, c] : this->companies) {
 		Facts facts = outside.FactsOf(id);
+		climb(id, Feat::Vehicles, facts.vehicles, {10, 25, 50, 100, 250, 500, 1000, 2500}, [](const std::string &n) { return " has more than " + n + " vehicles."; });
+		climb(id, Feat::Carried, c.delivered_ever, {1000, 10000, 100000, 1000000, 10000000, 100000000}, [](const std::string &n) { return " has carried more than " + n + " travellers and goods."; });
+		climb(id, Feat::Track, facts.track / 1000, {10, 25, 50, 100, 250, 500, 1000}, [](const std::string &n) { return " has more than " + n + " km of track."; });
 		if (!rich) {
 			c.Post(Row::Interest, -MulDiv(c.loan, interest, 120000));
 			if (c.cash < 0) c.Post(Row::Interest, MulDiv(c.cash, interest + tune::DEBT_EXTRA, 120000));
@@ -413,6 +428,8 @@ void Economy::MonthOfCompanies(Outside &outside)
 			while (size < 4 && rating >= tune::HEAD_RATING[size]) size++;
 			while (size > 0 && rating < tune::HEAD_RATING[size - 1] - 80) size--;
 			if (size != c.head.size) { c.head.size = size; if (c.head.built) outside.SiteChanged({Party::Type::Head, id}); }
+			if (c.head.built && size == 4) this->Reach(id, int32_t(Feat::LargestHead), 1, " moves into the largest headquarters there is.", 0, {}, c.head.x, c.head.y);
+			if (rating > most) { most = rating; best = id; } else if (rating == most) best = 0;
 		}
 
 		if (c.cash >= 0 || rich) { c.debt_months = 0; c.for_sale = false; continue; }
@@ -428,6 +445,7 @@ void Economy::MonthOfCompanies(Outside &outside)
 		else if (c.debt_months == tune::SALE_DEBT) { c.for_sale = true; this->Tell(NewsKind::CompanyForSale, 2, 0, me, 0, 0, c.name + " is for sale. If nobody buys it within three months, it closes.", c.name, id); }
 		else if (c.debt_months >= tune::CLOSE_DEBT) closing.push_back(id);
 	}
+	if (best && this->companies.size() > 1) this->Reach(best, int32_t(Feat::First), 1, " is at the top of the league.");
 	for (uint8_t id : closing) this->EndCompany(id, outside);
 }
 
@@ -444,6 +462,7 @@ void Economy::NewYear(Outside &)
 		if (profit < 0 && most >= 0) why = std::string(" The largest cost: ") + rv::NameOf(Row(most)) + ", " + Dollars(-rows[size_t(most)]) + ".";
 		if (rows[size_t(Row::Interest)] < 0 && c.cash > c.loan / 2) why += " Pay back a part of your loan with money that you do not need now: that saves interest.";
 		this->Tell(NewsKind::YearEnds, 1, id, {Party::Type::Head, id}, 0, 0, std::to_string(year) + " ends with a " + (profit >= 0 ? "profit of " + Dollars(profit) : "loss of " + Dollars(-profit)) + "." + why, std::to_string(year), id);
+		if (profit > 0 && std::none_of(c.years.begin(), c.years.end() - 1, [](const Year &y) { return y.Profit() > 0; })) this->Reach(id, int32_t(Feat::Profit), 1, " closes its first year with a profit: " + Dollars(profit) + ".");
 		this->NewBook(c, year + 1);
 	}
 }

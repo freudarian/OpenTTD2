@@ -85,6 +85,7 @@ struct FRvEyes
 		double Since = 1e9, Owed = 0;
 		FVector Eye = FVector::ZeroVector;
 		bool bPicture = false;
+		int32 Faded = 0;                     ///< As a photo of an older time: see RvFade.
 	};
 	FView Views[RV_PANES];
 
@@ -428,6 +429,7 @@ void ARvPlayer::ShowViews(const rv::World* W, double Part, float Delta)
 	C->MaxViewDistanceOverride = 600000;
 	C->bCameraCutThisFrame = !V.bPicture || FVector::Dist(Eye, V.Eye) > 300;
 	C->SetWorldLocationAndRotation(Eye * 100, (At(New.at) - Eye).Rotation());
+	RvFade(C->PostProcessSettings, V.Faded);
 	C->CaptureSceneDeferred(); // Together with the large picture of this frame.
 	V.Eye = Eye;
 	V.bPicture = true;
@@ -451,10 +453,12 @@ void ARvHud::DrawView(ARvPlayer& P, int32 Slot, const rvui::Part& Part, const FB
 	if (V.Subject.kind != Part.subject.kind || V.Subject.id != Part.subject.id || FMath::Abs(V.Subject.p.x - Part.subject.p.x) > 1 || FMath::Abs(V.Subject.p.y - Part.subject.p.y) > 1 || GFrameCounter - V.Seen > 300) { V.Chase.Jump(); V.bPicture = false; V.Since = 1e9; }
 	V.Subject = Part.subject;
 	V.Way = Part.way;
+	V.Faded = Part.faded;
 	if (!bCovered) V.Seen = GFrameCounter;
 	const FVector2D Size = Box.GetSize();
 	if (V.bPicture && P.Films.IsValidIndex(Slot) && P.Films[Slot]) DrawTexture(P.Films[Slot], Box.Min.X, Box.Min.Y, Size.X, Size.Y, Uv.Min.X, Uv.Min.Y, Uv.GetSize().X, Uv.GetSize().Y, FLinearColor::White, BLEND_Opaque);
 	else DrawRect(FLinearColor(0.012f, 0.03f, 0.028f), Box.Min.X, Box.Min.Y, Size.X, Size.Y);
+	if (Part.faded > 1 && Look) for (double Line = 0; Line < Size.Y; Line += 3 * Look->Unit) DrawRect(FLinearColor(0.74f, 0.62f, 0.42f, 0.2f), Box.Min.X, Box.Min.Y + Line, Size.X, FMath::Max(1.0, Look->Unit)); // As an engraving in an old book.
 }
 
 /* ---------------------------------------------------------------- Pictures */

@@ -12,6 +12,8 @@ Sheet MakeGraphs(const rv::World &world, const Ask &ask);    ///< Ask::tab: Grap
 Sheet MakeLeague(const rv::World &world, const Ask &ask);
 Sheet MakeFinal(const rv::World &world, const Ask &ask);     ///< After the last year (NewsKind::Final), or when the last company of a player is bankrupt (NewsKind::GameOver).
 
+Sheet MakeHistory(const rv::World &world, const Ask &ask);   ///< The book that a company writes by itself. Also of a company that is gone.
+
 enum class CompanyTab : int32_t { Overview, Rating, Colours, COUNT };
 enum class GraphTab : int32_t { Income, Profit, Carried, Rating, Worth, Prices, COUNT }; ///< Prices: what cargo earns after a trip that takes longer and longer.
 

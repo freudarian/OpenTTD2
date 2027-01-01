@@ -319,6 +319,10 @@ static void Opens(const char *name, bool has_years = false)
 	bool dated = true;
 	for (auto &[id, s] : v->Stops()->Plan()->slabs) dated &= s.rig || (has_years ? s.year > 1900 && s.year <= v->Money()->Today().year : s.year == v->Money()->Today().year);
 	Check(dated, "and its platforms have a year");
+	size_t pages = 0, news = 0;
+	for (auto &[id, h] : v->Money()->history) pages += h.size();
+	for (const News &n : v->Money()->news) news += ForBook(n);
+	Check(pages == news, "the history of its companies begins with the last news", double(pages));
 	for (int i = 0; i < 3000; i++) v->Step();
 	auto copy = Unpack(Pack(*v->Freeze(), {}, 1, Threads), Threads, why, {}, v->Map());
 	Check(copy && copy->Digest() == v->Digest(), "goes on, and can be saved again " + why, double(v->Roads()->vehicles.size()));

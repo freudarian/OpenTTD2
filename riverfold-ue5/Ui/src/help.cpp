@@ -308,6 +308,7 @@ void Write(Writing &p, Topic topic)
 				if (!p.Of(Setting::Unlimited)) p.Note("Warning", "Months in debt until it is sold", Number(tune::SALE_DEBT, Measure::Count));
 			}
 			p.Opens(Window::Company, "Headquarters", "My company", "Loan, colours and headquarters"); p.Opens(Window::Books, "Report", "Income and costs", "By year"); p.Opens(Window::Subsidies, "Subsidy", "Subsidies", "Connections that pay extra");
+			p.Opens(Window::History, "Story", "History book", "The years of your company"); p.Opens(Window::Medals, "Medal", "Achievements", "Medals that you keep on this computer");
 			p.more = {Topic::Cargo, Stations, Service};
 			break;
 		case Camera:
@@ -388,7 +389,7 @@ Topic TopicOf(const Ask &a)
 		case Window::Station: case Stations: case PlaceStation: return Topic::Stations;
 		case Waypoint: return Topic::Orders;
 		case Play: case Players: case Chat: case HouseRules: return Topic::Together;
-		case Company: case Books: case Subsidies: case League: return Topic::Money;
+		case Company: case Books: case Subsidies: case League: case History: case Medals: return Topic::Money;
 		case Graphs: return a.tab == int32_t(GraphTab::Prices) ? Topic::Cargo : Topic::Money;
 		case Saves: return Topic::Time;
 		case Keys: return Topic::Keys;

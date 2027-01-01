@@ -24,7 +24,8 @@ namespace rv::art {
 	/* The bars to build with */ X(Aqueduct) X(TramStop) X(DepotRoad) X(DepotTram) X(Hangar) X(Rotate) X(Mirror) X(Straight) X(Curve) X(KeepSlope) X(Join) X(Spacing) X(Ruler) X(WaypointRoad) X(WaypointAir) X(ConvertRoad) \
 	/* Beautiful land, full shops and great works of towns */ X(Scenic) X(Shops) X(Park) X(MarketHall) X(Theatre) X(Stadium) \
 	/* A narrow road in the desert */ X(Lane) \
-	/* The seat of the driver */ X(Drive)
+	/* The seat of the driver */ X(Drive) \
+	/* Achievements */ X(Medal)
 
 enum class Icon : uint16_t {
 #define RV_ART_ICON(name) name,

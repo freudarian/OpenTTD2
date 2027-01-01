@@ -401,7 +401,7 @@ void Planes::Arrive(Plane &s, Scene &scene)
 	Caller &c = s.caller;
 	c.vehicle = s.id; c.company = s.company; c.fleet = Fleet::Aircraft; c.line = s.list;
 	c.stop = this->StopOf(rv::ItemOf(this->lists, s.list), s.order);
-	c.kmh = std::min(s.kmh, 1200);
+	c.kmh = std::min(s.kmh, 1200); c.ware = this->FirstWare() + s.model;
 	c.age = (scene.economy.clock.day - s.built) / 365;
 	c.load = o->load; c.unload = o->unload; c.refit = o->refit; c.any = o->any ? this->MayBring(s, s.order, scene) : 0;
 	const int32_t length = s.Model().length;

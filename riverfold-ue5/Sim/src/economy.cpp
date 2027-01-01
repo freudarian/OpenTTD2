@@ -182,7 +182,33 @@ static std::string Listed(const std::vector<Cargo> &kinds, const char *last)
 void Economy::Tell(NewsKind kind, int weight, uint8_t company, Party about, int32_t x, int32_t y, std::string text, std::string who, uint8_t actor, int32_t number)
 {
 	this->news.push_back({this->next_news++, this->clock.calendar, kind, uint8_t(weight), company, about, x, y, std::move(text), std::move(who), actor, number});
+	this->Remember(this->news.back());
 	if (this->news.size() > 400) this->news.pop_front();
+}
+
+bool ForBook(const News &n)
+{
+	switch (n.kind) {
+		case NewsKind::FirstArrival: case NewsKind::IndustryPlanned: case NewsKind::SubsidyWon: case NewsKind::ScenicLine: case NewsKind::GreatOpens: case NewsKind::TownNew: case NewsKind::TownBribe: case NewsKind::RightsGiven:
+		case NewsKind::CompanyBought: case NewsKind::CompanyForSale: case NewsKind::CompanyClosed: case NewsKind::Accident: case NewsKind::GoalDone: case NewsKind::StoryWon: case NewsKind::StoryLost: case NewsKind::Milestone: return n.actor != 0;
+		case NewsKind::VehicleOffer: return n.actor && !n.company; // Only when the company has said yes.
+		default: return false;
+	}
+}
+
+void Economy::Remember(const News &n)
+{
+	if (!ForBook(n)) return;
+	std::deque<News> &book = this->history[n.actor];
+	book.push_back(n);
+	if (book.size() > HISTORY) book.erase(book.begin() + HISTORY_BEGIN);
+}
+
+void Economy::Reach(uint8_t company, int32_t feat, int weight, const std::string &text, int32_t last, Party about, int32_t x, int32_t y)
+{
+	if (auto h = this->history.find(company); h != this->history.end()) for (const News &n : h->second) if (n.kind == NewsKind::Milestone && n.number >= feat && n.number <= std::max(feat, last)) return;
+	const std::string name = rv::ItemOf(this->companies, company).name;
+	this->Tell(NewsKind::Milestone, weight, company, about.type == Party::Type::None ? Party{Party::Type::Head, company} : about, x, y, name + text, name, company, feat);
 }
 
 void Economy::TellServed(const Industry &i, NewsKind kind, const std::string &text)
@@ -791,7 +817,10 @@ Paid Economy::Deliver(const Drop &drop, Packet &packet)
 				c->second.scenic = true;
 				this->Tell(NewsKind::ScenicLine, 1, 0, to, drop.x, drop.y, "Passengers of " + c->second.name + " enjoy the view, and pay " + std::to_string(more / 10) + "% more for the ride.", c->second.name, c->first);
 			}
-			c->second.now.kinds |= 1ull << int(part.kind);
+			if (const uint64_t bit = 1ull << int(part.kind); !(c->second.now.kinds & bit)) {
+				if (std::none_of(c->second.quarters.begin(), c->second.quarters.end(), [&](const Quarter &q) { return q.kinds & bit; })) this->Reach(c->first, int32_t(Feat::Cargo) + int32_t(part.kind), 0, std::string(" delivers its first ") + SpecOf(part.kind).name + ".", 0, to, drop.x, drop.y);
+				c->second.now.kinds |= bit;
+			}
 			c->second.delivered_ever += part.amount;
 		}
 		Flowed &flow = this->flows[{part.kind, part.from, to}];

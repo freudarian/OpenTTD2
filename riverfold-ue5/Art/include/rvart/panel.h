@@ -55,8 +55,11 @@ enum class Skin : uint8_t {
 	Tip,                                                     ///< Small dark note at the mouse.
 	Sign, SignOver, SignDown,                                ///< A green station sign with a gold rim, as in the logo: the main menu. The same by day and in the evening. At least 52 units high.
 	SignMain, SignMainOver,                                  ///< The one that most players want. Pressed it is SignDown.
+	Cover, LeafLeft, LeafRight,                              ///< An open book: leather in `accent`, and its two pages, darker where they meet. Leaves are at least 130 units wide.
+	Coin, Bronze, Silver, Gold,                              ///< Medals, MEDAL units wide and high. Coin: not earned yet.
 	End
 };
+constexpr double MEDAL = 64;       ///< Units.
 struct SkinArt {
 	Skin skin = Skin::Window;
 	double scale = 4.0 / 3;          ///< Pixels for one unit.
