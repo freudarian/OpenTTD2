@@ -40,7 +40,7 @@ struct FindList {
 	std::vector<Find> all;
 };
 inline constexpr uint64_t MOST_LIST = 4u << 20;      ///< Bytes of the list itself.
-inline constexpr uint64_t MOST_PICTURE = 300000;
+inline constexpr uint64_t MOST_FOUND_PICTURE = 300000;
 /** False: this is no list. One that is wrong is left out, with a sentence in `problems`, and so is what only a later game knows. */
 bool ReadFinds(const std::string &text, FindList &out, std::vector<std::string> &problems);
 std::string TextOf(const FindList &list);
