@@ -40,7 +40,7 @@ Sheet GameLoop::Make(const Ask &ask)
 {
 	if (ask.window != Window::Saves) return this->together.Make(ask);
 	Sheet s = this->MakeSaves(ask);
-	if (ask.taste) Dress(ask.taste->style, s);
+	if (ask.taste) Dress(*ask.taste, s);
 	s.stamp = DigestOf(s);
 	return s;
 }

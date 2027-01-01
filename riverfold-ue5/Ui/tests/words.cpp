@@ -3,13 +3,14 @@
 #include "rvui/game.h"
 #include "rvui/help.h"
 #include "rvui/keys.h"
+#include "rvui/style.h"
 #include "rvui/tongue.h"
 #include "rvui/vehicles.h"
 
 namespace rvui {
 
 /** A text of a window, where it stands, and in which window. */
-struct Shown { std::string text, place; int window; };
+struct TextAt { std::string text, place; int window; };
 
 static std::shared_ptr<const Language> English()
 {
@@ -48,10 +49,10 @@ static int Letters(const std::string &s)
 	for (const char c : s) n += (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
 	return n;
 }
-/** All texts of the windows. Part `part` of `parts`, because it takes long. */
-static std::vector<Shown> AllTexts(const World &w, int part, int parts)
+/** All texts of the windows, and each window that has a new one. Part `part` of `parts`, because it takes long. */
+static std::vector<TextAt> AllTexts(const World &w, int part, int parts, std::vector<std::pair<Window, Sheet>> &windows)
 {
-	std::vector<Shown> out;
+	std::vector<TextAt> out;
 	std::set<std::string> seen;
 	Ask ask;
 	ask.count = 60;
@@ -60,7 +61,9 @@ static std::vector<Shown> AllTexts(const World &w, int part, int parts)
 		if (turn++ % parts != part) return;
 		Make(w, a);
 		Sheet s = Make(w, a);
+		const size_t before = out.size();
 		if (!s.gone) Texts(s, [&](std::string &t, const char *place) { if (std::strcmp(place, "width") && seen.insert(t + "\t" + place).second) out.push_back({t, place, int(a.window)}); });
+		if (out.size() > before) windows.emplace_back(a.window, std::move(s));
 	};
 	for (int n = 1; n < 330; n++) for (int tab = 0; tab < 6; tab++) for (uint32_t about : {0u, 1u, 2u}) { Ask a = ask; a.window = Window(n); a.tab = tab; a.about = about; look(a); }
 	for (uint32_t page = 0; page < uint32_t(Topic::COUNT); page++) {
@@ -99,7 +102,7 @@ static std::set<std::string> Same()
  * Nothing in a window stays English. The same translation is read twice: once with a sign in the place of its own words.
  * So every word that is left afterwards was not translated, also in the middle of a sentence.
  */
-static void TestTongue(const std::filesystem::path &file, const std::vector<Shown> &texts, const std::set<std::string> &names)
+static void TestTongue(const std::filesystem::path &file, const std::vector<TextAt> &texts, const std::set<std::string> &names)
 {
 	const std::string key = file.stem().string();
 	std::ifstream in(file, std::ios::binary);
@@ -126,7 +129,7 @@ static void TestTongue(const std::filesystem::path &file, const std::vector<Show
 	std::sort(longest.begin(), longest.end(), [](const std::string &a, const std::string &b) { return a.size() > b.size(); });
 	static const std::regex OWN("[A-Za-z0-9.]+\\.(txt|png|dat|example)|https?://\\S+|\\b(km/h|km|m|t|kW|kN|ha|ms|GB|MB|fps|PNG|MP3|CC0|CC|BY|Ctrl|Shift|Alt|UTC|[A-Z])\\b");
 	std::map<std::string, int> english;
-	for (const Shown &f : texts) {
+	for (const TextAt &f : texts) {
 		std::string said = marked.Say(f.text, f.place.c_str());
 		if (Letters(said) < 2) continue;
 		for (const std::string &n : longest) if (n.size() > 1) for (size_t at = 0; (at = said.find(n, at)) != std::string::npos; at++) if ((!at || !Letters(said.substr(at - 1, 1))) && !Letters(said.substr(at + n.size(), 1))) said.replace(at, n.size(), "~");
@@ -134,26 +137,67 @@ static void TestTongue(const std::filesystem::path &file, const std::vector<Show
 	}
 	Show(english, "." + key);
 	Check(english.empty(), key + ": nothing in a window stays English, of " + std::to_string(texts.size()), double(english.size()));
-	if (const char *to = std::getenv("RV_SEEN")) { std::ofstream out(to + ("." + key), std::ios::app); for (const Shown &f : texts) {
+	/* And money and numbers as they are written there. */
+	const Style style = StyleOf(&real);
+	Finish(real, style);
+	static const std::regex USUAL("\\$ [0-9]|(^|[^0-9.,])[0-9]{1,3},[0-9]{3}([^0-9]|$)|(^|[^0-9.,])[0-9]+\\.[0-9]{1,2}( (km|m|t|ha|ton|tonnen)\\b|%)");
+	std::map<std::string, int> usual;
+	if (style.groups == Style::Groups::Dot) for (const TextAt &f : texts) if (const std::string said = real.Say(f.text, f.place.c_str()); std::regex_search(said, USUAL)) usual.emplace(f.text + "   ->   " + said, f.window);
+	Show(usual, "." + key);
+	Check(usual.empty(), key + ": money and numbers as they are written there", double(usual.size()));
+	if (const char *to = std::getenv("RV_SEEN")) { std::ofstream out(to + ("." + key), std::ios::app); for (const TextAt &f : texts) {
 		std::string one = f.text + "\t" + real.Say(f.text, f.place.c_str());
 		for (size_t at; (at = one.find('\n')) != std::string::npos;) one.replace(at, 1, "\\n"); // One line for each.
 		out << f.window << "\t" << f.place << "\t" << one << "\n";
 	} }
 }
 
+#ifdef PAGES
+/** Longer words still fit: no button, title or column ends with dots where the English one does not. */
+static void TestFit(const std::filesystem::path &file, const std::vector<std::pair<Window, Sheet>> &windows)
+{
+	std::ifstream in(file, std::ios::binary);
+	Language l;
+	std::vector<Language::Problem> wrong;
+	l.Read(std::string((std::istreambuf_iterator<char>(in)), {}), wrong);
+	Finish(l, StyleOf(&l));
+	static Atlas atlas;
+	std::unordered_map<std::string, std::string> known;
+	std::map<std::string, int> cuts;
+	for (const auto &[window, sheet] : windows) {
+		std::map<std::string, std::string> said;
+		PageLook look;
+		look.wide = WideOf(window); look.tall = 900;
+		auto dots = [&] { std::vector<std::string> out; for (const Element &i : Lay(sheet, look, atlas).items) if (i.kind == Element::Kind::Text && i.text.size() > 3 && i.text.ends_with("...")) out.push_back(i.text.substr(0, i.text.size() - 3)); return out; };
+		const std::vector<std::string> usual = dots();
+		look.say = [&](const std::string &s) { auto is = known.find(s); if (is == known.end()) is = known.emplace(s, l.Say(s)).first; said.emplace(is->second, s); return is->second; };
+		for (const std::string &cut : dots()) {
+			const auto is = std::find_if(said.begin(), said.end(), [&](const auto &s) { return s.first.starts_with(cut); });
+			const std::string &english = is == said.end() ? cut : is->second;
+			if (std::none_of(usual.begin(), usual.end(), [&](const std::string &u) { return english.starts_with(u); })) cuts.emplace(english + "   ->   " + (is == said.end() ? "?" : is->first) + "   ->   " + cut + "...", int(window));
+		}
+	}
+	Show(cuts, ".fit." + l.key);
+	Check(cuts.empty(), l.key + ": fits everywhere, in windows: " + std::to_string(windows.size()), double(cuts.size()));
+}
+#else
+static void TestFit(const std::filesystem::path &, const std::vector<std::pair<Window, Sheet>> &) {}
+#endif
+
 static void TestAll(int part, int parts)
 {
 	const auto english = English();
 	auto w = Busy(3);
 	std::set<std::string> names = Names(*w);
-	const std::vector<Shown> texts = AllTexts(*w, part, parts);
+	std::vector<std::pair<Window, Sheet>> windows;
+	const std::vector<TextAt> texts = AllTexts(*w, part, parts, windows);
 	std::map<std::string, int> unknown;
-	for (const Shown &f : texts) if (!names.contains(f.text) && Letters(f.text) > 1 && !english->Knows(f.text)) unknown.emplace(f.text, f.window);
+	for (const TextAt &f : texts) if (!names.contains(f.text) && Letters(f.text) > 1 && !english->Knows(f.text)) unknown.emplace(f.text, f.window);
 	Show(unknown, "");
 	Check(unknown.empty(), "every text can be translated, of " + std::to_string(texts.size()), double(unknown.size()));
 	names.merge(Same());
 	std::error_code e;
-	for (std::filesystem::directory_iterator f(TONGUES, e), end; !e && f != end; f.increment(e)) if (f->path().extension() == ".txt") TestTongue(f->path(), texts, names);
+	for (std::filesystem::directory_iterator f(TONGUES, e), end; !e && f != end; f.increment(e)) if (f->path().extension() == ".txt") { TestTongue(f->path(), texts, names); TestFit(f->path(), windows); }
 }
 
 /** A window in another language, with what its buttons answer later. */

@@ -49,7 +49,7 @@ void ARvPlayer::UpdateTips(float Delta)
 			Tip.what = Names[Tool - RvRaise];
 			if (StrokeCost) Tip.cost = StrokeCost;
 			Tip.facts = rvui::AtBrush(World->Land(), {Point.X, Point.Y}, Radius).Rows();
-			rvui::Dress(GRvTaste.style, Tip);
+			rvui::Dress(GRvTaste, Tip);
 			TipWait = 0;
 		}
 		else if (World->Glance([this](const rv::World& W) {
@@ -76,7 +76,7 @@ void ARvPlayer::UpdateTips(float Delta)
 		if (World->Glance([this](const rv::World& W) {
 			if (W.tick < TillTick) { Till = {}; Floats.Reset(); } // Another game was loaded.
 			TillTick = W.tick;
-			for (rvui::Amount& Each : Till.Ring(W, RvMe())) if (Floats.Num() < 60) { Each.text = rvui::Written(GRvTaste.style, Each.text); Floats.Add({Each, 0}); }
+			for (rvui::Amount& Each : Till.Ring(W, RvMe())) if (Floats.Num() < 60) { Each.text = rvui::Written(GRvTaste, Each.text); Floats.Add({Each, 0}); }
 		}, TillWait > 1)) TillWait = 0;
 	}
 

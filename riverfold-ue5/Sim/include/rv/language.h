@@ -4,6 +4,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include "rv/safe.h"
 
 namespace rv {
 
@@ -12,6 +13,8 @@ class Language {
 public:
 	struct Problem { int line = 0; std::string text; };
 	std::string key, name, maker;          ///< "nl" or "pt-BR", "Nederlands".
+	std::string likes;                     ///< How money and numbers are usually written there, as lines of the settings: "thousands = 1", "sign = €".
+	SafeFunction<std::string(const std::string &)> last; ///< What still happens to a finished translation. Empty: nothing. Set it before others may use the language.
 	std::string base;                      ///< The language whose sentences stand in for those that are missing. FillBases() does it.
 
 	/** Reads a text in UTF-8 and adds it to what is there, so an add-on can bring only its own words. A sentence that is there already gets the newer translation. */

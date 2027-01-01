@@ -1,8 +1,10 @@
 // Riverfold: finished English texts in the units, the money and the dates that the player likes.
 #include "rvui/style.h"
+#include "rvui/likes.h"
 #include "rvui/tools.h"
 #include "rv/safe.h"
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cmath>
 
@@ -45,18 +47,40 @@ constexpr Unit UNITS[] = {
 	{" km/h", " mph", MILE, 1, 2, ""}, {" km", " mi", MILE, 0, 1, ""}, {" m²", " sq ft", FOOT * FOOT, 1, 0, ""}, {" m", " ft", FOOT, 1, 2, ""}, {" kW", " hp", 1.341022, 1, 0, ""}, {" kN", " lbf", 224.8089, 100, 0, ""},
 	{" hectares", " acres", 2.471054, 0, 1, ""}, {" hectare", " acres", 2.471054, 0, 1, ""}, {" ha", " acres", 2.471054, 0, 1, ""}, {" t", " tons", 1.102311, 0, 1, ""}, {" tonnes", " tons", 1.102311, 0, 1, " of"}, {" metres", " feet", FOOT, 1, 0, ""}, {" kilometres", " miles", MILE, 0, 1, ""},
 };
-bool Starts(const std::string &t, size_t at, const char *what) { return t.compare(at, std::char_traits<char>::length(what), what) == 0; }
-const Unit *UnitAt(const std::string &t, size_t at)
+bool Starts(const std::string &t, size_t at, std::string_view what) { return !what.empty() && t.compare(at, what.size(), what) == 0; }
+constexpr const char *MONTHS[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+constexpr const char *BETWEEN[] = {" to ", " by ", " or ", " and ", " x ", "-", ", "};
+
+/** What the units, the months and the words between two numbers are called in the language of the text. */
+struct Terms {
+	std::array<std::string, std::size(UNITS)> units, others;
+	std::array<std::string, 12> months;
+	std::array<std::string, std::size(BETWEEN)> between;
+	Terms() : Terms([](const std::string &s) { return s; }) {}
+	template <class Say> explicit Terms(Say &&say)
+	{
+		/* Asked as "5 km/h", because alone they are no sentence. */
+		auto behind = [&](const char *unit) { const std::string s = say(std::string("5") + unit); return s.starts_with("5 ") ? rv::Cut(s, 1) : std::string(unit); };
+		for (size_t i = 0; i < this->units.size(); i++) { this->units[i] = behind(UNITS[i].text); this->others[i] = behind(UNITS[i].other); }
+		for (size_t i = 0; i < 12; i++) { const std::string s = say("3 " + std::string(MONTHS[i]) + " 1925"); this->months[i] = s.size() > 7 && s.starts_with("3 ") && s.ends_with(" 1925") ? rv::Cut(s, 2, s.size() - 7) : MONTHS[i]; }
+		for (size_t i = 0; i < this->between.size(); i++) { const std::string s = say(std::string("5") + BETWEEN[i] + "6"); this->between[i] = s.size() > 2 && s.starts_with("5") && s.ends_with("6") ? rv::Cut(s, 1, s.size() - 2) : BETWEEN[i]; }
+	}
+};
+const Terms &English() { static const Terms ENGLISH; return ENGLISH; }
+
+/** The place in UNITS, or -1. */
+int UnitAt(const std::string &t, size_t at, const Terms &words)
 {
-	if (at >= t.size() || t[at] != ' ') return nullptr;
-	for (const Unit &u : UNITS) {
-		if (!Starts(t, at, u.text)) continue;
-		const size_t end = at + std::char_traits<char>::length(u.text);
+	if (at >= t.size() || t[at] != ' ') return -1;
+	for (size_t i = 0; i < words.units.size(); i++) {
+		const Unit &u = UNITS[i];
+		if (!Starts(t, at, words.units[i])) continue;
+		const size_t end = at + words.units[i].size();
 		if (end < t.size() && (Letter(t[end]) || Digit(t[end]) || t[end] == '/')) continue;
 		if (*u.not_before && Starts(t, end, u.not_before)) continue;
-		return &u;
+		return int(i);
 	}
-	return nullptr;
+	return -1;
 }
 
 std::string Grouped(const std::string &digits, const Style &s)
@@ -86,54 +110,54 @@ std::string Put(const Figure &f, const Unit &u, const Style &s)
 }
 
 /** "3 Mar 1925" at this place. Gives where it ends, or 0. */
-size_t DateAt(const std::string &t, size_t at, const Style &s, std::string &out)
+size_t DateAt(const std::string &t, size_t at, const Style &s, const Terms &words, std::string &out)
 {
-	static const char *const MONTHS[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
 	size_t i = at;
 	int day = 0;
 	while (i < t.size() && Digit(t[i]) && i < at + 3) day = day * 10 + (t[i++] - '0');
-	if (i > at + 2 || i + 9 > t.size() || t[i] != ' ' || t[i + 4] != ' ' || day < 1 || day > 31) return 0;
+	if (i > at + 2 || i >= t.size() || t[i] != ' ' || day < 1 || day > 31) return 0;
 	int month = 0;
-	for (int m = 0; m < 12; m++) if (Starts(t, i + 1, MONTHS[m])) month = m + 1;
+	size_t end = 0;
+	for (int m = 0; m < 12; m++) if (const size_t behind = i + 1 + words.months[size_t(m)].size(); Starts(t, i + 1, words.months[size_t(m)]) && behind + 5 <= t.size() && t[behind] == ' ') { month = m + 1; end = behind + 5; }
 	if (!month) return 0;
-	const std::string year = rv::Cut(t, i + 5, 4);
+	const std::string year = rv::Cut(t, end - 4, 4);
 	for (char c : year) if (!Digit(c)) return 0;
-	if (i + 9 < t.size() && (Digit(t[i + 9]) || Letter(t[i + 9]))) return 0;
+	if (end < t.size() && (Digit(t[end]) || Letter(t[end]))) return 0;
 	auto two = [](int n) { return (n < 10 ? "0" : "") + std::to_string(n); };
 	switch (s.days) {
-		case Style::Days::MonthDay: out += std::string(MONTHS[month - 1]) + " " + std::to_string(day) + ", " + year; break;
+		case Style::Days::MonthDay: out += words.months[size_t(month) - 1] + " " + std::to_string(day) + ", " + year; break;
 		case Style::Days::Numbers: out += two(day) + "-" + two(month) + "-" + year; break;
 		case Style::Days::YearFirst: out += year + "-" + two(month) + "-" + two(day); break;
-		default: out += rv::Cut(t, at, i + 9 - at);
+		default: out += rv::Cut(t, at, end - at);
 	}
-	return i + 9;
+	return end;
 }
 
 /** "10 to 20 m", "60 by 44 m", "2, 4, 8 or 16 km": all of them have that unit. Gives where it ends, or 0. */
-size_t RowAt(const std::string &t, size_t at, const Style &s, std::string &out)
+size_t RowAt(const std::string &t, size_t at, const Style &s, const Terms &words, std::string &out)
 {
-	static const char *const BETWEEN[] = {" to ", " by ", " or ", " and ", " x ", "-", ", "};
 	Figure all[12];
-	const char *between[12] = {};
+	const std::string *between[12] = {};
 	int n = 0;
 	bool commas = false, ends = false;
 	for (size_t i = at; n < 12;) {
 		all[n] = FigureAt(t, i);
 		if (all[n].plain) return 0;
 		i = all[n++].end;
-		if (const Unit *u = UnitAt(t, i)) {
+		if (const int u = UnitAt(t, i, words); u >= 0) {
 			if (commas && !ends) return 0; // "Platform 3, 12 m": two different things.
 			const bool other = s.units == Style::Units::Imperial;
-			for (int k = 0; k < n; k++) { if (k) out += between[k]; out += other ? Put(all[k], *u, s) : Put(all[k], s, true); }
-			out += other ? u->other : u->text;
-			return i + std::char_traits<char>::length(u->text);
+			for (int k = 0; k < n; k++) { if (k) out += *between[k]; out += other ? Put(all[k], UNITS[u], s) : Put(all[k], s, true); }
+			out += other ? words.others[size_t(u)] : words.units[size_t(u)];
+			return i + words.units[size_t(u)].size();
 		}
-		const char *found = nullptr;
-		for (const char *b : BETWEEN) if (Starts(t, i, b)) found = b;
+		const std::string *found = nullptr;
+		size_t which = 0;
+		for (size_t b = 0; b < words.between.size(); b++) if (Starts(t, i, words.between[b])) { found = &words.between[b]; which = b; }
 		if (!found || n >= 12) return 0;
-		const size_t next = i + std::char_traits<char>::length(found);
+		const size_t next = i + found->size();
 		if (next >= t.size() || !Digit(t[next])) return 0;
-		if (*found == ',') commas = true; else ends = Starts(found, 0, " or ") || Starts(found, 0, " and ");
+		if (which == 6) commas = true; else ends = which == 2 || which == 3;
 		between[n] = found;
 		i = next;
 	}
@@ -142,17 +166,20 @@ size_t RowAt(const std::string &t, size_t at, const Style &s, std::string &out)
 
 const Style USUAL;
 
-void Turn(const Style &s, std::string &text) { if (!text.empty()) text = Written(s, text); }
-void Turn(const Style &s, Act &act) { Turn(s, act.done); }
+/** Not the texts: a translation does those when it is ready. Then only the fields change. */
+struct Job { const Style *style; bool texts = true; };
+
+void Turn(const Job &s, std::string &text) { if (s.texts && !text.empty()) text = Written(*s.style, text); }
+void Turn(const Job &s, Act &act) { Turn(s, act.done); }
 
 /** A field: the player gives the number in the own unit, and the game gets it as always. */
-void Turn(const Style &s, Input &in, rv::SafeFunction<Act(const Given &)> &then)
+void Turn(const Job &s, Input &in, rv::SafeFunction<Act(const Given &)> &then)
 {
 	Turn(s, in.question);
 	for (Option &o : in.options) { Turn(s, o.text); Turn(s, o.why); }
-	if (in.need != Need::Number || in.style == s) return;
-	in.style = s;
-	if (s.units != Style::Units::Imperial) return;
+	if (in.need != Need::Number || in.style == *s.style) return;
+	in.style = *s.style;
+	if (s.style->units != Style::Units::Imperial) return;
 	double much = 1;
 	switch (in.measure) {
 		case Measure::Speed: much = MILE; in.unit = " mph"; break;
@@ -171,15 +198,15 @@ void Turn(const Style &s, Input &in, rv::SafeFunction<Act(const Given &)> &then)
 	};
 }
 
-void Turn(const Style &s, Cell &c) { Turn(s, c.text); Turn(s, c.tip); if (c.act) Turn(s, *c.act); }
-void Turn(const Style &s, Row &r);
-void Turn(const Style &s, Button &b)
+void Turn(const Job &s, Cell &c) { Turn(s, c.text); Turn(s, c.tip); if (c.act) Turn(s, *c.act); }
+void Turn(const Job &s, Row &r);
+void Turn(const Job &s, Button &b)
 {
 	Turn(s, b.text); Turn(s, b.tip); Turn(s, b.why); Turn(s, b.act);
 	Turn(s, b.input, b.then);
-	if (b.then) b.then = [old = std::move(b.then), s](const Given &g) { Act a = old(g); Turn(s, a); return a; };
+	if (s.texts && b.then) b.then = [old = std::move(b.then), style = *s.style](const Given &g) { Act a = old(g); Turn(Job{&style}, a); return a; };
 }
-void Turn(const Style &s, Row &r)
+void Turn(const Job &s, Row &r)
 {
 	for (Cell &c : r.cells) Turn(s, c);
 	for (Button &b : r.buttons) Turn(s, b);
@@ -188,7 +215,7 @@ void Turn(const Style &s, Row &r)
 
 } // namespace
 
-std::string Written(const Style &s, const std::string &t)
+static std::string Written(const Style &s, const std::string &t, const Terms &words)
 {
 	if (s == USUAL) return t;
 	std::string out;
@@ -204,8 +231,8 @@ std::string Written(const Style &s, const std::string &t)
 			continue;
 		}
 		if (!Digit(t[i]) || (i && (Letter(t[i - 1]) || Digit(t[i - 1])))) { out += t[i++]; continue; }
-		if (const size_t end = DateAt(t, i, s, out)) { i = end; continue; }
-		if (const size_t end = RowAt(t, i, s, out)) { i = end; continue; }
+		if (const size_t end = DateAt(t, i, s, words, out)) { i = end; continue; }
+		if (const size_t end = RowAt(t, i, s, words, out)) { i = end; continue; }
 		const Figure f = FigureAt(t, i);
 		if (f.plain) out += rv::Cut(t, i, f.end - i); else out += Put(f, s, f.end < t.size() && t[f.end] == '%');
 		i = f.end;
@@ -213,15 +240,29 @@ std::string Written(const Style &s, const std::string &t)
 	return out;
 }
 
+std::string Written(const Style &s, const std::string &t) { return Written(s, t, English()); }
+
+void Finish(rv::Language &l, const Style &s)
+{
+	l.last = nullptr;
+	if (!(s == USUAL)) l.last = [s, words = std::make_shared<const Terms>([&l](const std::string &t) { return l.Say(t); })](const std::string &t) { return Written(s, t, *words); };
+}
+Style StyleOf(const rv::Language *l)
+{
+	Taste t;
+	if (l) ReadLikes(t, l->likes);
+	return t.style;
+}
+
 std::string TextOf(const Input &in, int64_t number)
 {
 	return Written(in.style, in.unit.empty() ? Number(in.measure == Measure::Percent ? double(number) / 100 : double(number), in.measure).text : Count(number) + in.unit);
 }
 
-void Dress(const Style &s, Button &b) { if (!(s == USUAL)) Turn(s, b); }
-void Dress(const Style &s, Sheet &sheet)
+static void Dress(const Job &s, Button &b) { if (!(*s.style == USUAL)) Turn(s, b); }
+static void Dress(const Job &s, Sheet &sheet)
 {
-	if (s == USUAL) return;
+	if (*s.style == USUAL) return;
 	Turn(s, sheet.title);
 	for (Part &p : sheet.parts) {
 		Turn(s, p.title); Turn(s, p.empty);
@@ -232,15 +273,22 @@ void Dress(const Style &s, Sheet &sheet)
 		for (std::string &a : p.along) Turn(s, a);
 	}
 }
-void Dress(const Style &s, Preview &p)
+static void Dress(const Job &s, Preview &p)
 {
-	p.style = s;
-	if (s == USUAL) return;
+	if (s.texts) p.style = *s.style;
+	if (*s.style == USUAL) return;
 	Turn(s, p.what); Turn(s, p.problem); Turn(s, p.sure);
 	for (Row &r : p.facts) Turn(s, r);
 	for (Mark &m : p.marks) Turn(s, m.text);
 	if (p.ask) Turn(s, *p.ask);
 	if (p.act) Turn(s, *p.act);
 }
+
+void Dress(const Style &s, Sheet &sheet) { Dress(Job{&s}, sheet); }
+void Dress(const Style &s, Preview &preview) { Dress(Job{&s}, preview); }
+void Dress(const Style &s, Button &button) { Dress(Job{&s}, button); }
+void Dress(const Taste &t, Sheet &sheet) { Dress(Job{&t.style, !t.tongue}, sheet); }
+void Dress(const Taste &t, Preview &preview) { Dress(Job{&t.style, !t.tongue}, preview); }
+void Dress(const Taste &t, Button &button) { Dress(Job{&t.style, !t.tongue}, button); }
 
 } // namespace rvui

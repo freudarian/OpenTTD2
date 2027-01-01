@@ -55,6 +55,7 @@ bool Language::Read(const std::string &text, std::vector<Problem> &problems)
 		const std::string word = line.substr(0, cut), rest = cut == std::string::npos ? "" : Trim(rv::Cut(line, cut));
 		if (line.size() > 2000) { wrong("This line is too long."); continue; }
 		if (rest.empty()) { wrong("Something must come after \"" + word + "\"."); continue; }
+		if (word == "likes") { this->likes += rest + "\n"; continue; }
 		if (word == "base") { if (this->base.empty()) this->base = rest; continue; }
 		if (word == "ones") { this->ones[0] = rest.find('0') != std::string::npos; this->ones[1] = rest.find('1') != std::string::npos; continue; }
 		if (word == "language" || word == "name" || word == "maker") { std::string &to = word == "language" ? this->key : word == "name" ? this->name : this->maker; if (to.empty()) to = rest; continue; }
@@ -94,7 +95,7 @@ bool Language::Read(const std::string &text, std::vector<Problem> &problems)
 			std::vector<Way> &ways = word == "in" ? e.places : word == "form" ? e.forms : e.whens;
 			auto old = std::find_if(ways.begin(), ways.end(), [&](const Way &w) { return w.name == title; });
 			if (old != ways.end()) old->to = said; else if (ways.size() < 20) ways.push_back({title, said}); else wrong("At most 20 of these for one sentence.");
-		} else wrong("A line begins with language, name, maker, base, ones, en, to, one, few, in, kind, form or when.");
+		} else wrong("A line begins with language, name, maker, likes, base, ones, en, to, one, few, in, kind, form or when.");
 	}
 	this->Sort();
 	return problems.size() == before;
@@ -222,7 +223,7 @@ static int64_t NumberIn(const std::string &s)
 static std::string Capital(std::string s, bool dutch = false)
 {
 	if (s.empty()) return s;
-	if (dutch && s.starts_with("ij")) return "IJ" + s.substr(2);
+	if (dutch && s.starts_with("ij")) return "IJ" + rv::Cut(s, 2);
 	const auto c = static_cast<unsigned char>(s[0]);
 	if (c >= 'a' && c <= 'z') s[0] = char(c - 'a' + 'A');
 	else if (c == 0xC3 && s.size() > 1) if (const auto d = static_cast<unsigned char>(s[1]); d >= 0xA0 && d <= 0xBE && d != 0xB7) s[1] = char(d - 0x20); // Those of western Europe.
@@ -369,14 +370,14 @@ Language::Said Language::Find(const std::string &english, const char *place, int
 std::string Language::Say(const std::string &english, const char *place) const
 {
 	Search search;
-	if (english.find('\n') == std::string::npos || this->whole.contains(english)) return this->Find(english, place, 0, search).text;
 	std::string out;
+	if (english.find('\n') == std::string::npos || this->whole.contains(english)) { out = this->Find(english, place, 0, search).text; return this->last ? this->last(out) : out; }
 	for (size_t at = 0; at <= english.size();) {
 		const size_t end = std::min(english.find('\n', at), english.size());
 		out += (at ? "\n" : "") + this->Find(rv::Cut(english, at, end - at), place, 0, search).text;
 		at = end + 1;
 	}
-	return out;
+	return this->last ? this->last(out) : out;
 }
 
 bool Language::Knows(const std::string &english) const

@@ -1,6 +1,6 @@
 # Languages
 
-The game will speak English, Dutch, German, French, Spanish, Italian and Portuguese (of Portugal and of Brazil). Nothing is translated yet. This is how it works, and what every builder does so that no code has to change later.
+The game speaks English and Dutch (`Game/Content/Languages/nl.txt`). German, French, Spanish, Italian and Portuguese (of Portugal and of Brazil) come later. This is how it works, and what every builder does so that no code has to change later.
 
 ## The idea
 
@@ -14,9 +14,9 @@ All code says everything in English. The last step before drawing looks the fini
 2. **One and more.** Write both words in full: `n == 1 ? " train" : " trains"`, or `Many(n, "train", "trains")`. Never `"train" + (n == 1 ? "" : "s")`.
 3. **The same word with two meanings** ("Open" on a button and "Open" as a state) is no problem on a button, title or column, because a translation can differ there. Elsewhere choose another English word.
 4. **Room.** German and French are often a third longer, and short words even half. Never give a text a fixed width: let it wrap, or let the column grow. Put a picture beside a button instead of a longer word. Try it with `Pretend(sheet)`: accents everywhere, a third longer, and `[ ]` at both ends, so that a text that is cut off or put together is seen at once.
-5. **After a new text:** `python3 Scripts/words.py > Languages/english.txt`. The test `ui_words` goes through the windows and names each text that no translation could reach. When it is made of parts (`3 trains`, `Coal: 12`), add a line to `Languages/joints.txt` and run the script again.
+5. **After a new text:** `python3 Scripts/words.py > Languages/english.txt`. The tests `ui_words_1` to `ui_words_4` go through the windows, a quarter each. They name each text that no translation could reach, and for every file in `Game/Content/Languages` each text that still holds an English word, that shows money or numbers in the English way, or that ends with dots because it is too long for its place. So a new sentence needs its Dutch in the same change. When it is made of parts (`3 trains`, `Coal: 12`), add a line to `Languages/joints.txt` and run the script again.
 
-Names of towns, companies and people, and what a player types, are never in these files.
+Names of towns, companies and people, and what a player types, are never in these files. `Languages/same.txt`, by hand, holds what is the same in every language, such as names of models and makers: a translation need not have it.
 
 ## For the picture
 
@@ -24,13 +24,15 @@ Names of towns, companies and people, and what a player types, are never in thes
 std::vector<rv::Language> all;             // One for each file in the folder Languages, and for those of add-ons.
 rv::FillBases(all);                        // Once: Brazil takes from Portugal what it misses, and the other way round.
 int which = rv::Suits(all, SystemLanguage); // The first time. -1: English. After that the choice of the player.
+rvui::Finish(language, taste.style);       // Money, numbers, units and dates as the player likes them. Again when the style changes, on a new copy.
+taste.tongue = language;                   // Then the windows leave their texts as they are, and the translation writes the numbers.
 
 Sheet sheet = game.Make(ask);
 rvui::Translate(language, sheet);          // The last thing. Also translates what its buttons answer later.
 language->Say(text)                        // For every other text: messages, news, names in the world.
 ```
 
-- `Style` (likes.md) is done already in what comes from `Make`, and always before the translation. Each language suggests a style: a comma or a point in numbers, the order of a date.
+- `Style` (likes.md) comes after the translation: `$ 1,250` is found in the list, and `Finish` makes `€ 1.250` of it, with the words for units and months of that language. Without a language `Make` does it. Each language suggests a style with its lines `likes`. The player gets it with the language, unless something else was chosen before.
 - Translate a window when it is made, not in each frame.
 - The font Nunito has all letters of these languages (checked in both files). In French a space stands before `:` `;` `!` and `?`: use the fixed space U+00A0, because the narrow one U+202F is not in the font.
 - Pictures and icons never hold words.
@@ -43,6 +45,8 @@ language->Say(text)                        // For every other text: messages, ne
 language pt-BR              the language, with a region when it matters
 name Português (Brasil)
 base pt-PT                  what is missing here comes from there. Without this line another "pt" is found by itself
+likes thousands = 1         how numbers and money are written there: 0 a comma between the thousands, 1 a point, 2 a space
+likes sign = €              also: days, sign-behind, units, as in likes.md
 ones 0 1                    numbers that count as one thing. Without this line only 1
 
 en There are {1} trains in this depot.
@@ -69,4 +73,7 @@ to der Preis {1.of}         asks for the form. A word without it comes as it is
 - Gaps may change their order. What stands in a gap is translated by itself.
 - `few` is for languages with another word after 2, 3 and 4.
 - A sentence can also be translated for one word: `en Coal is full.` goes before `en {1} is full.`, because the sentence with the most letters of its own is used.
+- Of several that fit, the one that leaves the least English wins. A text is said line by line, and when it is not in the list as a whole, sentence by sentence. A full stop at the end may be missing.
+- Do not make a sentence of two halves to save a line: a whole sentence always sounds better.
+- At this moment the game does not tell where a text stands, so `in button`, `in title` and `in column` only work for who calls `Say` with a place. Choose a word that fits everywhere.
 - A small word gets a capital at the beginning by itself.

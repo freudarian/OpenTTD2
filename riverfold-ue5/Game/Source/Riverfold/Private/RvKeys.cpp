@@ -136,7 +136,8 @@ void RvKeepLikes(bool bWrite)
 	}
 	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Keys"), Text, GGameUserSettingsIni)) rvui::ReadKeys(GRvTaste, RvUnpacked(Text));
 	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Likes"), Text, GGameUserSettingsIni)) rvui::ReadLikes(GRvTaste, RvUnpacked(Text));
-	else if (!GConfig->GetString(TEXT("Riverfold"), TEXT("Loud0"), Text, GGameUserSettingsIni)) GRvTaste.display.choose = true; // The first start on this computer. Who played before keeps the picture as it was.
+	else if (!GConfig->GetString(TEXT("Riverfold"), TEXT("Loud0"), Text, GGameUserSettingsIni)) { GRvTaste.display.choose = true; RvFirstTongue(); } // The first start on this computer. Who played before keeps the picture and the language as they were.
+	RvRestyle();
 	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Frames"), Text, GGameUserSettingsIni)) GRvFrames.Read(RvUnpacked(Text));
 	RvReadScreen();
 	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("See"), Text, GGameUserSettingsIni))

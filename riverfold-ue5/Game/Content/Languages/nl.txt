@@ -2,6 +2,9 @@
 
 language nl
 name Nederlands
+# Zo schrijf je hier getallen en geld: 1 is een punt tussen de duizenden.
+likes thousands = 1
+likes sign = €
 
 
 # Joints and small words
