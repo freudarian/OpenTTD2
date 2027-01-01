@@ -1054,6 +1054,7 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add({0.2, [this] { rvui::Ask Next = Panes.Last().Ask; Next.picked = {0}; OpenUi(Next, Panes.Num() - 1); }, [=, this] { Check(RvAddOnCount() == 1, TEXT("one add-on is chosen for the next game")); }});
 		Steps.Add({0.2, [this] { rvui::Ask Next = Panes.Last().Ask; Next.picked.clear(); OpenUi(Next, Panes.Num() - 1); }, [=, this] { Check(RvAddOnCount() == 0, TEXT("and taken away again")); CloseUi(); }});
 		Steps.Add({0.2, [this] { PressSheet({FBox2D(), ERvAct::Menu, 16}); }, [=, this] { Check(Shows(rvui::Window::Scores), TEXT("a button opens the high scores")); CloseUi(); }});
+		Steps.Add({0.2, [this] { PressSheet({FBox2D(), ERvAct::Menu, 17}); }, [=, this] { Check(Shows(rvui::Window::Finds), TEXT("a button opens what is on the web")); CloseUi(); }});
 		/* A new game: the small map comes by itself, and another land has another one. */
 		Steps.Add({6, [this] { PressSheet({FBox2D(), ERvAct::Menu, 1}); }, [=, this] { Check(Shows(rvui::Window::NewGame) && RvShelf().sketch && RvShelf().sketch->key == rvui::KeyOf(RvShelf().map), TEXT("the window for a new game shows its land")); }});
 		Steps.Add({6, [this] { rvui::Act Act; Act.map = RvShelf().map; Act.map->seed++; DoUi(Act, Panes.Last().Slot); }, [=, this] { Check(RvShelf().sketch && RvShelf().sketch->key == rvui::KeyOf(RvShelf().map), TEXT("and another world has another land")); CloseUi(); }});
@@ -1540,6 +1541,7 @@ void ARvPlayer::Tick(float Delta)
 	World->bHold = false;
 	bMenu = Evening.bMenu && !Sheet && !Panes.ContainsByPredicate([](const FPane& P) { return !P.bShelf; }); // Languages open over the menu.
 	WatchSketch();
+	WatchFinds();
 	Recent.Add(Delta * 1000);
 	if (Recent.Num() > 240) Recent.RemoveAt(0, Recent.Num() - 240);
 	if (Evening.bCovers)

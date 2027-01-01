@@ -104,6 +104,7 @@ public:
 	Menu Offers() const;
 	Sheet Make(const Ask &ask);           ///< Every window: those of `together`, and the saved games. Also in the menu.
 	const std::vector<SavedGame> &Saves() const { return this->saves; } ///< The newest first.
+	void Read();                          ///< Looks at their folder again: another part of the program put something there.
 	const std::vector<uint8_t> *PictureOf(uint64_t key) const; ///< For a Cell with `picture` in the window Saves: a PNG. Null: none.
 	const std::string &From() const { return this->from; } ///< The saved game that the world of now came from. Empty: a new one, or somebody else's.
 	bool Touched() const;                  ///< Something has happened in it since it was loaded or saved.
@@ -180,7 +181,6 @@ private:
 
 	void Tell(std::string text, bool good) { if (!text.empty()) this->messages.push_back({std::move(text), good}); }
 	void Open(Window window);
-	void Read();
 	std::filesystem::path PathOf(const std::string &file) const;
 	std::string Called() const;            ///< The usual name for a game of now.
 	std::string InUse(const std::string &file) const;

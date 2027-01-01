@@ -573,7 +573,7 @@ Sheet Together::Make(const Ask &from)
 		default:
 			if (const World *w = this->Now()) s = rvui::Make(*w, ask); else s.gone = true;
 			if (ask.window != Window::AddOns || s.gone) return s;
-			this->PartOfAddOns(s);
+			this->PartOfAddOns(s, ask);
 			s.stamp = DigestOf(s);
 			return s;
 	}

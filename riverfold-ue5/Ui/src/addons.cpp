@@ -1,5 +1,6 @@
 // Riverfold: add-ons and languages, and the list of windows about the game.
 #include "firm.h"
+#include "rvui/finds.h"
 #include "rvui/start.h"
 #include "rvui/game.h"
 #include "rvui/style.h"
@@ -135,6 +136,7 @@ static Sheet MenuAddOns(const Shelf &shelf, const Ask &ask)
 	const Preset now = PresetOf(shelf, ask, "");
 	Button save = Press(3, "Save", "Keep", "Keep this list for other games", name, [now](const Given &g) { Preset p = now; p.name = g.text; Act a; a.keep = Keep{Keep::What::AddOnList, g.text, WritePreset(p)}; return a; });
 	top.buttons.push_back(Grey(save, used.empty() ? "There is nothing in the list." : ""));
+	top.buttons.push_back(FindMore(ask, 5, FindKind::AddOn));
 	s.parts.push_back(std::move(top));
 
 	Part list;
@@ -231,6 +233,7 @@ Sheet MakeUsedAddOns(const World &, const Ask &ask)
 	s.parts.push_back(std::move(list));
 	Part words;
 	words.rows.push_back(Sentence("Add-ons are chosen before a game begins, and stay as they are.", Tone::Dim));
+	words.buttons.push_back(FindMore(ask, 5, FindKind::AddOn));
 	s.parts.push_back(std::move(words));
 	/* For makers. */
 	if (!all.log.empty()) {

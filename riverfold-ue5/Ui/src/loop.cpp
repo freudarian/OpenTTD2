@@ -146,11 +146,14 @@ void GameLoop::Read()
 	if (this->writing) this->writing->stale = true;
 }
 
+/** A scenario from the web (finds.cpp names its file) in which nobody has saved yet: the menu offers to go on with what the player played, not with this. */
+static bool IsNew(const SavedGame &s) { return s.file.starts_with("Scenario ") && s.world.empty(); }
+
 std::string GameLoop::NewestFile() const
 {
 	if (!this->line.empty()) return this->line.back().file;
 	if (this->writing) return this->writing->what.file;
-	for (const SavedGame &s : this->saves) if (s.problem.empty()) return s.file;
+	for (const SavedGame &s : this->saves) if (s.problem.empty() && !IsNew(s)) return s.file;
 	return "";
 }
 bool GameLoop::Has(const std::string &file) const
@@ -215,7 +218,7 @@ void GameLoop::Begin(std::unique_ptr<Job> next, bool go)
 void GameLoop::Newest()
 {
 	auto j = std::make_unique<Job>();
-	for (const SavedGame &s : this->saves) if (s.problem.empty()) j->files.push_back(s.file);
+	for (const SavedGame &s : this->saves) if (s.problem.empty() && !IsNew(s)) j->files.push_back(s.file);
 	const std::string now = this->NewestFile();
 	if (!now.empty() && (j->files.empty() || j->files[0] != now)) { std::erase(j->files, now); j->files.insert(j->files.begin(), now); }
 	if (!this->from.empty() && this->Has(this->from)) { std::erase(j->files, this->from); j->files.insert(j->files.begin(), this->from); }

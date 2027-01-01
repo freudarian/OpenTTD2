@@ -119,9 +119,9 @@ int32 ARvPlayer::FrontPane(int32 Index)
 void ARvPlayer::OpenUi(const rvui::Ask& Wanted, int32 From, bool bInPlace, bool bShelf)
 {
 	rvui::Ask Ask = Wanted;
-	/* The languages always come from the shelf, and a window of the shelf stays one. */
+	/* The languages and what is on the web always come from the shelf, and a window of the shelf stays one. */
 	const bool bSame = Panes.IsValidIndex(From) && Panes[From].bShelf && Panes[From].Ask.window == Ask.window;
-	bShelf |= Ask.window == rvui::Window::Languages || Ask.window == rvui::Window::Reports || Ask.window == rvui::Window::Scores || (Panes.IsValidIndex(From) && Panes[From].bShelf);
+	bShelf |= Ask.window == rvui::Window::Languages || Ask.window == rvui::Window::Reports || Ask.window == rvui::Window::Scores || Ask.window == rvui::Window::Finds || (Panes.IsValidIndex(From) && Panes[From].bShelf);
 	RvNote(FString::Printf(TEXT("Opens window %d, about %u"), int32(Ask.window), uint32(Ask.about)));
 	if (bShelf) ShelfChoice(Ask, bSame);
 	if (Ask.window == rvui::Window::News) KeepNews(&Ask, !Panes.IsValidIndex(From) || Panes[From].Ask.window != Ask.window);
@@ -459,6 +459,7 @@ void ARvPlayer::EndUi(const FUiWork& Work)
 	if (Act.shoot) TakePicture(*Act.shoot);
 	if (Act.open_music) FPlatformProcess::ExploreFolder(*RvPathText(RvOwnMusic()->Folder()));
 	if (!Act.copy.empty()) { FPlatformApplicationMisc::ClipboardCopy(*Words(Act.copy)); Tell(TEXT("Copied"), true); }
+	if (Act.web.compare(0, 8, "https://") == 0) FPlatformProcess::LaunchURL(*Words(Act.web), nullptr, nullptr);
 	if (Act.map) RvShelf().map = *Act.map;
 	if (Act.reports != rvui::Act::Reports::No) { if (const FString Why = RvDoReports(Act); !Why.IsEmpty()) Tell(Why, false); }
 	if (Act.start) { StartNew(); return; }

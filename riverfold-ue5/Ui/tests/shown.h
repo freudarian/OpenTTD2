@@ -73,6 +73,7 @@ struct Canvas {
 		else if (p.kind == Element::Kind::Graph && sheet) { SizeOf(p, atlas.Scale(), w, h); pixels = atlas.Graph(GraphOf(sheet->parts[size_t(p.part)], look), p.w, p.h)->pixels; }
 		else if (p.kind == Element::Kind::View && sheet && sheet->parts[size_t(p.part)].image) { const Image &m = *sheet->parts[size_t(p.part)].image; w = m.wide; h = m.high; for (uint32_t c : m.pixels) for (int k : {16, 8, 0, 24}) pixels.push_back(uint8_t(c >> k)); }
 		else if (p.kind == Element::Kind::Picture) { const char *folder = std::getenv("RV_PICTURES"); if (folder) if (std::ifstream in(std::string(folder) + "/" + p.name + ".raw", std::ios::binary); in) { pixels.assign((std::istreambuf_iterator<char>(in)), {}); w = 360; h = 270; if (pixels.size() != 360 * 270 * 4) pixels.clear(); } }
+		else if (const char *story = p.kind == Element::Kind::Story ? std::getenv("RV_STORY") : nullptr) { std::ifstream in(story, std::ios::binary); pixels.assign((std::istreambuf_iterator<char>(in)), {}); w = 640; h = 360; if (pixels.size() != 640 * 360 * 4) pixels.clear(); } // Raw, 640 by 360.
 		if (pixels.empty()) { pixels.assign(64, 0); w = h = 4; for (int i = 0; i < 16; i++) { pixels[size_t(i) * 4] = 120; pixels[size_t(i) * 4 + 1] = 150; pixels[size_t(i) * 4 + 2] = 110; pixels[size_t(i) * 4 + 3] = 255; } }
 		canvas.Put(pixels.data(), w, h, s.x + float(x), s.y + float(y), s.w, s.h, s.u * float(w), s.v * float(h), s.uw * float(w), s.vh * float(h), p.alpha);
 	}

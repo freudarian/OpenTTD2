@@ -40,6 +40,7 @@ enum class Window : uint16_t {
 	/* 200 to 299: the own company. See company.h. */
 	Company = 200, FaceMaker = 201, Books = 202, Subsidies = 203, Graphs = 204, League = 205, Final = 206,
 	Scores = 222,                          ///< The best results of all games. Only from the shelf: see game.h.
+	Finds = 223,                           ///< What can be found on the web. Only from Finds::Make: see finds.h.
 	/* 300 to 399: tools and their panels. See tools.h. */
 	AddOrders = 318,                       ///< Orders with the tool to click on stops in the hand: see tools.h.
 	Tools = 300, ChangeTrack = 301, ChangeRoad = 302, ChangeBridge = 303, ClearArea = 304, Crossing = 305, CloseTrack = 306, ShapeLand = 307, Trees = 308,
@@ -250,8 +251,9 @@ struct Act {
 	enum class Reports : uint8_t { No, Folder, Write, Drop, COUNT } reports = Reports::No; ///< BlackBox: show its folder, Report(), or Drop(report). Afterwards fill the shelf again.
 	std::string report;
 	std::string copy;                      ///< Put this on the clipboard of the computer.
+	std::string web;                       ///< Show this page in the browser of the computer. It begins with https://.
 	bool frames_back = false;              ///< Frames::Clear(), and put the open windows where they usually are.
-	bool Nothing() const { return !this->frames_back && this->copy.empty() && this->commands.empty() && !this->go && !this->look && !this->close && !this->run && !this->keep && !this->taste && !this->shoot && !this->next_song && !this->last_song && !this->pause_song && !this->open_music && this->reports == Reports::No && !this->map && !this->start; }
+	bool Nothing() const { return !this->frames_back && this->copy.empty() && this->web.empty() && this->commands.empty() && !this->go && !this->look && !this->close && !this->run && !this->keep && !this->taste && !this->shoot && !this->next_song && !this->last_song && !this->pause_song && !this->open_music && this->reports == Reports::No && !this->map && !this->start; }
 };
 
 /** What must be asked before a button can do its work. */

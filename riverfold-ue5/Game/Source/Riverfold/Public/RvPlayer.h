@@ -72,7 +72,7 @@ namespace rvui { struct Shelf; }
 rvui::Shelf& RvShelf(); void RvReadShelf(); FString RvAddOnFolder(); std::filesystem::path RvFilesFolder();
 /* What happened before the game stopped: RvReports.cpp. */
 bool RvBeginBox(const std::string& Version, bool bTest); void RvEndBox(); void RvFillReports(); void RvNote(const FString& What); void RvNoteDeed(const rv::Command& What); void RvNoteRefused(const std::string& Why); FString RvDoReports(const rvui::Act& Act); void RvKeepShelf(bool bWrite, bool bTesting);
-TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> RvShelfSheet(const rvui::Ask& Ask);
+TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> RvShelfSheet(const rvui::Ask& Ask); rvui::Sheet RvFindsSheet(const rvui::Ask& Ask);
 FString RvKeepList(const rvui::Keep& Keep);     ///< A list of add-ons for other games. Gives why not.
 FString RvKeepThing(const rvui::Keep& Keep); void RvReadKept(); ///< Designs and faces for other games, in Taste::kept.
 std::shared_ptr<const rv::Language> RvLanguage(); /* Null: English. */ uint32 RvTongue(); void RvSpeak(uint32 About);  ///< The language, as a place in the window: 0 is English.
@@ -306,6 +306,7 @@ public:
 	void ShowShelf(rvui::Window Which, bool bToggle = true); ///< Languages, or a new game with its add-ons and rules.
 	void SendShelf();                  ///< All windows of the shelf again: they show the same choices.
 	void WatchSketch();                ///< Draws the small map of the window for a new game, beside the game.
+	void WatchFinds(); void LookForFinds(); ///< Downloads: RvFinds.cpp.
 	void StartNew();                   ///< The next game, with what was chosen in the windows of the shelf.
 	void ShelfChoice(rvui::Ask& Ask, bool bSameWindow);
 	rv::Result ShelfDo(const rv::Command& Command);
@@ -509,10 +510,13 @@ private:
 	void DrawFace(const rvui::Face& Face, float X, float Y, float Wide);
 	UPROPERTY() TObjectPtr<class UTexture2D> StoryTexture;
 	UPROPERTY() TObjectPtr<class UTexture2D> SaveTexture;
+	UPROPERTY() TObjectPtr<class UTexture2D> FindTexture;
 	UPROPERTY() TObjectPtr<class UTexture2D> ImageTexture; ///< Of a window with a picture of its own. One is enough: only the window for a new game has it.
 	uint64 ImageShown = 0;
 	void DrawImage(const rvui::Image& Image, const FBox2D& Box, const FBox2D& Uv);
-	FRvPng StoryPng, SavePng;
+	FRvPng StoryPng, SavePng, FindPng;
+	static class UTexture2D* PngOf(FRvPng& Is, TObjectPtr<class UTexture2D>& Texture, uint64 Key, TFunctionRef<std::vector<uint8_t>()> Get);
+	class UTexture2D* FindPicture(uint64 Key);   ///< In "Find more": RvFinds.cpp.
 	class UTexture2D* StoryPicture(ARvWorld& World, uint32 Page);
 	class UTexture2D* SavePicture(ARvWorld& World, uint64 Key);
 	/* The look of windows, bars and texts. See RvPaper.cpp. */

@@ -584,6 +584,12 @@ en The add-on {1} misses {2} on this computer, such as {3}. What is built in is 
 # to
 en The add-on {1} is not on this computer. The game works, but its pictures and sounds are missing ({2}).
 # to
+en Scenario
+# to
+en Its folder leads somewhere else.
+# to
+en It cannot be written. Perhaps the disk is full.
+# to
 en {1}It does not belong to this add-on.
 # to
 en {1}The add-on does not know this file.
@@ -6338,8 +6344,6 @@ en Written by players
 # to
 en Rivals
 # to
-en Scenario
-# to
 en Goal
 # to
 en Page of a story
@@ -7895,6 +7899,212 @@ en This file is too large.
 en This file cannot be read.
 # to
 
+# Ui finds
+en Choose it under "Add-ons" in a new game.
+# to
+en Scenarios
+# to
+en It stands with your saved games.
+# to
+en Choose it under "From a picture" in a new game.
+# to
+en Music
+# to
+en It plays with your own songs.
+# to
+en Story
+# to
+en Story or rival
+# to
+en Stories
+# to
+en Load it in a game, under "Written by players".
+# to
+en its key is not possible.
+# to
+en a text is missing, or too long.
+# to
+en its version is not possible.
+# to
+en it has no files, too many, or too large ones.
+# to
+en a file is too large.
+# to
+en a file stands there twice.
+# to
+en a file is of another kind.
+# to
+en its file must be called {1}.
+# to
+en its addon.txt is missing.
+# to
+en its picture is too large.
+# to
+en it stands there twice.
+# to
+en the list is too long.
+# to
+en a line is no text.
+# to
+en this game doesn't know such a thing.
+# to
+en what it needs is not clear.
+# to
+en a file is not clear.
+# to
+en finds 1
+# to
+en It can't be used: {1}
+# to
+en It is not complete.
+# to
+en It arrived damaged.
+# to
+en This game can't read it{1}
+# to
+en It is another add-on than the list says.
+# to
+en Its files are not those that its text names.
+# to
+en It is damaged.
+# to
+en It is no MP3.
+# to
+en This game doesn't know such a thing.
+# to
+en It is not there.
+# to
+en It is larger than the list says.
+# to
+en It cannot be read.
+# to
+en Scenario {1}
+# to
+en There is no folder for it.
+# to
+en The disk is full.
+# to
+en There is a file of your own with this name already: {1}. Move it away first.
+# to
+en This song can't be played: {1}
+# to
+en It did not come from here, so the game leaves it alone.
+# to
+en A file that you changed stays where it is.
+# to
+en {1} is taken away.
+# to
+en {1} is here. {2}
+# to
+en What came is no list of Riverfold.
+# to
+en This needs a newer Riverfold.
+# to
+en It needs the add-on {1}, and that is not in the list.
+# to
+en Search
+# to
+en Find more
+# to
+en Look on the web for {1}
+# to
+en Close
+# to
+en Stop this download
+# to
+en Update
+# to
+en Get
+# to
+en Get the new version in the place of yours
+# to
+en Get this, and what it needs
+# to
+en It is being written on the disk.
+# to
+en You have it.
+# to
+en Take {1} away?{2}
+# to
+en Saved games that use it still open, without its pictures and sounds.
+# to
+en Take it off this computer
+# to
+en You put it there yourself, so the game leaves it alone.
+# to
+en You don't have it.
+# to
+en a player, not Riverfold
+# to
+en Made by
+# to
+en Version
+# to
+en License
+# to
+en Needs
+# to
+en Use it
+# to
+en Something is wrong with this: tell it on the page of Riverfold
+# to
+en Rules
+# to
+en What may be in this list
+# to
+en Only this:
+# to
+en Everything that can be found
+# to
+en a name or a maker
+# to
+en Only what you have already
+# to
+en Update all
+# to
+en Update all: {1}
+# to
+en Get the new version of everything that you have
+# to
+en You have the newest of everything.
+# to
+en Look again
+# to
+en There is no list on the web yet.
+# to
+en It is looking now.
+# to
+en The list could not be read. {1}
+# to
+en Looking on the web.
+# to
+en This game lacks
+# to
+en On its way
+# to
+en Not in the list
+# to
+en Get them
+# to
+en Get them, {1}
+# to
+en Get the pictures and sounds that this game uses
+# to
+en They are on their way.
+# to
+en They are not in the list.
+# to
+en Nothing with these letters, or of this kind.
+# to
+en Nothing here yet.
+# to
+en Size
+# to
+en New version
+# to
+en Here
+# to
+
 # Ui firm
 en The loan is more than you may borrow yourself. The loan of a company that you buy comes on top.
 # to
@@ -8532,8 +8742,6 @@ en Only you can buy it for a year. It costs nothing to say yes
 # to
 en You can buy it now
 # to
-en Close
-# to
 en No, thank you
 # to
 en The maker asks another company
@@ -8647,8 +8855,6 @@ en That make something themselves
 en That work with something
 # to
 en That you visit
-# to
-en Search
 # to
 en Whose products nobody takes
 # to
@@ -8767,8 +8973,6 @@ en A search for a mine or well costs {1}. {2} of 100 searches find something, so
 en Nothing can be built in this year.
 # to
 en Moonberry grove
-# to
-en Needs
 # to
 en Iron ore, coal
 # to
@@ -8941,8 +9145,6 @@ en Reliability
 en Since its last service
 # to
 en Breakdowns since then
-# to
-en On its way
 # to
 en Mass
 # to
@@ -9808,8 +10010,6 @@ en Ctrl+S
 # to
 en Back to what you saved quickly
 # to
-en Music
-# to
 en Music player
 # to
 en The small window for the music
@@ -10093,8 +10293,6 @@ en Level steps with walls of rock
 en Beach
 # to
 en A gentle shore of sand
-# to
-en Size
 # to
 en How wide the brush is. Ctrl and the wheel do the same
 # to
@@ -11834,8 +12032,6 @@ en Who is here, and who may join which company
 # to
 en Talk with the others
 # to
-en Rules
-# to
 en How this game is played together
 # to
 en Not on this computer
@@ -11845,8 +12041,6 @@ en Comes from the host
 en Files
 # to
 en Get {1} ({3}) from this host? Only do this with a host that you trust.
-# to
-en Get them, {1}
 # to
 en Get the pictures and sounds from the host, while you play. The game works without them too
 # to
@@ -12402,8 +12596,6 @@ en A new company of the computer starts now
 # to
 en There are as many as the setting below allows.
 # to
-en Story
-# to
 en Written rivals
 # to
 en Rivals that players wrote
@@ -12587,8 +12779,6 @@ en Won
 en By a button
 # to
 en The title of the scenario
-# to
-en Made by
 # to
 en Who made it
 # to
@@ -13711,8 +13901,6 @@ en Nothing waits.
 en Travel time
 # to
 en With waiting and changing, at normal speed
-# to
-en Here
 # to
 en no way
 # to
@@ -15035,6 +15223,20 @@ en Go along
 en My own way
 # to
 
+# Game RvFinds
+en GET
+# to
+en User-Agent
+# to
+en It did not arrive whole.
+# to
+en There is no connection.
+# to
+en It is not there now.
+# to
+en The address is not safe.
+# to
+
 # Game RvKeys
 en Click on a vehicle first
 # to
@@ -15219,8 +15421,6 @@ en None of your vehicles is in the box
 
 # Game RvSheets
 en Opens window {1}, about {2}
-# to
-en Scenario {1}
 # to
 en The list is kept
 # to

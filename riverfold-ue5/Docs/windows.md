@@ -78,6 +78,7 @@ Write `rvui::` before the names, and no `using namespace rvui`: the rules have o
 | `Languages` 217 | `about`: 0 English, or one more than its place in the list | Only from a `Shelf`. |
 | `Creative` 218 | `about` an industry | Money, year, disasters, production. |
 | `View` 219, `Photo` 220, `SeeThrough` 221 | see `camera.h` | An extra view, taking pictures, and what is see-through or hidden. See `cameras.md`. |
+| `Finds` 223 | `tab`: 0 all, or one more than a `FindKind`; `picked`: the one that is looked at | Add-ons, scenarios, land, music and stories from the web. Only from `Finds::Make`. See [finds.md](finds.md). |
 
 ### Vehicles
 
