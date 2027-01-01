@@ -268,6 +268,8 @@ double RoomBeside(const Network &net, double half, const std::vector<Vec3> &line
 			const Edge &e = *net.GetEdge(id);
 			const Hit h = NearestOn(e.line, e.Spacing(), p);
 			if (h.distance > 25 || std::abs(e.Z(h.s) - line[i].z) > 4) continue;
+			/* What goes on from the end of a bridge lies behind its arch, not beside it. */
+			if (const Vec2 end = e.At(h.s).XY(); (h.s < 0.1 || h.s > e.Length() - 0.1) && std::min((end - line.front().XY()).Length(), (end - line.back().XY()).Length()) < 0.1) continue;
 			room = std::min(room, std::max(0.0, h.distance - half - DeckHalf(e.kind, e.road)) - (e.OnBridge(h.s) ? SpecOf(e.bridge_kind).room : 0));
 		}
 	}
@@ -1453,13 +1455,23 @@ struct Planner {
 		return std::abs((this->plan.path.At(s) - a).Cross((b - a).Unit())) > 0.5;
 	}
 
+	/** Metres of the longest bridge of this time with so much room beside it. */
+	int32_t Longest(double room) const
+	{
+		int32_t longest = 0;
+		for (int i = 1; i < int(Beyond<BridgeKind>()); i++) if (const BridgeSpec &k = SpecOf(BridgeKind(i)); Known(BridgeKind(i)) && k.room <= room && k.from <= (this->around ? this->around->year : 1930)) longest = std::max(longest, k.longest);
+		return longest;
+	}
+
 	/** Whether a line can join or cross this one on its bridge. */
 	void CheckDeck(const Edge &e, double s, Vec3 where)
 	{
 		if (this->Canal()) { this->Fail(where, "Nothing can join a canal on a bridge. Join it on the ground."); return; }
 		if (this->around && this->around->company == 0) this->Fail(where, "Towns do not join bridges.");
 		if (e.LeafNear(s, 12)) this->Fail(where, "This part of the bridge opens for ships. Join it further away.");
-		if (SpecOf(e.bridge_kind).room > 0) this->Fail(where, "%s has no room for another line between its arch or cables. Give it another kind of bridge first, such as girders or beams.", SpecOf(e.bridge_kind).name);
+		if (SpecOf(e.bridge_kind).room <= 0) return;
+		if (const int32_t longest = this->Longest(0); double(std::count(e.bridge.begin(), e.bridge.end(), uint8_t(Bed::Bridge))) * e.Spacing() > longest + 0.5) this->Fail(where, "%s has no room for another line between its arch or cables. Build it again in pieces of at most %d m: then it gets girders or beams, with room.", SpecOf(e.bridge_kind).name, int(longest));
+		else this->Fail(where, "%s has no room for another line between its arch or cables. Give it another kind of bridge first, such as girders or beams.", SpecOf(e.bridge_kind).name);
 	}
 
 	/** Where this line lies on the same deck as another one: on a bridge there, as long as they are not clear of each other. */
@@ -1497,7 +1509,12 @@ struct Planner {
 			if (this->Foreign(e) && e.kind == Kind::Track) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "This track belongs to another company. To cross it with a bridge, begin about %.0f m before it, and end as far behind it.", std::ceil((RulesOf(Kind::Track).room + tune::DECK_THICK) / this->rules.grade / 10) * 10); }
 			if (e.kind != p.draft.kind && this->around && !this->around->level_crossings) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "In this game roads and tracks may not cross at the same height. Use a bridge or a tunnel."); }
 			if (e.kind != p.draft.kind && (this->Road() ? p.draft.road : e.road) == RoadKind::Highway) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "A highway and a track cannot cross at the same height. Use a bridge or a tunnel."); }
-			if (const double needed = this->Sharp(c); needed > 0) { this->Wrong(c.s - 15, c.s + 15); this->Fail(this->Point(c.s), "These cross at too sharp an angle: %.0f degrees, and at least %.0f is needed. Or begin and end further away, so that it can go over.", this->Angle(c), needed); }
+			if (const double needed = this->Sharp(c); needed > 0) {
+				this->Wrong(c.s - 15, c.s + 15);
+				/* From one of two lines beside each other, over the other one: there is no room to climb, but a narrower bend crosses it at a larger angle. */
+				const bool turns = (p.a.type != Snap::None && c.s < 150) || (p.b.type != Snap::None && p.length - c.s < 150);
+				this->Fail(this->Point(c.s), turns ? "These cross at too sharp an angle: %.0f degrees, and at least %.0f is needed. Turn off more sharply: with a shorter piece first, or further to the side." : "These cross at too sharp an angle: %.0f degrees, and at least %.0f is needed. Or begin and end further away, so that it can go over.", std::floor(this->Angle(c)), needed);
+			}
 			if (e.InTunnel(c.other)) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "There is a tunnel just below. Go higher, or around it."); }
 			if (e.OnBridge(c.other)) {
 				if (e.kind != p.draft.kind) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "A road and a track cannot cross on a bridge. Go over it or under it."); }
@@ -1729,7 +1746,7 @@ struct Planner {
 		}
 		if (this->Canal() && p.bridge != BridgeKind::Auto && !SpecOf(p.bridge).water) this->Fail(top, "Water is too heavy for this kind of bridge. Stone, iron, steel lattice or concrete can carry it.");
 		if (p.bridge == BridgeKind::Auto && room < 0) { p.bridge = BridgeKind::Stone; this->Fail(top, "%s", Unfit(p.bridge, year, 0, 0, room).c_str()); }
-		if (p.bridge == BridgeKind::Auto) { p.bridge = BridgeKind::Stone; this->Fail(top, "No bridge of this time is %.0f m long and %.0f m high.", p.bridge_length, p.bridge_height); }
+		if (p.bridge == BridgeKind::Auto) { p.bridge = BridgeKind::Stone; if (const int32_t longest = this->Longest(room); !this->Canal() && p.bridge_length > longest + 0.5) this->Fail(top, "No bridge of this time is %.0f m long. Build it in pieces of at most %d m.", p.bridge_length, int(longest)); else this->Fail(top, "No bridge of this time is %.0f m long and %.0f m high.", p.bridge_length, p.bridge_height); }
 		if (std::string no = Unfit(p.bridge, year, p.bridge_length, p.bridge_height, room); !no.empty()) this->Fail(top, "%s", no.c_str());
 		p.speed = std::min(p.speed, SpecOf(p.bridge).speed / 3.6);
 	}

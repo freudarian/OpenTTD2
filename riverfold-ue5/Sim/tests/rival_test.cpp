@@ -204,18 +204,23 @@ static void TestLoops()
 		}
 		most = std::max(most, all.size());
 		if (all.size() < 3) continue;
-		Run(w, World::MONTH * 24);
-		jams += w.Rail()->jams.size();
+		/* Two whole years: a slow train may bring all of its money in one of them. */
+		std::map<uint32_t, int64_t> earned;
+		for (int year = 0; year < 2; year++) {
+			Run(w, World::MONTH * 12);
+			jams += w.Rail()->jams.size();
+			for (uint32_t v : all) if (auto t = w.Rail()->trains.find(v); t != w.Rail()->trains.end()) earned[v] += t->second.earned_before;
+		}
 		least = INT64_MAX;
 		sum = 0;
-		for (uint32_t v : all) if (auto t = w.Rail()->trains.find(v); t != w.Rail()->trains.end()) { least = std::min(least, t->second.earned_before); sum += t->second.earned_before; }
+		for (auto &[v, cents] : earned) { least = std::min(least, cents); sum += cents; }
 		Show(w);
 		break;
 	}
 	Check(most > 2, "more than two trains on a line", double(most));
 	/* Trains that follow each other share the passengers, so the last one may find few of them. Not with freight: a train that waits until it is full may arrive only once in two years. */
 	Check(least > 0, "all of them earn money", double(least) / 100);
-	Check(sum > 200000 * 100, "and the line as a whole earns well", double(sum) / 100);
+	Check(sum > 2 * 200000 * 100, "and the line as a whole earns well", double(sum) / 100);
 	Check(jams == 0, "nobody stands face to face", double(jams));
 }
 
