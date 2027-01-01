@@ -3314,7 +3314,7 @@ static void Seats()
 		if (back) CHECK(at.x.x < -.99 && (seat.cab != Cab::None || at.At(seat.eye).x < -size.length / 2), "car %d: from its other end", i);
 		look("car " + std::to_string(i) + (a.toy ? " in the toy world" : "") + (back ? ", backwards" : ""), seat, at, parts, .6);
 	}
-	for (int i = 0; i < static_cast<int>(Boat::End); i++) { BoatArt a; a.boat = static_cast<Boat>(i); a.fill = 1; std::vector<Placement> parts; PoseBoat(a, {}, parts); look("ship " + std::to_string(i), SeatOf(a.boat), {}, parts, .6); }
+	for (int i = 0; i < static_cast<int>(Boat::End); i++) { BoatArt a; a.boat = static_cast<Boat>(i); a.fill = 1; std::vector<Placement> parts; PoseBoat(a, {}, parts); look("ship " + std::to_string(i), SeatOf(a.boat), BodyOf(a, {}), parts, .6); }
 	for (int i = 0; i < static_cast<int>(Plane::End); i++) { PlaneArt a; a.plane = static_cast<Plane>(i); a.turns = .3; std::vector<Placement> parts; PosePlane(a, {}, parts); look("aircraft " + std::to_string(i), SeatOf(a.plane), {}, parts, a.plane == Plane::Dandelion ? .25 : .5); }
 	/* A model of an add-on: as many pieces more as the cab has, nothing of the model around the driver, and the cab right behind its front. */
 	for (const Seat &like : {SeatOf(Road::Ladybird), SeatOf(Road::Firefly), SeatOf(Car::Badger), SeatOf(Car::Breeze), SeatOf(Boat::Narwhal), SeatOf(Plane::Curlew)}) {

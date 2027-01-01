@@ -763,23 +763,23 @@ static void Rides(World &w)
 		}
 		return true;
 	};
-	const auto find = [&](const char *save, bool rail, auto &&pictures) {
+	const auto find = [&](const char *save, std::initializer_list<bool> rails, auto &&pictures) { // True: a train. The first kind that does it is taken.
 		if (!wanted.empty() && std::string(save).find(wanted) == std::string::npos && wanted.find(save) == std::string::npos) return;
-		for (const auto &[who, way] : ways) if (who.first == rail) for (int i = 1; i < int(way.size()); i++) if (const std::vector<Shown> all = pictures(way, i); !all.empty() && good(save, who.second, way, all)) return;
+		for (const bool rail : rails) for (const auto &[who, way] : ways) if (who.first == rail) for (int i = 1; i < int(way.size()); i++) if (const std::vector<Shown> all = pictures(way, i); !all.empty() && good(save, who.second, way, all)) return;
 		Check(false, std::string(save) + ": somebody rides there");
 	};
 	const auto until = [](const std::vector<Seen> &way, int i, auto &&ends) { while (i < int(way.size()) && !ends(way[size_t(i)])) i++; return i; };
 	const auto began = [](const std::vector<Seen> &way, int i, TrainState state) { return way[size_t(i)].state == state && way[size_t(i - 1)].state != state; };
-	find("48-ride-tunnel", true, [&](const auto &way, int i) -> std::vector<Shown> {
+	find("48-ride-tunnel", {true, false}, [&](const auto &way, int i) -> std::vector<Shown> {
 		if (!way[size_t(i)].under || way[size_t(i - 1)].under) return {};
 		const int out = until(way, i, [](const Seen &s) { return !s.under; });
-		return {{i - S, "passes", "48-ride-tunnel-in", true, "the mouth of a tunnel right in front of the engine. The track goes into it, and the hill is not in the cab"},
-			{(i + out) / 2, "passes", "48-ride-tunnel-inside", true, "in the tunnel: dark outside, with the walls around the track. The dashboard can be read, and nothing of the land above shows through"},
+		return {{i - S, "passes", "48-ride-tunnel-in", true, "the mouth of a tunnel right in front of a train, bus or truck. The way goes into it, and the hill is not in the cab"},
+			{(i + out) / 2, "passes", "48-ride-tunnel-inside", true, "in the tunnel: dark outside, with the walls around the way. The dashboard can be read, and nothing of the land above shows through"},
 			{out + S, "passes", "48-ride-tunnel-out", true, "out of the tunnel again: the land is as bright as before it, not white and not dark"}};
 	});
 	const auto depot = [&](const char *const *names) { return [&, names](const auto &way, int i) -> std::vector<Shown> {
 		if (!began(way, i, TrainState::InDepot)) return {};
-		const int leaves = until(way, i, [](const Seen &s) { return s.state != TrainState::InDepot; }), out = until(way, leaves, [&](const Seen &s) { return (s.p - way[size_t(i)].p).Length() > 14; }) + 2 * S;
+		const int leaves = until(way, i, [](const Seen &s) { return s.state != TrainState::InDepot; }), out = until(way, leaves, [&](const Seen &s) { return (s.p - way[size_t(i)].p).Length() > 30; }) + 2 * S;
 		int near = i;
 		while (near > 0 && (way[size_t(near)].p - way[size_t(i)].p).Length() < 35) near--;
 		return {{near, "passes", names[0], true, "on the way into its depot, with the open door in front"},
@@ -787,9 +787,9 @@ static void Rides(World &w)
 			{out, "passes", names[2], true, "in the driver's place again, on the way out of the depot, and looking ahead"}};
 	}; };
 	static const char *const ROAD[] = {"48-ride-depot-in", "48-ride-depot-inside", "48-ride-depot-out"}, *const RAIL[] = {"48-ride-shed-in", "48-ride-shed-inside", "48-ride-shed-out"};
-	find("48-ride-depot", false, depot(ROAD));
-	find("48-ride-shed", true, depot(RAIL));
-	find("48-ride-end", true, [&](const auto &way, int i) -> std::vector<Shown> {
+	find("48-ride-depot", {false}, depot(ROAD));
+	find("48-ride-shed", {true}, depot(RAIL));
+	find("48-ride-end", {true}, [&](const auto &way, int i) -> std::vector<Shown> {
 		if (!began(way, i, TrainState::Turning)) return {};
 		int stood = i;
 		while (stood > 0 && (way[size_t(stood)].p - way[size_t(i - 1)].p).Length() < 30) stood--;

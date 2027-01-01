@@ -211,5 +211,8 @@ endif()
 # Saved games for pictures of what is new: Scripts/dev.sh look.
 add_executable(rv_looks tools/looks.cpp)
 target_link_libraries(rv_looks PRIVATE rvui Threads::Threads)
+if(TARGET rvui_art) # Some scenes look for a place where a model stands.
+    target_link_libraries(rv_looks PRIVATE rvui_art)
+endif()
 target_compile_definitions(rv_looks PRIVATE TOYS="${CMAKE_CURRENT_SOURCE_DIR}/../AddOns/toy-box/addon.txt")
 add_test(NAME ui_looks COMMAND rv_looks ${CMAKE_CURRENT_BINARY_DIR}) # When the rules change, it still has to find a place for each.

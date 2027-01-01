@@ -994,9 +994,11 @@ void ARvPlayer::PressChecks(float Delta)
 				}
 				else if (Act == TEXT("follow") || Act == TEXT("drive"))
 				{
-					Do([this, Check, Name, Turn, bDrives = Act == TEXT("drive"), Id = uint32(Number(10)), Weather = int32(Number(11))] {
-						FVector P, F;
-						const bool bThere = World->TrainAt(Id, P, F);
+					const bool bInside = Scene[1] == TEXT("inside"); // In its depot one looks from outside.
+					if (!bInside) Until(40, [this, Id = uint32(Number(10))] { FVector P, F; return World->TrainAt(Id, P, F); }); // It may still stand in its depot.
+					Do([this, Check, Name, Turn, bInside, bDrives = Act == TEXT("drive"), Id = uint32(Number(10)), Weather = int32(Number(11))] {
+						FVector P(0, 0, 0), F(1, 0, 0);
+						const bool bThere = World->TrainAt(Id, P, F) || bInside;
 						Check(bThere, Name + TEXT(": it is on its way"));
 						if (!bThere) return;
 						Chosen = Id; bFollow = true;
@@ -1005,8 +1007,8 @@ void ARvPlayer::PressChecks(float Delta)
 						if (const rvui::Way Ride = rvui::Way::Ride; bDrives) RideAlong(&Ride);
 					});
 					Until(12, [this] { return World->IsComplete(); });
-					/* In its depot one looks from outside. The bars for building are away. */
-					if (Act == TEXT("drive")) return [this, bInside = Scene[1] == TEXT("inside")] { return IsDriving() && World->Driven.Is.IsSet() != bInside && !Buttons.ContainsByPredicate([](const FRvButton& B) { return B.Act == ERvAct::Bar; }); };
+					/* The bars for building are away too. */
+					if (Act == TEXT("drive")) return [this, bInside] { return IsDriving() && World->Driven.Is.IsSet() != bInside && !Buttons.ContainsByPredicate([](const FRvButton& B) { return B.Act == ERvAct::Bar; }); };
 				}
 				else if (Act == TEXT("line"))
 				{

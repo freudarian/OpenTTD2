@@ -204,7 +204,7 @@ namespace piece {
 		PORPOISE, PILCHARD, SWORDFISH, MANATEE, FIN_WHALE, PETREL, KITTIWAKE, BELUGA, FLYING_FISH, BOWHEAD, MARLIN, STIFF_SAIL, ROTOR_SAIL, ///< Later ships, and what turns on the last two.
 		CAB_BRASS, CAB_ROUND, CAB_MODERN, CAB_TRAM, CAB_STEAM, CAB_DESK, CAB_WHEELHOUSE, CAB_BRIDGE, CAB_COCKPIT, CAB_TOY, ///< The inside around a driver, in the order of Cab. See seat.h.
 		CAB_NEEDLE, CAB_WHEEL_BRASS, CAB_WHEEL_ROUND, CAB_WHEEL_MODERN, CAB_WHEEL_TOY, CAB_HELM, CAB_CRANK, CAB_REGULATOR, CAB_LEVER, CAB_YOKE, ///< What moves in it.
-		DRIVER_HOOD, DRIVER_HOODS = 86, ///< What a driver sees of the own vehicle: its bonnet, boiler, bow or wings, without the walls around the seat. See HoodOf in seat.h.
+		DRIVER_HOOD, DRIVER_HOODS = 139, ///< What a driver sees of the own vehicle: its bonnet, boiler, bow or wings, without the walls around the seat. See HoodOf in seat.h.
 		BODY_KINDS = 19,
 		BODY_CHEST = DRIVER_HOOD + DRIVER_HOODS, BODY_HEAD = BODY_CHEST + BODY_KINDS, ///< The same people in two, for near the camera. Plus BodyKind().
 		COUNT = BODY_HEAD + BODY_KINDS
