@@ -132,6 +132,7 @@ static void TestLine()
 	const RealTrain &t = w.Rail()->trains.at(id);
 	std::printf("  a year in %.0f ms; %s; earned %.0f, cost %.0f; %.1f km\n  %s\n", Now() - now, t.name.c_str(), double(t.earned + t.earned_before) / 100, double(t.cost + t.cost_before) / 100, t.travelled / 1000, Status(w, id).c_str());
 	Check(t.earned + t.earned_before > 0, "it earns money", double(t.earned + t.earned_before) / 100);
+	Check(!w.Stops()->Plan()->slabs.empty() && std::all_of(w.Stops()->Plan()->slabs.begin(), w.Stops()->Plan()->slabs.end(), [&](const auto &s) { return s.second.rig || s.second.year == w.Money()->Today().year - 1 || s.second.year == w.Money()->Today().year; }), "each platform knows the year in which it was built");
 	Check(w.Stops()->all.at(b.to).company == 1 && w.Money()->companies.at(1).id == 1, "both towns are served");
 	Check(static_cast<const Railway *>(w.Rail())->FactsOf(1, w.Money()->clock.day).vehicles == 1, "the company has a vehicle");
 
@@ -160,9 +161,11 @@ static void TestLine()
 	if (divided) {
 		const Signal &s = w.Rail()->Plan()->signals.at(signal);
 		Check((w.Net()->GetEdge(s.edge)->At(s.s).XY() - at.XY()).Length() < 0.01, "at the same place");
+		const Vec3 was = w.Rail()->HeadOf(w.Rail()->trains.at(id));
 		r = w.Do({1, Undo{}}, Threads);
-		for (int i = 0; i < 1100 && !r.ok; i++) { Run(w, 1); r = w.Do({1, Undo{}}, Threads); }
-		Check(r.ok || r.message.find("late") != std::string::npos || r.message.find("train") != std::string::npos, "undo works as soon as the train has gone " + r.message);
+		std::string why;
+		Check(r.ok && w.Net()->GetEdge(edge) && w.Rail()->Plan()->signals.at(signal).edge == edge && Healthy(w, why), "undo makes the track whole again " + r.message + why);
+		Check((w.Rail()->HeadOf(w.Rail()->trains.at(id)).XY() - was.XY()).Length() < 0.01, "at once, and the train on it stays where it is");
 	}
 	const int64_t earned = t.earned + t.earned_before;
 	Run(w, 6 * World::MONTH);
@@ -533,6 +536,14 @@ static void TestArea()
 	Check(!level, "so none is made");
 }
 
+/** Tracks touch only what is there. */
+static bool Forgotten(const World &w)
+{
+	const Tracks &map = *w.Rail()->Map();
+	for (uint32_t id = 1; id < w.Net()->edges.size(); id++) for (const Foul &f : map.FoulsOf(id)) if (!map.Get(f.other)) return false;
+	return true;
+}
+
 /** Players who build, dig and take away while trains drive. */
 static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool check)
 {
@@ -575,10 +586,11 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 			d.one_way = r.Below(4) == 0; d.both = r.Below(3) == 0;
 			if (r.Below(4) == 0) { d.drag = true; d.bx = d.ax + int32_t(r.Below(400000)) - 200000; d.by = d.ay + int32_t(r.Below(400000)) - 200000; d.every = int32_t(80 + r.Below(200)); }
 			c.what = BuildRails{d};
-		} else if (what < 55 && !w.Rail()->Plan()->depots.empty() && w.Rail()->trains.size() < 8) {
-			auto d = w.Rail()->Plan()->depots.begin();
-			std::advance(d, r.Below(uint32_t(w.Rail()->Plan()->depots.size())));
-			if (Result bought_now = w.Do({1, TrainCommand{BuyTrain{d->first, models, 0}}}, parallel); bought_now.ok) {
+		} else if (std::vector<uint32_t> own; what < 55 && w.Rail()->trains.size() < 8) {
+			/* Rivals have depots too. */
+			for (auto &[id, d] : w.Rail()->Plan()->depots) if (d.company == 1) own.push_back(id);
+			if (own.empty()) continue;
+			if (Result bought_now = w.Do({1, TrainCommand{BuyTrain{own[r.Below(uint32_t(own.size()))], models, 0}}}, parallel); bought_now.ok) {
 				bought++;
 				w.Do({1, TrainCommand{SetOrders{bought_now.id, {there, back}}}}, parallel);
 				c.what = TrainCommand{RunTrain{bought_now.id, true}};
@@ -607,6 +619,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 		if (!check) continue;
 		bool sound = FitsOn(*w.Rail()->Plan(), *w.Net()) && w.Rail()->Map()->net == w.Net();
 		if (!sound) why = "a signal or depot without its track";
+		if (sound && !Forgotten(w)) { sound = false; why = "a track touches one that is gone"; }
 		if (sound && i % 4 == 0) sound = Healthy(w, why);
 		if (sound && i % 25 == 0) { auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, map); sound = copy && copy->Digest() == w.Digest(); if (copy && !sound) why = "another game after loading"; }
 		if (!sound) { Check(false, "wild building with trains, step " + std::to_string(i) + ": " + why); return 0; }
@@ -620,7 +633,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x3ae436b13560fe71;
+	constexpr uint64_t EXPECTED = 0x2d5d7e8d628f1090;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);
@@ -1064,6 +1077,9 @@ static void TestJunction()
 	Check(clean, "a train that waits there stands on no switch");
 	Check(!click({250, 2}, false).ok, "a second click finds nothing to do: " + r.message);
 	clear();
+	/* A track that crosses them is forgotten when it is undone. */
+	track({-600, -300}, {-600, 300});
+	Check((r = w.Do({1, Undo{}}, Threads)).ok && Forgotten(w), "a track that is undone touches nothing " + r.message);
 	Check(click({250, 2}, true).ok && signals() == "EW", "for one direction each track gets its own: " + signals() + r.message);
 	clear();
 
@@ -1159,9 +1175,30 @@ static void TestWhole()
 	Check(line.problem.empty() && least < 6 && line.plans.size() > 31, "and one through a place in between, of many pieces " + line.problem, double(line.plans.size()));
 	Build build{line.plans[0].draft, {}};
 	for (size_t i = 1; i < line.plans.size(); i++) build.more.push_back(line.plans[i].draft);
+	/* The last piece can't be built: then nothing of it was ever there, not even a piece that was taken back. */
+	Build bad = build;
+	bad.more.back().bx = bad.more.back().ax + 3000; bad.more.back().by = bad.more.back().ay;
+	const uint64_t before = w.Digest();
+	const Result no = w.Do({1, bad}, Threads);
+	Check(!no.ok && !no.message.empty() && w.Digest() == before, "a line that is refused at its last piece changes nothing: " + no.message);
 	const Result r = w.Do({1, build}, Threads);
-	Check(r.ok && std::abs(double(r.cost) / double(line.cost) - 1) < 0.001, "one command builds all of it for that price " + r.message, double(r.cost) / double(line.cost));
+	Check(r.ok && r.cost == line.cost, "one command builds all of it for that price " + r.message, double(r.cost) / double(line.cost));
 	Check(FindSnap(*w.Net(), Kind::Track, best.points.front()).type == Snap::AtNode && FindSnap(*w.Net(), Kind::Track, best.points.back()).type == Snap::AtNode, "from end to end");
+	/* Somebody else put something on a piece in the middle: then none of the line goes, and not only the pieces behind that one. */
+	{
+		const Plan &p = line.plans[line.plans.size() / 2];
+		const Vec2 q = p.path.At(p.length / 2);
+		RailDraft point;
+		point.tool = RailTool::Waypoint;
+		point.ax = point.bx = int32_t(std::llround(q.x * 1000)); point.ay = point.by = int32_t(std::llround(q.y * 1000));
+		const Result put = w.Do({2, BuildRails{point}}, Threads);
+		const uint64_t with = w.Digest();
+		const Result back = w.Do({1, Undo{}}, Threads);
+		std::string why;
+		Check(put.ok && !back.ok && w.Digest() == with && Healthy(w, why), "a line that can't go whole stays whole: " + put.message + " " + back.message + " " + why);
+		Check(w.Do({2, Undo{}}, Threads).ok && w.Do({1, Undo{}}, Threads).ok && FindSnap(*w.Net(), Kind::Track, best.points.back()).type != Snap::AtNode, "and goes at once when nothing is on it");
+		Check(w.Do({1, build}, Threads).ok, "and comes again");
+	}
 	/* The next one goes on from there, in the same direction. */
 	const Snap end = FindSnap(*w.Net(), Kind::Track, best.points.back());
 	const Vec2 out = WaysOn(*w.Net(), Kind::Track, end)[0];

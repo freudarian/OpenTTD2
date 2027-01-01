@@ -167,13 +167,13 @@ public:
 	StreetsPtr Plan() const { return this->lanes->streets; } ///< Take a copy of the pointer before using it on another thread.
 	LanesPtr Map() const { return this->lanes; }
 
-	/** After any change of roads, tracks or depots. @param split As in Plan of network.h. */
-	void SetStreets(NetworkPtr net, StreetsPtr streets, const std::map<uint32_t, std::vector<uint32_t>> &split = {});
+	/** After any change of roads, tracks or depots. @param split As in Plan of network.h. @param joined Pieces that are one road again. */
+	void SetStreets(NetworkPtr net, StreetsPtr streets, const std::map<uint32_t, std::vector<uint32_t>> &split = {}, const std::map<uint32_t, MovedTo> &joined = {});
 	bool Holds(uint32_t edge) const;       ///< A vehicle of a company is on it, so it cannot be removed. Private cars just disappear.
 	bool HoldsYard(uint32_t yard) const;   ///< Vehicles are inside, or on their way in or out.
 	std::string Danger(const StreetsPtr &next) const; ///< Why this change must wait. Empty when it can be done now.
 	/** The same for another kind of road, another direction, or rails that go. The numbers of the edges must be the same. */
-	std::string Danger(const Network &next) const;
+	std::string Danger(const Network &next, const std::map<uint32_t, MovedTo> *joined = nullptr) const;
 	/** The same for a roundabout, asked before its roads are divided. Private cars on the crossing just disappear. */
 	std::string Danger(const RingPlan &plan) const;
 	std::string Danger(const Layout &next) const; ///< Somebody is in a yard with bays that would go.
@@ -246,13 +246,14 @@ private:
 	void Leave(Mover &mover, int queue);
 	void Register(Mover &mover);           ///< On all its strips, and what it has borrowed.
 	void Unregister(Mover &mover);
-	void Thin();
+	void Thin(const std::vector<Mover *> &moved);
 	double PlaceIn(const Mover &mover, int queue) const; ///< Its front, along that strip.
 	Mover *Get(uint32_t key, bool);
 	/** The next one in front of a place on a lane, and the first behind it. */
 	Mover *Before(int queue, double at, const Mover *not_me) const;
 	Mover *Behind(int queue, double at, const Mover *not_me) const;
 	bool MayJoin(const Mover &mover, const Lane &lane, double at) const; ///< Room between the others for its body with its front there.
+	bool LetIn(Mover &mover, const Lane &lane, double at, int64_t tick); ///< Whether it may join. After some time the next one behind that place stops for it.
 	bool Borrow(Mover &mover, const Lane &lane, double from, double to);
 	bool Across(Mover &tram, double run);  ///< Has all lanes for itself while it goes over to the other side of the road, with up to `run` metres behind it.
 	void GiveBack(Mover &mover);
@@ -286,6 +287,8 @@ private:
 	void Inside(RoadVehicle &vehicle, uint32_t yard, Scene &scene);
 	const Mover *InWay(const RoadVehicle &tram) const; ///< It is Turning, and cannot.
 	bool AtGate(const Mover &mover) const;
+	const Mover *Ahead(const Mover &mover) const; ///< Who must go on before this one can.
+	const RoadVehicle *Keeper(const RoadVehicle &vehicle) const; ///< Who stands in the road until it is full, before one that wants to go on to another place. Null when one between them is held up too: that one says it.
 	bool Jammed(const Mover &mover) const; ///< It waits for somebody who waits for it, or it can't go on although nobody is in its way.
 	void Tow(RoadVehicle &vehicle, Scene &scene);
 	/* bays.cpp */

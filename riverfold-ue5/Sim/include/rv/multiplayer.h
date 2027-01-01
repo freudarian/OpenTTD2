@@ -101,12 +101,12 @@ struct Offers { std::vector<FileNote> files; template <class S, class A> static 
 struct FilePart { uint32_t number = 0; std::vector<uint8_t> bytes; template <class S, class A> static void Fields(S &s, A &a) { a(s.number, s.bytes); } }; ///< Number: the place in Offers.
 struct OwnerSays { std::string text; template <class S, class A> static void Fields(S &s, A &a) { a(s.text); } }; ///< The answer to an OwnerLine, for this guest only.
 /** What somebody needs who goes on with this game when the host stops for good: who worked for which company, and how to know them again. */
-struct Heir { uint8_t player = 0, company = 0, founded = 0; std::string name; secret::Key key{}; std::string address; secret::Key mark{}; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.company, s.founded, s.name, s.key, s.address, s.mark); } }; ///< Address: where the others would find this one as the host, with Wire::Mark(). Empty: not here now.
+struct Heir { uint8_t player = 0, company = 0, founded = 0; std::string name; secret::Key key{}; std::string address; secret::Key mark{}; enum class Way : uint8_t { Untried, Open, Shut, COUNT } way = Way::Untried; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.company, s.founded, s.name, s.key, s.address, s.mark, s.way); } }; ///< Address: where the others would find this one as the host, with Wire::Mark(). Empty: not here now, or not to be found. Way: whether the host came through to there.
 struct Heirs { std::vector<Heir> list; template <class S, class A> static void Fields(S &s, A &a) { a(s.list); } };
 using ToGuest = std::variant<Greet, Goodbye, Welcome, Copying, Copy, Part, Go, Table, Ping, AskAgain, Refused, Deeds, Chat, Offers, FilePart, OwnerSays, Resumed, Heirs>;
 
 /* From a guest. */
-struct Enter { std::string version, name; secret::Proof proof; secret::Key key{}; secret::Signature signature{}; uint64_t evening = 0, heard = 0; uint16_t port = 0; secret::Key mark{}; template <class S, class A> static void Fields(S &s, A &a) { a(s.version, s.name, s.proof, s.key, s.signature, s.evening, s.heard, s.port, s.mark); } }; ///< Key: who comes, with a signature under WhoFor(). Evening and heard: of the world that it still has, and the last Go. 0: none. ///< Back: the player that it was before.
+struct Enter { std::string version, name; secret::Proof proof; secret::Key key{}; secret::Signature signature{}; uint64_t evening = 0, heard = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.version, s.name, s.proof, s.key, s.signature, s.evening, s.heard); } }; ///< Key: who comes, with a signature under WhoFor(). Evening and heard: of the world that it still has, and the last Go. 0: none. ///< Back: the player that it was before.
 struct GotParts { uint32_t count = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.count); } };
 struct Ready { template <class S, class A> static void Fields(S &, A &) {} };
 struct Please { uint32_t number = 0; Command command; template <class S, class A> static void Fields(S &s, A &a) { a(s.number, s.command); } };
@@ -121,7 +121,8 @@ struct Rename { std::string name; template <class S, class A> static void Fields
 struct Fetch { std::vector<uint32_t> files; template <class S, class A> static void Fields(S &s, A &a) { a(s.files); } }; ///< Places in Offers. Each one only once in a visit.
 struct GotFiles { uint32_t count = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.count); } }; ///< Parts of files, all together.
 struct OwnerLine { std::string text; template <class S, class A> static void Fields(S &s, A &a) { a(s.text); } }; ///< Typed by who looks after the game, for a server that takes such lines.
-using ToHost = std::variant<Enter, Goodbye, GotParts, Ready, Please, Here, Differs, Join, BeManager, Answered, SetDoor, Invite, Rename, Chat, Manage, Fetch, GotFiles, OwnerLine>;
+struct BeFound { uint16_t port = 0; secret::Key mark{}; template <class S, class A> static void Fields(S &s, A &a) { a(s.port, s.mark); } }; ///< This player has agreed that the others get the address, to come there when the host stops. Port 0: not, or no longer.
+using ToHost = std::variant<Enter, Goodbye, GotParts, Ready, Please, Here, Differs, Join, BeManager, Answered, SetDoor, Invite, Rename, Chat, Manage, Fetch, GotFiles, OwnerLine, BeFound>;
 
 /** What a proof is for, with the line that it goes over. Somebody between the two ends has two other lines, so what they overhear opens nothing. */
 /** Each player has another key in each game, made of the lasting one of their computer: nobody can see that it is the same player, and nothing needs to be kept. */
@@ -248,6 +249,9 @@ public:
 	void Answer(uint8_t player, const std::string &text); ///< To such a line. In lines.
 	SafeFunction<void(const std::string &)> on_note;      ///< Only for who runs the host: who became a manager, and who tried.
 
+	Heirs Leaves() const;                                 ///< Everybody of this game, and where who agreed to it would be found as the next host.
+	void Tried(uint8_t player, bool open);                ///< The game has called there, to see who could go on when this host stops.
+	bool introduces = true;                               ///< Players who agreed to be found get each other's address, for when this host stops.
 	SafeFunction<void(std::shared_ptr<const Frozen>, std::vector<uint8_t> book)> on_keep; ///< Time to save.
 	SafeFunction<std::unique_ptr<World>()> make_again;   ///< For HouseRules::again_in and Manage::BeginAgain. Runs aside.
 
@@ -290,6 +294,7 @@ private:
 		std::string address;
 		secret::Key bond{}, mark{};
 		uint16_t port = 0;                 ///< With the mark: how this one would be found as the host. 0: not at all.
+		Heir::Way way = Heir::Way::Untried; ///< Whether a call to there came through.
 		Stage stage = Stage::Stranger;
 		uint8_t player = 0;
 		Inbox inbox;
@@ -359,7 +364,6 @@ private:
 	void On(Visitor &g, Enter &m);
 	bool Resume(Visitor &g, const Enter &m);
 	void IsIn(Visitor &g);
-	Heirs Leaves() const;
 	void On(Visitor &g, Goodbye &m);
 	void On(Visitor &g, GotParts &m);
 	void On(Visitor &g, Ready &m);
@@ -377,6 +381,7 @@ private:
 	void On(Visitor &g, Fetch &m);
 	void On(Visitor &g, GotFiles &m);
 	void On(Visitor &g, OwnerLine &m);
+	void On(Visitor &g, online::BeFound &m) { g.port = m.port; g.mark = m.mark; g.way = Heir::Way::Untried; }
 	void ServeFiles();
 	Offers Offered() const;
 	std::string WhyNot(const Command &command, uint8_t player, bool host) const;
@@ -422,8 +427,9 @@ public:
 	const World *Now() const { return this->world.get(); } ///< Null until the world is there. on_new_world tells when there is another one.
 	World *Now() { return this->world.get(); }            ///< Only to empty World::changed.
 	const secret::Key &Own() const { return this->own; }
-	uint16_t port = 0;                                    ///< With `mark`, which is Wire::Mark(): how the others would find this one, who can go on when the host stops. Set it before the line is there.
-	secret::Key mark{};
+	/** The others may know the address of this player, to come here when the host stops. Only call it with a port when the player has agreed. @param port Where this one would be the host. 0: not, or no longer. @param mark Wire::Mark(). */
+	void BeFound(uint16_t port, const secret::Key &mark);
+	uint16_t FoundAt() const { return this->found.port; }
 	const std::vector<Heir> &Others() const { return this->heirs.list; } ///< Everybody of this game, also who is not here now.
 	const std::string &Password() const { return this->password; } ///< Of the game, as the player gave it.
 	uint64_t Game() const { return this->game; }         ///< Host::Game(), once the host has greeted.
@@ -483,6 +489,7 @@ private:
 	bool gap = false;                      ///< Nobody knows yet what became of the commands of before the line broke.
 	uint64_t evening = 0, go = 0, game = 0; ///< Of this world, and the last Go.
 	Heirs heirs;
+	online::BeFound found;
 	std::vector<uint8_t> bytes;
 	online::Copy copy;
 	uint32_t parts = 0;

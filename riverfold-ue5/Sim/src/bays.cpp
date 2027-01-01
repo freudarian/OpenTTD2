@@ -275,6 +275,7 @@ void Traffic::InBay(RoadVehicle &v, Scene &scene)
 		return;
 	}
 	/* At the edge of the road: on as soon as there is a gap. */
+	if (v.stopped) this->GiveBack(v);
 	if (v.stopped || rest > v.speed * v.speed / (2 * ROAD_EASE) + 2) return;
 	const Way near = BaySide(*this->lanes, *bay);
 	if (!(static_cast<const Way &>(s.to) == near) && (!BayFar(*this->lanes, *bay) || (v.waiting >= 0 && tick - v.waiting > ROAD_PATIENCE))) {
@@ -290,7 +291,7 @@ void Traffic::InBay(RoadVehicle &v, Scene &scene)
 	/* Who crosses the road does that alone. */
 	const Court others = this->CourtOf(s.court, &v, -1e9);
 	if (others.crosses || (slip.across > 0 && others.joins)) { if (v.speed == 0 && v.waiting < 0) v.waiting = tick; return; }
-	if (!this->MayJoin(v, lane, join - slip.end - rest)) { if (v.speed == 0 && v.waiting < 0) v.waiting = tick; return; }
+	if (!(v.speed == 0 ? this->LetIn(v, lane, join - slip.end - rest, tick) : this->MayJoin(v, lane, join - slip.end - rest))) return;
 	if (slip.across > 0) { const double at = BayExit(*this->lanes, *bay) - AROUND; if (!this->Borrow(v, Lane(near, 0), at - 5, at + 3)) { if (v.speed == 0 && v.waiting < 0) v.waiting = tick; return; } }
 	const std::vector<Borrowed> keep = v.borrowed;
 	Strip on;

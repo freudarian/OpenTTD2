@@ -320,7 +320,7 @@ static void TestLines()
 	{
 		size_t out = plan.line.size() - 1;
 		while (plan.state[out] != 3) out--;
-		int good = 0, tried = 0;
+		int good = 0, tried = 0, both = 0, sound_both = 0;
 		for (size_t back = 1; back < 12; back += 2) {
 			const Vec3 q = plan.line[out - back];
 			Draft one = d, two = d;
@@ -336,7 +336,14 @@ static void TestLines()
 			if (!second.ok || !sound) std::printf("  second part: %s %s\n", second.message.c_str(), why.c_str());
 			if (second.ok) w.Do({1, Undo{}}, Threads);
 			w.Do({1, Undo{}}, Threads);
+			/* Both with one click, first the short one before the hill: then the long one is planned while the cutting of the short one is not there yet. */
+			if (w.Do({1, Build{two, {one}}}, Threads).ok) {
+				both++;
+				if (Healthy(w, why) && MouthsIn(*w.Net(), middle - Vec2{1500, 1500}, middle + Vec2{1500, 1500}).size() == 2) sound_both++; else std::printf("  together: %s\n", why.c_str());
+				w.Do({1, Undo{}}, Threads);
+			}
 		}
+		Check(both > 0 && sound_both == both, "also when both are built at once, with a mouth at each end", sound_both);
 		Check(tried > 0 && good == tried && Undone(w) == before, "a tunnel in two parts keeps the ground above it", good);
 	}
 
@@ -378,6 +385,21 @@ static void TestLines()
 	for (int i = -5; i <= 5; i++) { Vec2 q = one.path.At(h.s) + way * (i * 2.0) + way.Left() * 13.5; beside.push_back({q.x, q.y, one.Z(h.s)}); beds.push_back(1); }
 	const double room = RoomBeside(*w.Net(), DeckHalf(Kind::Road, RoadKind::Street), beside, beds);
 	Check(room > -1 && room < 1 && !Unfit(BridgeKind::Hanging, 1990, 100, 10, room).empty(), "no hanging bridge close beside another one: " + Unfit(BridgeKind::Hanging, 1990, 100, 10, room), room);
+
+	/* A train on the first piece of a line in two: undo takes back nothing at all. */
+	{
+		const Vec3 q = plan.line[plan.line.size() / 2];
+		Draft one = d, two = d;
+		one.bx = two.ax = Mm(q.x); one.by = two.ay = Mm(q.y);
+		one.b_up = two.a_up = Mm(q.z - w.land.Height(q.x, q.y));
+		one.exact = true;
+		r = w.Do({1, Build{one, {two}}}, Threads);
+		const Vec3 at = plan.line[10];
+		const Result train = w.Do({1, PlaceTrain{Mm(at.x), Mm(at.y)}}, Threads);
+		const uint64_t whole = w.Digest();
+		const Result no = w.Do({1, Undo{}}, Threads);
+		Check(r.ok && train.ok && !no.ok && w.Digest() == whole, "undo leaves the whole line when a train is on it: " + no.message + r.message + train.message);
+	}
 }
 
 /** Parallel tracks, loops, crossovers and slips, and doing things again. */
@@ -518,7 +540,7 @@ static void TestBeside()
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x449eac5bae5f8646;
+	constexpr uint64_t EXPECTED = 0x7bacbcb61f430039;
 	uint64_t digest[2];
 	auto map = SmallMap(3);
 	auto play = [&](int k) {

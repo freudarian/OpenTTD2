@@ -38,6 +38,20 @@
 #include "rvart/night.h"
 #include "rvart/street.h"
 
+static int32 Kept = 0, Lost = 0; ///< Files that were saved, and those that were not: their old ones stay.
+static void Lose(const FString& What)
+{
+	Lost++;
+	UE_LOG(LogTemp, Error, TEXT("COULD NOT SAVE %s"), *What);
+}
+/** The last line, and what the program returns. dev.sh shows it. */
+static int32 Tell()
+{
+	if (Lost) UE_LOG(LogTemp, Error, TEXT("COULD NOT SAVE %d of %d files. If there were old ones, they stay: don't make a package of this."), Lost, Kept + Lost);
+	else UE_LOG(LogTemp, Display, TEXT("SAVED all %d files"), Kept);
+	return Lost ? 1 : 0;
+}
+
 /** With -RvOnly=NAME+NAME only those assets are written. */
 static bool Save(UObject* Asset)
 {
@@ -50,7 +64,8 @@ static bool Save(UObject* Asset)
 	Args.TopLevelFlags = RF_Public | RF_Standalone;
 	const FString File = FPackageName::LongPackageNameToFilename(Package->GetName(), Asset->IsA<UWorld>() ? FPackageName::GetMapPackageExtension() : FPackageName::GetAssetPackageExtension());
 	const bool bOk = UPackage::SavePackage(Package, Asset, *File, Args);
-	UE_LOG(LogTemp, Display, TEXT("%s %s"), bOk ? TEXT("Saved") : TEXT("COULD NOT SAVE"), *Package->GetName());
+	if (bOk) { Kept++; UE_LOG(LogTemp, Display, TEXT("Saved %s"), *Package->GetName()); }
+	else Lose(Package->GetName());
 	return bOk;
 }
 
@@ -1484,51 +1499,54 @@ static void MakeSounds()
 			if (Done.Contains(Name)) continue;
 			Done.Add(Name);
 			TArray<uint8> Bytes;
-			if (!FFileHelper::LoadFileToArray(Bytes, *(Folder / File))) continue;
+			if (!FFileHelper::LoadFileToArray(Bytes, *(Folder / File))) { Lose(File); continue; }
 			const FString Asset = TEXT("S_") + Name;
 			UPackage* Package = CreatePackage(*(TEXT("/Game/Generated/Sound/") + Asset));
+			Package->FullyLoad(); // Why: a sound that is there already cannot be saved over while it is only half read, and the old one would stay.
 			USoundFactory* Factory = NewObject<USoundFactory>();
 			Factory->SuppressImportDialogs();
 			const uint8* From = Bytes.GetData();
 			UObject* Made = Factory->FactoryCreateBinary(USoundWave::StaticClass(), Package, *Asset, RF_Public | RF_Standalone, nullptr, *FPaths::GetExtension(File), From, From + Bytes.Num(), GWarn);
 			if (USoundWave* Wave = Cast<USoundWave>(Made)) Save(Wave);
-			else UE_LOG(LogTemp, Display, TEXT("COULD NOT SAVE the sound %s"), *File);
+			else Lose(File);
 		}
 	}
+	const int32 Sounds = Kept;
 	/* The songs. Their names have dashes, which an asset cannot have. */
 	TArray<FString> Songs;
 	IFileManager::Get().FindFiles(Songs, *(Root / TEXT("Sound/music/*.ogg")), true, false);
 	for (const FString& File : Songs)
 	{
 		TArray<uint8> Bytes;
-		if (!FFileHelper::LoadFileToArray(Bytes, *(Root / TEXT("Sound/music") / File))) continue;
+		if (!FFileHelper::LoadFileToArray(Bytes, *(Root / TEXT("Sound/music") / File))) { Lose(File); continue; }
 		const FString Asset = TEXT("M_") + FPaths::GetBaseFilename(File).ToLower().Replace(TEXT("-"), TEXT("_"));
 		UPackage* Package = CreatePackage(*(TEXT("/Game/Generated/Sound/") + Asset));
+		Package->FullyLoad(); // As for the sounds above.
 		USoundFactory* Factory = NewObject<USoundFactory>();
 		Factory->SuppressImportDialogs();
 		const uint8* From = Bytes.GetData();
 		UObject* Made = Factory->FactoryCreateBinary(USoundWave::StaticClass(), Package, *Asset, RF_Public | RF_Standalone, nullptr, TEXT("ogg"), From, From + Bytes.Num(), GWarn);
 		if (USoundWave* Wave = Cast<USoundWave>(Made)) Save(Wave);
-		else UE_LOG(LogTemp, Display, TEXT("COULD NOT SAVE the song %s"), *File);
+		else Lose(File);
 	}
-	UE_LOG(LogTemp, Display, TEXT("Saved %d sounds and %d songs"), Done.Num(), Songs.Num());
+	UE_LOG(LogTemp, Display, TEXT("SAVED %d of %d sounds and %d of %d songs"), Sounds, Done.Num(), Kept - Sounds, Songs.Num());
 }
 
 int32 URvMakeAssetsCommandlet::Main(const FString& Params)
 {
 	/* With -RvSounds only the sounds, which take long and seldom change. */
-	if (FParse::Param(*Params, TEXT("RvSounds"))) { MakeSounds(); return 0; }
+	if (FParse::Param(*Params, TEXT("RvSounds"))) { MakeSounds(); return Tell(); }
 	/* With -RvThin only the materials and the other models of the trees. */
-	if (FParse::Param(*Params, TEXT("RvThin"))) { MakeMaterials(); MakeLightTrees(); MakeWinterTrees(); return 0; }
+	if (FParse::Param(*Params, TEXT("RvThin"))) { MakeMaterials(); MakeLightTrees(); MakeWinterTrees(); return Tell(); }
 	const bool bArt = FParse::Param(*Params, TEXT("RvArt")); // Only the pieces and their material.
 	MakeMaterials();
 	if (!bArt) MakeModels();
 	if (!FCString::Strifind(*Params, TEXT("RvOnly=M_"))) { MakePieces(); MakeLightTrees(); MakeWinterTrees(); }
-	if (bArt) return 0;
-	if (FPackageName::DoesPackageExist(TEXT("/Game/Maps/Region"))) return 0;
+	if (bArt || FPackageName::DoesPackageExist(TEXT("/Game/Maps/Region"))) return Tell();
 	UPackage* Package = CreatePackage(TEXT("/Game/Maps/Region"));
 	UWorldFactory* Factory = NewObject<UWorldFactory>();
 	Factory->WorldType = EWorldType::Inactive;
 	UObject* World = Factory->FactoryCreateNew(UWorld::StaticClass(), Package, TEXT("Region"), RF_Public | RF_Standalone, nullptr, GWarn);
-	return Save(World) ? 0 : 1;
+	Save(World);
+	return Tell();
 }

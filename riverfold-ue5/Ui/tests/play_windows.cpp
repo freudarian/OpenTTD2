@@ -228,10 +228,79 @@ static void TestFollow()
 	}
 	const uint8_t bobs = p[1].t.Company(), cleos = p[2].t.Company();
 	Check(bobs && cleos && bobs != cleos, "Bob and Cleo play with her");
-	const double t = Now();
-	Until([&] { frame(); return Now() > t + 3000; }); // Everybody hears where the others are.
+	auto wait = [&] { const double t = Now(); Until([&] { frame(); return Now() > t + 3000; }); }; // Everybody hears where the others are.
+	auto finds = [&](Player &q, const std::string &name) {
+		const Sheet s = q.See(Window::Play);
+		for (const Part &part : s.parts) for (const Row &r : part.rows) for (const Cell &c : r.cells) if (c.text.find("Also here: ") != std::string::npos && c.text.find(name) != std::string::npos) return true;
+		return false;
+	};
+	auto says = [&](Player &q, const std::string &text) { for (const Part &part : q.See(Window::Play).parts) for (const Row &r : part.rows) { std::string line; for (const Cell &c : r.cells) line += c.text + " "; if (line.find(text) != std::string::npos) return true; } return false; };
+	auto gone = [&](Player &q) { return std::string(q.Press(Window::Play, "Follow the others")); };
+	wait();
+	/* Nobody has agreed to be found, so nobody has an address. */
+	p[1].See(Window::Play, true, "play-let-find");
+	{
+		const std::vector<uint8_t> kept = p[2].t.Remember();
+		Check(p[2].Press(Window::Play, "Let the others find you").empty() && p[2].t.Remember() != kept, "Cleo agrees to be found");
+		wait();
+		Check(p[2].Press(Window::Play, "The others can find you").empty() && p[2].t.Remember() == kept, "and takes it back");
+		wait();
+	}
 	p[0].t.End();
 	Until([&] { frame(); return p[1].t.Ended() && p[2].t.Ended(); });
+	p[1].See(Window::Play, true, "play-nobody-to-follow");
+	Check(!finds(p[1], "Cleo") && gone(p[1]) == "None of the others can be found.", "without that nobody can be followed: " + gone(p[1]));
+	Check(p[2].Press(Window::Play, "Go on as the host").empty(), "Cleo goes on all the same");
+	p[2].See(Window::Play, true, "play-hidden-host");
+	p[1].t.Join("127.0.0.1:28482");
+	Until([&] { frame(); return p[1].t.NeedsPassword(); });
+	p[1].Press(Window::Play, "Password", Text("sesame"));
+	Until([&] { frame(); return in(p[1]); });
+	p[0].t.Join("127.0.0.1:28482");
+	Until([&] { frame(); return p[0].t.NeedsPassword(); });
+	p[0].Press(Window::Play, "Password", Text("sesame"));
+	Until([&] { frame(); return in(p[0]); });
+	Check(p[1].t.Company() == bobs && p[2].t.Company() == cleos, "and with her address Bob comes as himself");
+	wait();
+	p[2].t.End();
+	Until([&] { frame(); return p[0].t.Ended() && p[1].t.Ended(); });
+	/* Anna is the host again. */
+	Check(p[0].Press(Window::Play, "Go on as the host").empty(), "Anna is the host again");
+	for (int i = 1; i < 3; i++) {
+		p[i].t.Join("127.0.0.1:28480");
+		Until([&] { frame(); return p[i].t.NeedsPassword(); });
+		p[i].Press(Window::Play, "Password", Text("sesame"));
+		Until([&] { frame(); return in(p[i]); });
+		Check(p[i].t.Company() == (i == 1 ? bobs : cleos) && p[i].Press(Window::Play, "Let the others find you").empty(), "each has the own company, and now both agree to be found", p[i].t.Company());
+		if (i == 1) {
+			/* The port of Cleo belongs to another computer, as behind a router that sends the calls elsewhere. */
+			Player wrong;
+			Given port;
+			port.number = 28482;
+			wrong.Press(Window::Play, "Only to change when another program uses this number", port);
+			wrong.t.Begin(Small(), 0);
+			Check(wrong.Press(Window::Play, "Open").empty(), "something else has the port of Cleo");
+			p[2].t.Join("127.0.0.1:28480");
+			Until([&] { frame(); return p[2].t.NeedsPassword(); });
+			p[2].Press(Window::Play, "Password", Text("sesame"));
+			Until([&] { frame(); return in(p[2]); });
+			p[2].Press(Window::Play, "Let the others find you");
+			Until([&] { frame(); wrong.t.Update(0.004); return says(p[2], "could not reach this computer"); });
+			Check(says(p[2], "could not reach this computer") && says(p[1], "The host has tried it: this computer can be reached") && says(p[0], "Can go on as the host when you stop Bob "), "the host tries who can be reached, and tells them");
+			p[2].See(Window::Play, true, "play-not-reached"); p[0].See(Window::Play, true, "play-who-can");
+			p[2].Press(Window::Play, "The others can find you");
+			wrong.t.End();
+			wait();
+			p[2].t.Leave();
+			Until([&] { frame(); return p[2].t.Is() == Together::Role::Nothing || !in(p[2]); });
+		}
+	}
+	wait();
+	Check(says(p[2], "this computer can be reached") && says(p[0], "Bob, Cleo"), "and now both can");
+	p[0].t.End();
+	Until([&] { frame(); return p[1].t.Ended() && p[2].t.Ended(); });
+	Check(finds(p[1], "Cleo"), "then they know each other");
+	Check(says(p[1], "The last host could reach: you, Cleo.") || says(p[1], "The last host could reach: Cleo, you."), "and who can best go on");
 	p[1].See(Window::Play, true, "play-next-host");
 	Check(p[1].t.Ended() && p[1].t.Now() && p[1].told.back() == "The host has ended the game.", "Anna stops, and nobody is taken anywhere without being asked: " + p[1].told.back());
 
@@ -258,8 +327,8 @@ static void TestFollow()
 	Until([&] { frame(); return p[0].t.NeedsPassword(); });
 	Check(p[0].Press(Window::Play, "Password", Text("sesame")).empty(), "the password is still the same");
 	Until([&] { frame(); return in(p[0]); }, 60);
-	const double then = Now();
-	Until([&] { frame(); return Now() > then + 3000; });
+	Check(p[0].Press(Window::Play, "Let the others find you").empty(), "Anna agrees as well");
+	wait();
 	p[2].t.End();
 	Until([&] { frame(); return p[0].t.Ended() && p[1].t.Status() == "Looking for who goes on with the game."; });
 	Check(p[1].t.Is() == Together::Role::Guest && !p[1].t.Ended(), "Bob follows by himself: " + p[1].t.Status());

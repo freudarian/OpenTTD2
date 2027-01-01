@@ -1246,6 +1246,7 @@ struct Planner {
 			if (bed == Bed::Ground && p.state[size_t(i)] == 3 && this->Depth(i) < TUNNEL_DEPTH + 3) p.state[size_t(i)] = 0;
 		}
 		/* A mouth lies inside a piece, never where two pieces meet. */
+		if (!this->Canal()) for (bool last : {false, true}) if (uint8_t &at = p.state[size_t(last ? this->Last() : 0)]; at == 3 && (last ? p.b : p.a).type == Snap::AtNode && !this->JoinsTunnel(last)) at = 0; // Of a whole line, the cutting before it is not dug yet.
 		if (!this->Canal()) for (bool last : {false, true}) if (const size_t i = size_t(last ? this->Last() : 0); p.state[i] != 3 && this->JoinsTunnel(last)) { p.state[i] = 2; this->Fail(p.line[i], "There is a tunnel here, and this would dig its hill away. Go on deeper."); }
 		for (const Cross &c : this->crosses) {
 			if (c.level) continue;

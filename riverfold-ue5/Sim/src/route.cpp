@@ -80,6 +80,9 @@ private:
 	std::vector<Vec2> all; ///< What the first search found.
 	double cell = 50, x0 = 0, y0 = 0;
 	int wide = 0, deep = 0;
+	/** The number of the place makes the order complete. */
+	struct Open { double cost; int number; };
+	struct Later { bool operator()(const Open &a, const Open &b) const { return a.cost != b.cost ? a.cost > b.cost : a.number > b.number; } };
 	/** What the grid knows of a place. */
 	struct Spot { double z = 0; float extra = -1; bool wet = false; }; ///< Extra: metres that it seems longer, for each metre. Below 0: not looked at. From 1000: in the way.
 	std::vector<Spot> spots;
@@ -98,15 +101,18 @@ private:
 		const double room = this->rules.flat + 4;
 		if (!ends && (this->around.InTheWay({p.x, p.y, s.z + 1}, room) || this->around.OnStation({p.x, p.y, s.z}, room) || this->around.ForeignLand(p, room))) { s.extra = 1000; return s; }
 		if (s.wet) s.extra += this->wish.kind == Kind::Track ? 10 : 5;
-		if (this->wish.kind == Kind::Track) for (uint32_t id : this->net.Near(p.x - reach, p.y - reach, p.x + reach, p.y + reach)) {
-			const Edge &e = *this->net.GetEdge(id);
-			if (e.kind == Kind::Track && e.owner != this->around.company && !this->around.hosts.contains(e.owner) && CloserThan(e, p, reach)) { s.extra = 6; break; } // A long climb to a bridge.
-		}
 		/* Beside something that is there already is not enough room, and it looks untidy. To cross it is no problem. */
-		for (uint32_t id : this->net.Near(p.x - 22, p.y - 22, p.x + 22, p.y + 22)) if (CloserThan(*this->net.GetEdge(id), p, 22)) {
-			s.extra += 2.5f;
-			break;
+		const bool track = this->wish.kind == Kind::Track;
+		const double most = track ? reach : 22;
+		bool others = false, beside = false;
+		for (uint32_t id : this->net.Near(p.x - most, p.y - most, p.x + most, p.y + most)) {
+			const Edge &e = *this->net.GetEdge(id);
+			beside = beside || CloserThan(e, p, 22);
+			others = others || (track && e.kind == Kind::Track && e.owner != this->around.company && !this->around.hosts.contains(e.owner) && CloserThan(e, p, reach));
+			if (beside && (others || !track)) break;
 		}
+		if (others) s.extra = 6; // A long climb to a bridge.
+		if (beside) s.extra += 2.5f;
 		return s;
 	}
 	const Spot &Get(int x, int y)
@@ -158,12 +164,11 @@ private:
 		std::vector<double> cost(this->spots.size(), 1e18);
 		std::vector<int> before(this->spots.size(), -1);
 		std::vector<uint8_t> done(this->spots.size(), 0);
-		using Open = std::pair<double, int>; // The number of the place makes the order complete.
-		std::priority_queue<Open, std::vector<Open>, std::greater<Open>> open;
+		std::priority_queue<Open, std::vector<Open>, Later> open;
 		cost[size_t(start)] = 0;
 		open.push({0, start});
 		while (!open.empty()) {
-			const int here = open.top().second;
+			const int here = open.top().number;
 			open.pop();
 			if (done[size_t(here)]) continue;
 			done[size_t(here)] = 1;
@@ -234,8 +239,7 @@ private:
 		for (int round = 0; round < ROUNDS; round++) {
 			std::vector<Node> nodes{{this->wish.a, 0, -1, 0, 0, 0}};
 			std::vector<double> best(this->spots.size() * WAYS, 1e18);
-			using Open = std::pair<double, int>; // The number of the node makes the order complete.
-			std::priority_queue<Open, std::vector<Open>, std::greater<Open>> open;
+			std::priority_queue<Open, std::vector<Open>, Later> open;
 			const int start = cell_of(this->wish.a);
 			if (start < 0) return out;
 			nodes[0].state = start * WAYS;
@@ -372,6 +376,16 @@ private:
 		if (first || (!known->second.whole && known->second.price <= most)) known->second = this->PriceOf(a, b, most);
 		return known->second.price;
 	}
+	struct Ask { Vec2 a, b; double most = 1e18; };
+	/** Looks at many lines at once, so that Price() knows them. Looking takes nearly all of the time, and a whole line is enough work to wake somebody else for. */
+	void Ahead(std::vector<Ask> all) const
+	{
+		if (!this->around.workers) return;
+		std::erase_if(all, [&](const Ask &q) { auto known = this->prices.find({q.a.x, q.a.y, q.b.x, q.b.y}); return known != this->prices.end() && (known->second.whole || known->second.price > q.most); });
+		std::vector<Known> found(all.size());
+		(*this->around.workers)(int(all.size()), [&](int i) { found[size_t(i)] = this->PriceOf(all[size_t(i)].a, all[size_t(i)].b, all[size_t(i)].most); });
+		for (size_t i = 0; i < all.size(); i++) this->prices[{all[i].a.x, all[i].a.y, all[i].b.x, all[i].b.y}] = found[i];
+	}
 	struct Known { double price = 0; bool whole = false; }; ///< Not whole: at least so much.
 	mutable std::map<std::array<double, 4>, Known> prices;
 	Known PriceOf(Vec2 a, Vec2 b, double most) const
@@ -379,30 +393,19 @@ private:
 		const double length = (b - a).Length();
 		const int parts = std::max(1, int(std::ceil(length / std::min(this->cell, 40.0))));
 		double sum = 0;
-		/* Looking takes nearly all of the time, so it is done for many places at once. The ones between two steps have odd numbers. */
-		constexpr int AT_ONCE = 32;
-		const bool track = this->wish.kind == Kind::Track;
-		std::vector<Spot> seen;
-		auto at = [&](int half) -> const Spot & {
-			while (size_t(half) >= seen.size()) {
-				const int from = int(seen.size());
-				seen.resize(std::min(size_t(parts) * 2 + 1, seen.size() + AT_ONCE));
-				const auto look = [&](int part) { for (int k = from + part * 4; k < std::min(int(seen.size()), from + part * 4 + 4); k++) if (track || k % 2 == 0) seen[size_t(k)] = this->Look(a + (b - a) * (k * 0.5 / parts)); };
-				const int groups = (int(seen.size()) - from + 3) / 4;
-				if (this->around.workers) (*this->around.workers)(groups, look); else for (int part = 0; part < groups; part++) look(part);
-			}
-			return seen[size_t(half)];
-		};
-		Spot last = at(0);
+		const double step = length / parts, least = step * (1 - 1e-9); // A metre never costs less than one.
+		auto look = [&](double at) { return this->Look(a + (b - a) * (at / parts)); };
+		Spot last = look(0);
 		for (int i = 1; i <= parts; i++) {
-			const Spot now = at(i * 2);
+			const Spot now = look(i);
 			if (now.extra >= 1000 && i < parts) return {1e18, true};
-			if (track && at(i * 2 - 1).extra >= 1000) return {1e18, true}; // A house can stand between two of these places.
-			const double step = length / parts;
 			sum += step * (1 + this->Climb((now.z - last.z) / step) + 0.5 * (double(last.extra >= 1000 ? 0 : last.extra) + double(now.extra >= 1000 ? 0 : now.extra)));
-			if (sum > most) return {sum, i == parts};
+			/* It stops where even a level rest would be too dear. Not whole: the places between these are not looked at yet. */
+			if (const double all = sum + least * (parts - i); all > most) return {all, false};
 			last = now;
 		}
+		/* A house can stand between two of these places. */
+		if (this->wish.kind == Kind::Track) for (int i = 0; i < parts; i++) if (look(i + 0.5).extra >= 1000) return {1e18, true};
 		return {sum, true};
 	}
 
@@ -410,6 +413,9 @@ private:
 	std::vector<Vec2> Pull(const std::vector<Vec2> &chain, double loose) const
 	{
 		std::vector<double> sum{0};
+		std::vector<Ask> asks;
+		for (size_t i = 1; i < chain.size(); i++) asks.push_back({chain[i - 1], chain[i]});
+		this->Ahead(asks);
 		for (size_t i = 1; i < chain.size(); i++) {
 			const double one = this->Price(chain[i - 1], chain[i]);
 			sum.push_back(sum.back() + (one < 1e17 ? one : (chain[i] - chain[i - 1]).Length() * 5)); // Something stands between two places of the search. A straight line may go around it.
@@ -418,8 +424,15 @@ private:
 		for (size_t i = 0; i + 1 < chain.size();) {
 			size_t next = i + 1;
 			/* From far to near, in steps that keep the number of tries small. */
+			auto most_of = [&](size_t reach) { return (sum[i + reach] - sum[i]) * loose + 30; };
+			int tries = 0;
 			for (size_t reach = std::min<size_t>(chain.size() - 1 - i, 40); reach > 1; reach = reach * 4 / 5) {
-				const double most = (sum[i + reach] - sum[i]) * loose + 30;
+				if (tries++ % 4 == 0) {
+					asks.clear();
+					for (size_t r = reach; r > 1 && asks.size() < 4; r = r * 4 / 5) asks.push_back({chain[i], chain[i + r], most_of(r)});
+					this->Ahead(asks);
+				}
+				const double most = most_of(reach);
 				if (const double line = this->Price(chain[i], chain[i + reach], most); line < 1e17 && line <= most) { next = i + reach; break; }
 			}
 			out.push_back(chain[next]);

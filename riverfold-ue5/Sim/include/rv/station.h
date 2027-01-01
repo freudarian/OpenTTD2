@@ -72,6 +72,7 @@ struct Slab {
 	uint8_t roof = 0;                      ///< The company on whose headquarters this landing for helicopters is. `bays` is 1.
 	uint8_t cover = 0;                     ///< Of a yard with bays: a building stands over them. See HallOver in bays.h.
 	bool rails = false;                    ///< Of a yard with bays: it is for trams.
+	int32_t year = 0;                      ///< In which it was built, for the look of its building. 0: unknown.
 	Vec3 DoorAt() const;                   ///< The way out of the second entrance. Only when door is not -1.
 	Airport field;                           ///< Of an airport, with `bays` for its stands. The line of its middle goes in the direction of flying.
 	Vec3 At(double s) const;
@@ -81,7 +82,7 @@ struct Slab {
 	Vec3 HallAt() const;
 	Vec2 HallFront() const;
 	bool operator==(const Slab &) const = default;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.left, s.right, s.width, s.z, s.hall, s.stairs); a.Pairs(s.line); a.Since(2, s.bays); a.Since(2, s.dock); a.Since(2, s.shore); a.Since(2, s.rig); a.Since(2, s.field); a.Since(2, s.door); a.Since(2, s.door_way); a.Since(2, s.roof); a.Since(2, s.cover); a.Since(3, s.rails); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.left, s.right, s.width, s.z, s.hall, s.stairs); a.Pairs(s.line); a.Since(2, s.bays); a.Since(2, s.dock); a.Since(2, s.shore); a.Since(2, s.rig); a.Since(2, s.field); a.Since(2, s.door); a.Since(2, s.door_way); a.Since(2, s.roof); a.Since(2, s.cover); a.Since(3, s.rails); a.Since(16, s.year); }
 };
 
 struct Layout {
@@ -345,6 +346,7 @@ public:
 	LayoutPtr Plan() const { return this->layout; } ///< Take a copy of the pointer before using it on another thread.
 
 	/** Puts a plan, or an older layout for undo, into the world. New stations get a name. What waits in a station that disappears is lost. */
+	void Date(int32_t year);               ///< After loading an older save: the year of every platform that doesn't know it.
 	void SetLayout(LayoutPtr now, Economy &economy, const Place &place, StationStyle style = StationStyle::Village);
 	Answer Do(uint8_t company, const StationCommand &command, const Economy &economy);
 	void Step(Economy &economy, const Place &place);

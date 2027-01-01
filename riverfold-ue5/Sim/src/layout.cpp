@@ -90,7 +90,10 @@ std::vector<Corridor> PadsOf(const Slab &slab)
 		const double wide = slab.dock ? slab.shore : slab.width, from = -slab.width / 2;
 		for (int i = 0; i < STRIPS; i++) {
 			Corridor c{{}, std::vector<uint8_t>(slab.line.size(), 0), wide / STRIPS / 2, 0};
-			for (Vec2 p : slab.line) { const Vec2 q = p + across * (from + wide * (i + 0.5) / STRIPS); c.line.push_back({q.x, q.y, slab.z}); }
+			/* The strips of an airport are so wide that their ends would reach 12 m further, under a track beside it. */
+			const double in = slab.field.size ? std::min(c.half_width, (slab.line.back() - slab.line.front()).Length() / 2 - 2) : -1;
+			for (Vec2 p : slab.line) if (std::min((p - slab.line.front()).Length(), (p - slab.line.back()).Length()) >= in) { const Vec2 q = p + across * (from + wide * (i + 0.5) / STRIPS); c.line.push_back({q.x, q.y, slab.z}); }
+			c.bridge.resize(c.line.size());
 			out.push_back(c);
 		}
 		SquareEnds(out, 0);
@@ -597,7 +600,7 @@ struct Builder {
 		if (!g.problem.empty()) return this->Fail(g.where, g.problem);
 		if (std::string why = TooLoud(this->place, this->old, g.slab, old ? old->id : 0); !why.empty()) return this->Fail(mouse, why);
 		for (const Berth &b : g.stands) for (Vec2 p : b.line) this->plan.area.push_back({p.x, p.y, g.slab.z});
-		if (old) { this->plan.station = old->station; g.slab.id = old->id; }
+		if (old) { this->plan.station = old->station; g.slab.id = old->id; g.slab.year = old->year; }
 		else { if (!this->FindStation()) return false; g.slab.id = this->now->next++; }
 		g.slab.station = this->plan.station;
 		for (Berth &b : g.stands) {
@@ -946,7 +949,10 @@ struct Builder {
 			this->plan.ok = false;
 			this->plan.problem = "A depot stands at the end of this track. Choose another place.";
 		}
-		if (this->plan.ok) this->plan.layout = this->now;
+		if (this->plan.ok) {
+			if (this->around) for (auto s = this->now->slabs.lower_bound(this->old.next); s != this->now->slabs.end(); ++s) s->second.year = this->around->year;
+			this->plan.layout = this->now;
+		}
 		else { this->plan.after = nullptr; this->plan.rails = nullptr; this->plan.joined.clear(); this->plan.fresh.clear(); this->plan.pads.clear(); this->plan.station = 0; }
 		return std::move(this->plan);
 	}

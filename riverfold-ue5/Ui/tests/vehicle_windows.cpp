@@ -278,7 +278,7 @@ static void TestOrders(Kind kind)
 	std::map<uint32_t, int> many;
 	all.LookAll([&](const Unit &u, Vec3) { if (u.company == ask.company) many[u.list]++; });
 	uint32_t list = 0;
-	all.LookAll([&](const Unit &u, Vec3) { if (u.company == ask.company && u.state != TrainState::Crashed && all.lists.at(u.list).orders.size() >= 2 && (!ask.about || many[u.list] > many[list])) { ask.about = u.id; list = u.list; } });
+	all.LookAll([&](const Unit &u, Vec3) { if (u.company == ask.company && u.state != TrainState::Crashed && u.trouble == Unit::Trouble::None && all.lists.at(u.list).orders.size() >= 2 && (!ask.about || many[u.list] > many[list])) { ask.about = u.id; list = u.list; } });
 	if (!ask.about) { Check(false, word + ": a vehicle with orders"); return; }
 	auto unit = [&] { const Unit *out = nullptr; all.LookAll([&](const Unit &u, Vec3) { if (u.id == ask.about) out = &u; }); return out; };
 	auto orders = [&] { return all.lists.at(unit()->list).orders; };

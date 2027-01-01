@@ -506,6 +506,21 @@ static void TestStops()
 	j.net = t.net; j.towns = t.towns;
 	EdgePtr road;
 	for (const EdgePtr &e : j.net->edges) if (e && e->kind == Kind::Road && (!road || e->Length() > road->Length())) road = e;
+	/* A new road over hills climbs 7.7% nearly everywhere, and a line needs its stops there too. */
+	for (const double slope : {0.077, 0.09}) {
+		Test h;
+		h.towns = t.towns;
+		auto edge = std::make_shared<Edge>(*road);
+		for (size_t k = 0; k < edge->z.size(); k++) edge->z[k] = double(k) * edge->Spacing() * slope;
+		auto net = std::make_shared<Network>(*t.net);
+		for (size_t k = 0; k < net->edges.size(); k++) if (net->edges[k] && net->edges[k]->id == road->id) net->edges.Change(k) = edge;
+		h.net = net;
+		const Vec2 p = road->path.At(road->Length() / 2);
+		StationDraft d = Line(p, p, 1);
+		d.kind = StopKind::Truck;
+		const StationPlan plan = h.Plan(d);
+		Check(plan.ok == (slope < 0.08), "a stop fits on a road of 7.7%, not on one of 9% " + plan.problem, slope);
+	}
 	auto at = [&](double s2, uint32_t join) { Vec2 p = road->path.At(s2); StationDraft d = Line(p, p, 1); d.kind = StopKind::Bus; d.join = join; return d; };
 	StationPlan a = j.Build(at(road->cut_a + 25, JOIN_NEAREST)), b = j.Build(at(road->cut_a + 65, JOIN_NEAREST));
 	Check(a.ok && b.ok && !b.fresh_station && b.station == a.station, "a stop close to my station joins it: " + a.problem + b.problem, road->Length());
@@ -1029,7 +1044,7 @@ static void TestSame()
 		if (p.ok) h(std::as_const(*p.layout));
 	}
 	std::printf("      digest 0x%016llx\n", (unsigned long long)h.hash);
-	constexpr uint64_t EXPECTED = 0x83fdab8021b4246f;
+	constexpr uint64_t EXPECTED = 0xaa82a84aacbcf0ff;
 	Check(h.hash == EXPECTED, "the same as on every other computer");
 }
 

@@ -358,6 +358,15 @@ uint32_t Economy::OpenNear(Works kind, Vec2 p, Outside &outside, int days)
 	return 0;
 }
 
+std::vector<const TownSpot *> Economy::DryTowns(const Place &place, int least, bool served) const
+{
+	std::vector<const TownSpot *> out;
+	if (place.map) for (const TownSpot &t : place.towns) if (t.people >= least && place.map->GroundAt(t.centre.x, t.centre.y, place.Height(t.centre)).desert > 0.5) {
+		if (served || std::none_of(this->industries.begin(), this->industries.end(), [&](const auto &i) { return LikeOf(i.second.kind) == Works::WaterTower && (i.second.site->Middle() - t.centre).Length() < t.radius; })) out.push_back(&t);
+	}
+	return out;
+}
+
 uint32_t Economy::OpenAnywhere(Works kind, Outside &outside, int attempts, int days)
 {
 	Place place = outside.Here();
@@ -369,24 +378,16 @@ uint32_t Economy::OpenAnywhere(Works kind, Outside &outside, int attempts, int d
 		for (auto &[id, i] : this->industries) others.push_back({UseOf(i.kind), i.site->Middle(), 60});
 		for (int n = 0; n < std::max(2, attempts / 12); n++) {
 			Site found;
-			if (!place.map->FindSite(use, 2000, others, this->random, found)) return 0;
+			if (!place.map->FindSite(use, 2000, others, this->random, found)) break;
 			if (uint32_t id = this->OpenNear(kind, found.p, outside, days)) return id;
 			others.push_back(found);
 		}
-		return 0;
+		/* On a small map they would all be too close to each other. Then any place that suits. */
 	}
 	if (SpecOf(kind).siting == Siting::InTown) attempts *= 4; // Free places between houses are rare.
 	/* Water towers stand where the wells are dry, first where there is none yet. */
 	std::vector<const TownSpot *> towns;
-	if (LikeOf(kind) == Works::WaterTower && place.map) {
-		std::vector<const TownSpot *> served;
-		for (const TownSpot &t : place.towns) {
-			if (place.map->GroundAt(t.centre.x, t.centre.y, place.Height(t.centre)).desert <= 0.5) continue;
-			const bool has = std::any_of(this->industries.begin(), this->industries.end(), [&](const auto &i) { return LikeOf(i.second.kind) == Works::WaterTower && i.second.site->Distance(t.centre) < t.radius + 60; });
-			(has ? served : towns).push_back(&t);
-		}
-		if (towns.empty()) towns = served;
-	}
+	if (LikeOf(kind) == Works::WaterTower) for (const auto &[least, served] : {std::pair{tune::TOWER_PEOPLE, false}, {0, false}, {0, true}}) if (towns.empty()) towns = this->DryTowns(place, least, served);
 	if (towns.empty()) for (const TownSpot &t : place.towns) towns.push_back(&t);
 	for (int n = 0; n < attempts; n++) {
 		double u = this->random.Below(1000000) / 1e6;
@@ -448,11 +449,9 @@ void Economy::Populate(Outside &outside)
 	/* Every larger town in the desert has its water tower, and somewhere there is a spring for them. */
 	const MapPlan *land = outside.Here().map;
 	if (climate == Climate::South && land && target > 0) {
-		int dry = 0, towers = 0, springs = 0;
-		const Place place = outside.Here();
-		for (const TownSpot &t : place.towns) dry += t.people >= 200 && land->GroundAt(t.centre.x, t.centre.y, place.Height(t.centre)).desert > 0.5;
+		int towers = 0, springs = 0;
+		for (int n = 0; n < 40 && !this->DryTowns(outside.Here(), tune::TOWER_PEOPLE).empty(); n++) if (!this->OpenAnywhere(Works::WaterTower, outside, 300, 0)) break;
 		for (auto &[id, i] : this->industries) { towers += LikeOf(i.kind) == Works::WaterTower; springs += LikeOf(i.kind) == Works::Spring; }
-		for (; towers < std::min(dry, 40); towers++) if (!this->OpenAnywhere(Works::WaterTower, outside, 300, 0)) break;
 		for (; springs < 1 + towers / 6; springs++) if (!this->OpenAnywhere(Works::Spring, outside, 1000, 0)) break;
 	}
 	/* On a small map something may still be made that nobody takes. Then there is one more. */
@@ -883,7 +882,7 @@ void Economy::MonthOfIndustries(Outside &outside)
 			for (int32_t n : m.got) used |= n > 0;
 			for (int32_t n : m.taken) used |= n > 0;
 			if (used) { i.unused = 0; i.warned = -1; continue; }
-			if (++i.unused < tune::UNUSED_MONTHS || have[int(i.kind)] < 2) continue;
+			if (++i.unused < tune::UNUSED_MONTHS || have[int(i.kind)] < 2 || LikeOf(i.kind) == Works::WaterTower) continue; // Without its tower a town could never grow again.
 			if (i.warned < 0) {
 				i.warned = 0;
 				this->TellServed(i, NewsKind::IndustryWarning, i.name + " has had no supplies for years, and may close.");
@@ -892,6 +891,13 @@ void Economy::MonthOfIndustries(Outside &outside)
 		}
 	}
 	for (uint32_t id : closing) this->Close(id, outside, SpecOf(rv::ItemOf(this->industries, id).kind).type == WorksClass::Producer ? "There is nothing left that is worth the work." : "Nobody has brought supplies for years.");
+	auto plan = [&](Works kind) {
+		const uint32_t id = this->OpenAnywhere(kind, outside, 60, tune::BUILD_DAYS);
+		if (id) { const Industry &i = rv::ItemOf(this->industries, id); this->Tell(NewsKind::IndustryPlanned, 1, 0, {Party::Type::Industry, id}, i.site->x, i.site->y, i.name + " is being built.", i.name); }
+		return id;
+	};
+	/* A village in the desert has grown, or somebody founded a town there. */
+	if (!frozen && !this->DryTowns(outside.Here(), tune::TOWER_PEOPLE).empty()) plan(Works::WaterTower);
 	const int short_of = frozen ? 0 : this->Target() - int(this->industries.size());
 	for (int n = 0; n < (short_of > 0 ? 1 + short_of / tune::OPEN_MORE : 0); n++) {
 		if (!this->Chance(tune::OPEN_MONTHS)) continue;
@@ -902,9 +908,8 @@ void Economy::MonthOfIndustries(Outside &outside)
 			Works kind = this->NextKind(skip);
 			if (kind == Works::COUNT) break;
 			skip[int(kind)] = true;
-			id = this->OpenAnywhere(kind, outside, 60, tune::BUILD_DAYS);
+			id = plan(kind);
 		}
-		if (id) { const Industry &i = rv::ItemOf(this->industries, id); this->Tell(NewsKind::IndustryPlanned, 1, 0, {Party::Type::Industry, id}, i.site->x, i.site->y, i.name + " is being built.", i.name); }
 	}
 }
 
