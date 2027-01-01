@@ -289,6 +289,13 @@ static void TestStops()
 	t.Run(9000);
 	for (uint32_t id : ids) inside += t.V(id).state == TrainState::InDepot;
 	Check(inside == 8, "all of them find the depot", inside);
+	{
+		const uint32_t van = t.Buy(yard, "Magpie", {t.To(sa), t.To(sb)});
+		int halts = 0;
+		TrainState was = TrainState::InDepot;
+		Check(t.Run(6000, [&] { const RoadVehicle &v = t.V(van); halts += v.state == TrainState::AtStation && was != v.state; was = v.state; }) && halts >= 3, "a mail van halts where the houses bring their letters: at the stops of the buses", halts);
+		t.Do(SendToDepot{van, true}); t.Run(3000);
+	}
 
 	t.Add(Works::CoalMine, 180, 70); t.Add(Works::PowerStation, 1050, -70);
 	const uint32_t mine = t.Stop(a, 110, StopKind::Truck), power = t.Stop(d, 100, StopKind::Truck);

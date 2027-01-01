@@ -222,6 +222,7 @@ public:
 	std::vector<std::string> OddOf(const OrderList &list, const Scene &scene, const Roll *roll = nullptr) const; ///< What makes no sense in the orders.
 	/** Why SetOrders with this list would be refused, for all that share it. Empty: it would not. */
 	std::string WhyNot(uint32_t unit, const std::vector<Order> &orders, const Scene &scene) const;
+	virtual std::string NoStop(const std::string &station) const = 0; ///< What to say of a station where none of these vehicles can halt.
 	bool StopsAt(const Unit &unit, StopKind kind) const; ///< It can load at such a place.
 	/** Ticks at which it is expected at the place of each order, from now on. -1: not known. */
 	std::vector<int64_t> Expected(const Unit &unit, const Scene &scene) const;
@@ -246,7 +247,6 @@ protected:
 	struct Mark { bool there; uint8_t company; std::string name; };
 	virtual Mark MarkOf(OrderKind kind, uint32_t id) const = 0; ///< A waypoint or a depot.
 	virtual bool Stops(StopKind kind, const OrderList &list) const = 0; ///< Whether the vehicles of this list can stop at such a place.
-	virtual std::string NoStop(const std::string &station) const = 0;
 	virtual Vec3 PlaceOf(const Unit &unit) const = 0;
 	virtual int32_t BuiltOf(const Unit &unit) const = 0; ///< Day of its oldest part. A high number when it is empty.
 	virtual int32_t LifeOf(const Unit &unit) const = 0;  ///< Years.

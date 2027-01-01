@@ -234,6 +234,41 @@ static void TestWagons()
 	Check(ids(one).empty() && w->Money()->companies.at(shed.company).cash > cash, "the wagon was sold");
 }
 
+/** After a bus a mail van, as a newcomer buys it: from the shop that still shows the bus, with the orders of the bus. */
+static void TestMail()
+{
+	auto w = Busy(3);
+	uint32_t bus = 0, truck = 0;
+	for (auto &[id, b] : w->Roads()->vehicles) if (!b.Model().tram && b.Model().load == Cargo::People) for (auto &[other, t] : w->Roads()->vehicles) if (t.company == b.company && KerbFor(t.Model().load) == StopKind::Truck && !bus) { bus = id; truck = other; }
+	Check(bus != 0, "a company with a bus and a truck");
+	if (!bus) return;
+	Ask shop;
+	shop.window = Window::Shop; shop.kind = uint8_t(Kind::Road); shop.company = shop.player = w->Roads()->vehicles.at(bus).company; shop.count = 100;
+	for (const auto &[id, y] : w->Roads()->Plan()->yards) if (y.company == shop.company && !y.tram) shop.about = id;
+	w->Do({shop.company, EconomyCommand{Borrow{tune::LOAN_STEP}}, shop.company}, Threads);
+	const Sheet all = Make(*w, shop);
+	for (const Row &r : all.parts[1].rows) if (RoadModels()[r.key].load == Cargo::People) { shop = *r.act->go; break; }
+	Given mail;
+	mail.number = int64_t(Cargo::Mail) + 1;
+	shop = Press(*w, shop, 2, mail, "only for mail");
+	const Ask van = Press(*w, shop, 10, {}, "buy it");
+	const auto v = w->Roads()->vehicles.find(van.about);
+	Check(v != w->Roads()->vehicles.end() && v->second.Model().load == Cargo::Mail, "who chooses mail buys a mail van, not the bus that was shown before");
+	if (v == w->Roads()->vehicles.end()) return;
+	Ask orders = van;
+	orders.window = Window::Orders;
+	const Sheet s = Make(*w, orders);
+	const Button *share = Of(s, 11);
+	bool with_bus = false, with_truck = true, why = false;
+	if (share) for (const Option &o : share->input.options) {
+		const uint32_t list = w->Roads()->vehicles.at(uint32_t(o.value)).list;
+		if (list == w->Roads()->vehicles.at(bus).list) with_bus = o.enabled;
+		if (list == w->Roads()->vehicles.at(truck).list) { with_truck = o.enabled; why = !o.why.empty(); }
+	}
+	Check(with_bus, "it can take over the orders of the bus");
+	Check(!with_truck && why, "and not those of a truck, and the window says why");
+}
+
 /** Thousands of vehicles. */
 static void TestLarge()
 {
@@ -599,6 +634,7 @@ int main(int count, char **args)
 	if (part.empty() || part == "ships") rvui::TestPress(5, 40);
 	if (part.empty() || part == "aircraft") rvui::TestPress(6, 40);
 	if (part.empty() || part == "wagons") rvui::TestWagons();
+	if (part.empty() || part == "mail") rvui::TestMail();
 	if (part.empty() || part == "orders") for (int k = 1; k < 5; k++) rvui::TestOrders(rvui::Kind(k));
 	if (part.empty() || part == "more") for (int k = 1; k < 5; k++) rvui::TestMore(rvui::Kind(k));
 	if (part.empty() || part == "full") rvui::TestFull();

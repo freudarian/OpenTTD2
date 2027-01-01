@@ -250,14 +250,14 @@ LostWhy WhyLost(const World &w, const RoadVehicle &v)
 		else return {"That waypoint is not there any more.", false, {}};
 	} else {
 		if (auto s = w.Stops()->all.find(o->target); s != w.Stops()->all.end()) goal = s->second.name;
-		const StopKind kind = v.Model().load == Cargo::People ? StopKind::Bus : StopKind::Truck;
+		const StopKind kind = KerbFor(v.Model().load);
 		int others = 0;
 		for (auto &[id, b] : w.Stops()->Plan()->berths) {
 			if (b.station != o->target || (b.kind != StopKind::Bus && b.kind != StopKind::Truck) || !l.Of(b.edge)) continue;
 			if (b.kind == kind && !(b.yard && b.rails != tram)) goals.insert(b.edge); else others++;
 		}
 		if (!w.Stops()->all.contains(o->target)) return {"The station that it was sent to is not there any more.", false, {}};
-		if (goals.empty()) return {goal + (kind == StopKind::Bus ? " has no stop for people where this " : " has no stop for cargo where this ") + what + " can halt." + (others ? " The stops there are of another kind." : ""), false, {}};
+		if (goals.empty()) return {goal + (kind == StopKind::Bus ? " has no stop for people and mail where this " : " has no stop for cargo where this ") + what + " can halt." + (others ? " The stops there are of another kind." : ""), false, {}};
 	}
 	auto next = [&](uint32_t state, const auto &go) {
 		const Way p{state / 2, (state & 1) != 0};

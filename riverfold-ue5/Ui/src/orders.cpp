@@ -286,6 +286,14 @@ static std::optional<Button> Starts(const Ask &ask, Kind kind, const Unit &u, si
 	if (kind == Kind::Train) Grey(b, static_cast<const RealTrain &>(u).WhyNot());
 	return b;
 }
+/** The stations where it can halt. A yard has rails for trams or none. */
+static std::set<uint32_t> Served(const Desk &d)
+{
+	std::set<uint32_t> out;
+	const bool tram = d.kind == Kind::Road && static_cast<const RoadVehicle &>(d.u).Model().tram;
+	for (auto &[id, b] : d.w.Stops()->Plan()->berths) if (d.all.StopsAt(d.u, b.kind) && (d.kind != Kind::Road || !b.yard || b.rails == tram)) out.insert(b.station);
+	return out;
+}
 static Part Adding(const Desk &d)
 {
 	const std::string shed = ShedWord(d.kind), point = PointWord(d.kind);
@@ -298,9 +306,7 @@ static Part Adding(const Desk &d)
 	p.buttons.push_back(Grey(Grey(click, d.wreck), d.full));
 
 	std::vector<Beacon> stops;
-	std::set<uint32_t> serve;
-	for (auto &[id, b] : d.w.Stops()->Plan()->berths) if (d.all.StopsAt(d.u, b.kind)) serve.insert(b.station);
-	for (uint32_t id : serve) if (auto s = d.w.Stops()->all.find(id); s != d.w.Stops()->all.end() && d.w.Stops()->MayStop(id, d.ask.company)) stops.push_back({id, s->second.name, {Metres(s->second.x), Metres(s->second.y)}});
+	for (uint32_t id : Served(d)) if (auto s = d.w.Stops()->all.find(id); s != d.w.Stops()->all.end() && d.w.Stops()->MayStop(id, d.ask.company)) stops.push_back({id, s->second.name, {Metres(s->second.x), Metres(s->second.y)}});
 	Button list = d.Add(2, "List", "Station", "Choose a station by its name", "Which station? The nearest to the last stop come first", d.Near(std::move(stops), "Station"), [ask = d.ask, kind = d.kind](int64_t v) { return NewStop(ask, kind, uint32_t(v)); }, d.kind == Kind::Plane ? "There is no airport for it yet." : "There is no station for it yet.");
 	list.badge = "Plus"; p.buttons.push_back(list);
 
@@ -342,8 +348,11 @@ static Button Take(const Desk &d, bool share)
 	}
 	std::sort(items.begin(), items.end(), [](const Item &a, const Item &b) { return Natural(a.text) < Natural(b.text); });
 	if (items.size() > MOST_OPTIONS) items.resize(MOST_OPTIONS);
+	const std::set<uint32_t> serve = Served(d);
 	for (Item &i : items) {
 		Option o{int64_t(i.key), share ? "Shared" : "Copy", i.text};
+		/* A bus with the stops of a truck would stand still. */
+		if (const Unit *f = Find(d.w, d.kind, uint32_t(i.key))) for (const Order &x : rv::ItemOf(d.all.lists, f->list).orders) if (x.kind == OrderKind::Station && !serve.contains(x.target)) { o.enabled = false; o.why = d.all.NoStop(d.all.NameOf(x, d.eyes.scene)); }
 		if (Picky(d.kind)) if (const Unit *f = Find(d.w, d.kind, uint32_t(i.key))) if (std::string why = d.all.WhyNot(d.u.id, rv::ItemOf(d.all.lists, f->list).orders, d.eyes.scene); !why.empty()) { o.enabled = false; o.why = why; }
 		in.options.push_back(std::move(o));
 	}

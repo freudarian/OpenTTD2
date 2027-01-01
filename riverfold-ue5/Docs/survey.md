@@ -43,7 +43,7 @@ Ask it on the thread of the game when the mouse has stood still for a moment, no
 
 - **While drawing:** `UsualRider(world, company, kind, name)` is the vehicle that the company bought last, or an ordinary one. `JourneyOver(CourseOf(plan), rider)` gives the seconds, and the slowest place. Show for example "Marigold with five wagons: 1 min 6 s". With several drafts, join them with `Course::Add`. Compare two drafts in this way.
 - **On the line itself:** `LimitsOn(edge)` gives pieces with one speed, for colours and numbers.
-- **In the window of a line:** `LookAtLine(world, kind, list)` puts what is possible beside what the stations have measured, for each ride and for a whole round, with how full vehicles are, the room in a month, income and cost. `advice` is a sentence about the largest difference: a ride that takes much longer than it could, a hill that is too steep, or one slow place. Trains and road vehicles only.
+- **In the window of a line:** `LookAtLine(world, kind, list)` puts what is possible beside what the stations have measured, for each ride and for a whole round, with how full vehicles are, the room in a month, income and cost. `advice` is a sentence about the largest difference: a ride that takes much longer than it could, and whether a detour is the reason, because a bus stands on one side of the road and finds no place to turn round (`Driven`), a hill that is too steep, or one slow place. Trains and road vehicles only.
 
 In saved games of the computer companies, most lines need 0.9 to 1.3 times as long as expected. More is a jam, or a detour because the shortest way is not the one that vehicles take. `forecast_test` checks it.
 

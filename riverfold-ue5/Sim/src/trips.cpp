@@ -16,7 +16,7 @@ using Aim = RoadVehicle::Aim;
 
 /* ---------------------------------------------------------------- Where to go */
 
-static StopKind StopFor(const RoadVehicle &v) { return v.Model().load == Cargo::People ? StopKind::Bus : StopKind::Truck; }
+static StopKind StopFor(const RoadVehicle &v) { return KerbFor(v.Model().load); }
 
 /** All places that would do. */
 std::vector<Traffic::Goal> Traffic::GoalsOf(const RoadVehicle &v, const Scene &scene) const
