@@ -904,9 +904,6 @@ to Maker
 en No
 to Nee
 
-en On
-to Aan
-
 # to
 
 en Bank

@@ -312,8 +312,6 @@ en By
 # to
 en No
 # to
-en On
-# to
 en Bank
 # to
 en Factory
