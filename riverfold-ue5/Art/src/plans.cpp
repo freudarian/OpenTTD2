@@ -425,7 +425,7 @@ double LightScale(const Shape &s)
 bool KeepsBare(int i)
 {
 	using namespace piece;
-	return (i >= COW && i <= HEN) || i == LUGGAGE || i == DUCK || i == GULL || (i >= WAITER_A && i <= WAITER_D) || (i >= BODY_GENT && i <= BUTTERFLY) || (i >= BODY_SUIT_A && i <= DEER_SHIN) || (i >= BODY_LONG && i <= PHONE) || (i >= BODY_CHEST && i < COUNT) || (i >= SHEEP && i <= PIG) || (i >= SAIL_LEFT && i <= SAIL_RIGHT) || i == ROWER || i == OAR || i == SWAN_BOAT || i == ANGLER || i == GREY_HERON || i == FISH ||
+	return (i >= COW && i <= HEN) || i == LUGGAGE || i == DUCK || i == GULL || (i >= WAITER_A && i <= WAITER_D) || (i >= BODY_GENT && i <= BUTTERFLY) || (i >= BODY_SUIT_A && i <= DEER_SHIN) || (i >= BODY_LONG && i <= PHONE) || (i >= HORSE && i <= TOY_HORSE) || (i >= BODY_CHEST && i < COUNT) || (i >= SHEEP && i <= PIG) || (i >= SAIL_LEFT && i <= SAIL_RIGHT) || i == ROWER || i == OAR || i == SWAN_BOAT || i == ANGLER || i == GREY_HERON || i == FISH ||
 		(i >= HAMMER && i <= HAND_FLAG) || i == CONFETTO || (i >= LOAD_BOX && i <= STRONG_BOX) || i == LOAD_PIG;
 }
 
@@ -532,6 +532,7 @@ Piece PieceAt(int i)
 		"Lane_Cloth", "Lane_Arch",
 		"Stairs_Cold", "Stairs_Desert", "Stairs_Rain", "Stairs_Toy", "Footbridge_Cold", "Footbridge_Desert", "Footbridge_Rain", "Footbridge_Toy",
 		"Statue_Cold", "Statue_Desert", "Statue_Rain", "Statue_Toy", "Owner_Statue_Cold", "Owner_Statue_Desert", "Owner_Statue_Rain", "Owner_Statue_Toy", "Track_Pole", "Track_Span",
+		"Horse", "Horse_Head", "Donkey_Head", "Ox_Body", "Ox_Head", "Horse_Arm", "Horse_Thigh", "Horse_Shin", "Toy_Horse", "Cart_Shafts", "Cart_Reins", "Cart_Dray", "Cart_Van", "Cart_Carriage", "Cart_Shade", "Cart_Hoop", "Cart_Toy",
 	};
 	static_assert(std::size(OTHER) == piece::BODY_CHEST - piece::WINDOW);
 	if (i >= piece::BODY_CHEST && i < piece::COUNT) return {PieceAt(piece::BodyOf((i - piece::BODY_CHEST) % piece::BODY_KINDS)).name + (i < piece::BODY_HEAD ? "_Chest" : "_Head")};

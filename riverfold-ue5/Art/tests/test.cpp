@@ -2799,6 +2799,56 @@ static void Verges()
 	for (int i = piece::FIELD_HEDGE; i <= piece::TALL_LAMP; i++) CHECK(kinds[i] > 0, "%s is never used", PieceAt(i).name.c_str());
 }
 
+static void Carts()
+{
+	LifeView view; view.seconds = 7; view.year = 1910;
+	const Clime climes[] = {Clime::Mild, Clime::Cold, Clime::Hot, Clime::Hot, Clime::Toy};
+	int used[piece::COUNT] = {};
+	std::map<int, size_t> counts; // Triangles.
+	size_t most = 0;
+	for (int world = 0; world < 5; world++) for (int look = 0; look < 256; look += world < 1 ? 1 : 5) {
+		const V3 holds[] = {{0, 0, 0}, {-CART_HOLDS[1], .1, 0}, {-CART_HOLDS[2], .3, 0}};
+		std::vector<Placement> out, alone;
+		PoseCart(static_cast<uint8_t>(look), holds, 3, look * .37, climes[world], world == 2, view, out);
+		PoseCart(static_cast<uint8_t>(look), holds, 0, 0, climes[world], world == 2, view, alone, true);
+		size_t triangles = 0;
+		for (const Placement &p : out) {
+			if (p.piece < 0) continue;
+			used[p.piece]++;
+			if (!counts.count(p.piece)) counts[p.piece] = MakePiece(p.piece).triangles.size();
+			triangles += counts[p.piece];
+			CHECK(std::isfinite(p.frame.o.x + p.frame.x.x + p.frame.z.z) && p.frame.o.x < .1 && p.frame.o.x > -6.6 && std::abs(p.frame.o.y) < 1.8 && p.frame.o.z > -.05 && p.frame.o.z < 3, "%s is not at its cart", PieceAt(p.piece).name.c_str());
+		}
+		most = std::max(most, triangles);
+		for (const Placement &p : alone) CHECK(p.piece < piece::HORSE || p.piece > piece::TOY_HORSE, "An animal after an accident");
+	}
+	for (int i = piece::HORSE; i <= piece::CART_TOY; i++) CHECK(used[i] > 0, "%s is never used", PieceAt(i).name.c_str());
+	std::printf("a cart has at most %zu triangles\n", most);
+	/* A hoof on the ground stands still, and never goes below it. */
+	for (const double speed : {1.3, 3.2}) for (int world = 1; world < 4; world++) {
+		std::vector<V3> before;
+		int down = 0, all = 0;
+		for (int i = 0; i < 400; i++) {
+			const double gone = i * .01;
+			const V3 holds[] = {{gone, 0, 0}, {gone - CART_HOLDS[1], 0, 0}, {gone - CART_HOLDS[2], 0, 0}};
+			std::vector<Placement> out;
+			PoseCart(5, holds, speed, gone, climes[world], world == 2, view, out);
+			std::vector<V3> feet;
+			for (const Placement &p : out) if (p.piece == piece::HORSE_SHIN) feet.push_back(p.frame.At({0, 0, -.52 * p.scale}));
+			CHECK(feet.size() == 4, "%zu legs", feet.size());
+			for (size_t k = 0; k < feet.size(); k++) {
+				all++;
+				CHECK(feet[k].z > -.02 && feet[k].z < .25, "A hoof at %.3f m", feet[k].z);
+				if (i == 0 || feet[k].z > .0005 || before[k].z > .0005) continue;
+				down++;
+				CHECK(std::abs(feet[k].x - before[k].x) < .004, "A hoof slides %.1f mm in 10 at %.1f m/s", (feet[k].x - before[k].x) * 1000, speed);
+			}
+			before = feet;
+		}
+		CHECK(down > all * .3, "Hooves are on the ground for %d of %d", down, all);
+	}
+}
+
 static void TrackSides()
 {
 	auto ground = [](double x, double y) { return 3 * std::sin(x * .02) + 2 * std::sin(y * .03); };
@@ -3218,6 +3268,7 @@ int main()
 	Verges();
 	Ditches();
 	TrackSides();
+	Carts();
 	StreetWorlds();
 	StreetLamps();
 	Boarding();
