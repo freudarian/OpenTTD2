@@ -122,6 +122,8 @@ inline rv::art::Frame GateOf(const rv::Yard& Y) { return FrameAt(Y.p, Y.in); }
 const rv::art::V3 CompanyColour{0.028, 0.136, 0.112};
 /** The first colour that a company has chosen, for everything or for one kind of vehicle. On any thread. Until the rules have said it, company 1 is green. */
 rv::art::V3 RvPaint(uint8 Company, rv::Livery Kind = rv::Livery::COUNT);
+/** For a vehicle: both colours in one, see art::BothPaints, when the second one is another one. Only for paint on models. */
+rv::art::V3 RvPaints(uint8 Company, rv::Livery Kind);
 FLinearColor RvPaintColour(uint8 Company); ///< For the screen.
 /** Takes the colours over from the rules: on their thread. */
 void RvTakePaints(const rv::Economy& Money);

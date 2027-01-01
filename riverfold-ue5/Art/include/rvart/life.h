@@ -129,8 +129,11 @@ struct Nerves {
 };
 /** Once in a frame for each herd, before PoseAnimals. `seats`: tops of chimneys around a flock. `calm`: at night they stay where they sleep. */
 void Stir(const Herd &herd, Nerves &nerves, std::span<const Threat> threats, std::span<const V3> seats, double seconds, bool calm);
-/** What one deer does now, for who shows it in another way than with our own pieces. */
+enum class Beast : uint8_t { Deer, Horse, Donkey, Ox };
+/** What one deer, or one animal before a cart (road.h), does now, for who shows it in another way than with our own pieces. */
 struct Deer {
+	Beast beast = Beast::Deer;
+	int coat = 0;                         ///< Any number: which of the coats of its kind, for those before a cart.
 	Frame at;                             ///< On the ground below its body.
 	double size = 1;                      ///< 1: its back is .97 m high.
 	double walked = 0;                    ///< For legs that don't slide: metres of a deer of size 1, whatever `size` is while it grows at the edge of what is shown.

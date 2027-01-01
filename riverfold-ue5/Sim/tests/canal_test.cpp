@@ -188,6 +188,96 @@ static void TestRiver()
 	for (auto &[what, n] : reasons) std::printf("      %4d  %s\n", n, what.c_str());
 }
 
+/** New rivers: from a place on the land to water near by. */
+static void TestFresh()
+{
+	World w = NewWorld(5, 8);
+	const Vec2 half = w.land.Reach();
+	Random r{4};
+	auto wet = [&](Vec2 p) { return w.land.Water(p.x, p.y) != Terrain::NO_WATER; };
+	auto tries = [&](const SafeFunction<void(Vec2, Vec2)> &with) {
+		for (int k = 0; k < 120; k++) {
+			const double x = (r.Below(1800) / 900.0 - 1) * half.x, y = (r.Below(1800) / 900.0 - 1) * half.y;
+			const Vec2 a{x, y};
+			if (wet(a)) continue;
+			/* The nearest water. */
+			bool found = false;
+			for (double far = 100; far < 2500 && !found; far += 100) for (int n = 0; n < 16 && !found; n++) {
+				const double turn = n * 3.14159265358979 / 8;
+				const Vec2 b = a + Vec2{Cos(turn), Sin(turn)} * far;
+				if (std::abs(b.x) < half.x - 100 && std::abs(b.y) < half.y - 100 && wet(b)) { found = true; with(a, b); }
+			}
+		}
+	};
+	Check(!w.Do({1, DeepenRiver{{0, 0, Mm(500), 0, 30, 40, true}}}, Threads).ok, "only in Creative");
+	w.Do({1, EconomyCommand{ChangeSetting{Setting::Creative, 1}}}, Threads);
+	int asked = 0, built = 0;
+	double slowest = 0;
+	std::map<std::string, int> reasons;
+	tries([&](Vec2 a, Vec2 b) {
+		const RiverDraft d{Mm(a.x), Mm(a.y), Mm(b.x), Mm(b.y), 12 + int32_t(r.Below(40)), 20 + int32_t(r.Below(40)), true};
+		const uint64_t before = w.land.Digest();
+		const auto start = std::chrono::steady_clock::now();
+		const RiverPlan plan = PlanRiver(w.land, *w.Net(), d, *w.Around());
+		slowest = std::max(slowest, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+		const Result done = w.Do({1, DeepenRiver{d}}, Threads);
+		asked++;
+		if (done.ok != plan.ok) Check(false, "the preview was wrong: " + done.message);
+		if (!done.ok) { reasons[done.message]++; return; }
+		built++;
+		int dry = 0, up = 0, over = 0;
+		for (size_t n = 0; n < plan.line.size(); n++) {
+			const Vec3 p = plan.line[n];
+			dry += !wet(p.XY());
+			if (n) up += p.z > plan.line[n - 1].z + 1e-6;
+			if (n < 25 || n + 25 > plan.line.size() || !plan.channel.points[n].banks) continue;
+			const Vec2 side = (plan.line[n + 1].XY() - plan.line[n - 1].XY()).Unit().Left();
+			for (double way : {-1.0, 1.0}) { const Vec2 q = p.XY() + side * (way * (plan.half[n] + 2.5)); over += w.land.Height(q.x, q.y) < p.z && !wet(q); }
+		}
+		if (dry || up || over > 8) Check(false, "a river of " + std::to_string(plan.line.size()) + " points: " + std::to_string(dry) + " dry, " + std::to_string(up) + " uphill, " + std::to_string(over) + " without a bank");
+		std::string why;
+		if (built % 5 == 0 && !Healthy(w, why)) Check(false, why);
+		if (built % 3 == 0) Check(w.Do({1, Undo{}}, Threads).ok && w.land.Digest() == before, "undo takes the river away");
+	});
+	std::printf("      %d of %d, slowest preview %.0f ms\n", built, asked, slowest);
+	Check(built * 2 > asked, "new rivers find their way", built);
+	for (auto &[what, n] : reasons) std::printf("      %4d  %s\n", n, what.c_str());
+}
+
+/** Ground painted by hand: what the rules see, undo, and a saved game. */
+static void TestPaint()
+{
+	World w = NewWorld(5, 8);
+	auto ground = [&](Vec2 p) { return w.Map()->GroundAt(p.x, p.y, w.land.Height(p.x, p.y)); };
+	/* A dry place with trees, not in a town. */
+	Vec2 p;
+	for (double x = -3000; x < 3000; x += 130) for (double y = -3000; y < 3000; y += 130) if (const Ground g = ground({x, y}); g.forest > 0.9 && g.rock < 0.05 && w.Trees()->Count({x, y}, 60) > 50 && w.land.Water(x, y) == Terrain::NO_WATER) p = {x, y};
+	const uint64_t before = w.Digest();
+	const int trees = w.Trees()->Count(p, 60);
+	auto paint = [&](GroundPaint what, double radius, uint32_t stroke, Vec2 off = {}) { return w.Do({1, PaintGround{Mm(p.x + off.x), Mm(p.y + off.y), Mm(radius), what, stroke}}, Threads); };
+	Check(!paint(GroundPaint::Desert, 80, 1).ok, "only in Creative");
+	w.Do({1, EconomyCommand{ChangeSetting{Setting::Creative, 1}}}, Threads);
+	const Result done = paint(GroundPaint::Desert, 80, 1);
+	Check(done.ok && done.tiles.size() >= 9 && ground(p).desert > 0.99 && ground(p).forest < 0.01 && ground(p + Vec2{150, 0}).desert < 0.01, "a desert", double(done.tiles.size()));
+	Check(w.land.CoverAt(p.x, p.y, 20).desert > 0.99, "the picture gets it too");
+	Check(w.Trees()->Count(p, 60) == 0, "without trees", w.Trees()->Count(p, 60));
+	paint(GroundPaint::Desert, 80, 1, {60, 0});
+	paint(GroundPaint::Rock, 30, 2);
+	Check(ground(p).rock > 0.99 && ground(p).desert < 0.01 && ground(p + Vec2{100, 0}).desert > 0.99, "rocks in it");
+	std::string why;
+	const std::unique_ptr<World> copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
+	Check(copy && copy->Digest() == w.Digest() && copy->Map() != w.Map(), "a saved game has it " + why);
+	w.Do({1, Undo{}}, Threads);
+	Check(ground(p).rock < 0.05 && ground(p).desert > 0.99, "undo takes the rocks away");
+	w.Do({1, Undo{}}, Threads);
+	Check(!w.Map()->Repainted() && w.Trees()->Count(p, 60) == trees, "and then the whole stroke, and the trees are back", w.Trees()->Count(p, 60));
+	w.Do({1, Redo{}}, Threads);
+	Check(ground(p + Vec2{100, 0}).desert > 0.99, "and does it again");
+	w.Do({1, Undo{}}, Threads);
+	w.Do({1, EconomyCommand{ChangeSetting{Setting::Creative, 0}}}, Threads);
+	Check(w.Digest() == before, "the world is as it was");
+}
+
 static Command Dig(Vec2 p, double radius, double level, uint32_t stroke)
 {
 	Sculpt s;
@@ -421,7 +511,7 @@ static void TestSame()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"draw", TestDraw}, {"cross", TestCross}, {"locks", TestLocks}, {"mouth", TestMouth}, {"river", TestRiver}, {"flood", TestFlood}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"wild4", [] { TestWild(4); }}, {"wild5", [] { TestWild(5); }}, {"wild6", [] { TestWild(6); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"draw", TestDraw}, {"cross", TestCross}, {"locks", TestLocks}, {"mouth", TestMouth}, {"river", TestRiver}, {"fresh", TestFresh}, {"paint", TestPaint}, {"flood", TestFlood}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"wild4", [] { TestWild(4); }}, {"wild5", [] { TestWild(5); }}, {"wild6", [] { TestWild(6); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

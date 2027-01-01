@@ -49,7 +49,7 @@ static void Own(const World &w, const Ask &ask, const Company &c, const Facts &f
 	const Economy &e = *w.Money();
 	Part names;
 	names.kind = Part::Kind::Buttons;
-	names.buttons.push_back(Rename(ask, 10, "Edit", "Name", c.name, "The name of your company", false));
+	names.buttons.push_back(Rename(ask, 10, "Edit", "Rename", c.name, "The name of your company", false));
 	names.buttons.push_back(Rename(ask, 11, "Person", "Manager", c.manager, "Your own name", true));
 	names.buttons.push_back(Press(12, "Dice", "Face", "Make your own face", Go(Open(ask, Window::FaceMaker))));
 	s.parts.push_back(names);

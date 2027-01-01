@@ -3,6 +3,7 @@
 #pragma once
 #include "rv/terrain.h"
 #include "rv/safe.h"
+#include <map>
 #include <string>
 
 namespace rv {
@@ -10,7 +11,13 @@ namespace rv {
 enum class Relief : uint8_t { Flat, Hilly, Mountains, HighMountains, COUNT };
 enum class Climate : uint8_t { Mild, North, South, Toy, COUNT };
 enum class Amount : uint8_t { None, Few, Normal, Many, COUNT };
-enum class NameStyle : uint8_t { English, Dutch, German, French, Nordic, Spanish, Invented, COUNT };
+/** How towns lie on the map: everywhere, or in groups with open land between them. */
+enum class Spread : uint8_t { Even, Groups, COUNT };
+/** The first seven are made up from our own syllables. From England on they are names of real places there, from GeoNames: see place_names.inl. */
+enum class NameStyle : uint8_t {
+	English, Dutch, German, French, Nordic, Spanish, Invented,
+	England, Wales, Scotland, Ireland, Netherlands, Belgium, Germany, Austria, Switzerland, France, Spain, Catalonia, Portugal, Italy, Norway, Sweden, Denmark, Finland, Poland, Czechia, Slovakia, Hungary, Romania, Turkey, America, LatinAmerica, Brazil, Australia, Japan, Indonesia, COUNT
+};
 template <> uint64_t Beyond<NameStyle>(); ///< Add-ons bring more, from COUNT + 1. See Catalog::names.
 
 /** Heights from a picture: 0 is dark, 65535 is light. The first row is the north side (largest y), and the first point of a row is in the west (largest x). */
@@ -62,6 +69,9 @@ struct MapChoices {
 	Amount rivers = Amount::Normal, lakes = Amount::Normal, wetlands = Amount::Normal;
 	Amount towns = Amount::Normal, industries = Amount::Normal, trees = Amount::Normal;
 	uint8_t cities = 255;          ///< How many towns are large. 255: what fits the size of the map.
+	Spread spread = Spread::Even;
+	static constexpr int MOST_TOWNS = 400, MOST_SITES = 800; ///< More take too long to find a place for.
+	uint16_t town_number = 0, site_number = 0; ///< As many as there is room for, up to this number, instead of `towns` and `industries`. 0: those decide.
 	Climate climate = Climate::Mild;
 	uint8_t snow = 35;             ///< North: percent of the land with snow.
 	uint8_t desert = 35;           ///< South: percent of the land that is desert.
@@ -81,6 +91,7 @@ struct MapChoices {
 		a(s.seed, s.width, s.depth, s.relief, s.roughness, s.variety, s.sea, s.sea_sides, s.rivers, s.lakes, s.wetlands, s.towns, s.industries, s.trees);
 		a(s.cities, s.climate, s.snow, s.desert, s.names, s.first_year, s.town_wishes, s.site_wishes, s.empty);
 		a.Since(2, s.rules);
+		a.Since(18, s.spread); a.Since(18, s.town_number); a.Since(18, s.site_number);
 	}
 };
 
@@ -89,6 +100,20 @@ struct Ground { float forest, farm, sand, town, rock, marsh, snow, desert, jungl
 
 /** What building costs on this ground, compared with grass. */
 double GroundCost(const Ground &ground);
+
+/** What somebody painted on the ground in Creative. Green: in the south a rainforest. */
+enum class GroundPaint : uint8_t { AsMade, Green, Desert, Rock, COUNT };
+struct Painted {
+	static constexpr int CELL = 8, SIDE = 64, SQUARES = 128, HALF = SIDE * SQUARES / 2; ///< Metres, cells in a square, squares beside each other, and cells from the edge to the middle of the largest map.
+	using Square = std::array<uint8_t, SIDE * SIDE>;
+	std::map<int32_t, std::shared_ptr<const Square>> squares;
+	struct Change { int32_t cell; uint8_t before, after; };
+	uint8_t At(int i, int j) const;
+	/** Gives these cells another colour. */
+	static std::shared_ptr<const Painted> With(const Painted *old, const std::vector<Change> &cells);
+	void Save(Saver &s) const;
+	bool Load(Loader &l);
+};
 
 struct RiverPoint { Vec3 p; float width; bool lake; }; ///< z is the water. In a lake the river has no bed of its own.
 struct River {
@@ -173,6 +198,9 @@ public:
 	/** Rivers and lakes of a square as triangles, for the picture. Each triangle belongs to one square of a tiling. The sea is not in it. */
 	WaterShape WaterIn(double x0, double y0, double size) const;
 	Ground GroundAt(double x, double y, double height) const;
+	/** What is painted over the ground, or null. The only thing of a map that changes: World::PaintGround does it, between steps. */
+	std::shared_ptr<const Painted> Repainted() const { return this->any_paint.load() ? this->paint.load(std::memory_order_acquire) : nullptr; }
+	void Repaint(std::shared_ptr<const Painted> now) const { const bool any = now && !now->squares.empty(); if (!any) { now = nullptr; this->any_paint = false; } this->paint.exchange(std::move(now), std::memory_order_acq_rel); if (any) this->any_paint = true; }
 	/** Snow with the time of the year: @p winter is 1 in the middle of the winter and -1 in the middle of the summer. Only for the picture. */
 	double SnowAt(double x, double y, double height, double winter, double low = 0) const; ///< Low: from 0 to 1, how far the low land gets snow too in the winter.
 	/** The height where the snow begins here, without its small patches. Above it by one SnowRange() everything is white. 1e9: this map has no snow line. */
@@ -251,6 +279,8 @@ private:
 	int pw = 0, ph = 0;              ///< Squares of 512 m, each with the towns and fields that touch it.
 	std::vector<std::vector<uint16_t>> town_near, site_near;
 	double highest = 0, snow_line = 1e9;
+	mutable Slot<std::shared_ptr<const Painted>> paint;
+	mutable std::atomic<bool> any_paint = false; ///< Asking this takes no time.
 };
 
 /** The first map, made to teach the first line: grain from the farm to the mill. */
@@ -261,8 +291,8 @@ struct FirstMap {
 };
 FirstMap TheRiverBend();
 
-/** A new name for a town. @p used holds all names so far. */
-std::string TownName(NameStyle style, bool river, bool coast, bool hill, Random &random, const std::vector<std::string> &used);
+/** A new name for a town. @p used holds all names so far. @p city Of real places, one of the largest. */
+std::string TownName(NameStyle style, bool river, bool coast, bool hill, bool city, Random &random, const std::vector<std::string> &used);
 /** Reads lines like "Name, x, y, people", in metres from the middle of the map. False with the number of the wrong line. */
 bool ReadTowns(const std::string &text, std::vector<TownWish> &out, int &wrong_line);
 

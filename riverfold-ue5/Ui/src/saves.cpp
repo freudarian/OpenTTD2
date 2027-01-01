@@ -9,19 +9,19 @@ namespace rvui {
 
 using namespace rv;
 
-static uint64_t KeyOf(const std::string &file) { Hasher h; h(file); return h.hash ? h.hash : 1; }
+uint64_t GameLoop::KeyOf(const std::string &file) { Hasher h; h(file); return h.hash ? h.hash : 1; }
 
 /** How long ago, so that it needs no time zone. */
 static std::string Ago(int64_t seconds)
 {
-	auto say = [](int64_t n, const char *what) { return std::to_string(n) + " " + what + (n == 1 ? " ago" : "s ago"); };
+	auto say = [](int64_t n, const char *one, const char *many) { return std::to_string(n) + (n == 1 ? one : many); };
 	if (seconds < 60) return "just now"; // Also when the clock of the computer went back.
-	if (seconds < 3600) return say(seconds / 60, "minute");
-	if (seconds < 86400) return say(seconds / 3600, "hour");
-	if (seconds < 14 * 86400) return say(seconds / 86400, "day");
-	if (seconds < 60 * 86400) return say(seconds / (7 * 86400), "week");
-	if (seconds < 730 * 86400) return say(seconds / (30 * 86400), "month");
-	return say(seconds / (365 * 86400), "year");
+	if (seconds < 3600) return say(seconds / 60, " minute ago", " minutes ago");
+	if (seconds < 86400) return say(seconds / 3600, " hour ago", " hours ago");
+	if (seconds < 14 * 86400) return say(seconds / 86400, " day ago", " days ago");
+	if (seconds < 60 * 86400) return say(seconds / (7 * 86400), " week ago", " weeks ago");
+	if (seconds < 730 * 86400) return say(seconds / (30 * 86400), " month ago", " months ago");
+	return say(seconds / (365 * 86400), " year ago", " years ago");
 }
 static std::string Played(uint64_t ticks)
 {
@@ -38,9 +38,9 @@ const std::vector<uint8_t> *GameLoop::PictureOf(uint64_t key) const
 
 Sheet GameLoop::Make(const Ask &ask)
 {
-	if (ask.window != Window::Saves) return this->together.Make(ask);
-	Sheet s = this->MakeSaves(ask);
-	if (ask.taste) Dress(ask.taste->style, s);
+	if (ask.window != Window::Saves && ask.window != Window::Lessons && ask.window != Window::Tales) return this->together.Make(ask);
+	Sheet s = ask.window == Window::Lessons ? this->MakeLessons(ask) : ask.window == Window::Tales ? this->MakeTales(ask) : this->MakeSaves(ask);
+	if (ask.taste) Dress(*ask.taste, s);
 	s.stamp = DigestOf(s);
 	return s;
 }

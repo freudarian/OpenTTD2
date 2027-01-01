@@ -42,7 +42,7 @@ static const std::vector<Form> &Forms()
 		{Setting::BuildingCosts, T::Money, Shown::Percent, 10}, {Setting::RunningCosts, T::Money, Shown::Percent, 10},
 		{Setting::Inflation, T::Money, Shown::Switch}, {Setting::Recessions, T::Money, Shown::Switch}, {Setting::NetworkCosts, T::Money, Shown::Switch},
 		{Setting::Subsidies, T::Money, Shown::Switch}, {Setting::SubsidyFactor, T::Money, Shown::Percent, 50}, {Setting::SubsidyYears, T::Money, Shown::Count}, {Setting::BuyHealthy, T::Money, Shown::Switch}, {Setting::Gifts, T::Money, Shown::Switch}, {Setting::FirstShare, T::Money, Shown::Percent, 5},
-		{Setting::Industries, T::Land, Shown::Percent, 10}, {Setting::Production, T::Land, Shown::Words, 1, {"Frozen", "Smooth", "Lively"}}, {Setting::Founding, T::Land, Shown::Words, 1, {"No", "Choose a place", "Search for mines", "Both"}},
+		{Setting::Industries, T::Land, Shown::Percent, 10}, {Setting::Production, T::Land, Shown::Words, 1, {"Frozen", "Gradual", "Lively"}}, {Setting::Founding, T::Land, Shown::Words, 1, {"No", "Choose a place", "Search for mines", "Both"}},
 		{Setting::RealStocks, T::Land, Shown::Switch},
 		{Setting::Disasters, T::Land, Shown::Switch}, {Setting::Flooding, T::Land, Shown::Switch},
 		{Setting::Councils, T::Towns, Shown::Words, 1, {"Friendly", "Normal", "Strict"}}, {Setting::Bribes, T::Towns, Shown::Switch}, {Setting::TownRights, T::Towns, Shown::Switch}, {Setting::AirportRule, T::Towns, Shown::Words, 1, {"No limit", "By noise", "A number"}}, {Setting::AirportsPerTown, T::Towns, Shown::Count},

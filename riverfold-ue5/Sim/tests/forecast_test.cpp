@@ -196,13 +196,13 @@ static void TestLimits()
 	Check(plan(wild).problem == free.problem, "strange limits do nothing");
 	/* What the preview says about time. */
 	std::string name;
-	const Rider train = UsualRider(w, 1, Kind::Track, name);
+	const Rider train = UsualRider(w, 1, Kind::Track, Rail::Plain, name);
 	const Journey j = JourneyOver(CourseOf(plan(std::get<Build>(c.what).draft)), train);
 	Check(train.Good() && j.ok && j.seconds > 20 && j.seconds < 200, "a ride in the preview with " + name, j.seconds);
 	const Result r = w.Do(c, Threads);
 	const Journey k = JourneyOver(CourseOf(*w.Net(), a + Vec2{2, 0}, b - Vec2{2, 0}, Kind::Track), train);
 	Check(r.ok && k.ok && std::abs(k.seconds - j.seconds) < 4, "is the same when it is built " + r.message, k.seconds);
-	const Rider bus = UsualRider(w, 1, Kind::Road, name);
+	const Rider bus = UsualRider(w, 1, Kind::Road, Rail::Plain, name);
 	Check(bus.Good(), "a road vehicle: " + name, bus.top * 3.6);
 	size_t pieces = 0;
 	bool good = true;

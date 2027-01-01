@@ -6,6 +6,7 @@
 #include "rvui/company.h"
 #include "rvui/tools.h"
 #include "rvui/game.h"
+#include "rvui/help.h"
 #include "rvui/keys.h"
 #include "rvui/makers.h"
 #include "rvui/music.h"
@@ -27,6 +28,7 @@ static std::vector<const std::vector<Maker> *> Lists()
 		&GameWindows(),
 		&MusicWindows(),
 		&KeyWindows(),
+		&HelpWindows(),
 		&CameraWindows(),
 		&NoteWindows(),
 		&MakerWindows(),
@@ -51,7 +53,8 @@ Sheet Make(const rv::World &world, const Ask &ask)
 }
 Sheet Finish(Sheet s, const Ask &ask)
 {
-	if (ask.taste) Dress(ask.taste->style, s);
+	if (const Topic page = TopicOf(ask); page != Topic::None) s.help = HelpOn(ask, page);
+	if (ask.taste) Dress(*ask.taste, s);
 	s.stamp = DigestOf(s);
 	return s;
 }

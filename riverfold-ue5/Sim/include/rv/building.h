@@ -34,7 +34,7 @@ struct BuildingSpec {
 };
 const BuildingSpec &SpecOf(BuildingKind kind);
 
-/** Steps of a great work (great.cpp): a large park, market hall, theatre or stadium that a company pays for. From Fence to Roof is as in the models. */
+/** Steps of a great work (great.cpp): a large park or stadium, for example, that a company pays for. From Fence to Roof is as in the models. */
 enum class GreatStep : uint8_t { None, Wished, Fence, Ground, Frame, Walls, Roof, Finished, COUNT };
 
 /** Never changed once it stands, so every thread can read it. A changed building is a new object with the same id. */
@@ -76,7 +76,6 @@ bool Overlap(const Building &a, const Building &b, double room);
 enum class BuildStep : uint8_t { Ground, Frame, Scaffolding, Finished };
 constexpr int BUILD_DAYS = 150;
 BuildStep StepOf(const Building &building, int32_t day);
-int VisitsOf(BuildingKind great); ///< How many people a finished great work attracts, counted as jobs.
 
 /** All buildings, in squares of 128 m. Copies are cheap. To see what changed, compare the lists of two copies: equal pointers are equal squares. */
 class Buildings {

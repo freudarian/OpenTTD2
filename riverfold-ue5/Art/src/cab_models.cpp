@@ -16,8 +16,6 @@ namespace {
 const Paint Lining = Made(Surface::Metal, 0xEFE3C8, .6), Walnut = Made(Surface::Wood, 0x8A5A38, .5), Bakelite = Made(Surface::Plain, 0x2A2422, .35), Face = Made(Surface::Lamp, 0xF7EFD8, .5), Ink = Made(Surface::Plain, 0x1E1C1C, .6), Needle = Made(Surface::Plain, 0xC8321E, .4), Leather = Made(Surface::Cloth, 0x6E4630, .7), Padding = Made(Surface::Plain, 0x3A3D42, .85);
 
 Frame On(const Shape &s, const Frame &f) { return {s.at.At(f.o), s.at.Way(f.x), s.at.Way(f.y), s.at.Way(f.z)}; }
-/** Axes on a surface that leans: z runs up along it, y to the left and x away from the driver. */
-Frame Lean(V3 at, double back) { Frame f; f.o = at; f.z = Norm({-back, 0, 1}); f.x = Cross(f.y, f.z); return f; }
 
 struct Hole { double u0, u1, v0, v1, round = .08; };
 /** Wall in y and z with openings beside each other, .05 m thick, with round corners and a seal around each. */
@@ -342,7 +340,10 @@ Shape MakeCab(int i)
 	if (i >= piece::DRIVER_HOOD) {
 		/* Only what looks at the driver, and nothing of what stands where the cab does. */
 		const rv::art::Seat &seat = SeatOfHood(i);
-		for (const Triangle &t : MakePiece(BodyOfHood(i)).triangles) {
+		no_wipers = true; // Those of the cab move.
+		const Shape body = MakePiece(BodyOfHood(i));
+		no_wipers = false;
+		for (const Triangle &t : body.triangles) {
 			if (Dot(Cross(t.p[1] - t.p[0], t.p[2] - t.p[0]), seat.eye - t.p[0]) <= 0) {
 				/* A boiler wider than the place beside it: its far side closes the hole, seen from within. */
 				if (seat.cab == Cab::Steam && std::min({t.p[0].y, t.p[1].y, t.p[2].y}) > -.3 && std::min({t.p[0].x, t.p[1].x, t.p[2].x}) > seat.at.x - 1) s.Tri(t.p[0], t.p[2], t.p[1], -t.n[0], -t.n[2], -t.n[1], t.paint);

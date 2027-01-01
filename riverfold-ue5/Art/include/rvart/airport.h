@@ -5,7 +5,7 @@
 
 namespace rv::art {
 
-enum class Field : uint8_t { Grass, Town, City, Large }; ///< The four sizes. A field for helicopters by itself is Town.
+enum class Field : uint8_t { Grass, Town, City, Large, Commuter, Hub }; ///< Four sizes, and a small and a very large one of later times. A field for helicopters by itself is Town.
 
 constexpr double TERMINAL_DEEP = 20, TERMINAL_BAY = 12, STAND_STOP = 12; ///< Depth and width of a bay, and how far the nose stops from the wall.
 
@@ -24,7 +24,7 @@ struct AirportArt {
 	std::vector<Ramp> ramps;      ///< More pavement, for example in front of a hangar.
 	std::vector<Spot> stands;     ///< Where the nose stops, looking at the wall. Size 0 small, 1 middle, 2 large.
 	std::vector<Hall> terminals;
-	std::vector<Spot> towers;     ///< Middle of its ground. Size 0: as the field needs, or 1 to 3 for 18, 30 or 45 m.
+	std::vector<Spot> towers;     ///< Middle of its ground. Size 0: as the field needs, or 1 to 4 for 18, 30, 45 or 60 m. That of a Commuter field stands on the roof: put it in the middle of the hall.
 	std::vector<Spot> hangars;    ///< Middle of the door, looking out. Size as for stands.
 	std::vector<Spot> pads;       ///< Middle of a field for helicopters.
 	std::vector<Spot> radars, socks, fuel; ///< Only looks: put them where there is room. Fuel needs 24 x 14 m.
@@ -61,8 +61,8 @@ void PoseHangar(const Spot &hangar, double open, V3 company, std::vector<Placeme
 /** Truck that pushes an aircraft back. It is in front of the nose wheel. */
 void PosePush(Plane plane, const Frame &frame, std::vector<Placement> &out);
 
-/** 0 to 3: the four sizes, 4: a field for helicopters, 5: a stand from close by. `body` gets the ground. */
+/** 0 to 3: the four sizes, 4: a field for helicopters, 5: a stand from close by, 6: Commuter, 7: Hub. `body` gets the ground. */
 std::vector<Placement> SampleAirport(int look, Shape &body);
-constexpr int AIRPORT_SAMPLES = 6;
+constexpr int AIRPORT_SAMPLES = 8;
 
 } // namespace rv::art

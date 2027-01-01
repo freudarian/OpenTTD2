@@ -4,6 +4,8 @@
 
 namespace rv::art {
 
+using namespace railyard;
+
 namespace {
 
 using namespace colour;
@@ -30,19 +32,31 @@ void Panel(Shape &s, std::vector<V3> places, double y0, double y1, const Paint &
 	for (auto i = places.rbegin(); i != places.rend(); ++i) o.push_back({0, i->z, i->x});
 	s.Plate(o, y0, y1, p);
 }
+} // namespace
+namespace railyard {
 void Ladder(Shape &s, double x, double y0, double y1, double z0, double z1)
 {
 	for (double y : {y0, y1}) s.Bar({x, y, z0}, {x, y, z1}, .014, .014, 6, Black);
 	for (double z = z0 + .12; z < z1; z += .30) s.Bar({x, y0, z}, {x, y1, z}, .013, .013, 6, Black);
 }
+}
+namespace {
+} // namespace
+namespace railyard {
 /** Steps and hooks at the corners, for people who couple the wagons. */
 void Corner(Shape &s, double beam)
 {
 	for (double y : {-1.10, 1.10}) s.Box({beam - .06, y - .06, 1.24}, {beam + .02, y + .06, 1.40}, Black, .01);
 	for (double y : {-1.30, 1.30}) { for (double x : {-.30, .02}) s.Box({beam - .10 + x - .012, y - .02, .62}, {beam - .10 + x + .012, y + .02, 1.05}, Black, .004); s.Box({beam - .42, y - .10, .60}, {beam - .06, y + .10, .63}, Grey, .006); }
 }
+}
+namespace {
 void Wheel(Shape &s, double x, double k, double z) { const Placed wheel(s, AlongY(s.at.Moved({x, k * 1.34, z}))); s.Lathe({0, 0, 0}, {{.17, -.018}, {.20, -.018}, {.20, .018}, {.17, .018}, {.17, -.018}}, 20, Signal); for (int i = 0; i < 4; i++) { const double t = i * Pi / 4; s.Bar({-.18 * std::cos(t), -.18 * std::sin(t), 0}, {.18 * std::cos(t), .18 * std::sin(t), 0}, .013, .013, 6, Signal, false); } }
+} // namespace
+namespace railyard {
 void Tanks(Shape &s) { const Placed along(s, AlongX(s.at.Moved({-.6, .55, .74}))); s.Lathe({0, 0, 0}, {{0, 0}, {.16, .02}, {.20, .08}, {.20, 1.12}, {.16, 1.18}, {0, 1.20}}, 18, Black.Times(1.3)); }
+}
+namespace {
 
 /** End wall that follows a round roof. */
 void Gable(Shape &s, double x, double half, double floor, double eaves, double rise, const Paint &p)
@@ -178,6 +192,8 @@ void Tank(Shape &s)
 	for (double k : {1.0, -1.0}) { const Placed placed(s, k > 0 ? s.at : s.at.Turned(Pi)); Corner(s, BEAM); for (double y : {-.85, .85}) s.Beam({BEAM - .1, y, 1.22}, {HX - .15, y * .8, 1.80}, {0, 1, 0}, .09, .09, Oak, .012); }
 }
 
+} // namespace
+namespace railyard {
 /** Open boards, posts and a floor with straw, for animals. */
 void Pen(Shape &s, double hx, double hy, double floor, double eaves, int posts, double door, const Paint &rail_paint, const Paint &post, std::initializer_list<double> decks, uint64_t seed)
 {
@@ -207,6 +223,8 @@ void Pen(Shape &s, double hx, double hy, double floor, double eaves, int posts, 
 		for (double y : {-hy + .07, -.45, .45, hy - .07}) s.Box({hx - .01, y - .05, floor - .10}, {hx + .055, y + .05, eaves}, post, .012);
 	}
 }
+}
+namespace {
 
 void Cattle(Shape &s)
 {
@@ -429,6 +447,8 @@ void Container(Shape &s)
 	for (int i = 0; i < 7; i++) { const double y = -HY + .29 + i * .3067; s.Box({-HX + .02, y - .09, .13}, {-HX + .07, y + .09, TOP - .12}, tin, .02); }
 }
 
+} // namespace
+namespace railyard {
 /** Folds and a door to the next coach. `x` is where the body ends. */
 void Passage(Shape &s, double x, const Paint &door)
 {
@@ -437,6 +457,8 @@ void Passage(Shape &s, double x, const Paint &door)
 	s.Box({x - .06, -.45, 1.14}, {x + .04, .45, 3.02}, door, .012);
 	s.Box({x + .02, -.26, 2.10}, {x + .05, .26, 2.86}, Glass, .01);
 }
+}
+namespace {
 
 void Panorama(Shape &s)
 {

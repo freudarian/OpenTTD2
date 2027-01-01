@@ -13,7 +13,8 @@ constexpr int MOST_TRIANGLES = 40000;          ///< In one model. Houses, trains
 constexpr int MOST_PICTURE = 2048;             ///< Points on a side of a picture that lies on a model.
 constexpr double MOST_SECONDS = 60;            ///< Of one sound.
 constexpr uint64_t MOST_OF_MODELS = 256u << 20, MOST_OF_SOUNDS = 64u << 20; ///< Bytes of memory for all add-ons together.
-constexpr int MOST_MODELS = 256;
+constexpr int MOST_MODELS = 256;               ///< Each shape of a wheel counts as one too.
+constexpr size_t MOST_WHEELS = 32, MOST_TURNING = 4; ///< On one model, and how many shapes of them. More stand still.
 
 /** Points with one picture, or without. Metres: x forwards, y to the right, z up. (p1 - p0) x (p2 - p0) points outwards, as in rvart/shape.h. */
 struct OwnPart {
@@ -31,12 +32,15 @@ struct OwnModel {
 	struct Picture { std::vector<uint8_t> bytes; int wide = 0, high = 0; }; ///< A PNG or JPEG, not yet unpacked. Its size is known, so nobody has to believe it later.
 	std::vector<OwnPart> parts;
 	std::vector<Picture> pictures;
-	float low[3] = {}, high[3] = {};
-	int triangles = 0;
+	struct Wheel { float at[3] = {}; float round = 0; int shape = 0; }; ///< Its middle, how far its rim is from there, and its shape in `turning`. It turns around y.
+	std::vector<Wheel> wheels;
+	std::vector<std::vector<OwnPart>> turning; ///< Each around its own middle. Often one for all wheels.
+	float low[3] = {}, high[3] = {};           ///< With the wheels.
+	int triangles = 0;                         ///< Also.
 	uint64_t Weight() const;                   ///< Bytes that it needs on the graphics card.
 };
-/** Reads a .glb. Gives why not, or nothing. */
-std::string ReadModel(std::span<const uint8_t> file, OwnModel &out);
+/** Reads a .glb. Gives why not, or nothing. Wheels: what is called "wheel" can turn by itself. Else it stands still with all the rest. */
+std::string ReadModel(std::span<const uint8_t> file, OwnModel &out, bool wheels = false);
 /** The size that a PNG or JPEG says it has. False: it is neither. */
 bool PictureSize(std::span<const uint8_t> file, int &wide, int &high);
 

@@ -288,6 +288,9 @@ public:
 
 	int Target() const; ///< So many industries belong in this world.
 
+	Works NextKind(const std::vector<bool> &skip); ///< Works::COUNT when there is none.
+	uint32_t OpenAnywhere(Works kind, Outside &outside, int attempts, int days);
+	void Close(uint32_t id, Outside &outside, const std::string &why);
 private:
 	SitesPtr sites = std::make_shared<const std::vector<SitePtr>>();
 	uint32_t next_industry = 1, next_subsidy = 1, next_news = 1;
@@ -315,13 +318,10 @@ private:
 	bool Chance(uint32_t one_in) { return this->random.Below(one_in) == 0; }
 	void TellServed(const Industry &i, NewsKind kind, const std::string &text);
 	void RebuildSites();
-	Works NextKind(const std::vector<bool> &skip); ///< Works::COUNT when there is none.
 	bool Healthy() const;
 	uint32_t OpenNear(Works kind, Vec2 p, Outside &outside, int days);
-	uint32_t OpenAnywhere(Works kind, Outside &outside, int attempts, int days);
 	std::vector<const TownSpot *> DryTowns(const Place &place, int least, bool served = false) const; ///< Towns in the desert with so many people that have no water tower, or all of them.
 	uint32_t Open(const SitePlan &plan, Outside &outside, int days);
-	void Close(uint32_t id, Outside &outside, const std::string &why);
 	void Work(Industry &i, Outside &outside);
 	void WorkHead(Company &c, Outside &outside);
 	std::vector<int32_t> Divide(int32_t amount, const std::vector<Claim> &claims);

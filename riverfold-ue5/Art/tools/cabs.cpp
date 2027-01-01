@@ -1,6 +1,6 @@
 // Riverfold: looks out of the seat of every driver. Not for the game. See Docs/driver-view.md.
 // rvart_cabs NAME out.bin          writes a place with the vehicle and its cab, for preview.py. It prints the camera.
-// rvart_cabs sheet KIND out.ppm [YAW]   draws the view from every seat of a kind (road, train, ship, plane) beside each other, in a second. It prints how much of it is free. YAW: degrees to the left.
+// rvart_cabs sheet KIND out.ppm [YAW [WIPE]]   draws the view from every seat of a kind (road, train, ship, plane) beside each other, in a second. It prints how much of it is free. YAW: degrees to the left. WIPE: 0 to 1, how far the wipers are on their way.
 #include "../src/hull.h"
 #include "rvart/airport.h"
 #include "rvart/fence.h"
@@ -62,9 +62,11 @@ void Car(Scene &c, int look, int year, double x, double nose, double way) { std:
  * The own vehicle as it is seen from inside, and its cab. Of its body only what looks at the driver is there, as in the game: so its walls are open, and its bonnet, bow or boiler is there.
  * The game shows every model as in a mirror, so here the vehicle is turned over, and the place around it is not.
  */
-void Ride(Scene &c, const Seat &seat, const CabArt &art, const std::vector<Placement> &own)
+double wipe = 0; ///< How far the wipers are on their way.
+void Ride(Scene &c, const Seat &seat, CabArt art, const std::vector<Placement> &own)
 {
 	std::vector<Placement> parts = own;
+	art.wipe = wipe;
 	PoseRide(seat, art, {}, parts);
 	for (size_t n = 0; n < parts.size(); n++) {
 		const Placement &p = parts[n];
@@ -272,7 +274,7 @@ void Draw(const View &v, double yaw, std::vector<uint8_t> &out, std::string &say
 		if (v.place == 1 && std::abs(g.y) < 1.8) to = std::abs(std::abs(g.y) - .75) < .06 ? V3{.6, .6, .6} : std::fmod(g.x + 1000, .7) < .25 ? V3{.12, .08, .05} : V3{.3, .27, .23};
 		to = Mix(to, {.62, .78, .92}, 1 - std::exp(-t / 900));
 	}
-	std::vector<Placement> parts = v.own; PoseRide(v.seat, {Rgb(0xB8392C), .4, .6, .5, .15, 10.15}, {}, parts);
+	std::vector<Placement> parts = v.own; PoseRide(v.seat, {Rgb(0xB8392C), .4, .6, .5, .15, 10.15, wipe}, {}, parts);
 	const size_t cab = v.own.size();
 	double close = 1e9;
 	const auto flat = [&](V3 p) { const V3 d = p - v.seat.eye; return V3{Dot(d, x), Dot(d, left), Dot(d, up)}; };
@@ -335,6 +337,7 @@ int Sheet(const std::string &kind, const char *file, double yaw)
 int main(int argc, char **argv)
 {
 	if (argc < 3) return 1;
+	if (argc > 5) wipe = std::atof(argv[5]);
 	if (std::strcmp(argv[1], "sheet") == 0) return argc > 3 ? Sheet(argv[2], argv[3], argc > 4 ? std::atof(argv[4]) : 0) : 1;
 	const std::string name = argv[1];
 	Scene c;

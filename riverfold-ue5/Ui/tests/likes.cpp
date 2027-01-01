@@ -25,11 +25,22 @@ static void TestTexts()
 	is(miles, "Each side of the map must be 2, 4, 8, 16 or 32 km.", "Each side of the map must be 1.2, 2.5, 5, 9.9 or 20 mi."); is(miles, "Platform 3, 12 m", "Platform 3, 39 ft"); is(miles, "to Riverton 2, 80 km/h", "to Riverton 2, 50 mph");
 	is(miles, "900 kW, 300 kN, 80 t", "1,207 hp, 67,400 lbf, 88 tons"); is(miles, "0 m", "0 ft"); is(miles, "4.2 m", "14 ft"); is(miles, "1.5 m deep", "4.9 ft deep"); is(miles, "2 ha", "4.9 acres"); is(miles, "250 m²", "2,691 sq ft");
 	is(miles, "12 tonnes of coal", "12 tonnes of coal"); is(miles, "800 tonnes, 20 km/h", "882 tons, 12 mph"); is(miles, "5 months", "5 months"); is(miles, "12 trains", "12 trains"); is(miles, "3 times", "3 times"); is(miles, "$ 1,250", "$ 1,250"); is(miles, "3 Mar 1925", "3 Mar 1925");
-	is(dutch, "$ 1,250,000", "€ 1.250.000"); is(dutch, "- $ 30", "- € 30"); is(dutch, "7.5 km", "7,5 km"); is(dutch, "3 Mar 1925", "03-03-1925"); is(dutch, "Join 192.168.1.250", "Join 192.168.1.250"); is(dutch, "version 5.9", "version 5.9"); is(dutch, "2.4%", "2,4%"); is(dutch, "12,500 passengers", "12.500 passengers"); is(dutch, "2, 4", "2, 4");
+	is(dutch, "$ 1,250,000", "€ 1.250.000"); is(dutch, "- $ 30", "- € 30"); is(dutch, "7.5 km", "7,5 km"); is(dutch, "3 Mar 1925", "03-03-1925"); is(dutch, "Join 192.168.1.250", "Join 192.168.1.250"); is(dutch, "version 5.9", "version 5.9"); is(dutch, "2.4%", "2,4%"); is(dutch, "7.5", "7,5"); is(dutch, "12,500 passengers", "12.500 passengers"); is(dutch, "2, 4", "2, 4");
 	is(krone, "$ 1,250", "1\u00A0" "250\u00A0kr"); is(krone, "31 Dec 1999.", "1999-12-31."); is(krone, "32 Dec 1999", "32 Dec 1999");
 	is(american, "On 3 Mar 1925, 100 km/h", "On Mar 3, 1925, 62 mph"); is(american, "May 1925", "May 1925"); is(american, "", ""); is(american, "$", "$"); is(american, "3 Mar", "3 Mar"); is(american, "9,", "9,"); is(american, "1 to ", "1 to ");
 	Check(good, "money, sizes and dates in other styles");
 	Check(Written(Style{}, "120 km/h, $ 5, 3 Mar 1925") == "120 km/h, $ 5, 3 Mar 1925", "as usual nothing changes");
+
+	/* In another language the style comes after the translation. */
+	std::vector<rv::Language::Problem> wrong;
+	rv::Language l;
+	l.Read("language nl\nlikes thousands = 1\nlikes sign = €\nen {1} km/h\nto {1} km/u\nen {1} Mar {2}\nto {1} mrt {2}\nen {1} to {2}\nto {1} tot {2}\nen {1} tonnes\nto {1} ton\nen {1} tons\nto {1} ton\nen {1}, top speed {2} km/h\nto {1}, topsnelheid {2} km/u\nen Costs $ {1}\nto Kost $ {1}\nen {1} trains\nto {1} treinen\none {1} trein\n", wrong);
+	auto says = [&](const Style &s, const char *from, const char *to) { Finish(l, s); const std::string now = l.Say(from); if (now != to) { good = false; std::printf("     \"%s\": \"%s\", not \"%s\"\n", from, now.c_str(), to); } };
+	const Style theirs = StyleOf(&l);
+	good = wrong.empty() && theirs == In(Style::Units::Metric, Style::Days::DayMonth, Style::Groups::Dot, "€") && StyleOf(nullptr) == Style{};
+	says(theirs, "Costs $ 1,250", "Kost € 1.250"); says(theirs, "1,250 trains", "1.250 treinen"); says(theirs, "1 trains", "1 trein"); says(theirs, "Heron, top speed 12.5 km/h", "Heron, topsnelheid 12,5 km/u"); says(theirs, "3 Mar 1925", "3 mrt 1925"); says(theirs, "2.5 to 20 tonnes", "2,5 tot 20 ton");
+	says(Style{}, "Costs $ 1,250", "Kost $ 1,250"); says(dutch, "3 Mar 1925", "03-03-1925"); says(american, "3 Mar 1925", "mrt 3, 1925"); says(american, "Heron, top speed 120 km/h", "Heron, topsnelheid 75 mph"); says(american, "10 to 20 tonnes", "11 tot 22 ton");
+	Check(good, "the same in another language");
 
 	/* Anything at all: it ends, and gives no broken text. */
 	uint32_t seed = 5;

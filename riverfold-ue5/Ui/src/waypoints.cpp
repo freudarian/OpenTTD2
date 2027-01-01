@@ -67,8 +67,8 @@ Part BoardOf(const World &w, const Ask &ask, const Station &t)
 
 /* ---------------------------------------------------------------- Waypoints */
 
-struct PointWords { Kind kind; const char *icon, *many, *one; };
-static constexpr PointWords WORDS[] = {{Kind::Train, "Train", "For trains", "waypoint"}, {Kind::Road, "Bus", "On roads", "waypoint"}, {Kind::Ship, "Ship", "Buoys", "buoy"}, {Kind::Plane, "Aircraft", "In the air", "point"}};
+struct PointWords { Kind kind; const char *icon, *many, *one, *tip; };
+static constexpr PointWords WORDS[] = {{Kind::Train, "Train", "For trains", "waypoint", "The waypoints that trains can go by"}, {Kind::Road, "Bus", "On roads", "waypoint", "The waypoints that road vehicles can go by"}, {Kind::Ship, "Ship", "Buoys", "buoy", "The buoys that ships can go by"}, {Kind::Plane, "Aircraft", "In the air", "point", "The points that aircraft can go by"}};
 
 /** Who has an order to go by it. */
 static std::vector<const Unit *> Passing(const World &w, Kind kind, uint8_t company, uint32_t id)
@@ -102,7 +102,7 @@ Sheet MakeWaypoint(const World &w, const Ask &given)
 		for (const PointWords &x : WORDS) {
 			Ask then = OpenAt(ask, Window::Waypoint);
 			then.kind = uint8_t(x.kind);
-			Button b = Press(1 + int32_t(&x - WORDS), x.icon, x.many, std::string("The ") + x.one + "s that " + Word(x.kind, true) + " can go by", Go(then));
+			Button b = Press(1 + int32_t(&x - WORDS), x.icon, x.many, x.tip, Go(then));
 			b.shape = Shape::Tab; b.pressed = x.kind == kind;
 			tabs.buttons.push_back(b);
 		}

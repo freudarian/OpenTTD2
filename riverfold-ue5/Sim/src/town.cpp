@@ -245,9 +245,9 @@ std::string Towns::WhyOf(const Building &b, int32_t day) const
 {
 	const BuildingSpec &s = SpecOf(b.kind);
 	std::string out;
-	if (b.great == GreatStep::Wished) return "The town keeps this place for a great " + std::string(s.name) + ", and looks for a sponsor.";
-	if (b.great == GreatStep::Finished) return "The great " + std::string(s.name) + " of the town. Many people come to see it, so stations near by get more passengers.";
-	if (b.great != GreatStep::None) return "A great " + std::string(s.name) + " is being built here.";
+	if (b.great == GreatStep::Wished) return "The town keeps this place for a great " + std::string(GreatOf(b.kind).name) + ", and looks for a sponsor.";
+	if (b.great == GreatStep::Finished) return std::string("The great ") + GreatOf(b.kind).name + " of the town. Many people come to see it, so stations near by get more passengers.";
+	if (b.great != GreatStep::None) return std::string("A great ") + GreatOf(b.kind).name + " is being built here.";
 	if (StepOf(b, day) != BuildStep::Finished) out = "It is being built, and is ready in " + std::to_string(std::max(1, BUILD_DAYS - (day - b.started))) + " days. ";
 	else if (b.empty) out = "Nobody lives here now. Better service would bring people back. ";
 	else if (b.Homes() > 0 && b.Jobs() > 0) out = std::to_string(b.Homes()) + " people live here, and " + std::to_string(b.Jobs()) + " work here. ";

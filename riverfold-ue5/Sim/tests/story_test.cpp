@@ -1,6 +1,7 @@
 // Riverfold: checks of scenarios, the sandbox and disasters. story_test PART runs one part.
 #include "common.h"
 #include "rv/save.h"
+#include "rv/tales.h"
 
 static NewGame SmallGame(uint32_t seed, int size = 8)
 {
@@ -218,9 +219,31 @@ static void TestSame()
 	Check(h.hash == EXPECTED, "the same as on other computers");
 }
 
+/** The scenarios that come with the game. That each can be won was played with the clicks of a player: Docs/scenarios.md. */
+static void TestTales()
+{
+	static constexpr uint64_t EXPECTED = 0xd4d4af0c85a10265;
+	Hasher h;
+	for (const Scenario &s : Scenarios()) {
+		const std::string name = std::string(s.key) + ": ";
+		World w(GameOf(s, Threads), Threads);
+		bool ok = true;
+		for (const Command &c : StoryOf(s, w)) if (const Result r = w.Do(c, Threads); !r.ok) { ok = false; std::printf("  %s\n", r.message.c_str()); }
+		int must = 0;
+		for (const auto &[id, g] : w.Tale().goals) must += g.must;
+		Check(ok && must > 0 && w.Tale().begun && w.Money()->Today().year == s.year, name + "it begins, with goals", must);
+		Check(w.Map()->MissedTowns().empty() && w.Tale().careers.at(1).open.size() == 1 && w.Tale().pages.size() >= 3 && !w.Tale().used, name + "the first page is open");
+		Run(w, 200);
+		Check(w.Tale().careers.at(1).end == Career::End::Playing, name + "nobody has won or lost yet");
+		h.Add(w.Digest());
+	}
+	std::printf("  0x%016llx\n", (unsigned long long)h.hash);
+	Check(h.hash == EXPECTED, "the same as on other computers");
+}
+
 int main(int count, char **args)
 {
-	struct Part { const char *name; void (*run)(); } parts[] = {{"story", TestStory}, {"sandbox", TestSandbox}, {"disasters", TestDisasters}, {"same", TestSame}};
+	struct Part { const char *name; void (*run)(); } parts[] = {{"story", TestStory}, {"sandbox", TestSandbox}, {"disasters", TestDisasters}, {"same", TestSame}, {"tales_same", TestTales}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(args[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

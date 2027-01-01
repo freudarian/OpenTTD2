@@ -266,14 +266,15 @@ void ARvHud::DrawMesh(ARvPlayer& P, FRvDrawn& Drawn, const FVector2D& Place)
 		switch (Piece.kind)
 		{
 			case rvui::Element::Kind::Face: if (Piece.face) Show(FacePicture(*Piece.face, Each.w < 60)); break;
+			case rvui::Element::Kind::Ride: if (Piece.ride) Show(RidePicture(*P.World, *Piece.ride, FMath::RoundToInt32(Each.w))); break;
 			case rvui::Element::Kind::Picture:
 				/* Without a file of that name: the icon of the button, large. */
 				if (bool bComes = false; !Show(Choice(Piece.name, bComes)) && !bComes) if (const int32 Which = RvIconNumber(Piece.text.c_str()); Which >= 0 && Each.vh > 0.99f) { const float Side = FMath::Min(Each.h * 0.8f, 64 * float(Look->Unit)); Icon(Which, X + (Each.w - Side) / 2, Y + (Each.h - Side) / 2, Side, Piece.alpha); }
 				break;
 			case rvui::Element::Kind::Story:
 			{
-				/* The window of saved games has pictures of its own: those come from the GameLoop. */
-				UTexture2D* Shown = Drawn.bSaves ? SavePicture(*P.World, Piece.key) : StoryPicture(*P.World, uint32(Piece.key));
+				/* The windows of saved games and of the web have pictures of their own. */
+				UTexture2D* Shown = Drawn.Of == rvui::Window::Saves || Drawn.Of == rvui::Window::Tales ? SavePicture(*P.World, Piece.key) : Drawn.Of == rvui::Window::Finds ? FindPicture(Piece.key) : StoryPicture(*P.World, uint32(Piece.key));
 				if (!Shown) break;
 				/* As large as it can be without another shape. What the body cuts off is cut here too. */
 				const double Pw = FMath::Max(1.f, Shown->GetSurfaceWidth()), Ph = FMath::Max(1.f, Shown->GetSurfaceHeight()), Whole = Each.h / FMath::Max(Each.vh, 0.001f), Scale = FMath::Min(Each.w / Pw, Whole / Ph);
@@ -368,7 +369,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 	Drawn.Slot = Slot;
 	const FVector2D Under = bCovered && !bPulls ? FVector2D(-1e6, -1e6) : FVector2D((Mouse.X - FMath::RoundToDouble(Pane.At.X)) / U, (Mouse.Y - FMath::RoundToDouble(Pane.At.Y)) / U);
 	/* The library makes each window again a few times in a second. While nothing that can be seen changed, the old one is good enough, until the mouse comes to it. */
-	const bool bSame = Drawn.Sheet && Held->stamp && Drawn.Sheet->stamp == Held->stamp && (bCovered || !Pane.Box.bIsValid || !Pane.Box.IsInside(Mouse)) && Drawn.bSaves == (Pane.Ask.window == rvui::Window::Saves);
+	const bool bSame = Drawn.Sheet && Held->stamp && Drawn.Sheet->stamp == Held->stamp && (bCovered || !Pane.Box.bIsValid || !Pane.Box.IsInside(Mouse)) && Drawn.Of == Pane.Ask.window;
 	const TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> Used = bSame ? Drawn.Sheet : Held;
 	const rvui::Sheet& Sheet = *Used;
 	const bool bBefore = Drawn.Sheet.Get() == Used.Get();
@@ -390,7 +391,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 		Like.wide = Key.Wide; Like.tall = Key.Tall; Like.hover = Key.Hover; Like.down = Key.bDown; Like.scroll = Key.Scroll; Like.pulls = Key.bPulls; Like.rolled = Key.bRolled; Like.pinned = Key.bPinned; Like.pins = Key.bPins;
 		if (bMine) { Like.asked = &P.UiAsked; Like.typed = Key.Typed; Like.number = Key.Number; Like.caret = Key.bCaret; }
 		Drawn.Sheet = Used;
-		Drawn.bSaves = Pane.Ask.window == rvui::Window::Saves;
+		Drawn.Of = Pane.Ask.window;
 		Drawn.Page = rvui::Lay(Sheet, Like, Look->Atlas);
 		Drawn.Mesh = rvui::Mesh();
 		Drawn.Items.Reset();
@@ -404,6 +405,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 			{
 				case rvui::Hit::What::Close: { rvui::Act Shut; Shut.close = true; Does = ARvPlayer::FUiAct{Shut, Slot, false}; break; }
 				case rvui::Hit::What::Back: if (Sheet.back) Does = ARvPlayer::FUiAct{rvui::Go(*Sheet.back), Slot, true}; break;
+				case rvui::Hit::What::Help: if (Sheet.help) Does = ARvPlayer::FUiAct{rvui::Go(*Sheet.help), Slot, false}; break;
 				case rvui::Hit::What::Act: if (Hit.act) Does = ARvPlayer::FUiAct{*Hit.act, Slot, false}; break;
 				case rvui::Hit::What::Button:
 					if (!Hit.button || !Hit.enabled) break;

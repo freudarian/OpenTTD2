@@ -11,7 +11,7 @@ namespace {
 
 using namespace colour;
 
-const Paint Enamel = Made(Surface::Metal, 0xFFFFFF, .22, true), Milk = Made(Surface::Metal, 0xFBF3E2, .3), Gold = Made(Surface::Metal, 0xE9B44A, .28), Pane = Made(Surface::Glass, 0x2C4452, .08), Ink = Made(Surface::Plain, 0x2A2730, .6);
+const Paint Enamel = Made(Surface::Metal, 0xFFFFFF, .22, true), Bright = Made(Surface::Metal, 0xFBF3E2, .3), Milk = Second(Bright), Gold = Made(Surface::Metal, 0xE9B44A, .28), Pane = Made(Surface::Glass, 0x2C4452, .08), Ink = Made(Surface::Plain, 0x2A2730, .6);
 const Paint Hide = Made(Surface::Plain, 0xFFFFFF, .55, true), Rubber = Made(Surface::Plain, 0x3A3034, .9), Wooden = Made(Surface::Wood, 0xE2B57C, .55), Sheet1 = Made(Surface::Plain, 0xFBF8F0, .8), Tinted = Made(Surface::Plain, 0xFFFFFF, .7, true);
 
 /** Round body along x that remembers its slices, so that windows and paint can lie on it. */
@@ -567,7 +567,7 @@ void Centipede(Shape &s)
 	add(-9.66, 1.55, 1.02, 1.16, 1.10);
 	const Round body{cut};
 	auto ring = [&](double x) { return x > -FIRST ? 0 : 1 + static_cast<int>((-x - FIRST) / LENGTH); };
-	body.Skin(s, 40, [&](V3 p) { const int n = ring(p.x); return n == 0 ? Made(Surface::Plain, 0xF8ECD2, .5) : n % 2 ? Hide : Hide.Times(.72); });
+	body.Skin(s, 40, [&](V3 p) { const int n = ring(p.x); return n == 0 ? Second(Made(Surface::Plain, 0xF8ECD2, .5)) : n % 2 ? Hide : Hide.Times(.72); });
 	const Painting on = body.Paints(.14);
 	for (int i = 0; i < 3; i++) {
 		const double m = -FIRST - (i + .5) * LENGTH;
@@ -582,7 +582,7 @@ void Centipede(Shape &s)
 	{
 		/* Its eyes are the windscreen, and the lamps are its cheeks. */
 		for (double k : {1.0, -1.0}) {
-			s.Blob({-.42, k * .48, 2.18}, {.26, .40, .44}, 26, Milk.Times(1.05)); s.Blob({-.24, k * .44, 2.18}, {.16, .28, .32}, 22, Pane); s.Blob({-.10, k * .36, 2.30}, {.035, .07, .08}, 10, Milk);
+			s.Blob({-.42, k * .48, 2.18}, {.26, .40, .44}, 26, Bright.Times(1.05)); s.Blob({-.24, k * .44, 2.18}, {.16, .28, .32}, 22, Pane); s.Blob({-.10, k * .36, 2.30}, {.035, .07, .08}, 10, Bright);
 			RoundLamp(s, {-.17, k * .62, 1.42}, .14, .12, Gold, Light);
 			s.Blob({-.42, k * .86, 1.66}, {.10, .16, .12}, 12, ToyPaint(7));
 			const V3 feeler[] = {{-1.15, k * .45, 2.80}, {-1.00, k * .62, 3.10}, {-.72, k * .74, 3.24}}; s.Tube(feeler, .035, .03, 8, Ink); s.Blob(feeler[2], {.12, .12, .12}, 14, ToyPaint(1));
@@ -619,7 +619,7 @@ void Quack(Shape &s)
 	{ const V3 curl[] = {{-1.9, 0, 3.86}, {-2.05, 0, 4.05}, {-2.3, 0, 4.06}}; s.Tube(curl, .09, .03, 8, yellow); }
 	s.Blob({-.52, 0, 2.98}, {.48, .56, .13}, 24, beak); s.Blob({-.62, 0, 2.80}, {.38, .46, .09}, 20, beak.Times(.8));
 	for (double k : {1.0, -1.0}) {
-		s.Blob({-1.02, k * .58, 3.34}, {.16, .16, .22}, 18, Milk); s.Blob({-.92, k * .62, 3.36}, {.10, .11, .15}, 14, Ink); s.Blob({-.84, k * .62, 3.43}, {.03, .04, .045}, 8, Milk);
+		s.Blob({-1.02, k * .58, 3.34}, {.16, .16, .22}, 18, Bright); s.Blob({-.92, k * .62, 3.36}, {.10, .11, .15}, 14, Ink); s.Blob({-.84, k * .62, 3.43}, {.03, .04, .045}, 8, Bright);
 		Disc(s, {-.60, k * .42, 1.98}, {.88, k * .30, .32}, .33, Gold, Pane);
 		RoundLamp(s, {-.40, k * .62, 1.30}, .14, .13, Gold, Light); RoundLamp(s, {-10.02, k * .55, 1.55}, .09, .10, Gold, vehicle::Red, true);
 	}
@@ -746,7 +746,7 @@ void CottonReel(Shape &s)
 {
 	/* A reel with the driver stands at each end. */
 	s.Box({-12.96, -1.10, .68}, {-.04, 1.10, .92}, Wooden, .05);
-	for (double k : {1.0, -1.0}) { s.Bar({-11.9, k * 1.13, .80}, {-1.3, k * 1.13, .80}, .045, .045, 10, Made(Surface::Metal, 0xD4D8DA, .2)); }
+	for (double k : {1.0, -1.0}) { s.Bar({-11.9, k * 1.13, .80}, {-1.3, k * 1.13, .80}, .045, .045, 10, Second(Made(Surface::Metal, 0xD4D8DA, .2))); }
 	for (double e : {1.0, -1.0}) {
 		const double x = -6.5 + e * 5.12;
 		s.Lathe({x, 0, .92}, {{1.10, 0}, {1.15, .05}, {1.15, .17}, {1.02, .24}}, 40, Wooden);
@@ -754,7 +754,7 @@ void CottonReel(Shape &s)
 		for (int i = 0; i < 7; i++) s.Lathe({x, 0, 1.14 + i * .10}, {{.98, 0}, {1.02, .03}, {1.02, .07}, {.98, .10}}, 36, i % 2 ? Hide : Hide.Times(.88));
 		s.Lathe({x, 0, 1.84}, {{.95, 0}, {.95, .70}}, 36, Pane); for (int i = 0; i < 8; i++) { const double a = Pi / 8 + i * Pi / 4; s.Bar({x + .96 * std::cos(a), .96 * std::sin(a), 1.84}, {x + .96 * std::cos(a), .96 * std::sin(a), 2.54}, .06, .06, 8, Wooden); }
 		for (int i = 0; i < 2; i++) s.Lathe({x, 0, 2.54 + i * .10}, {{.98, 0}, {1.02, .03}, {1.02, .07}, {.98, .10}}, 36, i ? Hide : Hide.Times(.88));
-		s.Lathe({x, 0, 2.74}, {{1.02, 0}, {1.15, .07}, {1.15, .19}, {1.10, .24}, {.30, .25}, {.26, .15}, {0, .15}}, 40, Wooden);
+		s.Lathe({x, 0, 2.74}, {{1.02, 0}, {1.15, .07}, {1.15, .19}, {1.10, .24}, {.30, .25}, {.26, .15}, {0, .15}}, 40, Second(Wooden));
 		RoundLamp(s, {-6.5 + e * 6.36, 0, 1.30}, .14, .16, Gold, Light, e < 0); s.Box({std::min(-6.5 + e * 6.3, -6.5 + e * 6.47), -.95, .55}, {std::max(-6.5 + e * 6.3, -6.5 + e * 6.47), .95, .72}, ToyPaint(0), .04);
 	}
 	s.Box({-1.95, -.5, 2.95}, {-1.05, .5, 3.06}, Wooden, .02);
@@ -1157,7 +1157,7 @@ void PiggyBank(Shape &s)
 	{ const V3 smile[] = {{13.65, 1.05, 3.65}, {14.0, .85, 3.22}, {14.25, 0, 3.02}, {14.0, -.85, 3.22}, {13.65, -1.05, 3.65}}; s.Tube(smile, .07, .07, 8, dark.Times(.6)); }
 	for (double k : {1.0, -1.0}) {
 		Disc(s, {12.55, k * .60, 5.72}, {.62, k * .28, .72}, .46, Gold, Pane); Disc(s, {11.55, k * 1.42, 5.72}, {.30, k * .72, .62}, .40, Gold, Pane);
-		s.Blob({12.55, k * 1.62, 4.95}, {.22, .16, .28}, 16, Ink); s.Blob({12.70, k * 1.72, 5.07}, {.06, .06, .07}, 8, Milk);
+		s.Blob({12.55, k * 1.62, 4.95}, {.22, .16, .28}, 16, Ink); s.Blob({12.70, k * 1.72, 5.07}, {.06, .06, .07}, 8, Bright);
 		const Paint ear = dark; for (int i = 0; i < 2; i++) { const V3 a{9.9, k * .95, 6.35}, b{9.1, k * 1.95, 5.95}, c{10.75, k * 2.05, 7.65}, n = Norm(Cross(b - a, c - a)) * (i ? -.06 : .06); if (i) s.Tri(a + n, c + n, b + n, ear); else s.Tri(a + n, b + n, c + n, pig); } for (const V3 &root : {V3{9.9, k * .95, 6.35}, V3{9.1, k * 1.95, 5.95}}) s.Bar(root, {10.75, k * 2.05, 7.65}, .11, .11, 8, pig); s.Blob({10.75, k * 2.05, 7.65}, {.12, .12, .12}, 10, pig);
 		s.Blob({12.2, k * 1.75, 4.05}, {.30, .18, .24}, 14, ToyPaint(0));
 	}
@@ -1315,7 +1315,7 @@ void WhisperDress(Shape &s)
 	const Fuselage f = Smooth(19.8, .30, 3.80, 1.46, 3.6, .50, .30, 2.7);
 	const double a = f.AngleAt(0, 1.75);
 	for (double k : {1.0, -1.0}) {
-		V3 p = f.P(9.45, a); p.y *= k; const V3 out = Norm({1, k * .30, 0}); s.Blob(p + out * .07, {.17, .17, .17}, 16, Ink); s.Blob(p + out * .21 + V3{0, 0, .06}, {.05, .05, .05}, 8, Milk);
+		V3 p = f.P(9.45, a); p.y *= k; const V3 out = Norm({1, k * .30, 0}); s.Blob(p + out * .07, {.17, .17, .17}, 16, Ink); s.Blob(p + out * .21 + V3{0, 0, .06}, {.05, .05, .05}, 8, Bright);
 		for (int i = 0; i < 3; i++) Feather(s, {7.4 - i * .16, k * (.62 + i * .10), 3.42}, {-.75, k * .25, 1}, 1.0 - i * .2, .30, i % 2 ? Milk : Enamel);
 	}
 	Strip(s, f, 9.52, 9.86, -.35, .35, .035, ToyPaint(1));
@@ -1331,8 +1331,8 @@ void GlacierDress(Shape &s)
 	for (int i = 0; i < 5; i++) {
 		const double size = i == 1 ? .62 : 1.0; const Placed one(s, s.at.Moved({at[i], i % 2 ? .3 : -.2, 3.72}).Turned(i * .5 - .8));
 		const auto blob = [&](V3 m, V3 r, const Paint &p) { s.Blob(m * size, r * size, 14, p); };
-		blob({0, 0, .42}, {.25, .27, .42}, Ink); blob({.07, 0, .38}, {.22, .21, .35}, Milk); blob({.02, 0, .86}, {.19, .19, .18}, Ink); blob({.20, 0, .84}, {.11, .05, .04}, ToyPaint(1));
-		for (double k : {1.0, -1.0}) { blob({.15, k * .09, .91}, {.045, .045, .045}, Milk); blob({.10, k * .13, .03}, {.14, .08, .04}, ToyPaint(1)); blob({0, k * .28, .46}, {.09, .05, .27}, Ink); }
+		blob({0, 0, .42}, {.25, .27, .42}, Ink); blob({.07, 0, .38}, {.22, .21, .35}, Bright); blob({.02, 0, .86}, {.19, .19, .18}, Ink); blob({.20, 0, .84}, {.11, .05, .04}, ToyPaint(1));
+		for (double k : {1.0, -1.0}) { blob({.15, k * .09, .91}, {.045, .045, .045}, Bright); blob({.10, k * .13, .03}, {.14, .08, .04}, ToyPaint(1)); blob({0, k * .28, .46}, {.09, .05, .27}, Ink); }
 		blob({.01, 0, .70}, {.215, .215, .06}, ToyPaint(i));
 	}
 }

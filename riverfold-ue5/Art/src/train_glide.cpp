@@ -101,7 +101,7 @@ void Meteor(Shape &s)
 	f.Skin(s, {f.AngleAt(0, .84)}, [](int part, double) { return part == 0 ? Coal : Livery; });
 	EndWall(s, f, f.from, false, Livery, 0);
 	Lower(s, f, L / 2 - 1.4);
-	const Paint fire = Made(Surface::Metal, 0xF2B23C, .3), hot = Made(Surface::Metal, 0xFFF0C4, .3);
+	const Paint fire = Made(Surface::Metal, 0xF2B23C, .3), hot = Second(Made(Surface::Metal, 0xFFF0C4, .3));
 	/* Flames begin at the head of the meteor on the nose, and split. */
 	for (int i = 0; i < 4; i++) { const double z = 1.14 + i * .52, x0 = -8.6 + (i % 2) * 2.2 + i * .5; Sweep(s, f, x0, 5.6, z + .06, z + .30, 1.41 + i * .14, 1.55 + i * .14, .010, i % 2 ? hot : fire); }
 	f.Cockpit(s, L / 2 - 5.0, 2.0, Coal);

@@ -3,6 +3,7 @@
 #include "rv/addon.h"
 #include "rv/airfield.h"
 #include "rv/station.h"
+#include "rv/town.h"
 #include "rv/walk.h"
 #include "rv/tuning.h"
 #include "rv/safe.h"
@@ -33,7 +34,7 @@ HouseLife LifeOf(const Building &b, int32_t day)
 {
 	if (b.empty || StepOf(b, day) != BuildStep::Finished) return {};
 	HouseLife life{b.Homes(), b.Jobs(), 0, 0};
-	if (b.great != GreatStep::None) { life.visits = VisitsOf(b.kind); return life; }
+	if (b.great != GreatStep::None) { life.visits = GreatOf(b.kind).visits; return life; }
 	switch (LikeOf(b.kind)) {
 		case BuildingKind::Shop: life.shops = 5; break;
 		case BuildingKind::Inn: life.shops = 3; life.visits = 25; break;

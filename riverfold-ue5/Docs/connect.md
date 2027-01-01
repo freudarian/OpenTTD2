@@ -181,7 +181,7 @@ One `rvui::GameLoop` in the game instance, which holds the one `Together`: [loop
 
 ## 8. Languages and add-ons
 
-`Languages` and `AddOns` from the `Shelf`: windows.md and [add-ons.md](add-ons.md). For every text: `Written(style, text)` first, `Language::Say` after it. An answer that the player typed is never translated.
+`Languages` and `AddOns` from the `Shelf`: windows.md and [add-ons.md](add-ons.md). For every text: `Language::Say`, with `Finish` for the style, or `Written(style, text)` in English. An answer that the player typed is never translated.
 
 **Written on 2026-12-30 on claude/project-thread-ofuxlb, but never built in Unreal:** [shelf.md](shelf.md). There are no translations of the game yet, only the few words of the example. Not done: models and sounds of add-ons.
 
