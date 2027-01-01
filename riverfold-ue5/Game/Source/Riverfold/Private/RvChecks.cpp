@@ -1,6 +1,6 @@
 /* What a person would try after a new build, done with the real mouse and keys and with fixed cameras. Each check ends with one line that says ok or FAILED, and most with a picture.
  *     Scripts/dev.sh checks            starts the game twice: the second start looks whether the changed key is still there
- *     Scripts/dev.sh checks shore      only one of them: shore glass photo view map group select wash plan favourite windows language loads keys restart, and tunnel and scenes in lands of their own
+ *     Scripts/dev.sh checks shore      only one of them: shore glass photo view map group select wash plan favourite windows language loads keys stocks restart, and tunnel and scenes in lands of their own
  *     Scripts/dev.sh look 39           pictures of what is new, with a list of what each should show: scenes with the saved games of Ui/tools/looks.cpp
  *     Scripts/dev.sh together          two programs beside each other: "host" and "guest" play together
  *     Scripts/dev.sh server            the game joins the server without a picture: "server"
@@ -24,6 +24,7 @@
 #include "rvui/bars.h"
 #include "rvui/quality.h"
 #include "rvui/select.h"
+#include "rvui/game.h"
 #include "rvui/together.h"
 #include "rvui/vehicles.h"
 #include "rvui/wash.h"
@@ -119,7 +120,7 @@ void ARvPlayer::PressChecks(float Delta)
 		R.bStarted = true;
 		FString Only;
 		FParse::Value(FCommandLine::Get(), TEXT("RvChecks="), Only);
-		if (Only.IsEmpty()) R.Parts = {TEXT("shore"), TEXT("glass"), TEXT("photo"), TEXT("view"), TEXT("map"), TEXT("group"), TEXT("select"), TEXT("wash"), TEXT("plan"), TEXT("favourite"), TEXT("windows"), TEXT("language"), TEXT("loads"), TEXT("keys")};
+		if (Only.IsEmpty()) R.Parts = {TEXT("shore"), TEXT("glass"), TEXT("photo"), TEXT("view"), TEXT("map"), TEXT("group"), TEXT("select"), TEXT("wash"), TEXT("plan"), TEXT("favourite"), TEXT("windows"), TEXT("language"), TEXT("loads"), TEXT("keys"), TEXT("stocks")};
 		else R.Parts = {Only};
 		if (Only != TEXT("restart")) GRvTaste.keys.clear(); // A run that broke may have left one behind.
 	}
@@ -826,6 +827,48 @@ void ARvPlayer::PressChecks(float Delta)
 			Tap(EKeys::M);
 			Wait(0.3);
 			Do([this, Check] { Check(!bChart, TEXT("its old key does nothing any more")); });
+		}
+		else if (Part == TEXT("stocks"))
+		{
+			/* Both choices for the industries in the window New game, each in a small game of its own. Real stocks first, because the other one is the standard. */
+			if (R.bLoads)
+			{
+				/* This is the new player, in the game that just began. */
+				R.bLoads = false;
+				R.Loads++;
+				Until(30, [this] { return World->IsComplete(); });
+				Do([this, Check, bReal = R.Loads == 1] {
+					bool bIs = !bReal;
+					World->WithWorld([&](const rv::World& W) { bIs = W.Money()->settings[Setting::RealStocks] != 0; });
+					Check(bIs == bReal, bReal ? TEXT("the new game has real stocks") : TEXT("the new game takes everything"));
+				});
+				if (R.Loads == 2) return;
+			}
+			else R.Loads = 0;
+			const int32 Real = R.Loads == 0 ? 1 : 0;
+			const TCHAR* Name = Real ? TEXT("Real stocks") : TEXT("Take everything");
+			Do([this] { CloseUi(); ChooseTool(RvLook); });
+			Click(Button(ERvAct::Sheet, RvGame), TEXT("Game on the bar"));
+			Click(Button(ERvAct::Menu, 1), TEXT("New game"));
+			Until(5, [this] { return Shows(rvui::Window::NewGame); });
+			Do([this, Check] {
+				Check(Shows(rvui::Window::NewGame), TEXT("the button opens the window for a new game"));
+				if (!Shows(rvui::Window::NewGame)) return;
+				rvui::Act Small; // So that it begins soon.
+				Small.map = RvShelf().map; Small.map->width = Small.map->depth = 8;
+				DoUi(Small, Panes.Last().Slot);
+			});
+			Wait(0.5);
+			Roll(rvui::Window::NewGame, InPane(rvui::Window::NewGame, 24 + Real));
+			Click(InPane(rvui::Window::NewGame, 24 + Real), Name);
+			Do([Check, Real, Name] { Check(RvShelf().settings[Setting::RealStocks] == Real, FString(TEXT("a click chooses: ")) + Name); });
+			Wait(0.3);
+			Snap(Real ? TEXT("stocks-real") : TEXT("stocks-all"));
+			Roll(rvui::Window::NewGame, InPane(rvui::Window::NewGame, 1));
+			Do([] { Run().bLoads = true; });
+			Click(InPane(rvui::Window::NewGame, 1), TEXT("Start"));
+			Until(120, [] { return false; }); // The level goes, and with it these steps.
+			Do([Check] { Run().bLoads = false; Check(false, TEXT("Start begins the game")); });
 		}
 		else if (Part == TEXT("scenes"))
 		{

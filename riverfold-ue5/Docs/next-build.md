@@ -323,6 +323,8 @@ Open since 2027-01-01, not built in Unreal. **Saves are version 16**; those of 4
 | A vehicle long without service goes to any depot; all tracks before a station with eight platforms can be built; a model that is not for sale any more is news once a year; rivals thin out a long queue of trucks (rules only) | [trains.md](trains.md), [rivals.md](rivals.md) | by hand: eight platforms side by side, and a track to each |
 | A server too looks which guests could go on as the host; "Let the others find you" asks first and says that the computer listens from then on and that Windows may ask about its firewall (rules and windows only) | [multiplayer.md](multiplayer.md) | the window Play in a game with a guest: the longer question fits |
 
+With the real mouse: `dev.sh checks stocks` clicks on "Real stocks" and then on "Take everything" in the window New game, starts a small game with each, and looks whether the game has that choice. It is also in `dev.sh checks`.
+
 A game that an earlier state of 44 saved (386ef6dd0 to dbaa46de4) does not open here: the number is the same, the parts are more.
 
 ## Version 43
