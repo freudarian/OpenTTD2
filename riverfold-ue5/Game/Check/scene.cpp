@@ -46,6 +46,7 @@ int main(int argc, char** argv)
 	std::ifstream in(argv[1], std::ios::binary); std::string why;
 	auto W = Unpack(std::vector<uint8_t>((std::istreambuf_iterator<char>(in)), {}), Threads, why);
 	if (!W) { printf("%s\n", why.c_str()); return 1; }
+	if (const char* World = std::getenv("WORLD")) const_cast<MapChoices&>(W->Map()->Choices()).climate = Climate(atoi(World)); // The same towns in the cold (1) or in the south (2), to compare.
 	const Parallel par = Threads;
 	if (std::getenv("STORM")) { extern void Extra(World&, const Parallel&); Extra(*W, par); }
 	if (std::getenv("SIGNALS")) { extern void SignalRow(World&, const Parallel&); SignalRow(*W, par); }

@@ -364,11 +364,11 @@ The real pictures of 39 to 42 held beside the chosen ones ("Warm miniature", riv
 
 Seen there: **a station that is built with an even number of tracks gets no building.** All its platforms then lie between two tracks, and `AddHall` in the rules (Sim/src/layout.cpp) wants a platform with a free side. Two tracks is what the station tool begins with. This belongs to the maps thread.
 
-## Buildings that belong to their region (proposal, off in the game)
+## Buildings that belong to their region (for 44, off with -RvNoRegions)
 
-Joris, 1 January 2027: buildings may be "a little bit more characteristic for the climate area", "all of it, what really distinguishes the architecture for the area". Pictures: project files riverfold-art/unreal-worlds/streets-by-region-1930.png, -1965, -2005 and -grey. The test: in grey, without trees, one must still know the world.
+Joris, 1 January 2027: buildings may be "a little bit more characteristic for the climate area", "all of it, what really distinguishes the architecture for the area". Pictures: project files riverfold-art/unreal-worlds/streets-by-region-1930.png, -1965, -2005 and -grey. The test: in grey, without trees, one must still know the world. Joris, 02:39 UTC the same day: "Yes to all".
 
-Code: `Art/src/local.cpp` (rules), `Art/src/local_models.cpp` (13 pieces), on with `local` in `TownArt`, `StationArt` and `PlantArt`. Nothing in the game sets it yet. The mild and the toy world do not change.
+Code: `Art/src/local.cpp` (rules), `Art/src/local_models.cpp` (15 pieces, and 13 large ones in `PanelKinds`), on with `local` in `TownArt`, `StationArt`, `PlantArt` and `WorksArt`, which `RvRegions()` sets. The mild and the toy world do not change.
 
 | | Cold | Desert | Rainforest |
 |---|---|---|---|
@@ -382,4 +382,6 @@ Code: `Art/src/local.cpp` (rules), `Art/src/local_models.cpp` (13 pieces), on wi
 
 Sources: Wikipedia, "Loft (building)" (logs, outer galleries); RIBA Journal on the hotel in Borgafjall, 1950 (long roofs that become part of the land); arXiv 2507.09365 on passive cooling in dry cities (thick walls, courts, wind towers, screens, arcades); parametric-architecture.com on Hassan Fathy (vaults, domes, lattices); festival.si.edu on houses of the Emirates; V&A, "What is Tropical Modernism?" (sun breakers, wide eaves, slats); tatlerasia.com on shophouses (covered way, shutters); geographyworlds.com and MDPI Sustainability 6/9/6278 on houses of the tropics. For windows, porches and plinths of the cold world no good source was found: that is general knowledge. No real building was copied.
 
-Before it is switched on: `TopOf` must know the new heights (neighbours paint the wall above a lower house), far shapes are baked, `JoinPanels` should join the new bays, and the number of pieces in a city must be counted again.
+**What was needed to switch it on.** `TopOf` measures the real walls (`LocalTop`, 5 microseconds), so a house has windows above a lower neighbour and none behind it. Every building has a door that `IsFrontDoor` knows: many of the cold world had a porch before a closed wall. Upper floors of wood have boards without the low wall of stones. Windows of buildings of more than three floors stand above each other, so closed walls and equal bays become one piece. **1576 pieces in all, all assets again.** The counts are in Docs/near.md, "Cities of the other worlds".
+
+To look at in Unreal: a street of each of the three worlds from 30 m, a city from 500 m and 3 km, people who go into a shop, a building site, a station and a factory, and the walls between two neighbours of different heights.

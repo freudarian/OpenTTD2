@@ -291,7 +291,7 @@ public:
 	/** Whether a part follows the year in which it was built. */
 	bool Modern(const WorksPart &p) const
 	{
-		if (!this->Varied() || ModernOf(p.year) == 0 || this->works.clime == Clime::Toy || p.width < 6 || p.depth < 5 || p.height < 3.5) return false;
+		if (!this->Varied() || (ModernOf(p.year) == 0 && !(this->works.local && p.year > 0 && (this->works.clime == Clime::Cold || this->works.clime == Clime::Hot))) || this->works.clime == Clime::Toy || p.width < 6 || p.depth < 5 || p.height < 3.5) return false;
 		switch (this->works.style) {
 			case Style::Factory: case Style::Food: case Style::Paper: case Style::Port: return (p.kind == Part::Hall || p.kind == Part::Shed || p.kind == Part::Office) && !this->HasBelt(p);
 			case Style::Steel: case Style::Power: case Style::Oil: return p.kind == Part::Office;
@@ -308,7 +308,7 @@ public:
 		a.width = p.width; a.depth = p.depth; a.height = p.height;
 		a.office = p.kind == Part::Office; a.late = ModernOf(p.year) == 2;
 		a.works = this->works.seed; a.seed = this->works.seed * 64 + static_cast<uint64_t>(&p - this->works.parts.data());
-		a.accent = this->c.steel; a.clime = this->works.clime; a.dry = this->works.dry;
+		a.accent = this->c.steel; a.clime = this->works.clime; a.dry = this->works.dry; a.local = this->works.local; a.year = p.year;
 		if (this->works.ground) a.ground = [this, g = a.frame](double x, double y) { const V3 q = g.At({x, y, 0}); return this->works.ground(q.x, q.y) - g.o.z; };
 		const TownLook look = BuildPlant(a);
 		this->out.still.insert(this->out.still.end(), look.still.begin(), look.still.end());

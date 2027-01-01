@@ -81,6 +81,8 @@ rv::art::PlatformSite RvPlatformOf(const rv::Terrain& Land, const rv::Slab& S, r
 bool RvVaried();
 /** Shelters, yards, roundabouts, crossings and cars of each world and time: Docs/look.md, "Along the streets of each world". Off with -RvNoStreetWorlds. */
 bool RvStreetWorlds();
+/** Buildings that belong to their region: Docs/look.md. Off with -RvNoRegions. */
+bool RvRegions();
 /** The climate for the models, and whether a place in the south is a desert and not a jungle. */
 rv::art::Clime RvClimeOf(const rv::MapPlan* Map);
 bool RvDepotLooks(); ///< -RvNoDepotLooks: all depots of bricks.

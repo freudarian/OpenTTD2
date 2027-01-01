@@ -216,6 +216,7 @@ bool RvFar(int32 Piece) { return RvFarOn() && Piece < art::piece::COUNT && art::
 bool RvVaried() { static const bool bOn = RvHas(TEXT("Varied")); return bOn; }
 bool RvStreetWorlds() { static const bool bOn = RvVaried() && RvHas(TEXT("StreetWorlds")); return bOn; }
 bool RvDepotLooks() { static const bool bOn = RvVaried() && RvHas(TEXT("DepotLooks")); return bOn; }
+bool RvRegions() { static const bool bOn = RvHas(TEXT("Regions")); return bOn; }
 art::Clime RvClimeOf(const MapPlan* Map) { return Map ? art::Clime(FMath::Clamp(int32(Map->Choices().climate), 0, 3)) : art::Clime::Mild; }
 void RvDiffer(const TArray<FTransform>& Old, const float* OldTint, const TArray<FTransform>& New, const float* NewTint, TArray<int32>& Gone, TArray<int32>& Came)
 {
@@ -303,7 +304,7 @@ art::TownArt RvTownArt(const Terrain& Land, const Network& Net, const Building& 
 {
 	static const bool bPeriods = RvHas(TEXT("Periods")), bRural = RvHas(TEXT("VillageShops")), bPanels = RvHas(TEXT("Panels"));
 	art::TownArt Art;
-	Art.periods = bPeriods; Art.panels = bPanels;
+	Art.periods = bPeriods; Art.panels = bPanels; Art.local = RvRegions();
 	if (bRural && Towns) for (const TownSpot& T : *Towns) if (T.id == B.town) Art.village = T.people < 1000; // As RvFolkAt.
 	Art.kind = art::Town(LikeOf(B.kind));
 	Art.seed = B.seed;
@@ -415,7 +416,7 @@ struct FBuilder
 		art::TownArt Art = RvTownArt(Land, Net, B, When ? When->Towns.get() : nullptr);
 		static const bool bTones = RvHas(TEXT("TowerTones")), bSettled = RvHas(TEXT("Settled")), bDressed = RvHas(TEXT("WindowDress")), bHuts = RvHas(TEXT("Huts")), bSouth = RvHas(TEXT("SouthHalls")), bAerials = RvHas(TEXT("Aerials")); // Never as a member of the class: that is asked before main(), when there is no command line yet.
 		if (bRich) { Art.varied = true; Art.tones = bTones; Art.settled = bSettled; Art.dressed = bDressed; Art.town = B.town; Art.clime = Clime; Art.halls = bSouth; Art.now = bAerials ? Year : 0; Art.dry = Clime != art::Clime::Hot || !bHuts || RvDryAt(Land, B.p.XY()); }
-		else Art.periods = Art.village = false;
+		else Art.periods = Art.village = Art.local = false;
 		if (When && When->Trade) if (const auto T = When->Trade->find(B.town); T != When->Trade->end()) Art.trade = T->second;
 		return Art;
 	}
@@ -761,7 +762,7 @@ void FBuilder::AddWorks(const WorksSite& Site, bool bAwake, const FRvMoment& Now
 			static const bool bSettled = RvHas(TEXT("Settled"));
 			Works.settled = bSettled;
 			static const bool bWays = RvHas(TEXT("WorksWays"));
-			Works.ways = bWays;
+			Works.ways = bWays; Works.local = RvRegions();
 		}
 		Look = art::BuildWorks(Works);
 		/* The trees and small things around it may not stand on a road or a track. */
@@ -1564,6 +1565,7 @@ void FBuilder::AddPlatform(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh, u
 	Art.ground = House.ground;
 	Art.accent = Paint;
 	Art.varied = RvVaried(); Art.clime = Site.clime; Art.dry = Site.dry;
+	Art.local = RvRegions();
 	if (RvHas(TEXT("Periods"))) Art.year = S.year; // It looks like the time in which it was built.
 	if (const int32 Own = RvOwnPiece(Good::Station, Style))
 	{

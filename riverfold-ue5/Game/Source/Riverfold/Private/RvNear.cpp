@@ -226,7 +226,7 @@ struct FFinder
 			FRvThingPtr T = Want(ERvNear::Site, B.id, ToV(B.p), Join(Stage, uint32(B.floors)), FMath::Max(B.width, B.depth) / 2);
 			if (!T) continue;
 			art::TownArt House = RvTownArt(Land, *Now.Net, B, Now.Towns.get());
-			House.clime = RvClimeOf(Now.Map.get()); House.halls = true; // So that the walls grow where those of the finished building will stand.
+			House.clime = RvClimeOf(Now.Map.get()); House.halls = true; House.dry = House.clime != art::Clime::Hot || RvDryAt(Land, B.p.XY()); // So that the walls grow where those of the finished building will stand.
 			art::BuildSiteArt Art = art::SiteOf(House);
 			Art.step = art::BuildSiteArt::Step(Step);
 			Art.part = Part;

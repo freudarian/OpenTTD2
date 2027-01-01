@@ -28,6 +28,7 @@ Use UseOf(Town kind)
 /** The same wall without an opening. */
 constexpr int ClosedOf(int p)
 {
+	if (p == piece::NORTH_BOARDS || p == piece::NORTH_PANE) return piece::NORTH_BOARDS;
 	if (p >= piece::NORTH_GABLE) return p == piece::SUN_FINS ? piece::MODERN_WALL : p == piece::LOUVRES ? piece::HUT_BLANK : piece::ADOBE_BLANK;
 	if (p == piece::ADOBE_GATE || (p >= piece::ADOBE_BLANK && p <= piece::ADOBE_SHOP)) return piece::ADOBE_BLANK;
 	if (p >= piece::HUT_BLANK && p <= piece::HUT_DECK_OPEN) return piece::HUT_BLANK;
@@ -83,6 +84,7 @@ private:
 	const double floor;  ///< Height of the lowest floor in `frame`.
 	Random r;
 	const int period;    ///< 0 until 1950, 1 until 1985, 2 after that.
+	double door_y = 0; ///< Of the last door in a row of gables: where a porch belongs.
 	double sign_x = 0, sign_z = 2.9, sign_y = 0; ///< Where the name is.
 
 	void Add(int piece, const Frame &f, V3 tint = WHITE, V3 stretch = WHITE, double scale = 1) { this->out.still.push_back({piece, f, scale, tint, stretch}); }
@@ -96,6 +98,23 @@ private:
 	void Cube(double x0, double x1, double y0, double y1, double z0, double z1, V3 tint) { this->Add(piece::PLAIN_BLOCK, this->At({(x0 + x1) / 2, (y0 + y1) / 2, z0}), tint, {x1 - x0, y1 - y0, z1 - z0}); }
 	void Posts(double x, double y0, double y1, double z0, double z1, int n, double thick, V3 tint) { for (int i = 0; i <= n; i++) this->Add(piece::HUT_POST, this->At({x, y0 + (y1 - y0) * i / n, z0}), tint, {thick / .15, thick / .15, z1 - z0}); }
 
+	/** Chance for a window. High buildings have them above each other, as built, and then they are fewer pieces. */
+	bool Some(double chance, int side, int i) { return this->art.floors <= 3 ? this->r.Chance(chance) : Random(this->art.seed * 977 + side * 64 + i).Chance(chance); }
+
+	/** Closed walls above each other are one, from `first` on. */
+	void Stack(size_t first)
+	{
+		auto &all = this->out.still;
+		for (size_t i = first; i < all.size(); i++) {
+			if (all[i].piece != piece::ADOBE_BLANK && all[i].piece != piece::NORTH_BOARDS) continue;
+			const double floor = all[i].stretch.z, high = NativeOf(all[i].piece).high;
+			for (size_t k = i + 1; k < all.size() && all[i].stretch.z < 3.5 * floor;) {
+				const bool above = all[k].piece == all[i].piece && std::abs(all[k].stretch.y - all[i].stretch.y) < 1e-3 && Len(all[k].frame.o - all[i].frame.At({0, 0, all[i].stretch.z * high})) < 1e-3;
+				if (above) { all[i].stretch.z += all[k].stretch.z; all.erase(all.begin() + static_cast<std::ptrdiff_t>(k)); } else k++;
+			}
+		}
+	}
+
 	void Walls(const Box &b, const Choose &pick)
 	{
 		for (int side = 0; side < 4; side++) {
@@ -106,10 +125,14 @@ private:
 			const bool against = (side == 1 && this->art.right && b.y1 > this->art.width / 2 - .25) || (side == 3 && this->art.left && b.y0 < .25 - this->art.width / 2); // A neighbour touches it.
 			const int count = std::max(1, static_cast<int>(std::lround(length / b.bay)));
 			const double w = length / count;
+			const size_t first = this->out.still.size();
 			for (int level = 0; level < b.floors; level++) {
 				int last = -1;
+				const bool hidden = against && b.z + level * b.high < (side == 1 ? this->art.right_high : this->art.left_high) - .3; // Above a lower neighbour there are windows.
 				for (int i = 0; i < count; i++) {
-					const int asked = pick(side, level, i, count), what = against && asked >= 0 ? ClosedOf(asked) : asked;
+					int asked = pick(side, level, i, count);
+					if (b.z + level * b.high > this->floor + 2 && (asked == piece::WOOD_BLANK || asked == piece::WOOD_WINDOW)) asked = asked == piece::WOOD_BLANK ? piece::NORTH_BOARDS : piece::NORTH_PANE; // No stones up there.
+					const int what = hidden && asked >= 0 ? ClosedOf(asked) : asked;
 					/* Closed parts beside each other are one. */
 					const bool plain = what == piece::ADOBE_BLANK || what == piece::HUT_BLANK;
 					if (plain && what == last && this->out.still.back().stretch.y * NativeOf(what).wide < 2.5 * w) { Placement &p = this->out.still.back(); p.frame = p.frame.Moved({0, w / 2, 0}); p.stretch.y += w / NativeOf(what).wide; continue; }
@@ -120,6 +143,7 @@ private:
 					if (side == 0 && level == 0 && (what == piece::BASE_SHOP || what == piece::ADOBE_SHOP || what == piece::HUT_SHOP)) this->Lamp({b.x1 + 1, b.y0 + b.edge + (i + .5) * w, b.z + 2.6}, 6);
 				}
 			}
+			this->Stack(first);
 		}
 	}
 
@@ -130,7 +154,7 @@ private:
 	{
 		const double span = along ? x1 - x0 : y1 - y0, run = (along ? y1 - y0 : x1 - x0) + .5;
 		const Frame ridge = this->At({(x0 + x1) / 2, (y0 + y1) / 2, z}, along ? 0 : Pi / 2);
-		const int parts = std::max(1, static_cast<int>(std::lround(run / BAY_WIDE)));
+		const int parts = std::max(1, static_cast<int>(std::lround(run / (1.4 * BAY_WIDE)))); // Wider slates: a roof is thousands of triangles.
 		for (int i = 0; i < parts; i++) this->Add(cover, ridge.Moved({0, (i + .5 - parts / 2.0) * run / parts, 0}), tiles, {span / SPAN_SMALL, run / parts / BAY_WIDE, rise / (SPAN_SMALL / 2 * WORKS_PITCH)});
 		for (int side = along ? 1 : 0; side < 4; side += 2) if (!(shut >> side & 1)) {
 			const V3 at[] = {{x1, (y0 + y1) / 2, z}, {(x0 + x1) / 2, y1, z}, {x0, (y0 + y1) / 2, z}, {(x0 + x1) / 2, y0, z}};
@@ -166,20 +190,21 @@ private:
 		const double high = 3.05;
 		const bool late = this->period == 2;
 		const int panes = this->r.Below(2);
-		const auto upper = [&, late, panes](int side, int, int i, int count) { const bool side_wall = side % 2; return late ? (side_wall ? l.walls + (i % 3 == 1) : (i + panes) % 2 ? piece::MODERN_WALL + 2 : l.walls + 1) : l.walls + (this->r.Chance(side_wall ? .45 : .85) && count > 0 ? 1 : 0); };
+		const auto upper = [&, late, panes](int side, int, int i, int count) { const bool side_wall = side % 2; return late ? (side_wall ? l.walls + (i % 3 == 1) : (i + panes) % 2 ? piece::MODERN_WALL + 2 : l.walls + 1) : l.walls + (this->Some(side_wall ? .45 : .85, side, i) && count > 0 ? 1 : 0); };
 		this->Plinth(x0, x1, y0, y1, z);
 		if (l.stone > 0) {
 			Box b{x0, x1, y0, y1, z, l.stone, 3.1, high + .15, Rgb(0xCFC8BC), shut};
 			this->Walls(b, [&](int side, int level, int i, int count) {
+				if (level == 0 && side == 0 && i == count / 2) this->door_y = y0 + (i + .5) * (y1 - y0) / count;
 				if (level == 0 && side == 0) return l.door && i == count / 2 ? static_cast<int>(piece::BASE_DOOR) : l.shop ? static_cast<int>(piece::BASE_SHOP) : piece::CITY_WALL + 2 * 4 + 1;
-				return piece::CITY_WALL + 2 * 4 + (this->r.Chance(side % 2 ? .4 : .9) ? 1 : 0);
+				return piece::CITY_WALL + 2 * 4 + (this->Some(side % 2 ? .4 : .9, side, i) ? 1 : 0);
 			});
 			z = b.Top();
 		}
 		const int rest = floors - l.stone;
 		if (rest > 0) {
 			this->Walls({x0, x1, y0, y1, z, rest, 2.9, high, l.paint, shut}, [&](int side, int level, int i, int count) {
-				if (side == 0 && level == 0 && l.stone == 0) { if (l.door && i == count / 2) return l.walls + 2; if (l.shop) return static_cast<int>(piece::BASE_SHOP); }
+				if (side == 0 && level == 0 && l.stone == 0) { if (i == count / 2) this->door_y = y0 + (i + .5) * (y1 - y0) / count; if (l.door && i == count / 2) return l.walls + 2; if (l.shop) return static_cast<int>(piece::BASE_SHOP); }
 				return upper(side, level, i, count);
 			});
 			if (!late) for (double x : {x0, x1}) for (double y : {y0, y1}) this->Add(l.walls + 4, this->At({x, y, z}, x > x0 ? (y > y0 ? 0 : -Pi / 2) : y > y0 ? Pi / 2 : Pi), l.paint, {1, 1, rest * high / STOREY});
@@ -234,6 +259,7 @@ private:
 					this->Plinth(x0, x1, a, a + m, z);
 					this->Cube(x0, x1, a + .3, a + m - .3, z - .05, z + .05, Rgb(0xCFC8BC));
 					this->Steep(x0, x1, a, a + m, z, m * .98, false, l.cover, l.tiles, l.gable, l.paint);
+					this->Add(l.walls + 2, this->At({x1 + .14, a + m / 2, z}), l.paint, {1, .72, 2.9 / STOREY});
 					for (int i = 0; i < 2; i++) this->Add(piece::NORTH_GALLERY, this->At({x1, a + m / 2 + (i - .5) * 2.1, z + 3.1}), l.paint, {1, .7, 1});
 					this->Add(piece::HUT_STEPS, this->At({x1 + 1.2, a + m / 2, z + .02}), WHITE, {1, 1.5, 1.2});
 					this->Cube(x1, x1 + 1.25, a + 1, a + m - 1, z - .12, z, Rgb(0xB08A62));
@@ -245,13 +271,13 @@ private:
 					const double m = this->period == 2 ? wide * .5 : std::min(6.6, wide * .62), k = this->r.Chance(.5) ? 1 : -1, a = k > 0 ? y1 - m : y0;
 					if (floors > 1) l.galleries = 2;
 					if (this->period == 2) l.galleries = 0;
-					l.door = false;
-					const double ridge = this->Row(l, x0, x1, a, a + m, z, floors);
+					l.door = this->period < 2;
+					const double ridge = this->Row(l, x0, x1, a, a + m, z, floors), door = this->door_y;
 					const double c0 = k > 0 ? y0 : y0 + m, c1 = k > 0 ? y1 - m : y1;
-					Lodge low = l; low.galleries = 0; low.gables = 1;
+					Lodge low = l; low.galleries = 0; low.gables = 1; low.door = false;
 					if (this->period == 2) this->Row(low, x0 - .0, x1 - 2.2, c0 + .2, c1, z, 1);
 					else { this->Plinth(x0 + .6, x1 - 1, c0, c1, z); this->Walls({x0 + .6, x1 - 1, c0, c1, z, 1, 2.9, 3.05, l.paint, k > 0 ? 2u : 8u}, [&](int, int, int, int) { return l.walls + (this->r.Chance(.7) ? 1 : 0); }); this->Steep(x0 + .6, x1 - 1, c0, c1, z + 3.05, (x1 - x0 - 1.6) * .7, true, l.cover, l.tiles, l.gable, l.paint, k > 0 ? 2u : 8u); }
-					if (this->period < 2) { this->Add(piece::NORTH_PORCH, this->At({x1, a + m / 2, z})); this->Lamp({x1 + 1.7, a + m / 2, z + 2.1}, 6); } else { this->Add(piece::MODERN_BASE + 2, this->At({x1 + .05, a + m / 2, z}), this->accent, {1, .6, .7}); this->Add(piece::HUT_STEPS, this->At({x1 + .1, a + m / 2, z}), WHITE, {1, 1.3, 1.1}); }
+					if (this->period < 2) { this->Add(piece::NORTH_PORCH, this->At({x1, door, z})); this->Lamp({x1 + 1.7, door, z + 2.1}, 6); } else { this->Add(piece::MODERN_BASE + 2, this->At({x1 + .05, a + m / 2, z}), this->accent, {1, .6, .7}); this->Add(piece::HUT_STEPS, this->At({x1 + .1, a + m / 2, z}), WHITE, {1, 1.3, 1.1}); }
 					this->Chimney((x0 + x1) / 2, a + m / 2 + .7, ridge - 1.5);
 				} else {
 					l.galleries = floors > 1 && this->period < 2 ? 1u << (floors - 1) : 0;
@@ -265,7 +291,7 @@ private:
 			case Use::Shop: {
 				l.shop = true;
 				l.galleries = floors > 1 && this->period < 2 ? 1u << (floors - 1) : 0;
-				l.door = wide > 8;
+				l.door = wide > 4.4;
 				l.gables = this->period == 2 && wide > 7 ? 2 : 1;
 				if (this->period == 1) l.paint = this->Pick(PAINTS);
 				const double ridge = this->Row(l, x0, x1 - (l.galleries ? 1.2 : 0), y0, y1, this->floor + .1, std::max(1, floors - (floors > 2 ? 1 : 0)), 0);
@@ -288,7 +314,7 @@ private:
 				if (this->period == 2) { // Each house of the row stands a bit before or behind the next one.
 					const double each = wide / l.gables;
 					Lodge one = l; one.gables = 1;
-					for (int i = 0; i < l.gables; i++) { one.paint = this->Pick(TAR); one.door = office; ridge = this->Row(one, x0, front - (i % 2 ? 1.3 : 0), y0 + i * each + .04, y0 + (i + 1) * each - .04, z, walls + (i % 3 == 1 ? 1 : 0), 0); }
+					for (int i = 0; i < l.gables; i++) { one.paint = this->Pick(TAR); ridge = this->Row(one, x0, front - (i % 2 ? 1.3 : 0), y0 + i * each + .04, y0 + (i + 1) * each - .04, z, walls + (i % 3 == 1 ? 1 : 0), 0); }
 				} else ridge = this->Row(l, x0, front, y0, y1, z, walls, 0);
 				if (office && this->period == 0) this->Spire(front - 1.2, y1 - 2.0, 4.2, z, walls + 1, l, 9);
 				for (int i = 0; i < l.gables && this->period < 2; i++) this->Chimney(-1, y0 + (i + .5) * wide / l.gables + .8, ridge - 2.2);
@@ -305,6 +331,7 @@ private:
 					this->Plinth(x0, front, -wide * .32, wide * .32, z);
 					this->Cube(x0, front, -wide * .31, wide * .31, z - .05, z + .05, Rgb(0xCFC8BC));
 					this->Steep(x0, front, -wide * .32, wide * .32, z, wide * .58, false, l.cover, l.tiles, l.gable, l.paint);
+					for (double k : {-1.0, 1.0}) this->Add(l.walls + 2, this->At({front + .14, k * 1.1 + .6, z}), l.paint, {1, .76, 2.9 / STOREY});
 					Lodge low = l; low.gable = piece::NORTH_GABLE; low.steep = .9; low.door = false;
 					this->Row(low, x0 + 1, front - 2.5, y0, y0 + wide * .24, z, 1); this->Row(low, x0 + 1, front - 2.5, y1 - wide * .24, y1, z, 1);
 					this->Spire(front - 1.2, y1 - 2.6, 2.6, z, 3, l, 8);
@@ -318,10 +345,10 @@ private:
 					this->Plinth(x0 + 1, front - 1.5, y0, y1, z);
 					this->Walls({x0 + 1, front - 1.5, y0, y1, z, 2, 2.9, 3.05, l.paint}, [&](int side, int level, int, int) { return (level == 0 ? piece::CITY_WALL + 2 * 4 : l.walls) + (this->r.Chance(side % 2 ? .5 : .9) ? 1 : 0); });
 					this->Steep(x0 + 1, front - 1.5, y0, y1, z + 6.1, (front - x0 - 2.5) * .62, true, l.cover, l.tiles, l.gable, l.paint);
-					l.galleries = 2; l.door = false;
-					const double ridge = this->Row(l, x0, front, -mid / 2, mid / 2, z, 3);
+					l.galleries = 2;
+					const double ridge = this->Row(l, x0, front, -mid / 2, mid / 2, z, 3), door = this->door_y;
 					this->Spire(0, 0, 3.4, ridge - 3.2, 2, l, 9);
-					this->Add(piece::NORTH_PORCH, this->At({front, 0, z}), WHITE, {1, 1.25, 1.1});
+					this->Add(piece::NORTH_PORCH, this->At({front, door, z}), WHITE, {1, 1.25, 1.1});
 				}
 				this->sign_x = front; this->sign_z = z + (this->period == 0 ? 6.0 : 3.1); this->sign_y = 0;
 				break;
@@ -350,10 +377,10 @@ private:
 					l.galleries = 2; l.stone = 1;
 					const double ridge = this->Row(l, x0, 1.7, -4, 4, z, 2);
 					Lodge low = l; low.galleries = 0; low.stone = 0; low.door = false;
-					for (double s : {-1.0, 1.0}) { const double a = s > 0 ? 4.0 : -11.2, b = s > 0 ? 11.2 : -4.0; this->Plinth(x0 + .4, .9, a, b, z); this->Walls({x0 + .4, .9, a, b, z, 1, 2.9, 3.05, l.paint, s > 0 ? 8u : 2u}, [&](int, int, int i, int) { return l.walls + (i % 2 ? 0 : 1); }); this->Steep(x0 + .4, .9, a, b, z + 3.05, 4.2, true, l.cover, l.tiles, l.gable, l.paint, s > 0 ? 8u : 2u); }
+					for (double s : {-1.0, 1.0}) { const double a = s > 0 ? 4.0 : -11.2, b = s > 0 ? 11.2 : -4.0; this->Plinth(x0 + .4, .9, a, b, z); this->Walls({x0 + .4, .9, a, b, z, 1, 2.9, 3.05, l.paint, s > 0 ? 8u : 2u}, [&](int side, int, int i, int) { return side == 0 && s < 0 && i == 1 ? l.walls + 2 : l.walls + (i % 2 ? 0 : 1); }); this->Steep(x0 + .4, .9, a, b, z + 3.05, 4.2, true, l.cover, l.tiles, l.gable, l.paint, s > 0 ? 8u : 2u); }
 					this->Spire(-1.2, 9.4, 3.2, z, 3, l, 7);
 					this->Chimney(-1.5, .9, ridge - 1.6);
-					for (double y : {-7.4}) this->Add(piece::NORTH_PORCH, this->At({.9, y, z}), WHITE, {1, 1, 1});
+					this->Add(piece::NORTH_PORCH, this->At({.9, -5.8, z}));
 					this->sign_x = 1.7;
 				} else {
 					/* A row of sharp roofs, like the hills behind it. */
@@ -435,9 +462,9 @@ private:
 		const V3 other = this->period == 2 ? this->Pick(CLAY) * 1.12 : wall;
 		const int deep = this->period == 0 ? piece::ADOBE_SCREEN : this->period == 1 ? piece::SUN_GRID : piece::CLAUSTRA;
 		/* Few openings, and most of them high up. */
-		const auto shy = [&](int side, int level, int i, int count) { return side == 0 && level == 0 && i == count / 2 ? static_cast<int>(piece::ADOBE_DOOR) : side == 0 && level > 0 && this->r.Chance(.6) ? deep : this->r.Chance(side == 0 ? .25 : .2) ? static_cast<int>(piece::ADOBE_WINDOW) : static_cast<int>(piece::ADOBE_BLANK); };
-		const auto open = [&](int side, int level, int i, int count) { return side == 0 ? (level == 0 ? (i == count / 2 ? static_cast<int>(piece::ADOBE_DOOR) : static_cast<int>(piece::ADOBE_SHOP)) : deep) : side == 2 ? (i % 2 ? static_cast<int>(piece::ADOBE_WINDOW) : static_cast<int>(piece::ADOBE_BLANK)) : this->r.Chance(.3) ? static_cast<int>(piece::ADOBE_WINDOW) : static_cast<int>(piece::ADOBE_BLANK); };
-		const auto upper = [&](int side, int, int i, int) { return side == 0 ? (this->period == 0 && i % 3 == 1 ? static_cast<int>(piece::ADOBE_BLANK) : deep) : side % 2 && this->period > 0 && i % 2 ? deep : this->r.Chance(.35) ? static_cast<int>(piece::ADOBE_WINDOW) : static_cast<int>(piece::ADOBE_BLANK); };
+		const auto shy = [&](int side, int level, int i, int count) { return side == 0 && level == 0 && i == count / 2 ? static_cast<int>(piece::ADOBE_DOOR) : side == 0 && level > 0 && this->Some(.6, side, i) ? deep : this->Some(side == 0 ? .25 : .2, side + 4, i) ? static_cast<int>(piece::ADOBE_WINDOW) : static_cast<int>(piece::ADOBE_BLANK); };
+		const auto open = [&](int side, int level, int i, int count) { return side == 0 ? (level == 0 ? (i == count / 2 ? static_cast<int>(piece::ADOBE_DOOR) : static_cast<int>(piece::ADOBE_SHOP)) : deep) : side == 2 ? (i % 2 ? static_cast<int>(piece::ADOBE_WINDOW) : static_cast<int>(piece::ADOBE_BLANK)) : this->Some(.3, side, i) ? static_cast<int>(piece::ADOBE_WINDOW) : static_cast<int>(piece::ADOBE_BLANK); };
+		const auto upper = [&](int side, int, int i, int) { return side == 0 ? (this->period == 0 && i % 3 == 1 ? static_cast<int>(piece::ADOBE_BLANK) : deep) : side % 2 && this->period > 0 && i % 2 ? deep : this->Some(.35, side, i) ? static_cast<int>(piece::ADOBE_WINDOW) : static_cast<int>(piece::ADOBE_BLANK); };
 		const auto blind = [](int, int, int, int) { return static_cast<int>(piece::ADOBE_BLANK); };
 		switch (this->use) {
 			case Use::Home: {
@@ -463,7 +490,7 @@ private:
 					if (this->period == 0) this->Dome((back + x1) / 2, s0 + side / 2, low, std::min(side, x1 - back) * .8, wall);
 				} else {
 					/* A high narrow house against its neighbours, with a terrace on the roof. */
-					const double top = this->Mud(x0, x1, y0, y1, z, floors, wall, this->period == 1 ? Choose(upper) : Choose(shy), this->period == 1 ? Lid::Vaults : Lid::Flat, 0, 3.3);
+					const double top = this->Mud(x0, x1, y0, y1, z, floors, wall, this->period == 1 ? Choose([&](int side, int level, int i, int count) { return side == 0 && level == 0 && i == count / 2 ? static_cast<int>(piece::ADOBE_DOOR) : upper(side, level, i, count); }) : Choose(shy), this->period == 1 ? Lid::Vaults : Lid::Flat, 0, 3.3);
 					if (this->period != 1) { this->Mud(x0, x0 + d * .5, y0, y1, top, 1, other, blind, Lid::Flat, 0); this->Catcher(x0 + 1.6, this->r.Chance(.5) ? y0 + 1.5 : y1 - 1.5, top + ADOBE_FLOOR, wall, .8, .7); this->Add(piece::SHADE_SEAT, this->At({x1 - 2.2, 0, top + .13}), cloth, WHITE, .8); }
 				}
 				if (this->art.front > 3) this->Stand(this->r.Chance(.5) ? piece::CACTUS : piece::PALM, x1 + 2, y0 + 1.2, this->r.In(0, 6), .6);
@@ -626,9 +653,9 @@ private:
 		const V3 straw = tin ? roof : WHITE;
 		const double eave = 1.1, el = this->art.left ? 0 : eave, er = this->art.right ? 0 : eave, high = HUT_FLOOR;
 		const bool solo = !this->art.left && !this->art.right;
-		const auto boards = [&](int side, int level, int i, int count) { return side == 0 && level == 0 && i == count / 2 ? static_cast<int>(piece::HUT_DOOR) : side % 2 == 0 ? static_cast<int>(piece::LOUVRES) : this->r.Chance(.5) ? static_cast<int>(piece::LOUVRES) : static_cast<int>(piece::HUT_BLANK); };
+		const auto boards = [&](int side, int level, int i, int count) { return side == 0 && level == 0 && i == count / 2 ? static_cast<int>(piece::HUT_DOOR) : side % 2 == 0 ? static_cast<int>(piece::LOUVRES) : this->Some(.5, side, i) ? static_cast<int>(piece::LOUVRES) : static_cast<int>(piece::HUT_BLANK); };
 		const auto shop = [&](int side, int level, int i, int count) { return side == 0 && level == 0 ? (i == count / 2 ? static_cast<int>(piece::HUT_DOOR) : static_cast<int>(piece::HUT_SHOP)) : boards(side, level, i, count); };
-		const auto stone = [&](int side, int level, int i, int count) { return side == 0 && level == 0 ? (i == count / 2 ? static_cast<int>(piece::MODERN_BASE + 2) : static_cast<int>(piece::BASE_SHOP)) : this->r.Chance(.3) ? piece::MODERN_WALL + 1 : piece::MODERN_WALL; };
+		const auto stone = [&](int side, int level, int i, int count) { return side == 0 && level == 0 ? (i == count / 2 ? static_cast<int>(piece::MODERN_BASE + 2) : static_cast<int>(piece::BASE_SHOP)) : this->Some(.3, side, i) ? piece::MODERN_WALL + 1 : piece::MODERN_WALL; };
 		const auto fins = [&](int side, int, int i, int) { return side % 2 == 0 ? static_cast<int>(piece::SUN_FINS) : i % 2 ? piece::MODERN_WALL : piece::MODERN_WALL + 1; };
 		const auto screens = [&](int side, int, int i, int) { return side % 2 == 0 || i % 2 ? static_cast<int>(piece::LOUVRES) : static_cast<int>(piece::HUT_BLANK); };
 		const double z = this->floor;
@@ -814,6 +841,18 @@ TownLook BuildLocal(const TownArt &art)
 	Local l(art, UseOf(art.kind));
 	l.Run();
 	return std::move(l.out);
+}
+
+double LocalTop(const TownArt &art)
+{
+	double top = CITY_BASE;
+	for (const Placement &p : BuildLocal(art).still) {
+		const V3 d = p.frame.o - art.frame.o;
+		const bool wall = p.piece == piece::NORTH_BOARDS || p.piece == piece::WOOD_WINDOW || p.piece == piece::LOG_WINDOW || p.piece == piece::CLAUSTRA || p.piece == piece::SUN_GRID || p.piece == piece::SUN_FINS || p.piece == piece::LOUVRES || p.piece == piece::GLASS_WALL || p.piece == piece::BASE_SHOP || ClosedOf(p.piece) != p.piece
+			|| p.piece == piece::WOOD_BLANK || p.piece == piece::LOG_BLANK || p.piece == piece::ADOBE_BLANK || p.piece == piece::HUT_BLANK || p.piece == piece::BASE_BLANK || p.piece == piece::MODERN_BASE || (p.piece >= piece::CITY_WALL && p.piece < piece::CITY_WALL + 12) || (p.piece >= piece::MODERN_WALL && p.piece < piece::MODERN_CORNER);
+		if (wall && std::abs(Dot(p.frame.x, art.frame.y)) > .9 && std::abs(Dot(d, art.frame.y)) > art.width / 2 - .8) top = std::max(top, d.z + NativeOf(p.piece).high * p.stretch.z);
+	}
+	return top;
 }
 
 TownLook BuildLocalStation(const StationArt &a)

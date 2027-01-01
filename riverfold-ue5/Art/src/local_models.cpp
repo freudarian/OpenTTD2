@@ -226,6 +226,21 @@ void GreenEdge(Shape &s)
 	for (int i = 0; i < 4; i++) Bloom(s, {r.In(-.4, .05), r.In(-W, W), r.In(.68, .9)}, {.4, 0, .9}, .09, Made(Surface::Leaf, i % 2 ? 0xE8587A : 0xF2A03C, .7));
 }
 
+/** Upright boards, 3 m wide and 3.1 m high, and perhaps a window in them. */
+void Planks(Shape &s, bool window)
+{
+	constexpr double W = LOCAL_BAY / 2, H = 3.1, A = .75, LOW = .8, HIGH = 2.35;
+	constexpr int N = 16;
+	Random r(window ? 7137 : 7136);
+	for (int i = 0; i < N; i++) {
+		const double a = -W + 2 * W * i / N, b = a + 2 * W / N, x = i % 2 ? .035 : 0;
+		const Paint p = Vary(Boards, r, .07);
+		const auto board = [&](double low, double high) { s.Quad({x, a, low}, {x, b, low}, {x, b, high}, {x, a, high}, p); if (i % 2) for (double k : {a, b}) s.Box({0, k - .004, low}, {.035, k + .004, high}, p.Times(.75), 0); };
+		if (window && b > -A + .01 && a < A - .01) { board(0, LOW); board(HIGH, H); } else board(0, H);
+	}
+	if (window) Small(s, 0, LOW, 2 * A, HIGH - LOW, 3);
+}
+
 } // namespace
 
 void MakeLocal(Shape &s, int index)
@@ -244,6 +259,7 @@ void MakeLocal(Shape &s, int index)
 		case piece::SUN_FINS: Fins(s); break;
 		case piece::GREEN_EDGE: GreenEdge(s); break;
 		case piece::PLAIN_BLOCK: s.Box({-.5, -.5, 0}, {.5, .5, 1}, Wall, 0); break;
+		case piece::NORTH_BOARDS: case piece::NORTH_PANE: Planks(s, index == piece::NORTH_PANE); break;
 		default: break;
 	}
 }
