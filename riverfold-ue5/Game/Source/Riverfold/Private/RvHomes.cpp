@@ -1564,6 +1564,7 @@ void FBuilder::AddPlatform(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh, u
 	Art.ground = House.ground;
 	Art.accent = Paint;
 	Art.varied = RvVaried(); Art.clime = Site.clime; Art.dry = Site.dry;
+	if (RvHas(TEXT("Periods"))) Art.year = S.year; // It looks like the time in which it was built.
 	if (const int32 Own = RvOwnPiece(Good::Station, Style))
 	{
 		Art.frame.o = Art.frame.At({0, 0, Art.floor});
