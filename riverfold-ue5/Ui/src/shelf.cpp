@@ -3,6 +3,7 @@
 #include "rvui/kept.h"
 #include "rv/addon_files.h"
 #include "rv/paths.h"
+#include "rv/sound.h"
 #include "rv/safe.h"
 #include <algorithm>
 #include <fstream>
@@ -108,6 +109,19 @@ int32_t DrawnAs(const Catalog &goods, Good kind, int32_t number)
 	/* In an old game the newer built-in models stand behind those of the add-ons, and the pictures are counted without add-ons. */
 	const bool moves = kind == Good::Train || kind == Good::Road || kind == Good::Ship || kind == Good::Aircraft;
 	return int32_t(like) - (moves ? int32_t(std::count_if(from.begin(), from.begin() + std::ptrdiff_t(like), [](const Origin &o) { return o.addon >= 0; })) : 0);
+}
+
+Livery LiveryOf(Good kind, int32_t model)
+{
+	const size_t n = size_t(model);
+	if (kind == Good::Train && n < TrainModels().size()) {
+		const TrainModel &m = TrainModels()[n];
+		if (!m.engine) return m.load == Cargo::People ? Livery::Coach : Livery::Wagon;
+		const Sound voice = VoiceOf(m);
+		return voice == Sound::Steam ? Livery::Steam : voice == Sound::Diesel ? Livery::Diesel : Livery::Electric;
+	}
+	if (kind == Good::Road && n < RoadModels().size()) { const RoadModel &m = RoadModels()[n]; return m.tram ? Livery::Tram : m.load == Cargo::People ? Livery::Bus : Livery::Truck; }
+	return kind == Good::Ship ? Livery::Ship : kind == Good::Aircraft ? Livery::Aircraft : Livery::COUNT;
 }
 
 std::string ForMac(std::string text)
