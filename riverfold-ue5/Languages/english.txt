@@ -14932,6 +14932,8 @@ en drawing roads and tracks
 # to
 en back over the region
 # to
+en rhi.DumpResourceMemory 60
+# to
 en Canal   (K: back to roads)
 # to
 en Height of the end
