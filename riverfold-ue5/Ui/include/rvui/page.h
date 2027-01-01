@@ -65,6 +65,7 @@ struct Hit {
 		Window,    ///< Nothing happens, but the click is not for the land either.
 		Title,     ///< Pull here to move the window.
 		Close, Back,
+		Help,      ///< The question mark: open Sheet::help.
 		Button,    ///< `button`. With `option` 0 or more: button->Do({number: button->input.options[option].value}). Otherwise, when it needs something: ask that first.
 		Slide,     ///< `button`: a bar with a value. SlideTo() gives the number.
 		Act,       ///< `act`: of a row, a cell or the title of a column.

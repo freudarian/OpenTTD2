@@ -143,7 +143,7 @@ void ARvPlayer::OpenUi(const rvui::Ask& Wanted, int32 From, bool bInPlace, bool 
 		return;
 	}
 	if (Panes.IsValidIndex(From) && !Panes[From].bTool && !Panes[From].bBar && (bInPlace || Panes[From].Ask.window == Ask.window)) { Panes[From].Ask = Ask; Panes[From].bShelf = bShelf; SendUi(From); return; }
-	for (int32 i = 0; i < Panes.Num(); i++) if (!Panes[i].bTool && !Panes[i].bBar && Panes[i].bShelf == bShelf && Panes[i].Ask.window == Ask.window && Panes[i].Ask.about == Ask.about && Panes[i].Ask.kind == Ask.kind && (Ask.window != rvui::Window::View || Ask.about || Panes[i].Ask.filter == Ask.filter)) { Panes[i].Ask = Ask; SendUi(FrontPane(i)); return; }
+	for (int32 i = 0; i < Panes.Num(); i++) if (!Panes[i].bTool && !Panes[i].bBar && Panes[i].bShelf == bShelf && Panes[i].Ask.window == Ask.window && (Panes[i].Ask.about == Ask.about || Ask.window == rvui::Window::Help) && Panes[i].Ask.kind == Ask.kind && (Ask.window != rvui::Window::View || Ask.about || Panes[i].Ask.filter == Ask.filter)) { Panes[i].Ask = Ask; SendUi(FrontPane(i)); return; }
 	/* The last place is for a tool. When all others are taken, the oldest window goes. */
 	auto Count = [this] { int32 N = 0; for (const FPane& P : Panes) N += !P.bTool && !P.bBar; return N; };
 	while (Count() >= RV_PANES - 2)
@@ -448,7 +448,8 @@ void ARvPlayer::EndUi(const FUiWork& Work)
 		/* What the player likes, at once, and kept in the settings file. The songs in the folder are not a choice. */
 		const auto Mine = GRvTaste.mine;
 		const auto Kept = GRvTaste.kept;
-		GRvTaste = *Act.taste; GRvTaste.mine = Mine; GRvTaste.kept = Kept;
+		const auto Tongue = GRvTaste.tongue;
+		GRvTaste = *Act.taste; GRvTaste.mine = Mine; GRvTaste.kept = Kept; GRvTaste.tongue = Tongue;
 		for (int32 i = 0; i < 5; i++) GRvLoud[i + 1] = GRvTaste.loud[i];
 		RvKeepLoud(true);
 		RvShowScreen();
@@ -483,6 +484,13 @@ void ARvPlayer::EndUi(const FUiWork& Work)
 			GoTo(FVector2D(Act.look->p.x, Act.look->p.y), Act.look->far);
 			if (Act.look->follow) { Chosen = Act.look->follow; bFollow = true; }
 			if (const rvui::Way Ride = rvui::Way::Ride; Act.look->follow && Act.look->drive) RideAlong(&Ride);
+		}
+		if (Act.show)
+		{
+			/* From a page of the help: the bar opens, and a light shows the button for a while. */
+			const std::vector<rvui::BarLook>& All = rvui::Bars();
+			for (int32 i = 0; i < int32(All.size()); i++) if (All[i].bar == Act.show->bar && Bench.bar.window != Act.show->bar) { OpenBar(i); break; }
+			HelpAt = *Act.show; HelpAtFor = 10;
 		}
 		if (Act.close) { ClosePane(PaneOf(Slot)); return; }
 	}

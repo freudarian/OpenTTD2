@@ -54,6 +54,8 @@ private:
 };
 
 const std::vector<Maker> &BarWindows();
+struct ItemLook { const char *icon = "", *name = "", *tip = ""; int from = 0; }; ///< From: the first year.
+ItemLook LookOf(Window bar, BarItem item);  ///< A button of a bar, as it looks there. An empty name: it is not on that bar.
 Window BarOf(BarItem item);                ///< The first bar with this button. For the letters that take a tool.
 struct BarLook { Window bar; const char *icon, *name, *tip; Deed deed; }; ///< Deed::COUNT: no key.
 const std::vector<BarLook> &Bars();        ///< In this order on the main bar, for a button that opens each. The scene for the picture: see Docs/bars.md.

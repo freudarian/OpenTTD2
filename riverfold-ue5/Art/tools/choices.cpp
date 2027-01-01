@@ -6,6 +6,7 @@
 #include "rvart/feast.h"
 #include "rvart/harbour.h"
 #include "rvart/head.h"
+#include "rvart/industry.h"
 #include "rvart/leaf.h"
 #include "rvart/line.h"
 #include "rvart/place.h"
@@ -14,6 +15,8 @@
 #include "rvart/roadside.h"
 #include "rvart/ship.h"
 #include "rvart/station.h"
+#include "rvart/street.h"
+#include "rvart/town.h"
 #include "rvart/train.h"
 #include "rvart/way.h"
 #include <algorithm>
@@ -256,6 +259,101 @@ void Airfield(Scene &s, int look)
 	s.Box(run - (runs - 1) * (wide + 14) - wide / 2 - 5, wall + TERMINAL_DEEP + 4, begin, end);
 }
 
+/* ---- Pages of the help. ---- */
+
+/** Plain rails along any line. */
+void Bent(Scene &s, const Line &line, double from, double to)
+{
+	for (double k = from; k < to - .01; k += 1) {
+		const Frame a = line(k), b = line(std::min(to, k + 1));
+		s.body.Quad(a.At({0, -2.1, -.12}), b.At({0, -2.1, -.12}), b.At({0, 2.1, -.12}), a.At({0, 2.1, -.12}), BALLAST);
+		for (double side : {-1.0, 1.0}) { const V3 p = a.At({0, side * 2.1, -.12}), q = b.At({0, side * 2.1, -.12}), u = a.At({0, side * 2.5, -.3}), v = b.At({0, side * 2.5, -.3}); if (side > 0) s.body.Quad(p, q, v, u, BALLAST); else s.body.Quad(u, v, q, p, BALLAST); }
+		for (double q : {-.75, .75}) s.body.Beam(a.At({0, q, .07}), b.At({0, q, .07}), a.y, .11, .17, STEEL, .015);
+	}
+	for (double k = from + .35; k < to; k += .7) { const Frame a = line(k); s.body.Beam(a.At({0, -1.35, -.07}), a.At({0, 1.35, -.07}), a.x, .30, .14, SLEEPER, .015); }
+}
+/** From one place to another, high above what is between. */
+void Arrow(Scene &s, V3 a, V3 b, double high, const Paint &paint)
+{
+	std::vector<V3> way;
+	for (int i = 0; i <= 24; i++) { const double t = i / 24.0 * .9; V3 p = Mix(a, b, t); p.z += high * 4 * t * (1 - t); way.push_back(p); }
+	s.body.Tube(way, .55, .55, 12, paint);
+	const V3 d = Norm(way[24] - way[23]);
+	s.body.Bar(way[24], way[24] + d * 3.4, 1.5, .02, 16, paint);
+}
+void Help(Choice what, Scene &s)
+{
+	using C = Choice;
+	const Paint CREAM = Made(Surface::Plain, 0xFBF3DF, .6), INK = Made(Surface::Plain, 0x4A3B32, .7), AMBER = Made(Surface::Plain, 0xE0A02E, .5), BRICK = Made(Surface::Plain, 0xC4573A, .5);
+	if (what == C::HelpSignals) {
+		/* A loop where two trains pass. */
+		s.Box(-5.5, 11, -28, 28); s.turn = -38; s.tilt = 32;
+		const auto loop = [](double y) { const double t = std::clamp((27 - std::abs(y)) / 13, 0.0, 1.0); return 5.2 * t * t * (3 - 2 * t); };
+		const Line side = [=](double y) { Frame f; f.x = Norm(V3{loop(y + .1) - loop(y - .1), .2, 0}); f.y = {-f.x.y, f.x.x, 0}; f.o = {loop(y), y, .285}; return f; }; // A little lower, so that the two do not lie in one plane.
+		Bent(s, Along(0, .3), s.y0, s.y1); Bent(s, side, -27, 27);
+		Train(s, {{Car::Kestrel, RED}, {Car::Coach, RED}}, 0, .45, -14);
+		Train(s, {{Car::Kestrel, BLUE}, {Car::Coach, BLUE}}, 5.2, .45, 14, Way::Rails, 1);
+		for (int k = 0; k < 2; k++) { SignalArt a; a.look = SignalArt::Look::Arms; a.clear = k ? 0 : 1; Frame f; f.o = k ? V3{8.4, 17.5, 0} : V3{-3.2, -17.5, 0}; f.x = {0, k ? 1.0 : -1.0, 0}; f.y = {k ? -1.0 : 1.0, 0, 0}; PoseSignal(a, f, s.all); }
+		s.Tree(piece::BIRCH, 8.4, -21, .8); s.Tree(piece::OAK, 8.4, 24, .7); s.Tree(piece::HAZEL, -4, 22, .8);
+	} else if (what == C::HelpOrders) {
+		s.Box(-10, 5.8, -24, 24); s.turn = -34; s.tilt = 26;
+		Road_(s, 0);
+		for (double at : {-15.0, 15.0}) { StopArt a; a.what = StopFor::Bus; a.company = GREEN; a.seed = at > 0 ? 5 : 9; a.year = 1990; a.room = 2; a.length = 12; a.along = [at](double q) { return Behind(-4, at - q, .02); }; s.Keep(BuildStop(a)); PoseWaiting(a, 4, s.all); Shape paint = PaintStop(a); for (Triangle &t : paint.triangles) for (V3 &p : t.p) p.z += .012; s.Join(paint); }
+		Drive(s, Road::Dragonfly, GREEN, {2.2, 5, .03}, {0, 1, 0});
+		Arrow(s, {-3, -15, 4.5}, {-3, 15, 4.5}, 8, AMBER); Arrow(s, {3.5, 15, 3}, {3.5, -15, 3}, 6, BRICK);
+	} else if (what == C::HelpIndustry) {
+		s.all = SampleWorks(0, 3, true); s.Box(-33, 46, -32, 30); s.turn = -38; s.tilt = 32;
+		Track(s, 40, .3, s.y0, s.y1);
+		Train(s, {{Car::Kestrel, RED}, {Car::Coal, RED, Rgb(0x2A2B2E), 1}, {Car::Coal, RED, Rgb(0x2A2B2E), 1}, {Car::Coal, RED, Rgb(0x2A2B2E), 1}}, 40, .45, -28);
+	} else if (what == C::HelpTown) {
+		s.Box(-19, 19, -25, 25); s.turn = -40; s.tilt = 36;
+		Road_(s, 0);
+		Random r(12);
+		for (int k = 0; k < 2; k++) { double y = s.y0 + 1.5; for (int i = 0; i < 4; i++) {
+			Site site; site.body = static_cast<Body>((i + k * 2) % HOUSES); site.seed = r.Bits();
+			const V3 low = PlanOf(site.body).Low(), high = PlanOf(site.body).High(); const double wide = high.y - low.y;
+			if (y + wide > s.y1 - 1) break;
+			site.front = site.body == Body::Shop ? 0 : 1.6;
+			site.frame.o = {(k ? 1 : -1) * (6.5 + site.front + high.x), y + wide / 2, .14}; if (k) site.frame = site.frame.Turned(Pi);
+			s.Take(BuildHouse(site)); y += wide + 2.4;
+		} }
+		Drive(s, Road::Dragonfly, GREEN, {2.2, 4, .03}, {0, 1, 0}); Auto(s, 7, {-2, -12, .03}, {0, -1, 0});
+		for (double y : {-17.0, 0.0, 17.0}) s.Tree(piece::BIRCH, 5.6, y, .45);
+	} else if (what == C::HelpTime) {
+		s.Box(-9, 9, -9, 9); s.turn = -58; s.tilt = 14;
+		const V3 d = Norm(V3{std::cos(-58 * Pi / 180), std::sin(-58 * Pi / 180), 0}), side{-d.y, d.x, 0}, c{0, 0, 7.2};
+		auto at = [&](double x, double z, double out) { return c + side * x + V3{0, 0, z} + d * out; };
+		s.body.Bar(at(0, 0, -1.3), at(0, 0, 1.0), 5.9, 5.9, 48, BRICK); s.body.Bar(at(0, 0, .9), at(0, 0, 1.15), 5.1, 5.1, 48, CREAM);
+		for (int i = 0; i < 12; i++) { const double a = i * Pi / 6, in = i % 3 ? 4.3 : 3.8; s.body.Beam(at(std::sin(a) * in, std::cos(a) * in, 1.2), at(std::sin(a) * 4.75, std::cos(a) * 4.75, 1.2), d, .16, i % 3 ? .28 : .5, INK, .02); }
+		s.body.Beam(at(0, 0, 1.35), at(-2.3, 1.5, 1.35), d, .16, .6, INK, .05); s.body.Beam(at(0, 0, 1.5), at(1.9, 3.5, 1.5), d, .16, .42, INK, .05); s.body.Bar(at(0, 0, 1.1), at(0, 0, 1.75), .5, .5, 20, AMBER);
+		for (double k : {-1.0, 1.0}) { s.body.Bar(at(k * 3.4, -4.6, -.2), at(k * 4.9, -7.2, -.2), .5, .4, 14, INK); const V3 bell = at(k * 3.5, 6.2, -.2); s.body.Blob(bell, {1.9, 1.9, 1.5}, 24, AMBER); }
+		s.body.Bar(at(0, 5.6, -.2), at(0, 7.9, -.2), .25, .25, 12, INK); s.body.Blob(at(0, 8.1, -.2), {.7, .7, .7}, 16, INK);
+		s.Tree(piece::FLOWERS, 6.5, -5.5, 1.6); s.Tree(piece::HAZEL, -6.5, 5.5, .8); s.Tree(piece::FLOWERS, 5.5, 5.5, 1.5);
+	} else if (what == C::HelpTogether) {
+		s.Box(-15, 21, -31, 31); s.turn = -36; s.tilt = 32;
+		for (int k = 0; k < 2; k++) { HeadArt h; h.size = k ? 1 : 1; h.seed = 2 + k * 3; h.colours[0] = k ? BLUE : RED; h.colours[1] = k ? GOLD : Rgb(0xF2E3C2); h.frame.o = {0, k ? 15.5 : -15.5, .1}; s.Keep(BuildHead(h)); }
+		s.Flat(14, 20, s.y0, s.y1, .03, PAVING);
+		std::vector<Crew> all; for (int k = 0; k < 2; k++) for (int i = 0; i < 2; i++) { Frame f; f.o = {16.5 + i * 1.4, k ? 1.7 + i : -1.7 - i, .03}; f.y = {k ? 1.0 : -1.0, 0, 0}; f.x = {0, k ? -1.0 : 1.0, 0}; all.push_back({f, i ? Doing::Cheer : Doing::Wave}); }
+		PoseCrew(all, false, 5, {}, s.all);
+	} else if (what == C::HelpKeys) {
+		s.Box(-8, 8, -11, 11); s.turn = -30; s.tilt = 44;
+		s.body.Box({-7.6, -10.6, 0}, {7.6, 10.6, .35}, Made(Surface::Wood, 0xB98A5A, .7), .15);
+		/* Four keys with arrows, and a mouse. */
+		auto key = [&](double x, double y, double turn, const Paint &p) {
+			s.body.Box({x - 1.75, y - 1.75, .35}, {x + 1.75, y + 1.75, .9}, INK, .2); s.body.Box({x - 1.6, y - 1.6, .8}, {x + 1.6, y + 1.6, 1.8}, p, .32);
+			Frame f; f.o = {x, y, 1.83}; f = f.Turned(turn);
+			s.body.Tri(f.At({1.0, 0, 0}), f.At({-.1, .85, 0}), f.At({-.1, -.85, 0}), INK); s.body.Quad(f.At({-.95, -.3, 0}), f.At({-.05, -.3, 0}), f.At({-.05, .3, 0}), f.At({-.95, .3, 0}), INK);
+		};
+		key(-.6, -5, Pi, CREAM); key(3.3, -5, 0, CREAM); key(3.3, -8.9 + .1, -Pi / 2, CREAM); key(3.3, -1.2, Pi / 2, AMBER);
+		s.body.Blob({1.2, 5.6, .5}, {4.0, 2.5, 2.0}, 40, CREAM);
+		const std::vector<V3> cable{{-2.6, 5.6, .9}, {-4.2, 5.4, .7}, {-5.6, 6.4, .6}, {-7.0, 6.0, .6}, {-8, 6.3, .55}};
+		s.body.Tube(cable, .18, .18, 10, INK);
+		s.body.Bar({-1.3, 5.25, 2.05}, {-1.3, 5.95, 2.05}, .62, .62, 20, BRICK);
+		s.body.Tube(std::vector<V3>{{-2.5, 5.6, 1.4}, {-1.9, 5.6, 1.85}, {-.6, 5.6, 2.33}, {.5, 5.6, 2.48}}, .07, .07, 8, INK);
+		s.body.Tube(std::vector<V3>{{.5, 3.5, 1.65}, {.5, 4.5, 2.3}, {.5, 5.6, 2.49}, {.5, 6.7, 2.3}, {.5, 7.7, 1.65}}, .07, .07, 8, INK);
+	}
+}
+
 void Make(Choice what, Scene &s)
 {
 	using C = Choice;
@@ -376,6 +474,7 @@ void Make(Choice what, Scene &s)
 		Track(s, 0, .3, s.y0, .5);
 		Train(s, {{Car::Kestrel, RED}}, 0, .45, -12);
 	}
+	else Help(what, s);
 	std::erase_if(s.all, [&](const Placement &p) { return p.piece < 0 || p.frame.o.x < s.x0 - .2 || p.frame.o.x > s.x1 + .2 || p.frame.o.y < s.y0 - .2 || p.frame.o.y > s.y1 + .2; });
 }
 

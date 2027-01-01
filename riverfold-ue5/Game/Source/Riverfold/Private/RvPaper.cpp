@@ -404,6 +404,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 			{
 				case rvui::Hit::What::Close: { rvui::Act Shut; Shut.close = true; Does = ARvPlayer::FUiAct{Shut, Slot, false}; break; }
 				case rvui::Hit::What::Back: if (Sheet.back) Does = ARvPlayer::FUiAct{rvui::Go(*Sheet.back), Slot, true}; break;
+				case rvui::Hit::What::Help: if (Sheet.help) Does = ARvPlayer::FUiAct{rvui::Go(*Sheet.help), Slot, false}; break;
 				case rvui::Hit::What::Act: if (Hit.act) Does = ARvPlayer::FUiAct{*Hit.act, Slot, false}; break;
 				case rvui::Hit::What::Button:
 					if (!Hit.button || !Hit.enabled) break;

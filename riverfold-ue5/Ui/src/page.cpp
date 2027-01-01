@@ -330,6 +330,19 @@ private:
 	}
 	double Texts(const Part &p, double x, double y, double w)
 	{
+		if (Is(p.picture)) {
+			/* A large picture beside the sentences, or above them in a narrow window. */
+			const bool beside = w > 520;
+			const double wide = beside ? std::min(w * .44, 320.0) : std::min(w, 320.0), high = wide * .75, top = y;
+			this->pen.Skin(Skin::Field, x, y, wide, high);
+			this->pen.Add(K::Picture, x + 4, y + 3, wide - 8, high - 6).name = p.picture;
+			if (!beside) return this->Sentences(p, x, y + high + 10, w);
+			return std::max(this->Sentences(p, x + wide + 16, y, w - wide - 16), top + high);
+		}
+		return this->Sentences(p, x, y, w);
+	}
+	double Sentences(const Part &p, double x, double y, double w)
+	{
 		for (const Row_ &r : p.rows) {
 			if (r.cells.empty()) continue;
 			const Cell &c = r.cells[0];
@@ -687,7 +700,7 @@ void Writer::Work()
 	this->pen.Skin(Skin::Title, 1, 1, w - 2, TITLE, this->accent);
 	double tx = 14;
 	if (Is(this->sheet.icon)) { this->pen.Icon(this->sheet.icon, 10, 6, 30, "", 1, this->accent); tx = 48; }
-	const double pin = w - 72 - (this->sheet.back ? 34 : 0), right = w - 42 - (this->sheet.back ? 34 : 0) - (this->look.pins && this->look.pinned ? 34 : 0);
+	const double help = w - 72 - (this->sheet.back ? 34 : 0), pin = help - (this->sheet.help ? 34 : 0), right = pin + 30 - (this->look.pins && this->look.pinned ? 34 : 0);
 	this->pen.Text(this->pen.Cut(this->Say(this->sheet.title), right - tx - 6, 19, true), tx, 21, 19, Ink::OnPaint, true);
 	Hit &head = this->pen.Listen(W::Title, 0, 0, w, TITLE);
 	if (this->look.pins) head.tip = this->Say(this->look.rolled ? "Two clicks: the whole window" : "Two clicks: only its title");
@@ -700,6 +713,7 @@ void Writer::Work()
 	corner(W::Close, "Close", w - 38, "Close this window");
 	over |= this->pen.Hovers();
 	if (this->sheet.back) { corner(W::Back, "Back", w - 72, "Back to the window before"); over |= this->pen.Hovers(); }
+	if (this->sheet.help) { corner(W::Help, "Help", help, "Help about this"); over |= this->pen.Hovers(); }
 	/* The pin only shows while the mouse is on the title, or when it holds. */
 	if (this->look.pins) {
 		this->pen.Listen(W::Pin, pin, 6, 30, 30).tip = this->Say(this->look.pinned ? "Let it go: closing all windows closes this one too" : "Pin it: closing all windows leaves this one");
@@ -831,6 +845,7 @@ double WideOf(Window window)
 		case Window::AddOrders: return 460;
 		case Window::Music: return 440;
 		case Window::Advice: return 480;
+		case Window::Help: return 760;
 		case Window::PlaceDepot: case Window::PlaceStation: case Window::PlaceStop: case Window::PlaceSignals: case Window::PlaceDock: case Window::PlaceAirport: case Window::Mould: case Window::Draw: return 460;
 		case Window::Beside: case Window::Airfield: case Window::RailBar: case Window::RoadBar: case Window::TramBar: case Window::WaterBar: case Window::AirBar: case Window::LandBar: return 620;
 		default: return IsTool(window) ? 520 : 720;

@@ -117,6 +117,11 @@ const std::vector<BarLook> &Bars()
 	};
 	return LIST;
 }
+ItemLook LookOf(Window bar, BarItem item)
+{
+	if (const Bar *b = BarFor(bar)) for (const Entry &i : b->items) if (i.id == item) return {i.icon, i.name, i.tip, i.from};
+	return {};
+}
 bool BarExists(const World &w, Window bar)
 {
 	const int32_t year = w.Money() ? w.Money()->Today().year : 0;

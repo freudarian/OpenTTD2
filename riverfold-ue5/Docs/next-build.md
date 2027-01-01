@@ -298,6 +298,19 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
+## Version 48, the help window
+
+Not built in Unreal. One new file, `UiHelp.cpp`; seven pictures for `Game/Content/Choices`, copied by `dev.sh` as all others; no assets. [help.md](help.md).
+
+| What | How to see it |
+| --- | --- |
+| The help: 20 pages with a picture each, a search and links | the question mark at the top left, "Help" in the main menu, F1. Every picture is there, and nothing is cut off at 100 and 150 per cent |
+| A question mark in the title of most windows | open Towns and click on it: the page about towns. A click on the title beside it still pulls the window along |
+| "Show me" | the page "Your first bus line", Bus stop: the bar of the roads opens, and a gold frame stands around the button for ten seconds. Also while the strip for the first line is there: then only this frame |
+| A "?" beside a refusal | with the tool Station on a steep slope, click: the question mark stands at the right of the words and opens the page about stations. The tool stays in the hand |
+| F1 was the list of keys, and is the help now. The list has Shift + F1, and a button on the page "Mouse and keys" | `-RvTest=keys` |
+| The row of small buttons at the top left is one longer | it does not touch the left edge at 1440 x 1080 |
+
 ## Version 47, so far
 
 Open since 2027-01-01 on top of 46 (e71fee584 and its repair), not built in Unreal. Saves stay version 17.
@@ -771,7 +784,7 @@ It needs the names: `Riverfold-Win64-Shipping.pdb` must be in `Game/Binaries/Win
 | `scenes` | A start of its own, without the mouse, also in `dev.sh version`. Opens sixteen small saved games that `Sim/tools/scenes.cpp` makes in about a minute: the climates north, south and toy with their own industries and the bare ground of the desert, a flood behind a beach, a jet that crashes at a small airport, people who change from one bus to another, a lumber works that fells trees, and a great work of a town that opens. New in 39: a truck brings wood to a paper works, copper ore to a smelter and yarn to a kite works, trucks hand their coal to a train and have their share, a town in the snow gets food and one in the desert the last of its food and water, and later in both a new building begins. Each is saved up to 40 seconds before it happens. About ten minutes, a guess | whether it looks right: `scenes-scene-*`, and `-before` where something happens |
 | `language` | Game, Language, the first translation, English | `language` |
 | `loads` | F5, then F9 three times: the same roads and vehicles, and the memory after each time | - |
-| `keys` | F1, scrolls to the map, clicks, Ctrl + K | `keys`, with the question |
+| `keys` | F1 opens the help, then the window with all keys: scrolls to the map, clicks, Ctrl + K | `keys`, with the question |
 | `restart` | The second start: the map still opens with Ctrl + K. Then M is back | `restart` |
 | `host`, `guest` | Only with `Scripts/dev.sh together`: see below | `togetherhost-*`, `togetherguest-*` |
 | `server` | Only with `Scripts/dev.sh server`: see below | `joinserver-*` |

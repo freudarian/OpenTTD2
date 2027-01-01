@@ -1,6 +1,7 @@
 // Riverfold: every text of the windows must be able to get a translation. Fails when a new one can't. See Docs/languages.md.
 #include "look.h"
 #include "rvui/game.h"
+#include "rvui/help.h"
 #include "rvui/keys.h"
 #include "rvui/tongue.h"
 #include "rvui/vehicles.h"
@@ -59,6 +60,10 @@ static void TestAll()
 		ask.count = 60;
 		auto look = [&](Ask a) { Make(*w, a); Sheet s = Make(*w, a); if (!s.gone) Texts(s, see(int(a.window))); };
 		for (int n = 1; n < 330; n++) for (int tab = 0; tab < 6; tab++) for (uint32_t about : {0u, 1u, 2u}) { Ask a = ask; a.window = Window(n); a.tab = tab; a.about = about; look(a); }
+		for (uint32_t page = 0; page < uint32_t(Topic::COUNT); page++) {
+			Ask a = ask; a.window = Window::Help; a.about = page; look(a);
+			static const Shelf EMPTY; Sheet menu = Make(EMPTY, a); Texts(menu, see(int(a.window)));
+		}
 		for (Kind k : {Kind::Train, Kind::Road, Kind::Ship, Kind::Plane}) for (uint8_t c = 1; c < 9; c++) {
 			Ask a = ask;
 			a.kind = uint8_t(k); a.company = c;
