@@ -614,6 +614,38 @@ en Goods, grain, steel, chemicals
 # to
 en Loading at {1}, {2} of {3} crates of goods.
 # to
+en On
+# to
+en chapel
+# to
+en church
+# to
+en cottage
+# to
+en farmhouse
+# to
+en hospital
+# to
+en inn
+# to
+en museum
+# to
+en school
+# to
+en shop
+# to
+en stadium
+# to
+en supermarket
+# to
+en theatre
+# to
+en villa
+# to
+en warehouse
+# to
+en workshop
+# to
 
 # Sim cipher
 en Riverfold
@@ -14006,7 +14038,7 @@ en Your name can change before a game starts or when you join one.
 # to
 en Your companies in the games of others belong to this computer. To keep them when it breaks, copy the file player.dat to a safe place, and give it to nobody.
 # to
-en Your companies in the games of others belong to this computer. To keep them when it breaks, copy the file {1} to a safe place, and give it to nobody.
+en Shows the folder with player.dat on your computer
 # to
 en Your game is open
 # to

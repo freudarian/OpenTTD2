@@ -334,3 +334,21 @@ en Stop all of them
 en Service for all of them
 en Goods, grain, steel, chemicals
 en Loading at {1}, {2} of {3} crates of goods.
+
+# Buildings of one small word, and a switch.
+en On
+en chapel
+en church
+en cottage
+en farmhouse
+en hospital
+en inn
+en museum
+en school
+en shop
+en stadium
+en supermarket
+en theatre
+en villa
+en warehouse
+en workshop

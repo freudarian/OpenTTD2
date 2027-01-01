@@ -82,7 +82,7 @@ public:
 
 	/** The folder with one folder for each add-on. Set it before Begin. What a host gives comes in here, after the player has agreed. Empty: nothing is given or taken. */
 	std::filesystem::path shelf;
-	std::string file;                      ///< Where the game keeps what Remember() gives, to tell the player.
+	rv::SafeFunction<void()> show_file;    ///< Shows the folder of player.dat, where the game keeps what Remember() gives, in the file window of the computer. The path itself is never said: the name of the user can stand in it.
 	/** Any window: those of playing together, and all others about the world of now. */
 	Sheet Make(const Ask &ask);
 	/** Name, choices, addresses and the lasting key of this player. The game keeps it in a file of its own: with that key somebody comes back as the same player. */
