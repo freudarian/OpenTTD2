@@ -122,7 +122,7 @@ What the company keeps in a year from 1930 to 1934, counted as above, in thousan
 
 ## The standard since version 43: a works takes everything
 
-Joris chose on 2026-12-31 that a works always takes its cargo, pays for it, and makes something of each supply by itself. The recipe stayed: 100 of both supplies together give what they gave before, and one supply alone gives its own part of that. So a chain of two supplies brings no more than it did, and one alone brings less, but never nothing. Prices and payments stayed the same. Compared with the rules of version 42 on the same maps:
+Joris chose on 2026-12-31 that a works always takes its cargo, pays for it, and makes something of each supply by itself. The recipe stayed: 100 of both supplies together give what they gave before, and one supply alone gives its own part of that. So a chain of two supplies brings no more than it did, and one alone brings less, but never nothing. Prices and payments stayed the same. Compared on the same maps with the rules just before this change (dabdb6174, version 42 with better railways of rivals), called version 42 here:
 
 **The first railway that the game advises**, 16 worlds (four climates, maps 1 to 4), five years: it still earned in the fifth year in 4 of 16 with version 42, in 9 of 16 when the stores decided the advice, and in 15 of 16 now.
 
@@ -133,16 +133,16 @@ Joris chose on 2026-12-31 that a works always takes its cargo, pays for it, and 
 | Mild | 430 and 372 | 634 and 446 | 430 |
 | North | -255 and 311 | -259 and 320 | -255 |
 | Desert | 75 and -334 | 265 and -327 | 232 |
-| Toy world | -41 and 52 | 24 and -22 | -89 |
+| Toy world | -41 and 48 | 4 and -23 | -88 |
 
 **Ten years with twelve rivals** on three maps in each climate. What their lines earn, for each company in the tenth year, in thousands:
 
 | Climate | Version 42 | Now | Real stocks |
 |---|---|---|---|
 | Mild | 4,089 | 4,023 | 4,337 |
-| North | 3,853 | 3,803 | @N@ |
-| Desert | 3,937 | 4,238 | @D@ |
-| Toy world | 3,476 | 5,839 | @T@ |
+| North | 3,853 | 3,803 | 4,325 |
+| Desert | 3,937 | 4,238 | 3,998 |
+| Toy world | 3,476 | 5,839 | 3,855 |
 
 **One company of the computer alone from 1950 to 1990**: money in the bank in 1990, and what it had paid for great works of towns until then, in millions:
 

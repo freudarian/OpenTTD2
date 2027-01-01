@@ -1029,7 +1029,7 @@ static void TestSame()
 		if (p.ok) h(std::as_const(*p.layout));
 	}
 	std::printf("      digest 0x%016llx\n", (unsigned long long)h.hash);
-	constexpr uint64_t EXPECTED = 0x83fdab8021b4246f;
+	constexpr uint64_t EXPECTED = 0xe9fe2ec717cd0741;
 	Check(h.hash == EXPECTED, "the same as on every other computer");
 }
 

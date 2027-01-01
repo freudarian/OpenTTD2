@@ -2032,6 +2032,8 @@ void World::Think(Rival &r)
 				return;
 			}
 			if (!l.track.empty()) { if (mine(l.track.back()) && !away(l.track.back()) && later()) return; l.track.pop_back(); r.tries = 0; return; }
+			/* A depot that it had to leave, because a train of another line stood in it. Nobody needs it now. */
+			if (rail) for (auto &[id, d] : this->railway->Plan()->depots) if (d.company == r.company && std::none_of(r.lines.begin(), r.lines.end(), [&](const RivalLine &o) { return o.kind == l.kind && o.yard == id; })) { if (away(d.p.XY())) return; break; } // Or after the next line.
 			/* What lay below its platforms, and pieces that others were joined to: every track of its own from where no platform can be reached. */
 			if (rail) if (const std::vector<Vec2> left = this->LooseTrack(r.company); !left.empty() && (away(left[r.tries % left.size()]) || later())) return;
 			l = {};
