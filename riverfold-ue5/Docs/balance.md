@@ -183,3 +183,21 @@ Measured in version 45 with a newcomer's lines in a town, without rivals, on six
 So a van beside a bus pays for itself in one to two years, and in four in the smallest town, where six vans find too few letters and lose money. A tram pays for itself in one year, and a line with six of them, rails and all, in two and a half to four (without the upkeep of stops).
 
 Before 45 no mail van ever earned anything: it looked for a truck stop, and letters wait only where people wait.
+
+## The first ships and aircraft of 1925
+
+Measured in version 45 as a newcomer, without rivals, on one map of 16 km from 1925 to 1930, one game for each row. Grain over 3.4 km, a ferry over 3.6 km, aircraft over 4.7 km. In thousands. "Back" counts from the first day, with docks, shipyard or airports, and goes on with the average year where five were not enough.
+
+| | Price | Line built | Earns a year after costs | Back after |
+| --- | --- | --- | --- | --- |
+| Walrus, one, takes what waits (12% full) | 1,040 | 1,596 | 224 | 8.3 years |
+| The same, three and six | | 3,676 and 6,796 | 470 and 795 | 8.2 and 9.1 |
+| Walrus that waits until it is full, one | | 1,596 | 356 | 5.6 |
+| The same, two and three | | 2,636 and 3,676 | 942 and 916 | 3.8 and 5.1 |
+| Otter, one and six | 320 | 876 and 2,476 | 248 and 944 | 4.6 and 3.4 |
+| Puffin, one, three and six | 360 | 854, 1,574 and 2,654 | 280, 1,010 and 1,482 | 4.3, 2.9 and 3.3 |
+| Dandelion, one, three and six | 60 | 484, 604 and 784 | 50, 114 and 226 | 10.9, 5.8 and 4.0 |
+
+- More ships on one dock don't help when each of them sails nearly empty. At a farm only about a hundred tonnes ever wait, because the rating falls while nobody comes. A ship that waits there keeps the rating up. Two are enough for one farm.
+- So the orders of a ship now say when it leaves less than 35% full, and what helps.
+- Aircraft are cheap and airfields are not: the second and third one pay for the first.

@@ -475,7 +475,7 @@ static std::vector<Part> Doing(const World &w, Kind kind, uint32_t list)
 {
 	Part p;
 	p.kind = Part::Kind::Facts; p.title = "How this line does";
-	const LineLook look = LookAtLine(w, kind == Kind::Train ? rv::Kind::Track : rv::Kind::Road, list);
+	const LineLook look = LookAtLine(w, kind == Kind::Train ? rv::Kind::Track : kind == Kind::Ship ? rv::Kind::Canal : rv::Kind::Road, list);
 	if (!look.ok) return {};
 	auto time = [](int32_t seconds) { return Clock(int64_t(std::llround(seconds / World::STEP))); };
 	auto station = [&](uint32_t id) { auto s = w.Stops()->all.find(id); return s == w.Stops()->all.end() ? std::string("a stop that is gone") : s->second.name; };
@@ -573,7 +573,7 @@ Sheet MakeOrders(const World &w, const Ask &ask)
 	s.parts.push_back(std::move(table));
 	if (d.chosen >= 0) s.parts.push_back(Choices(d));
 
-	if (kind == Kind::Train || kind == Kind::Road) for (Part &does : Doing(w, kind, u.list)) s.parts.push_back(std::move(does));
+	if (kind != Kind::Plane) for (Part &does : Doing(w, kind, u.list)) s.parts.push_back(std::move(does));
 
 	Part more;
 	more.kind = Part::Kind::Buttons; more.title = "The whole list";
