@@ -337,6 +337,7 @@ public:
 	TSharedPtr<FRvKeys> Keys;
 	FRvKeys& Hands();
 	bool bHelpInTest = false;          ///< A check wants to see the strip of help: else no test has it.
+	double OpeningInTest = -1;         ///< A check wants to see the loading picture: how far it is, 0 to 1.
 	TOptional<FVector2D> HeldAt;       ///< A check points at this place on the land, without the mouse.
 	TOptional<rvui::Photo> PoseInTest; ///< The weather that a check wants for its picture.
 	bool bHidden = false;              ///< Only the land: no windows and no bars.

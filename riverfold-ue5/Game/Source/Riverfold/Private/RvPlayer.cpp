@@ -1960,7 +1960,7 @@ void ARvHud::DrawOpening(const ARvPlayer& P, float S)
 	static double Seen = 1, Done = 0, Began = FPlatformTime::Seconds(), Was = Began;
 	static uint32 Tip = FPlatformTime::Cycles();
 	const FRvEveningNow& Evening = P.World->Evening->Now;
-	const bool bMakes = P.World->IsGone() || Evening.bCovers, bHere = bMakes || P.bLoading;
+	const bool bMakes = P.World->IsGone() || Evening.bCovers, bHere = bMakes || P.bLoading || P.OpeningInTest >= 0;
 	const double Now = FPlatformTime::Seconds(), Past = FMath::Min(Now - Was, 0.1);
 	Was = Now;
 	if (bHere && Seen <= 0.5) { Done = 0; Began = Now; Tip++; }
@@ -1968,7 +1968,7 @@ void ARvHud::DrawOpening(const ARvPlayer& P, float S)
 	if (!bHere && (P.bTest || P.bKeys || P.World->Evening->IsPosing())) Seen = 0; // Never over a picture of a check, or of a saved game.
 	if (Seen <= 0) return;
 	/* One ride for both halves. The train glides, and never goes back. */
-	const double Aim = bMakes ? FMath::Clamp(Evening.Done, 0.0, 1.0) / 2 : P.bLoading ? 0.5 + P.Loaded / 2 : 1.0;
+	const double Aim = P.OpeningInTest >= 0 ? P.OpeningInTest : bMakes ? FMath::Clamp(Evening.Done, 0.0, 1.0) / 2 : P.bLoading ? 0.5 + P.Loaded / 2 : 1.0;
 	Done += FMath::Max(0.0, Aim - Done) * (1 - FMath::Exp(-3 * Past));
 	const bool bDark = GRvInks.bDark;
 	const float Alpha = float(Seen);

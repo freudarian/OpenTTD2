@@ -311,6 +311,10 @@ Open since 2027-01-01 on top of 47, not built in Unreal. Saves are version 18 (t
 
 4. New files of code since the first test compile (Ui/src/UiOpening.cpp and others), so the project files have to be made again.
 
+**What a player sees before the game**: `Scripts/dev.sh screens full-2020`, without mouse. 25 pictures in English and Dutch: the loading picture, the main menu, New game, Scenarios, Lessons, Help, Language, Saved games, Play together, High scores, Settings, and the first lesson. In between it presses Continue, and the report says how long the longest frame of that was. Look: no text is cut off or stands over another, and nothing is English in Dutch.
+
+**Playing over the internet**: [two-homes.md](two-homes.md) is the plan for the first try. Riverfold.Build.cs names a new library of Windows, iphlpapi.lib.
+
 **Carts, and depots and airports of a region**: `look 48-cart` shows a cart from close by and fails when none is drawn. In 1925 there is one cart for about two hundred people, so a picture of any street seldom has one. `look 48-depot`, `look 48-airport`: a rail depot, a road depot and an international airport, each in the cold, the desert and the rainforest.
 
 **The colours of a company** (asked for after the pictures of 47): `look 48-colours`. Three pictures of the same place, with a bus, a mail van and the window: another first colour for all, another one for buses alone, another second colour for all.
