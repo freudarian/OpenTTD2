@@ -225,6 +225,40 @@ static void TestMany(int from, int to)
 	std::printf("%d towns\n", towns);
 }
 
+/** Towns in groups, and an exact number of towns and industries. */
+static void TestGroups()
+{
+	/* Metres from each town with work for a railway to the next such town: the middle one of all. */
+	auto next = [](const MapPlan &m) {
+		std::vector<double> all;
+		for (const TownPlace &a : m.Towns()) if (a.people >= 800) { double best = 1e9; for (const TownPlace &b : m.Towns()) if (&a != &b && b.people >= 800) best = std::min(best, (a.p - b.p).Length()); all.push_back(best); }
+		std::sort(all.begin(), all.end());
+		return all.empty() ? 0.0 : all[all.size() / 2];
+	};
+	double even = 0, groups = 0;
+	size_t fewer = 0;
+	for (int k = 0; k < 8; k++) {
+		MapChoices c = Some(uint32_t(300 + k), k < 4 ? 16 : 4 << k % 3, Relief(k % 4), Climate(k / 2 % 4));
+		c.sea = uint8_t(k * 10);
+		auto a = MapPlan::Make(c, Threads);
+		c.spread = Spread::Groups;
+		auto b = MapPlan::Make(c, Threads);
+		CheckHealthy(*b, "a healthy map with towns in groups", k);
+		if (k < 4) { even += next(*a) / 4; groups += next(*b) / 4; }
+		fewer += a->Towns().size() > b->Towns().size() + 1;
+		if (k == 3) Check(MapPlan::Make(c, Serial)->Digest() == b->Digest() && a->Digest() != b->Digest(), "the same groups on one thread");
+	}
+	Check(groups < even * 0.75, "in groups the next larger town is nearer", groups / even);
+	Check(fewer == 0, "and there are as many towns", double(fewer));
+	MapChoices c = Some(12, 8, Relief::Hilly, Climate::Mild);
+	c.town_number = 21; c.site_number = 40; c.industries = Amount::None;
+	auto m = MapPlan::Make(c, Threads);
+	CheckHealthy(*m, "a healthy map with exact numbers");
+	Check(m->Towns().size() == 21 && m->Sites().size() > 34 && m->Sites().size() <= 40, "as many towns and industries as were asked for", double(m->Sites().size()));
+	c.town_number = MapChoices::MOST_TOWNS + 1;
+	Check(!c.Problem().empty(), "too many towns are refused");
+}
+
 static void TestLarge()
 {
 	for (int k = 0; k < 4; k++) {
@@ -423,6 +457,7 @@ int main(int argc, char **argv)
 	if (part == "quick") TestQuick();
 	if (part == "many1") TestMany(0, 36);
 	if (part == "many2") TestMany(36, 72);
+	if (part == "groups") TestGroups();
 	if (part == "large") TestLarge();
 	if (part == "ground") TestGround();
 	if (part == "edge") TestEdge();

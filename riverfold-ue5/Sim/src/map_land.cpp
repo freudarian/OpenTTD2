@@ -20,6 +20,8 @@ std::string MapChoices::Problem() const
 	auto size = [](int v) { return v == 2 || v == 4 || v == 8 || v == 16 || v == 32; };
 	if (!size(this->width) || !size(this->depth)) return "Each side of the map must be 2, 4, 8, 16 or 32 km.";
 	if (this->roughness > 100 || this->variety > 100 || this->sea > 100 || this->snow > 100 || this->desert > 100) return "A share must be from 0 to 100.";
+	if (this->town_number > MOST_TOWNS) return "A map has at most " + std::to_string(MOST_TOWNS) + " towns.";
+	if (this->site_number > MOST_SITES) return "A map has at most " + std::to_string(MOST_SITES) + " places for industries.";
 	if (this->rules < 1 || this->rules > RULES) return "This map was made by a newer version of Riverfold.";
 	if (this->picture) {
 		const HeightPicture &p = *this->picture;

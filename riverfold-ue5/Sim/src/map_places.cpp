@@ -36,6 +36,29 @@ void MapMaker::AddTown(TownPlace t)
 static double TownRadius(int people) { return 85 + 7.0 * std::sqrt(double(people)); }
 static TownPlace::Size TownSize(int people) { return people < 200 ? TownPlace::Size::Hamlet : people < 1000 ? TownPlace::Size::Village : people < 4000 ? TownPlace::Size::Town : TownPlace::Size::City; }
 
+/** The number of the piece of land that each point belongs to, with the sea between them. -1: sea. */
+static std::vector<int32_t> LandsOf(const Level &l, int w, int h)
+{
+	std::vector<int32_t> out(size_t(w) * h, -1), todo;
+	int32_t next = 0;
+	for (int32_t from = 0; from < w * h; from++) {
+		if (l.kind[size_t(from)] == SEA || out[size_t(from)] >= 0) continue;
+		out[size_t(from)] = next;
+		todo.push_back(from);
+		while (!todo.empty()) {
+			const int32_t at = todo.back(), i = at % w, j = at / w;
+			todo.pop_back();
+			auto go = [&](int32_t n) { if (l.kind[size_t(n)] != SEA && out[size_t(n)] < 0) { out[size_t(n)] = next; todo.push_back(n); } };
+			if (i > 0) go(at - 1);
+			if (i + 1 < w) go(at + 1);
+			if (j > 0) go(at - w);
+			if (j + 1 < h) go(at + w);
+		}
+		next++;
+	}
+	return out;
+}
+
 void MapMaker::PlaceTowns(const Parallel &parallel)
 {
 	MapPlan &m = this->plan;
@@ -66,6 +89,7 @@ void MapMaker::PlaceTowns(const Parallel &parallel)
 
 	static const double MANY[] = {0, 0.5, 1, 1.8};
 	int count = c.empty ? 0 : int(MANY[int(c.towns)] * (1.1 + 1.15 * km + 0.05 * km * km) + this->random.Below(1000) / 1000.0);
+	if (c.town_number && !c.empty) count = c.town_number;
 	int cities = c.cities == 255 ? int(0.4 + km * 0.16 + km * km * 0.0025) : c.cities;
 	cities = std::min(cities, count);
 
@@ -112,6 +136,13 @@ void MapMaker::PlaceTowns(const Parallel &parallel)
 			q.large = wide * (1 - SmoothStep(0.45, 0.75, water.Mean(q.i, q.j, 55))) * level * draw * high * good * dry;
 		}
 	});
+	/* Towns in groups: the first ones are the middles, far from each other. The others go round these in turn, on the same piece of land, and one in eight stays alone. */
+	const bool gather = c.spread != Spread::Even;
+	const double reach = 3200;
+	const int groups = gather ? std::min(count, std::max(km >= 8 ? 2 : 1, int(count / 12.0 + 0.5))) : 0;
+	std::vector<int32_t> land;
+	std::vector<std::pair<Vec2, int32_t>> middles;
+	if (gather) land = LandsOf(l, m.w, m.h);
 	/* Some towns must live in the snow or the desert, or nobody would ever have to bring them food and water. Half the share of such land. */
 	const int hard_share = c.rules < 4 ? 0 : c.climate == Climate::North ? c.snow / 2 : c.climate == Climate::South ? c.desert / 2 : 0;
 	int hard_due = 50;
@@ -122,16 +153,25 @@ void MapMaker::PlaceTowns(const Parallel &parallel)
 		double radius = TownRadius(people[k]), best = c.rules >= 7 && people[k] < 1000 ? 0.008 : 0.03; // In the mountains a small village takes what there is.
 		const Look *found = nullptr;
 		double apart = std::clamp(std::sqrt(m.half.x * m.half.y * 4 / count) * 0.62, 650.0, 2600.0);
-		for (int pass = hard ? 0 : 1; pass < 2 && !found; pass++) for (const Look &q : all) {
+		const bool middle = k < groups;
+		const int group = gather && !middle && !middles.empty() && k % 8 != 7 ? int(size_t(k) % middles.size()) : -1;
+		if (group >= 0) apart = std::min(apart, reach * 0.35);
+		for (int pass = hard ? 0 : 1; pass < (group >= 0 ? 3 : 2) && !found; pass++) for (const Look &q : all) {
 			if (pass == 0 && !q.hard) continue;
-			double v = (pass ? 1 : 2) * (city ? q.large : people[k] < 200 ? 0.5 * q.small + 0.3 * SmoothStep(0.02, 0.2, q.small) : q.small) * (0.55 + 0.45 * Hash01(q.i, q.j, this->seed + 73 + uint32_t(k)));
+			double near = 1;
+			if (group >= 0 && pass < 2) { // When the group is full, the town takes another place.
+				const Vec2 p{m.corner.x + q.i * double(MapPlan::CELL), m.corner.y + q.j * double(MapPlan::CELL)};
+				near = 1 - SmoothStep(0.45 * reach, 1.3 * reach, (p - middles[size_t(group)].first).Length());
+				if (near <= 0 || land[size_t(q.j) * m.w + q.i] != middles[size_t(group)].second) continue;
+			}
+			double v = (pass ? 1 : 2) * (city ? q.large : people[k] < 200 ? 0.5 * q.small + 0.3 * SmoothStep(0.02, 0.2, q.small) : q.small) * (0.55 + 0.45 * Hash01(q.i, q.j, this->seed + 73 + uint32_t(k))) * near;
 			if (v <= best) continue;
 			Vec2 p{m.corner.x + q.i * double(MapPlan::CELL), m.corner.y + q.j * double(MapPlan::CELL)};
 			if (!m.Inside(p.x, p.y, std::min(radius * 0.8, m.half.x * 0.5) + 120)) continue;
 			for (const TownPlace &t : m.towns) {
 				double d = (t.p - p).Length(), least = (radius + t.radius) * 1.15 + apart * 0.4;
 				if (d < least) { v = 0; break; }
-				if (city && t.people >= 4000) v *= SmoothStep(0.15, 0.7, d / std::min(this->side, 16000.0));
+				if ((city && t.people >= 4000) || middle) v *= SmoothStep(0.15, 0.7, d / std::min(this->side, 16000.0));
 				else if (c.rules < 7 || city || people[k] >= 1000) v *= 0.45 + 0.55 * SmoothStep(least, least + apart, d);
 				else v *= 0.35 + 0.65 * SmoothStep(least, least + 1.8 * apart, d); // Small ones go where nobody lives yet.
 			}
@@ -141,6 +181,7 @@ void MapMaker::PlaceTowns(const Parallel &parallel)
 		if (hard && found->hard) hard_due -= 100;
 		Vec2 p{m.corner.x + found->i * double(MapPlan::CELL), m.corner.y + found->j * double(MapPlan::CELL)};
 		this->AddTown({p, radius, people[k], TownSize(people[k]), "", false, found->coast});
+		if (middle) middles.push_back({p, land[size_t(found->j) * m.w + found->i]});
 	}
 	for (size_t id = 0; id < m.towns.size(); id++) {
 		const TownPlace &t = m.towns[id];
@@ -249,9 +290,10 @@ void MapMaker::PlaceSites()
 {
 	MapPlan &m = this->plan;
 	const MapChoices &c = m.choices;
-	if (c.empty || (c.industries == Amount::None && c.site_wishes.empty())) return;
+	if (c.empty || (c.industries == Amount::None && !c.site_number && c.site_wishes.empty())) return;
 	double km = std::sqrt(m.half.x * m.half.y * 4 / 1e6), many = c.industries == Amount::Few ? 0.5 : c.industries == Amount::Normal ? 1 : 1.9;
 	int total = std::max(5, int(many * (3 + 2.6 * km + 0.075 * km * km)));
+	if (c.site_number) total = c.site_number;
 	auto add = [&](const Site &site) {
 		uint16_t id = uint16_t(m.sites.size());
 		m.sites.push_back(site);
@@ -265,7 +307,7 @@ void MapMaker::PlaceSites()
 	static const int MILD[] = {20, 6, 6, 20, 0, 16, 14, 7, 7, 4}, NORTH[] = {22, 6, 7, 14, 0, 22, 14, 6, 6, 3}, SOUTH[] = {18, 6, 10, 10, 16, 14, 13, 6, 3, 4};
 	const int *share = c.climate == Climate::North ? NORTH : c.climate == Climate::South ? SOUTH : MILD;
 	double area = m.half.x * m.half.y * 4;
-	if (c.industries == Amount::None) return;
+	if (c.industries == Amount::None && !c.site_number) return;
 	std::vector<double> owed(size_t(Use::COUNT), 0);
 	std::vector<int> placed(size_t(Use::COUNT), 0);
 	/* Always the use that waits longest, so that small maps have a mix as well. */
