@@ -49,6 +49,7 @@ int main(int argc, char** argv)
 	const Parallel par = Threads;
 	if (std::getenv("STORM")) { extern void Extra(World&, const Parallel&); Extra(*W, par); }
 	if (std::getenv("SIGNALS")) { extern void SignalRow(World&, const Parallel&); SignalRow(*W, par); }
+	if (const char* File = std::getenv("LARGE")) { extern void LargeStation(World&, const Parallel&, const char*); LargeStation(*W, par, File); return 0; }
 	TSharedPtr<FRvMoment> Last = Moment(*W, nullptr); extern void Feast(World&); Feast(*W); extern void Stations_(World&, const Parallel&); Stations_(*W, par);
 	for (int i = 0; i < atoi(argv[2]); i++) { W->Step(&par); if (i % 10 == 0) Last = Moment(*W, Last.Get()); }
 	const TSharedPtr<FRvMoment> M = Moment(*W, Last.Get());
@@ -227,6 +228,7 @@ int main(int argc, char** argv)
 	auto Drive = [&](const Mover& Mv, std::span<const double> Behind, auto&& Pose) { std::vector<art::V3> Holds; for (double b : Behind) { Vec3 p; if (!Road->Point(Mv, b, p) || std::abs(p.x - X) > R || std::abs(p.y - Y) > R) return; Holds.push_back({p.x, p.y, p.z}); } Pose(std::span<const art::V3>(Holds)); };
 	for (const auto& [Id, C] : Road->cars) Drive(C, art::CAR_HOLDS, [&](auto Holds) { art::PoseCar(C.look, M->Date.year, Holds, C.travelled, Wheels); art::LightCar(Holds, Night); });
 	for (const auto& [Id, C] : Road->vehicles) if (C.state != TrainState::InDepot) Drive(C, art::HoldsOf(art::Road(C.model)), [&](auto Holds) { art::RoadArt Art; Art.road = art::Road(C.model); Art.company = CompanyColour; Art.turned = C.flips & 1; art::PoseRoad(Art, Holds, C.travelled, Wheels); art::LightRoad(Art, Holds, Art.turned, Night); });
+	for (const auto& [Id, T] : W->Rail()->trains) for (int c = 0; c < int(T.cars.size()); c++) { Vec3 p, q; if (!W->Rail()->Pose(T, c, 0, p, q) || !Inside(p.XY())) continue; art::CarArt Car; Car.car = art::Car(T.cars[c].model); Car.company = CompanyColour; Car.turned = W->Rail()->Turned(T, c); const Vec2 Way = (p.XY() - q.XY()).Unit(); art::PoseCar(Car, FrameAt(p, Way), FrameAt(q, Way), 0, Wheels); }
 	if (std::getenv("NIGHT")) Wheels.insert(Wheels.end(), Night.parts.begin(), Night.parts.end());
 	for (art::Placement p : Wheels) if (p.piece >= 0) { p.frame.o = p.frame.o - art::V3{X, Y, Z0}; Out.push_back(p); }
 	/* WHERE=name: where a piece stands, and which way its front looks. */
