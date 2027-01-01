@@ -160,16 +160,17 @@ bool Fit(const TownLand &w, const TownData &t, BuildingKind kind, const Frontage
 
 	/* The ground floor follows the street, so that the door is never below the ground. */
 	const double street = e.Z(at.s) - RulesOf(Kind::Road).drop;
-	double low = 1e9, high = -1e9, sum = 0;
+	double low = 1e9, high = -1e9, sum = 0, door = -1e9;
 	for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
 		Vec2 q = p + l * (half * i) + f * (b.depth / 2 * j);
 		double z = w.land.Height(q.x, q.y);
 		if (z < 1.0 || w.land.Water(q.x, q.y, z) != Terrain::NO_WATER) return false;
 		low = std::min(low, z); high = std::max(high, z); sum += z;
+		if (j == 1) door = std::max(door, z);
 	}
 	const double most = 0.35 + 0.16 * garden;
 	b.p.z = street + std::clamp(sum / 9 - street, -0.10 * garden, most) + 0.15;
-	if (high - b.p.z > 4.5 || b.p.z - low > 4.5) return false;
+	if (high - b.p.z > 4.5 || b.p.z - low > 4.5 || door - b.p.z > 0.55) return false; // Behind a deep garden the land is no longer as high as the street.
 
 	/* Roads and tracks. */
 	const double wide = std::max(hx, hy) + 12;

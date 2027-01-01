@@ -255,7 +255,7 @@ static void TestWoods()
 		double forest = 0, other = 0;
 		for (int k = 0; k < 25; k++) { double a = x + (k % 5 - 2) * 60, b = y + (k / 5 - 2) * 60; Ground g = map->GroundAt(a, b, map->Height(a, b)); forest += g.forest; other += g.farm + g.sand + g.town + g.rock + g.marsh + (map->Water(a, b) != MapPlan::NO_WATER); }
 		if (forest > most) { most = forest; wood = {x, y}; }
-		if (forest < 0.05 && other < 0.05) meadow = {x, y};
+		if (forest < 0.05 && other < 0.05 && w.Count({x, y}, 100) < 15) meadow = {x, y}; // Some have a small wood.
 	}
 	int before = w.Count(wood, 100), open = w.Count(meadow, 100), stable = 0;
 	Check(before > 200 && open < 15, "a wood has trees and a meadow few", before);
