@@ -107,8 +107,8 @@ In brackets the worst and the best map. No careful company closed in any of thes
 
 ## The first truck
 
-Joris, 2027-01-01: ten trucks that need 16 years for their line are too expensive, and the truck must not go faster than a real one. Real heavy trucks with solid tyres drove 24 to 32 km/h and carried up to 7.6 tonnes, so the Donkey keeps its 28 km/h and 6 tonnes. It costs 20,000 (was 34,000) and 4,000 a year (was 7,000).
+Joris, 2027-01-01: ten trucks that need 16 years for their line are too expensive, and the truck must not go faster than a real one. Real heavy trucks with solid tyres drove 24 to 32 km/h and carried up to 7.6 tonnes. So the Donkey keeps its 28 km/h, and carries 8 tonnes (was 6) for 20,000 (was 34,000) and 4,000 a year (was 7,000). Joris said yes to the 8 tonnes.
 
-A newcomer's line with ten of them from 1925, on two maps of 8 km: 981,000 and 852,000 for everything, 97,000 and 58,000 a year, so 10 and 15 years in place of 16 and 35. The Ox of 1930 needs about 5. Most of the price is the land below the road, its bridges and stops, which no price of a truck changes. With 8 tonnes it would need 7 and 9 years. A gravel road at a third of the price saves about one year more.
+A newcomer's line with ten of them from 1925, on two maps of 8 km: 980,000 and 850,000 for everything, 144,000 and 96,000 a year, so 7 and 9 years in place of 16 and 35. The Ox of 1930 needs about 5. Most of the price is the road with its land, bridges and stops, which no price of a truck changes. A gravel road at a third of the price would save about one year more.
 
 Rivals choose the strongest truck on sale, not the cheapest, so from 1930 on they buy the same as before.

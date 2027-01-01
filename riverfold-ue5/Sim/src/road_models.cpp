@@ -30,7 +30,7 @@ const std::vector<RoadModel> &OwnRoads()
 		{"Wagtail", "Mail van, quick around the corners.", false, false, 1938, 1982, 15, 42 * K, 8 * K, 72, 62, 3400, 64, 0, 760, Cargo::Mail, 40, 6, 0},
 		{"Swift", "Mail van for long distances.", false, false, 1974, 9999, 16, 64 * K, 9 * K, 105, 130, 5200, 78, 0, 840, Cargo::Mail, 66, 10, 0},
 
-		{"Donkey", "Small truck with solid tyres.", false, false, 1906, 1938, 14, 20 * K, 4 * K, 28, 30, 3400, 62, 0, 650, Cargo::Coal, 6, 2, ANY},
+		{"Donkey", "Small truck with solid tyres.", false, false, 1906, 1938, 14, 20 * K, 4 * K, 28, 30, 3400, 62, 0, 650, Cargo::Coal, 8, 2, ANY},
 		{"Ox", "Not fast, but it pulls.", false, false, 1930, 1966, 15, 52 * K, 9 * K, 52, 78, 5600, 78, 0, 750, Cargo::Coal, 11, 3, ANY},
 		{"Bison", "Three axles and a deep voice.", false, false, 1957, 1998, 16, 82 * K, 12 * K, 75, 165, 8400, 96, 0, 800, Cargo::Coal, 18, 5, ANY},
 		{"Mammoth", "Tractor and trailer, for as much as a road can carry.", false, false, 1972, 9999, 16, 128 * K, 17 * K, 85, 320, 13800, 162, 48, 800, Cargo::Coal, 28, 8, ANY},
