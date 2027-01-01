@@ -182,6 +182,8 @@ Measured in version 45 with a newcomer's lines in a town, without rivals, on six
 
 So a van beside a bus pays for itself in one to two years, and in four in the smallest town, where six vans find too few letters and lose money. A tram pays for itself in one year, and a line with six of them, rails and all, in two and a half to four (without the upkeep of stops).
 
+Since 47 the Magpie costs 14,000 and 4,000 a year (was 30,000 and 6,000, as in the table), and a van on stops without a bus gets letters too. Joris chose the price on 2027-01-01: a real van of 1.5 tonnes cost half of a truck of 5 tonnes.
+
 Before 45 no mail van ever earned anything: it looked for a truck stop, and letters wait only where people wait.
 
 ## The first ships and aircraft of 1925
@@ -198,6 +200,7 @@ Measured in version 45 as a newcomer, without rivals, on one map of 16 km from 1
 | Puffin, one, three and six | 360 | 854, 1,574 and 2,654 | 280, 1,010 and 1,482 | 4.3, 2.9 and 3.3 |
 | Dandelion, one, three and six | 60 | 484, 604 and 784 | 50, 114 and 226 | 10.9, 5.8 and 4.0 |
 
+- Since 47 the Walrus costs 520,000 (was 1,040,000, as in the table). Joris chose that on 2027-01-01: a real coaster of its size cost about half. Calculated, not played: one that takes what waits is back after 6.0 years, two that wait until they are full after 3.1.
 - More ships on one dock don't help when each of them sails nearly empty. At a farm only about a hundred tonnes ever wait, because the rating falls while nobody comes. A ship that waits there keeps the rating up. Two are enough for one farm.
 - So the orders of a ship now say when it leaves less than 35% full, and what helps.
 - Aircraft are cheap and airfields are not: the second and third one pay for the first.
