@@ -791,3 +791,11 @@ Joris chose it on 2027-01-01 from riverfold-art/unreal-life/track-sides-idea.png
 The poles keep to one side of the whole line, also where its pieces run the other way, and two tracks beside each other have one line of poles, at their outer side. Monorails and maglevs have none. The wires end where a line turns through the angle in `Art.poles`, at a station and at a junction.
 
 Cost, counted in the full world from 30, 100 and 500 m above a line: 156, 430 and 580 more pieces in the picture, about 0.25, 0.25 and 0.05 M more triangles drawn. Not measured on a graphics card.
+
+## Horses and carts (version 47)
+
+`PoseCart` in rvart/road.h (cart.cpp, models in cart_models.cpp), beside `PoseCar`. 6.5 m from nose to tail, `CART_HOLDS`. Horses in the mild and the cold world with a baker's van, a carriage for people or an open wagon with eight loads; donkeys with a shade cloth in the desert; oxen with a roof of palm leaves in the rainforest; a wooden horse on wheels with balls in the toy world. Kind, load, coat and paint follow from `look`. Picture: riverfold-art/unreal-life/horses-and-carts.png in the project files.
+
+An animal walks up to 1.7 m/s and trots above that, except the ox. A hoof on the ground stands still within 0.4 mm for each centimetre (test `Carts`). In a bend the feet slide a little to the side, and for half a second between a walk and a trot. Drivers and passengers are the people of `PoseSitter`, so they follow the decade and are only there within its distance.
+
+Cost, counted: at most 101,000 triangles for a cart with its people and load up close, all in pieces that the far shapes cover. Not measured on a graphics card.

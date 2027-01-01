@@ -599,7 +599,7 @@ void PoseGathering(const Gathering &a, const LifeView &v, List &out)
 	}
 }
 
-void PoseSitter(const Frame &seat, uint64_t seed, const LifeView &v, List &out)
+void PoseSitter(const Frame &seat, uint64_t seed, const LifeView &v, List &out, bool drives)
 {
 	if (!Near(seat.o, v)) return;
 	Someone p = SomeoneOf(seed * 389 + 3, v, 1);
@@ -610,11 +610,11 @@ void PoseSitter(const Frame &seat, uint64_t seed, const LifeView &v, List &out)
 	Doll doll(out, p, v, seat.o);
 	const double t = v.seconds + r.In(0, 60);
 	const Frame hip = seat.Moved({0, 0, .055}), body = hip.Tipped(-.08 + .02 * std::sin(t * .5)).Turned(.12 * std::sin(t * .23));
-	const bool reads = r.Chance(.35);
-	doll.Body(body, reads ? .08 * std::sin(t * .4) : .45 * std::sin(t * .31) * std::sin(t * .13), reads ? .28 : .03);
+	const bool reads = r.Chance(.35) && !drives;
+	doll.Body(body, reads ? .08 * std::sin(t * .4) : (drives ? .15 : .45) * std::sin(t * .31) * std::sin(t * .13), reads ? .28 : .03);
 	/* Feet on the ground, .45 m below the seat. */
 	for (double k : {-1.0, 1.0}) doll.Limb(hip, k, 1.52, 1.47 + .12 * (k > 0) + (r.Chance(.4) ? .06 * Soft(std::sin(t * 5)) : 0));
-	const V3 a = doll.Reach(body, 1, reads ? 1.0 : .62, reads ? 1.0 : .7), b = doll.Reach(body, -1, reads ? 1.0 : .55, reads ? 1.0 : .6);
+	const V3 a = doll.Reach(body, 1, reads || drives ? 1.0 : .62, reads || drives ? 1.0 : .7), b = doll.Reach(body, -1, reads || drives ? 1.0 : .55, reads || drives ? 1.0 : .6);
 	if (reads) Add(out, piece::NEWSPAPER, Upright(seat, Mix(a, b, .5)).Tipped(-.35));
 }
 
