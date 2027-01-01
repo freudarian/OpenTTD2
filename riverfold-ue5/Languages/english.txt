@@ -644,6 +644,10 @@ en The ground lies {1} m too low here for a level airport.
 # to
 en The ground lies {1} m too high here for a level airport.
 # to
+en A road beside it lies too high or too low. Leave more room.
+# to
+en A track beside it lies too high or too low. Leave more room.
+# to
 en This airport is not possible.
 # to
 en A hill is {1} m too high here for aircraft that come down or go up.
@@ -5619,6 +5623,8 @@ en There are no signals and depots here.
 en {1} was stuck in the traffic and could not go on. It was towed to {2}. Fewer vehicles, or another road, would help here.
 # to
 en Vehicles have been waiting for three months to get out of {1}, because the road in front of it is full. Fewer vehicles, or a depot beside a quieter road, would help.
+# to
+en {1} stands in the road at {2} until it is full, and {3} has waited behind it for three months. A stop with bays beside the road helps, or an order that does not wait for a full load.
 # to
 en This depot no longer exists.
 # to

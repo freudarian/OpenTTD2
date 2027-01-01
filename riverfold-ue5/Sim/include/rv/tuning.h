@@ -103,7 +103,7 @@ constexpr double END_SLOPE = 0.012;       ///< Of a track from whose end a new s
 constexpr double STATION_CUT = 7;         ///< Metres of earth above or below, at most.
 constexpr double PLATFORM_RADIUS = 300;   ///< See Art/STATIONS.md.
 constexpr double PLATFORM_LEAST = 20, PLATFORM_MOST = 450; ///< One wagon, up to a train of 22 wagons.
-constexpr double STOP_LENGTH = 14, STOP_SLOPE = 0.045; ///< Room for one long bus.
+constexpr double STOP_LENGTH = 14, STOP_SLOPE = 0.08; ///< Room for one long bus. Not less: a new road over hills is 7.7% steep nearly everywhere, and must still get its stops and depots.
 constexpr double STOP_RAILS = 20;         ///< Metres between a stop and the middle of a track over the road: the tail of the longest tram that stands there is clear of the rails.
 constexpr double JOIN_NEAR = 70;          ///< Metres to a station that takes a new part by itself: across a square.
 constexpr double STATION_NEAR = 120;     ///< So far from its nearest part the place of a station may lie. Trips are paid from there.

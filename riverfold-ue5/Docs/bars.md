@@ -41,7 +41,7 @@ Thought t = Think(world, *bench.hand);         // When t.key is another one than
 - **Two ways at most.** Cheap, and Flat with half of the steepest slope. The chosen one is drawn as it will be built, the other one pale with its length, steepest slope and price. The buttons Cheap and Flat choose.
 - **The panel** says the price, the length, bridges, tunnels, bends and trees, and how fast a train can go.
 - **Pull the line** at any place, and it goes through there. A click on such a point takes it away again.
-- **Only "Build it" builds**, with one command, so Undo takes all of it back. Depots, stations, a second track and signals come after that with their own tools.
+- **Only "Build it" builds**, with one command, so Undo takes all of it back, or nothing when a part can't go, for example because a train is on it. Depots, stations, a second track and signals come after that with their own tools.
 - **Where no way is found**, the line stands there up to the place where it goes wrong, with the reason, and a red line to the rest. Pull it around that place.
 - Its ends join a track, road or platform that lies there, in the right direction.
 - **Over own tracks** it goes on a bridge where that costs less than 400,000 more (`CROSSING_WORTH`), not within 250 m of its ends. Where it stays level, "Look out" says how many own tracks it crosses: trains wait there for each other.

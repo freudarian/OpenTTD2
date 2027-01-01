@@ -321,6 +321,7 @@ Not built in Unreal yet. Join it only after 42. **All assets again** (`dev.sh as
 | Undo takes a whole line back or nothing, and leaves the land under a new road beside a building as it is. An airport no longer moves the land under a track beside it (rules only) | [borders.md](borders.md) | "Whole line", then undo; an airport close beside a track |
 | While the host is still there, it tries whether each guest who agreed can be reached as the next host, and the window Play says so to both (rules and windows only) | [multiplayer.md](multiplayer.md), "Who can go on is tried before the host stops" | two computers: the guest presses "Let the others find you", and the line about this computer appears. A firewall may ask once at the guest |
 | `-RvSlow` also writes what the two threads do that send work to the graphics card, to find the one frame of 406 ms in a very first start | "The long frame of a first start" below | a very first start with `-RvSlow`, and one with `-dpcvars=r.pso.evictiontime=10` as well |
+| Stops and depots also stand on a road of up to 8%, not only 4.5%; undo of a track that crosses another no longer stops the game; entrances of tunnels at a joint; ferries of rivals (rules only) | [stations.md](stations.md) | by hand: a bus stop and a truck stop on a road of 8%. Shelter, kerb, people and the vehicle must stand on the ground at both ends, and nothing may hang in the air |
 
 Still coming: industries that always take cargo.
 

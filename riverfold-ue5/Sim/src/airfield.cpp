@@ -417,6 +417,13 @@ FieldGround GroundFor(const Place &place, const Surroundings *around, const Fiel
 	if (around && old) { without = *around; auto now = std::make_shared<Layout>(*around->layout); now->slabs.erase(old->id); without.layout = now; }
 	Vec2 where;
 	if (std::string why = Blocked(here, around && old ? &without : around, first, along, s.width, long_way, where); !why.empty()) return fail(where, why);
+	/* A line that lies higher or lower beside it needs room for its bank, or the level ground would take the land away from below it. */
+	const Vec2 half = (first + last) * 0.5;
+	const double wide = (long_way + s.width) / 2 + 20;
+	for (uint32_t id : place.net.Near(half.x - wide, half.y - wide, half.x + wide, half.y + wide)) {
+		const Edge &e = *place.net.GetEdge(id);
+		for (size_t i = 0; i < e.line.size(); i++) if (const double room = RulesOf(e).side + 1 + std::min(10.0, std::abs(e.z[i] - s.z)); !e.bridge[i] && FromBays(s, e.line[i]) < room && !(old && FromBays(*old, e.line[i]) < room)) return fail(e.line[i], e.kind == Kind::Road ? "A road beside it lies too high or too low. Leave more room." : "A track beside it lies too high or too low. Leave more room.");
+	}
 	const FieldPtr plan = PlanOf(s);
 	if (!plan) return fail(wish.p, "This airport is not possible.");
 	if (clear > s.z) return fail(hill, Text("A hill is %.0f m too high here for aircraft that come down or go up.", std::ceil(clear - s.z)));
