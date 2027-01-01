@@ -222,7 +222,6 @@ WorksLook BuildAirport(const AirportArt &a)
 	const bool grass = a.field == Field::Grass, large = a.field == Field::Large;
 	const int world = PortLook(a.clime, a.dry);
 	const bool local = a.local && (a.clime == Clime::Cold || a.clime == Clime::Hot);
-	const auto add = [&](const TownLook &l) { s.insert(s.end(), l.still.begin(), l.still.end()); };
 	auto mark = [&](const Frame &f, V3 at, double reach, Mark::Kind kind = Mark::Kind::Lamp) { out.marks.push_back({kind, f.At(at), reach}); };
 	auto near_way = [&](V3 p, double more) { for (const auto &w : a.taxiways) if (Away(p, w.line) < w.width / 2 + more) return true; return false; };
 	auto on_runway = [&](V3 p, double more) { for (const auto &w : a.runways) if (Away(p, w.line) < w.width / 2 + more) return true; return false; };
@@ -284,10 +283,10 @@ WorksLook BuildAirport(const AirportArt &a)
 		const int bay = look == 0 ? (world >= 0 ? piece::FIELD_BAY_LOG + world : piece::TERMINAL_TOWN) : look == 1 ? piece::TERMINAL_CITY : piece::TERMINAL_LARGE, end = look == 0 ? (world >= 0 ? piece::FIELD_END_LOG + world : piece::TERMINAL_TOWN_END) : look == 1 ? piece::TERMINAL_CITY_END : piece::TERMINAL_LARGE_END;
 		const double wide = t.length / n, half = t.length / 2;
 		const bool region = local && look > 0;
-		LocalBay part; part.wide = wide; part.large = look == 2; part.clime = a.clime; part.dry = a.dry; part.seed = a.seed; part.accent = a.company;
+		LocalBay part; part.large = look == 2; part.clime = a.clime; part.dry = a.dry;
 		for (int i = 0; i < n; i++) {
 			const double y = -half + (i + .5) * wide;
-			if (region) { part.frame = f.Moved({0, y, 0}); part.porch = n < 3 ? i == 0 : i % 3 == 1; part.high = i % 2; part.end = i == 0 ? -1 : i == n - 1 ? 1 : 0; add(BuildLocalBay(part)); }
+			if (region) { part.porch = n < 3 ? i == 0 : i % 3 == 1; part.high = i % 2; s.push_back(PlaceLocalBay(part, f.Moved({0, y, 0}), a.seed, a.company, wide)); }
 			if (!region || look == 1) Add(s, bay, f.Moved({0, y, 0}), a.company, {1, wide / TERMINAL_BAY, 1});
 			mark(f, {.8, y, WallOf(a.field) * .5}, 14);
 			if (look == 0 && i % 3 == (n < 3 ? 0 : 1)) for (double x : {0.0, -TERMINAL_DEEP}) Add(s, world >= 0 ? piece::FIELD_GABLE_LOG + world : piece::TERMINAL_GABLE, x == 0 ? f.Moved({0, y, 0}) : f.Moved({x, y, 0}).Turned(Pi), a.company);
@@ -306,6 +305,7 @@ WorksLook BuildAirport(const AirportArt &a)
 			for (int i = 1; i < n; i++) if (i % 2 || r.Chance(.4)) { const double y = -half + i * wide; const int what = r.Below(6); Add(s, what < 3 ? piece::WALL_GEAR : what == 3 ? piece::LUGGAGE : what == 4 ? piece::BENCH : piece::PLANTER, f.Moved({what < 3 ? .16 : .75, y, 0}), what == 4 ? PLAIN : a.company); }
 			if (look == 0 && n > 3) Add(s, piece::TERMINAL_CLOCK, f.Moved({-TERMINAL_DEEP / 2, -half + wide * 1.5 + 3 * wide * ((n - 2) / 6), world == 1 ? 6.7 : 8.75}), a.company);
 		}
+		if (region) { AddLocalEnd(s, part, f.Moved({0, half, 0}), a.seed, a.company); AddLocalEnd(s, part, f.Moved({-TERMINAL_DEEP, -half, 0}).Turned(Pi), a.seed, a.company); }
 		if (!region || look == 1) { Add(s, end, f.Moved({0, half, 0}), a.company); Add(s, end, f.Moved({-TERMINAL_DEEP, -half, 0}).Turned(Pi), a.company); }
 		Add(s, piece::TERMINAL_SIGN, f.Moved({-TERMINAL_DEEP / 2, look == 0 ? (world == 1 && n % 2 ? wide / 2 : 0) : -half + wide * .5, look == 0 ? (world == 1 ? 5.35 : 8.35) : region ? (part.high = false, LocalBayTop(part)) : look == 1 ? 9.35 : 17.3}), a.company, {1, 1, 1}, look == 0 ? .7 : look == 1 ? 1 : 1.5);
 		mark(f, {-TERMINAL_DEEP / 2, 0, WallOf(a.field) + 5}, 12);
@@ -327,11 +327,8 @@ WorksLook BuildAirport(const AirportArt &a)
 	for (const Spot &t : a.hangars) {
 		const Frame f = At(t.at, t.turn);
 		const HangarSize z = SizeOfHangar(t.size);
-		if (local) {
-			LocalHall h; h.frame = f; h.width = z.wide; h.depth = z.deep; h.wall = z.door + 1.5; h.half = z.wide / 2 - 1.55; h.high = z.door; h.span = z.wide > 60 ? 13 : 11; h.clime = a.clime; h.dry = a.dry; h.seed = a.seed + 5; h.accent = a.company;
-			add(BuildLocalHall(h));
-			Add(s, piece::PLAIN_BLOCK, f.Moved({-z.deep / 2, 0, .01}), Rgb(0xA9B3AE), {z.deep - .2, z.wide - .2, .1});
-		} else Add(s, piece::HANGAR_SMALL + std::clamp(t.size, 0, 2), f, a.company);
+		if (local) s.push_back(PlaceLocalHangar(t.size, a.clime, a.dry, f, a.seed + 5));
+		else Add(s, piece::HANGAR_SMALL + std::clamp(t.size, 0, 2), f, a.company);
 		for (double k : {-1.0, 0.0, 1.0}) mark(f, {1.2, k * z.wide * .32, z.door + 1}, 18);
 		mark(f, {-z.deep / 2, 0, z.door * .8}, z.wide * .6);
 		if (a.life) {

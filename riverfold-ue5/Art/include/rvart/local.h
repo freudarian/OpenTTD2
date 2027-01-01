@@ -22,22 +22,22 @@ struct LocalHall {
 	Clime clime = Clime::Cold;
 	bool dry = true;
 	uint64_t seed = 0;
-	V3 accent = Rgb(0x2F6B5E);   ///< Of the company.
 };
 TownLook BuildLocalHall(const LocalHall &hall);
+/** A bay of a terminal, 12 m wide, in its own frame: x = 0 is the wall on the side of the aircraft. */
 struct LocalBay {
-	Frame frame;                 ///< As for the pieces of a terminal: the middle of the bay on the side of the aircraft.
-	double wide = 12;
 	bool large = false;          ///< A whole bay of a large terminal, 14 m high. Otherwise only what comes on and before TERMINAL_CITY.
 	bool porch = false;          ///< A door to the road stands there.
 	bool high = false;           ///< Every second one.
-	int end = 0;                 ///< -1 and 1: it also closes that end of the terminal.
 	Clime clime = Clime::Cold;
 	bool dry = true;
-	uint64_t seed = 0;           ///< Of the airport.
-	V3 accent = Rgb(0x2F6B5E);
 };
-TownLook BuildLocalBay(const LocalBay &bay);
+Placement PlaceLocalBay(const LocalBay &bay, const Frame &frame, uint64_t airport, V3 company, double wide);
+/** What closes an end of a terminal of large bays, or stands on the last bay. `frame` as for TERMINAL_LARGE_END. */
+void AddLocalEnd(std::vector<Placement> &out, const LocalBay &bay, const Frame &frame, uint64_t airport, V3 company);
 double LocalBayTop(const LocalBay &bay); ///< Where a sign can stand on its roof.
+Placement PlaceLocalHangar(int size, Clime clime, bool dry, const Frame &frame, uint64_t airport); ///< As HANGAR_SMALL + size.
+/** The parts of LOCAL_HANGAR to LOCAL_LAST. A tint below 0 is that many times the tint of the whole. */
+std::vector<Placement> PartsOfLocal(int piece);
 
 } // namespace rv::art

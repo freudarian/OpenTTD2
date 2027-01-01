@@ -1,6 +1,7 @@
 // Riverfold: the rules for buildings that belong to their region. Runs in the game. What makes each region different is written down in Docs/look.md, "Buildings that belong to their region".
 #include "rvart/local.h"
 #include "rvart/adobe.h"
+#include "rvart/airport.h"
 #include "rvart/industry.h"
 #include "rvart/safe.h"
 #include <algorithm>
@@ -55,6 +56,12 @@ constexpr Native NativeOf(int p)
 	return {BAY_WIDE, STOREY};
 }
 
+V3 HallPaint(Clime clime, bool dry, uint64_t seed)
+{
+	constexpr uint32_t ALL[3][3] = {{0x6A4034, 0x8C6A4A, 0x5A504A}, {0xDDB48A, 0xE8CDA6, 0xCF9C70}, {0xB07A4A, 0x9A6840, 0xC08F5C}};
+	return Rgb(ALL[clime == Clime::Cold ? 0 : dry ? 1 : 2][Random(seed ^ 0x10CA1).Below(3)]);
+}
+
 using Choose = SafeFunction<int(int side, int floor, int i, int count)>; ///< Which part of a wall, or -1 for none. Side 0 looks to the street.
 
 struct Box {
@@ -91,13 +98,13 @@ public:
 	}
 
 	/** Depots and hangars. */
-	void Hall(const LocalHall &h)
+	void Hall(const LocalHall &h, bool own = false)
 	{
 		const double x0 = -h.depth, y0 = -h.width / 2, y1 = h.width / 2, top = h.wall;
 		const int n = std::max<int>(h.doors.size() > 1 ? static_cast<int>(h.doors.size()) : 1, static_cast<int>(std::lround(h.width / h.span))), floors = std::max(2, static_cast<int>(std::lround(top / 4.2)));
 		const double each = h.width / n, step = top / floors, bay = std::max(3.0, top * .45);
 		const bool cold = h.clime == Clime::Cold, dry = !cold && h.dry;
-		const V3 tint = Rgb(cold ? std::array{0x6A4034, 0x8C6A4A, 0x5A504A}[this->r.Below(3)] : dry ? std::array{0xDDB48A, 0xE8CDA6, 0xCF9C70}[this->r.Below(3)] : std::array{0xB07A4A, 0x9A6840, 0xC08F5C}[this->r.Below(3)]);
+		const V3 tint = own ? V3{-1, -1, -1} : HallPaint(h.clime, h.dry, h.seed);
 		const int plain = cold ? piece::NORTH_BOARDS : dry ? piece::ADOBE_BLANK : piece::HUT_BLANK, open = cold ? piece::NORTH_PANE : dry ? piece::CLAUSTRA : piece::LOUVRES;
 		/* One sees the walls from inside when the doors are open. */
 		const V3 inside = tint * .55;
@@ -123,38 +130,41 @@ public:
 		} else this->Float(x0 - .9, 1.8, y0, y1, top, n, .8 + h.width * .014, false);
 	}
 
-	/** Terminals, a bay at a time. */
-	void Bay(const LocalBay &b)
+	/** Terminals, a bay at a time. `end`: only the wall that closes it. */
+	void Bay(const LocalBay &b, bool end = false)
 	{
-		const double w = b.wide, y0 = -w / 2, y1 = w / 2;
+		constexpr double W = TERMINAL_BAY, y0 = -W / 2, y1 = W / 2;
 		const bool cold = b.clime == Clime::Cold, dry = !cold && b.dry;
-		const V3 wood = Rgb(0xB98A5A), clay = Rgb(std::array{0xE8CDA6, 0xF1DFC0, 0xDDB48A}[this->r.Below(3)]), pale = Rgb(0xF6EEDA), teak = Rgb(0xB07A4A);
-		const double top = b.large ? 14 : 9.28, x0 = b.large ? -20 : -21.15, x1 = b.large ? 0 : 1.15;
+		constexpr V3 OWN{-1, -1, -1}; // Of the company in a large one, and the colour of the clay in the others.
+		const V3 wood = Rgb(0xB98A5A), clay = b.large ? Rgb(0xF1DFC0) : OWN, pale = Rgb(0xF6EEDA), teak = Rgb(0xB07A4A);
+		const double top = b.large ? 14 : 9.28, x0 = b.large ? -TERMINAL_DEEP : -21.15, x1 = b.large ? 0 : 1.15;
 		if (b.large) {
+			const double floor = (top - .7) / 3;
+			const auto wall = [&](int side, int level, int i, int) { return dry && level > 0 && (side % 2 || i != 1) ? static_cast<int>(piece::CLAUSTRA) : !dry && !cold && level == 1 ? static_cast<int>(piece::LOUVRES) : static_cast<int>(piece::GLASS_WALL); };
+			if (end) { this->Walls({x0, x1, -W, .08, .7, 3, W / 3, floor, dry ? clay : cold ? wood : teak, 13}, wall); this->Cube(x0, x1, -.2, .12, 4.7, 5.3, OWN); this->Cube(x0, x1, -.3, .1, -.5, .7, Rgb(0xE9DCC3)); for (double x : {x0, x1}) this->Cube(x - .12, x + .12, -.12, .12, .7, top, dry ? clay : cold ? wood : teak); return; }
 			this->Cube(x0 - .1, x1 + .1, y0, y1, -.5, .7, Rgb(0xE9DCC3));
 			this->Cube(x0 + .3, x1 - .3, y0, y1, .7, top, Rgb(0x2C4452));
-			const unsigned shut = (b.end > 0 ? 0u : 2u) | (b.end < 0 ? 0u : 8u);
-			this->Walls({x0, x1, y0, y1, .7, 3, w / 3, (top - .7) / 3, dry ? clay : cold ? wood : teak, shut}, [&](int side, int level, int i, int) { return dry && level > 0 && (side % 2 || i != 1) ? static_cast<int>(piece::CLAUSTRA) : !dry && !cold && level == 1 ? static_cast<int>(piece::LOUVRES) : static_cast<int>(piece::GLASS_WALL); });
-			for (double x : {x0, x1}) { this->Cube(x - .12, x + .2, y0, y1, 4.7, 5.3, b.accent); this->Add(piece::MODERN_BASE + 2, this->At({x, 0, .1}, x < x1 ? Pi : 0), b.accent, {1, 1, 1}); }
+			this->Walls({x0, x1, y0, y1, .7, 3, W / 3, floor, dry ? clay : cold ? wood : teak, 10}, wall);
+			for (double x : {x0, x1}) { this->Cube(x - .12, x + .2, y0, y1, 4.7, 5.3, OWN); this->Add(piece::MODERN_BASE + 2, this->At({x, 0, .1}, x < x1 ? Pi : 0), OWN); }
 		}
 		if (cold) {
-			this->Sheet(x0, x1, y0, y1, top, w * (b.large ? .8 : .62), true, wood);
+			this->Sheet(x0, x1, y0, y1, top, W * (b.large ? .8 : .62), true, wood);
 			for (double x : {x0, x1}) for (double k : {-1.0, 1.0}) this->Cube(x - .35, x + .35, k > 0 ? y1 - .28 : y0, k > 0 ? y1 : y0 + .28, 0, top + .1, wood); // Posts of wood carry it.
 		} else if (dry) {
 			this->Vaults(x0, x1, y0, y1, top, b.large ? 1 : 2, clay);
 			for (int side = 0; side < 2; side++) {
 				const double x = side ? x0 + (b.large ? 0 : 1.15) : x1 - (b.large ? 0 : 1.15);
-				for (int i = 0; i < 4 && !b.large; i++) if (i % 2 != side) this->Add(piece::CLAUSTRA, this->At({side ? x - .2 : x + .2, y0 + (i + .5) * w / 4, 5.1}, side * Pi), clay, {1, w / 4 / LOCAL_BAY, 2.75 / 3.1});
+				for (int i = 0; i < 4 && !b.large; i++) if (i % 2 != side) this->Add(piece::CLAUSTRA, this->At({side ? x - .2 : x + .2, y0 + (i + .5) * W / 4, 5.1}, side * Pi), clay, {1, W / 4 / LOCAL_BAY, 2.75 / 3.1});
 				if (side && b.porch) continue;
-				for (int i = 0; i < 4; i++) this->Add(piece::ARCADE, this->At({x, y0 + (i + .5) * w / 4, 0}, side * Pi), clay, {1, w / 4 / LOCAL_BAY, b.large ? 1.35 : 1.2});
+				for (int i = 0; i < 4; i++) this->Add(piece::ARCADE, this->At({x, y0 + (i + .5) * W / 4, 0}, side * Pi), clay, {1, W / 4 / LOCAL_BAY, b.large ? 1.35 : 1.2});
 			}
-			if (b.end != 0) this->Catcher(x0 + 4, b.end * (w / 2 - 3), top, clay, b.large ? 2 : 1.5, b.large ? 1.9 : 1.5);
 		} else {
 			this->Float(x0 - (b.large ? 2 : .6), x1 + (b.large ? 4 : 2.4), y0, y1, top, 1, (b.large ? 2.0 : 2.6) + (b.high ? .9 : 0), b.high);
-			for (int i = 0; i < 4; i++) this->Add(piece::GREEN_EDGE, this->At({b.large ? .25 : 1.3, y0 + (i + .5) * w / 4, b.large ? 5.3 : 4.3}), pale, {1, w / 4 / HUT_BAY, 1});
+			for (int i = 0; i < 4; i++) this->Add(piece::GREEN_EDGE, this->At({b.large ? .25 : 1.3, y0 + (i + .5) * W / 4, b.large ? 5.3 : 4.3}), pale, {1, W / 4 / HUT_BAY, 1});
 			if (b.large) for (double x : {x0 - 1.2, x1 + 3}) this->Posts(x, y0 + .4, y1 - .4, 0, top + 1.9, 2, .42, teak);
 		}
 	}
+
 
 private:
 	const TownArt &art;
@@ -972,18 +982,55 @@ TownLook BuildLocalHall(const LocalHall &h)
 	return std::move(l.out);
 }
 
-TownLook BuildLocalBay(const LocalBay &b)
+/* The pieces: first the hangars of the cold, the desert and the rainforest, in three sizes each. Then the bays, for the two sizes of terminals each: one of the cold, two of the desert, without and with a porch, and two of the rainforest, low and high. Then the ends. */
+static int WorldOf3(Clime clime, bool dry) { return clime == Clime::Cold ? 0 : dry ? 1 : 2; }
+static V3 BayPaint(const LocalBay &b, uint64_t airport, V3 company)
+{
+	constexpr uint32_t CLAY[] = {0xE8CDA6, 0xF1DFC0, 0xDDB48A};
+	return b.large ? company : b.clime == Clime::Hot && b.dry ? Rgb(CLAY[Random(airport ^ 0x10CA1).Below(3)]) : WHITE;
+}
+Placement PlaceLocalBay(const LocalBay &b, const Frame &frame, uint64_t airport, V3 company, double wide)
+{
+	const int world = WorldOf3(b.clime, b.dry), which = world == 0 ? 0 : world == 1 ? 1 + b.porch : 3 + b.high;
+	return {piece::LOCAL_BAYS + (b.large ? 5 : 0) + which, frame, 1, BayPaint(b, airport, company), {1, wide / TERMINAL_BAY, 1}};
+}
+void AddLocalEnd(std::vector<Placement> &out, const LocalBay &b, const Frame &frame, uint64_t airport, V3 company)
+{
+	const int world = WorldOf3(b.clime, b.dry);
+	if (b.large) out.push_back({piece::LOCAL_ENDS + world, frame, 1, company, WHITE});
+	const double size = b.large ? 2 : 1.5;
+	if (world == 1) out.push_back({piece::WIND_TOWER, frame.Moved({-16, -3, b.large ? 14 : 9.28}), 1, b.large ? Rgb(0xF1DFC0) : BayPaint(b, airport, company), {size, size, b.large ? 1.9 : 1.5}});
+}
+Placement PlaceLocalHangar(int size, Clime clime, bool dry, const Frame &frame, uint64_t airport) { return {piece::LOCAL_HANGAR + WorldOf3(clime, dry) * 3 + std::clamp(size, 0, 2), frame, 1, HallPaint(clime, dry, airport), WHITE}; }
+
+std::vector<Placement> PartsOfLocal(int i)
 {
 	TownArt art;
-	art.seed = b.seed; art.frame = b.frame; art.year = 2000; art.clime = b.clime; art.dry = b.dry;
+	art.year = 2000;
+	const auto world = [&](int w) { art.clime = w ? Clime::Hot : Clime::Cold; art.dry = w < 2; };
+	if (i < piece::LOCAL_BAYS) {
+		const int size = (i - piece::LOCAL_HANGAR) % 3;
+		world((i - piece::LOCAL_HANGAR) / 3);
+		const HangarSize z = SizeOfHangar(size);
+		LocalHall h; h.width = z.wide; h.depth = z.deep; h.wall = z.door + 1.5; h.half = z.wide / 2 - 1.55; h.high = z.door; h.span = size == 2 ? 13 : 11; h.clime = art.clime; h.dry = art.dry;
+		Local l(art, Use::None);
+		l.Hall(h, true);
+		l.out.still.push_back({piece::PLAIN_BLOCK, Frame().Moved({-z.deep / 2, 0, .01}), 1, Rgb(0xA9B3AE), {z.deep - .2, z.wide - .2, .1}}); // Its floor.
+		return std::move(l.out.still);
+	}
+	LocalBay b;
+	const bool end = i >= piece::LOCAL_ENDS;
+	const int which = (i - piece::LOCAL_BAYS) % 5;
+	world(end ? i - piece::LOCAL_ENDS : (which + 1) / 2);
+	b.large = end || i - piece::LOCAL_BAYS >= 5; b.porch = which == 2; b.high = which == 4; b.clime = art.clime; b.dry = art.dry;
 	Local l(art, Use::None);
-	l.Bay(b);
-	return std::move(l.out);
+	l.Bay(b, end);
+	return std::move(l.out.still);
 }
 double LocalBayTop(const LocalBay &b)
 {
 	const double top = b.large ? 14 : 9.28;
-	return top + (b.clime == Clime::Cold ? b.wide * (b.large ? .8 : .62) - .2 : b.dry ? 1.736 * b.wide / (b.large ? 4 : 8) : (b.large ? 2.5 : 3.1) + (b.high ? .9 : 0));
+	return top + (b.clime == Clime::Cold ? TERMINAL_BAY * (b.large ? .8 : .62) - .2 : b.dry ? 1.736 * TERMINAL_BAY / (b.large ? 4 : 8) : (b.large ? 2.5 : 3.1) + (b.high ? .9 : 0));
 }
 
 TownLook BuildLocalPlant(const PlantArt &a)

@@ -41,7 +41,7 @@ WorksLook BuildRoadDepot(const RoadDepotArt &d, const Frame &gate)
 		Add(out.still, piece::ROAD_DEPOT_HALL, f, wall);
 		Add(out.still, d.tram ? piece::TRAM_DEPOT_FRONT : piece::ROAD_DEPOT_FRONT, f, wall);
 	} else if (d.local && look == DepotLook::Steel && (d.clime == Clime::Cold || d.clime == Clime::Hot)) {
-		LocalHall h; h.frame = f; h.width = 17.2; h.depth = 13.6; h.half = ROAD_DEPOT_DOOR / 2; h.clime = d.clime; h.dry = d.dry; h.seed = d.seed; h.accent = d.company;
+		LocalHall h; h.frame = f; h.width = 17.2; h.depth = 13.6; h.half = ROAD_DEPOT_DOOR / 2; h.clime = d.clime; h.dry = d.dry; h.seed = d.seed;
 		const TownLook hall = BuildLocalHall(h); out.still.insert(out.still.end(), hall.still.begin(), hall.still.end());
 	} else {
 		const DepotColours c = ColoursOf(look, d.clime, d.dry, d.seed);

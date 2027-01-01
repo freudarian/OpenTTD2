@@ -222,7 +222,7 @@ WorksLook BuildDepotOf(const DepotArt &d, const Frame &f, DepotLook look)
 	auto lamp = [&](V3 at, double reach) { out.marks.push_back({Mark::Kind::Lamp, f.At(at), reach}); };
 	const bool local = d.local && steel && (d.clime == Clime::Cold || d.clime == Clime::Hot);
 	if (local) {
-		LocalHall h; h.frame = f.Moved({0, (left + right) / 2, 0}); h.width = left - right; h.depth = d.length; h.wall = DEPOT_WALL; h.half = DEPOT_DOOR; h.high = 4.42; h.span = DEPOT_TRACK; h.clime = d.clime; h.dry = d.dry; h.seed = d.seed; h.accent = d.company;
+		LocalHall h; h.frame = f.Moved({0, (left + right) / 2, 0}); h.width = left - right; h.depth = d.length; h.wall = DEPOT_WALL; h.half = DEPOT_DOOR; h.high = 4.42; h.span = DEPOT_TRACK; h.clime = d.clime; h.dry = d.dry; h.seed = d.seed;
 		h.doors.clear(); for (int t = 0; t < tracks; t++) h.doors.push_back((t - (tracks - 1) / 2.0) * DEPOT_TRACK);
 		const TownLook look = BuildLocalHall(h); out.still = look.still;
 	}

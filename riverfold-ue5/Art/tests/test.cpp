@@ -3061,8 +3061,16 @@ static void LocalHalls()
 		int closed = 0;
 		corners(BuildLocalHall(h).still, [&](const Placement &, V3 v) { for (double d : h.doors) closed += std::abs(v.y - d) < h.half - .1 && v.x > -h.depth + 1 && v.z > .6 && v.z < h.high - .05; CHECK(v.x < 2.6 && v.x > -h.depth - 2 && std::abs(v.y) < h.width / 2 + 1.3 && v.z < h.wall * 1.4 + 9, "a hall in world %d reaches %.1f, %.1f, %.1f", world, v.x, v.y, v.z); });
 		CHECK(closed == 0, "%d corners stand in the doors of hall %d in world %d", closed, i, world);
-		for (bool large : {false, true}) { LocalBay b; b.clime = h.clime; b.dry = h.dry; b.large = large; b.wide = 10 + i * .5; b.high = i % 2; b.end = i % 3 - 1; b.seed = i;
-			corners(BuildLocalBay(b).still, [&](const Placement &p, V3 v) { CHECK(v.x < (v.z < 8 ? 3.6 : 4.8) && v.x > -26 && std::abs(v.y) < b.wide / 2 + 1.1 && v.z < 32, "%s of a terminal in world %d reaches %.1f, %.1f, %.1f", PieceAt(p.piece).name.c_str(), world, v.x, v.y, v.z); }); }
+	}
+	/* Whole bays, hangars and ends. */
+	for (int i = piece::LOCAL_HANGAR; i <= piece::LOCAL_LAST; i++) {
+		const Shape shape = MakePiece(i);
+		const bool hangar = i < piece::LOCAL_BAYS, end = i >= piece::LOCAL_ENDS;
+		CHECK(shape.triangles.size() > 500 && shape.triangles.size() < 120000, "%s has %d triangles", PieceAt(i).name.c_str(), static_cast<int>(shape.triangles.size()));
+		for (const Triangle &t : shape.triangles) for (const V3 &v : t.p) {
+			CHECK(t.paint.rgb.x >= 0 && t.paint.rgb.y >= 0 && t.paint.rgb.z >= 0, "%s has a colour below black", PieceAt(i).name.c_str());
+			CHECK(hangar || (end ? v.y < .8 && v.y > -1 : v.x < (v.z < 8 ? 3.6 : 4.8) && v.x > -26 && std::abs(v.y) < 7.1 && v.z < 32), "%s reaches %.1f, %.1f, %.1f", PieceAt(i).name.c_str(), v.x, v.y, v.z);
+		}
 	}
 	/* The depots of before don't change, and only the late ones of steel belong to their region. */
 	DepotArt d; d.varied = d.local = true; d.clime = Clime::Cold; d.year = 1930; DepotArt e = d; e.local = false;
