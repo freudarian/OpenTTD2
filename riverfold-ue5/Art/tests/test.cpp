@@ -3260,7 +3260,7 @@ static void Seats()
 	int cabs = 0, used[static_cast<int>(Cab::End)] = {};
 	std::set<int> hoods;
 	const auto look = [&](const std::string &name, Seat seat, const Frame &at, std::vector<Placement> parts, double least) {
-		if (seat.cab == Cab::None) return;
+		if (seat.cab == Cab::None) { CHECK(name.starts_with("car ") || seat.eye.x > .2, "%s has no seat of its own in SeatOf", name.c_str()); return; } // A wagon needs none.
 		cabs++; used[static_cast<int>(seat.cab)]++;
 		const size_t own = parts.size();
 		const std::vector<Placement> before = parts;
