@@ -620,24 +620,24 @@ float mark = round(Id * 255), away = length(RvD(Cam) - RvD(WP)) * 0.01, city = m
 float px = max(fwidth(UV.x) + fwidth(UV.y), 0.001), iron = 0, worn = 0, warm = 0, seen = (1 - Plain) * road * two * saturate(step(3.7, lane) * step(0.5, n) + step(3.5, n)) * saturate(2 - away / 55);
 [branch] if (seen > 0)
 {
-	float id = floor(mark / 4), ax = abs(UV.x);
+	float id = floor(mark / 4), ax = abs(UV.x), busy = saturate(city * 4); // A village street is quiet: few and pale repairs, no trench, and hardly a crack.
 	float2 key = float2(floor(UV.y / 13) * 2 + step(0, UV.x), id);
 	float h = RvHash(key + float2(0, 311)), g = RvHash(key + float2(0, 622));
 	float2 size = float2(0.45 + 0.8 * h, 0.6 + 2.2 * g);
 	float2 mid = float2(lerp(size.x + 0.2, wide - size.x - 0.55, RvHash(key + float2(0, 933))), (floor(UV.y / 13) + 0.5) * 13 + (h - 0.5) * (12.6 - 2 * size.y));
 	float rough = (RvNoise(P * 5) - 0.5) * 0.03;
 	float edge = max(abs(ax - mid.x) - size.x, abs(UV.y - mid.y) - size.y) + rough;
-	float there = step(RvHash(key), 0.5 + 0.2 * city) * seen;
+	float there = step(RvHash(key), 0.12 + 0.38 * busy + 0.2 * city) * seen * (0.3 + 0.7 * busy);
 	col *= lerp(1, lerp(0.58, 1.42, g), saturate(0.5 - edge / px) * there);
 	col *= 1 - 0.5 * saturate((0.025 - abs(edge)) / px + 0.5) * saturate(0.05 / px) * there;
 	key = float2(floor(UV.y / 80), id + 2000);
 	h = RvHash(key + float2(0, 311));
 	edge = max(abs(UV.x - (h - 0.5) * 2 * (wide - 1.1)) - 0.30, abs(UV.y - (key.x + 0.5) * 80) - (12 + 26 * h)) + rough;
-	there = step(RvHash(key), 0.5) * seen;
+	there = step(RvHash(key), 0.5) * seen * busy;
 	col *= lerp(1, 0.70, saturate(0.5 - edge / px) * there);
 	col *= 1 - 0.4 * saturate((0.02 - abs(edge)) / px + 0.5) * saturate(0.04 / px) * there;
 	float crack = saturate((0.011 - abs(RvFbm(P / 4 + id) + (RvNoise(P * 3.1) - 0.5) * 0.05 - 0.5) * 2.5) / px + 0.5) * saturate(0.022 / px) * smoothstep(0.52 - 0.12 * city, 0.60 - 0.10 * city, RvNoise(P / 9 + 40));
-	col = lerp(col, float3(0.022, 0.022, 0.024), crack * 0.75 * seen);
+	col = lerp(col, float3(0.022, 0.022, 0.024), crack * (0.15 + 0.6 * busy) * seen);
 	/* Covers: round, with a pattern so that nobody slips. */
 	key = float2(floor(UV.y / 23), id + 4000);
 	h = RvHash(key);
@@ -719,6 +719,8 @@ float away = length(RvD(Cam) - RvD(WP)) * 0.01, city = round(VC.g * 255) * 0.25,
 	col = lerp(col, float3(0.080, 0.115, 0.035), used * joint * moss * (0.25 + 0.75 * saturate(1.3 - edge)));
 	col = lerp(col, float3(0.085, 0.120, 0.038) * (0.7 + 0.6 * n), used * moss * smoothstep(0.55, 0.95, dust) * (0.7 - 0.28 * city));
 	col = max(lerp(clean, col, 1.4), clean * 0.35); // As strong as on walls: see M_Art.
+	/* In towns and cities a dark line of dirt where the wall stands on the pavement, as wide as a broom misses, and a paler one before it. */
+	col = lerp(col, float3(0.070, 0.058, 0.043) * (0.7 + 0.6 * n), used * min(city * 2.4, 1) * (0.80 * saturate(1 - edge / (0.06 + 0.30 * n * n)) + 0.34 * saturate(1 - edge / (0.5 + 1.4 * n * n)) * (0.5 + n)));
 }
 col = lerp(col, float3(0.43, 0.41, 0.375) * (1 - (0.25 + 0.40 * city) * used * RvNoise(P * 2.7)), step(UV.x, 0.18));
 Rough = 0.85; Metal = 0;
@@ -949,7 +951,8 @@ int worn = int(Kind + 0.5) / 8;
 		[branch] if (grit > 0) col *= 1 + grit * (((RvNoise(w * 13) - RvNoise(w * 13 + float2(0.32, 0.36))) * 0.6 + (RvNoise(w * 34) - RvNoise(w * 34 + float2(0.45, 0.50))) * 0.4) * 0.62 + (RvNoise(w * 3.1 + float2(5, 0)) - 0.5) * 0.20);
 		/* Dust and splashes at the foot, with an uneven edge, and green where it stays damp. */
 		float foot = saturate(1 - max(up, 0) / ((0.22 + 0.75 * RvNoise(float2(along * 1.3, 5)) * (0.5 + 0.5 * wear)) * (1 + 0.4 * city))), damp = smoothstep(0.52, 0.80, RvNoise(float2(along * 0.4, 23)));
-		col = lerp(col, lerp(col * 0.45, float3(0.150, 0.120, 0.080), 0.5), saturate(foot * near * (0.40 + 0.45 * wear) * (0.65 + 0.7 * fine) * (1 + 0.2 * city)));
+		col = lerp(col, lerp(col * 0.45, float3(0.150, 0.120, 0.080), 0.5), saturate(foot * near * (0.40 + 0.45 * wear) * (0.65 + 0.7 * fine) * (1 + 1.2 * city)));
+		col *= 1 - 0.5 * min(city * 2.4, 1) * near * foot * foot; // In the sun of noon the brown alone was hardly seen on pale stone.
 		col = lerp(col, float3(0.085, 0.115, 0.040), foot * foot * damp * near * wear * (0.35 + 0.5 * fine));
 		/* All of it 1.4 times as strong: the sun of the game is so bright that its film shows half the difference. 1 is as in version 42. */
 		col = max(lerp(clean, col, 1.4), clean * 0.35);
