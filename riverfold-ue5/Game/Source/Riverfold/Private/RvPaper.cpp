@@ -124,6 +124,7 @@ rvui::PageLook ARvHud::PaperLook() const
 {
 	rvui::PageLook Like;
 	Like.own = RvMe();
+	Like.clear = GRvTaste.clear;
 	Like.paint = [](uint8_t Company) { return Company <= 1 ? 0 : (Company - 1) % 16; };
 	if (!RvIsEnglish()) Like.say = [](const std::string& Text) { return RvSpoken(Text); };
 	return Like;
@@ -374,7 +375,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 	const rvui::Sheet& Sheet = *Used;
 	const bool bBefore = Drawn.Sheet.Get() == Used.Get();
 	FRvDrawn::FKey Key;
-	Key.Sheet = Used.Get(); Key.Wide = Wide; Key.Tall = Pane.Size.wide > 0 ? FMath::Min(Pane.Size.high, (Floor - Roof) / U) : (Floor - Roof) / U; Key.Scroll = Pane.Scroll; Key.Scale = U; Key.bDark = GRvTaste.dark; Key.Tongue = RvTongue();
+	Key.Sheet = Used.Get(); Key.Wide = Wide; Key.Tall = Pane.Size.wide > 0 ? FMath::Min(Pane.Size.high, (Floor - Roof) / U) : (Floor - Roof) / U; Key.Scroll = Pane.Scroll; Key.Scale = U; Key.bDark = GRvTaste.dark; Key.bClear = GRvTaste.clear; Key.Tongue = RvTongue();
 	Key.bPulls = P.Dragging(); Key.bAsked = bMine; Key.bRolled = Pane.bRolled && !bMine; Key.bPinned = Pane.bPinned; Key.bPins = !Pane.bTool && !Pane.bBar && !Pane.bShelf;
 	if (bMine)
 	{

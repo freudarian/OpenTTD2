@@ -226,10 +226,11 @@ static void TestSettings()
 		all_stay = back == *taste;
 		if (!all_stay) std::printf("     %s: %s\n", b.text.c_str(), TextOfLikes(*taste).c_str());
 		if (taste->dark) turned.insert("dark");
+		if (taste->clear) turned.insert("clear");
 		if (taste->size != 100) turned.insert("size");
 		if (!taste->own.empty()) turned.insert("songs");
 	}
-	Check(all_stay && turned.size() == 3, "every choice of all pages stays after a restart", double(turned.size()));
+	Check(all_stay && turned.size() == 4, "every choice of all pages stays after a restart", double(turned.size()));
 	/* Each money of the list with its own rate, also in the file of an older version, which had no rate. */
 	{
 		Taste old, own;

@@ -14,6 +14,86 @@ to {1}: {2}
 
 # to
 
+en On
+to Aan
+
+# to
+
+en chapel
+to kapel
+
+# to
+
+en church
+to kerk
+
+# to
+
+en cottage
+to huisje
+
+# to
+
+en farmhouse
+to boerderij
+
+# to
+
+en hospital
+to ziekenhuis
+
+# to
+
+en inn
+to herberg
+
+# to
+
+en museum
+to museum
+
+# to
+
+en school
+to school
+
+# to
+
+en shop
+to winkel
+
+# to
+
+en stadium
+to stadion
+
+# to
+
+en supermarket
+to supermarkt
+
+# to
+
+en theatre
+to theater
+
+# to
+
+en villa
+to villa
+
+# to
+
+en warehouse
+to pakhuis
+
+# to
+
+en workshop
+to werkplaats
+
+# to
+
 en {1}, {2}
 to {1}, {2}
 
@@ -21544,9 +21624,6 @@ to Geen
 
 # to
 
-en Colour {1}
-to Kleur {1}
-
 # to
 
 en A colour for its vehicles, and to find it in lists
@@ -32210,8 +32287,8 @@ to Je bedrijven in spellen van anderen horen bij deze computer. Om ze te houden 
 
 # to
 
-en Your companies in the games of others belong to this computer. To keep them when it breaks, copy the file {1} to a safe place, and give it to nobody.
-to Je bedrijven in spellen van anderen horen bij deze computer. Om ze te houden als hij kapotgaat, kopieer je het bestand {1} naar een veilige plek. Geef het aan niemand.
+en Shows the folder with player.dat on your computer
+to Toont de map met player.dat op je computer
 
 # to
 
@@ -35084,6 +35161,12 @@ to Donker
 
 en Dark windows, for the evening
 to Donkere vensters, voor de avond
+
+en Colour-blind mode
+to Kleurenblindmodus
+
+en For colour-blind players: the map, the land and their legends get colours that are easy to tell apart, each with its own pattern
+to Voor wie kleurenblind is: de kaart, het land en de legenda krijgen kleuren die je goed uit elkaar kunt houden, elk met een eigen patroon
 
 # to
 

@@ -126,7 +126,7 @@ Page StartPage(const StartMenu &menu, const PageLook &look, Kit &kit)
 	pen.Skin(Skin::Window, left, y, wide, 62);
 	double x = left + 12;
 	for (const Plate &p : small) {
-		const bool over = listen(p.start, x, y + 9, BUTTON, 44), open = std::find(menu.open.begin(), menu.open.end(), p.start) != menu.open.end();
+		const bool over = listen(p.start, x, y + 9, BUTTON, 44), open = menu.credits && p.start == Start::Credits;
 		pen.Skin(open ? Skin::ButtonOn : over && look.down ? Skin::ButtonDown : over ? Skin::ButtonOver : Skin::Button, x, y + 9, BUTTON, 44);
 		pen.Icon(p.icon, x + 8, y + 16, 30);
 		if (over) {

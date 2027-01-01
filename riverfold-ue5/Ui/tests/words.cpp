@@ -206,6 +206,7 @@ static void TestAll(int part, int parts)
 	const std::vector<TextAt> texts = AllTexts(*w, part, parts, windows);
 	std::map<std::string, int> unknown;
 	for (const TextAt &f : texts) if (!names.contains(f.text) && Letters(f.text) > 1 && !english->Knows(f.text)) unknown.emplace(f.text, f.window);
+	for (int k = 0; k < int(BuildingKind::COUNT); k++) for (const char *name : {SpecOf(BuildingKind(k)).name, GreatOf(BuildingKind(k)).name}) if (name && !english->Knows(name)) unknown.emplace(name, 0); // In news and titles that this world may not have.
 	Show(unknown, "");
 	Check(unknown.empty(), "every text can be translated, of " + std::to_string(texts.size()), double(unknown.size()));
 	names.merge(Same());

@@ -80,7 +80,14 @@ void PoseSignal(const SignalArt &s, const Frame &f, std::vector<Placement> &out)
 		Add(out, piece::SIGNAL_LENS, f.Moved({.10, 0, z + .82}), clear ? GREEN : OFF);
 		Add(out, piece::SIGNAL_LENS, f.Moved({.10, 0, z + .36}), clear ? OFF : RED);
 		if (s.kind == SignalArt::Kind::Block || s.kind == SignalArt::Kind::Entrance || s.kind == SignalArt::Kind::Exit || s.kind == SignalArt::Kind::Combined)
-			Add(out, piece::SIGNAL_PLATE, f.Moved({.10, 0, z - .42}), s.kind == SignalArt::Kind::Block ? Rgb(0xF4EAD2) : s.kind == SignalArt::Kind::Entrance ? Rgb(0xE8B93A) : s.kind == SignalArt::Kind::Exit ? Rgb(0xC8372D) : Rgb(0xE07B35));
+		{
+			/* The shape tells the kind too, for who does not see the colour: a square, a diamond for the entrance, a narrow bar for the exit, and both together. */
+			const Frame plate = f.Moved({.10, 0, z - .42});
+			const V3 colour = s.kind == SignalArt::Kind::Block ? Rgb(0xF4EAD2) : s.kind == SignalArt::Kind::Entrance ? Rgb(0xE8B93A) : s.kind == SignalArt::Kind::Exit ? Rgb(0xC8372D) : Rgb(0xE07B35);
+			if (s.kind == SignalArt::Kind::Entrance || s.kind == SignalArt::Kind::Combined) Add(out, piece::SIGNAL_PLATE, plate.Rolled(Pi / 4), colour);
+			else Add(out, piece::SIGNAL_PLATE, plate, colour, {1, s.kind == SignalArt::Kind::Exit ? .5 : 1, 1});
+			if (s.kind == SignalArt::Kind::Combined) Add(out, piece::SIGNAL_PLATE, plate.Moved({0, 0, -.45}), colour, {1, .5, 1});
+		}
 	}
 	if (s.kind == SignalArt::Kind::OneWay) Add(out, piece::SIGNAL_ARROW, f.Moved({.12, 0, s.look == SignalArt::Look::Lights ? (s.hanging ? HEAD_LOW : HEAD_HIGH) - .45 : s.hanging ? 1.5 : 3.4}));
 }

@@ -319,6 +319,8 @@ Open since 2027-01-01 on top of 47, not built in Unreal. Saves are version 18 (t
 
 **Carts, and depots and airports of a region**: `look 48-cart` shows a cart from close by and fails when none is drawn. In 1925 there is one cart for about two hundred people, so a picture of any street seldom has one. `look 48-depot`, `look 48-airport`: a rail depot, a road depot and an international airport, each in the cold, the desert and the rainforest.
 
+**Colour-blind mode** ([windows.md](windows.md), "For who is colour-blind"; not built in Unreal). No assets and no materials. To look at, with the switch in the settings on: the map with Traffic and Towns, with the legend beside it; "See through" with Speed limits, where the pattern must be seen from near and from far; then the switch off again, and everything must look as before. Always there: pale crosses on a road that can't be built (they must lie on the red and not tremble), and light signals of four kinds, where the plates of entrance and combined stand on a corner.
+
 **The colours of a company** (asked for after the pictures of 47): `look 48-colours`. Three pictures of the same place, with a bus, a mail van and the window: another first colour for all, another one for buses alone, another second colour for all.
 
 **From the driver's place, second part** (branch 35n5rn, joined with 39bbd824c, not built in Unreal; all about it: [driver-view.md](driver-view.md)).
@@ -417,7 +419,7 @@ Not built in Unreal. No new files of the game, no assets. Another font inside th
 | Station signs with the logo above them | start the game: the logo glides up from the loading picture and gets smaller without a jump or a blink, the signs appear below it |
 | All situations | without saved games "New game" is the large sign; with one "Continue" with the company and the date; Escape in a game brings "Back to the game" and two signs to leave; as a guest "Leave this game" |
 | "Before you play", once | the first start of a player: the sheet stands below the logo, and no key, no click elsewhere and no window works before "I agree". "Quit" closes the program, and the next start asks again. After "I agree" the signs come, and the next start goes straight to them. In the credits the button "Before you play" shows it again. To see it once more: take the line `Agreed` out of `GameUserSettings.ini` |
-| The strip with seven pictures | the words appear above a picture at the mouse; the language window opens over the menu and its picture is lit |
+| The strip with seven pictures | the words appear above a picture at the mouse; each window takes the place of the whole menu, and closing it brings the menu back |
 | No bars, names or money behind the menu, also with "Saved games" open | a click on the land behind it does nothing. Closing the window brings the signs back |
 | Sizes | 3440 x 1440, 1920 x 1080 and 1280 x 720, with 100, 150 and 200 per cent: nothing is cut off, the logo gets smaller and then goes |
 
