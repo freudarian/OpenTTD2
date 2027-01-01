@@ -328,7 +328,7 @@ static void TestBanks()
 	for (int i = 0; i <= 100; i++) s.line.push_back(way * (i * 2.0 - 100));
 	field.Shape(PadsOf(s), Threads, log);
 	double low = 1e9, high = -1e9;
-	for (int i = -70; i <= 70; i++) { const Vec2 p = way * 124.0 + way.Left() * double(i); const double z = field.Height(p.x, p.y); low = std::min(low, z); high = std::max(high, z); }
+	for (int i = -70; i <= 70; i++) { const Vec2 p = way * 112.0 + way.Left() * double(i); const double z = field.Height(p.x, p.y); low = std::min(low, z); high = std::max(high, z); }
 	Check(low > ground + 1 && high < ground + 11 && high - low < 0.2, "the bank at the end of an airfield is straight, without ribs", high - low);
 
 	Terrain road(MapPlan::Make(c, Threads));

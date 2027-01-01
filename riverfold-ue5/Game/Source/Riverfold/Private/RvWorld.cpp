@@ -930,6 +930,7 @@ void ARvWorld::UpdateSky(float Delta)
 	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("AllLand"), bAllLand ? 1.f : 0.f); // Also in a test, where the sky stands still.
 	static const bool bWear = RvHas(TEXT("StreetWear"));
 	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("PlainStreets"), bWear && !bPlainStreets ? 0.f : 1.f);
+	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("Grit"), Showing.bCalm || Showing.Detail < 0.8 ? 0.f : 1.f); // The rough stone and plaster of towns, from close by.
 	/* A test that asks for an hour gets its light. The sky does not fall asleep again in this game: after that it holds an hour with about the same sun, in fine weather. */
 	if (bFixed && Pose && Pose->hour >= 0) bAwake = true;
 	if (bFixed && !bAwake && Mist) SetMist(*Mist, Pose ? rvui::WeatherFor(*Pose, {}) : Weather{}, 0); // Pictures of a test have the mist of the game as well.
@@ -1784,6 +1785,22 @@ void ARvWorld::UpdateLines()
 		}
 		Lays = MoveTemp(Now);
 	}
+	/* A village that becomes a town, or a town that becomes a city, gets its dust, lawns and squares: see RvDustAt and RvFolkAt. Not the other way round, or a town with about 1000 people would be made again and again. */
+	if (Moment->Towns != TownsOf && Moment->Towns)
+	{
+		TownsOf = Moment->Towns;
+		for (const TownSpot& S : *TownsOf)
+		{
+			const int32 Is = S.people < 1000 ? 0 : S.people < 4000 ? 1 : 2;
+			int32* Was = GrownTo.Find(S.id);
+			if (!Was) { GrownTo.Add(S.id, Is); continue; }
+			if (Is <= *Was) continue;
+			*Was = Is;
+			auto Near = [&](int32 Key) { const Vec2 Mid{(Key % 125 + 0.5) * LINES - REGION_HALF, (Key / 125 + 0.5) * LINES - REGION_HALF}; return (Mid - S.centre).Length() < S.radius + 120 + LINES * 0.71; };
+			for (auto& [Key, C] : LineCells) if (Near(Key)) C.Wanted++;
+			for (auto& [Key, C] : HomeCells) if (Near(Key)) C.Wanted++;
+		}
+	}
 	FRvLines Done;
 	const double Start = FPlatformTime::Seconds();
 	while (FPlatformTime::Seconds() - Start < 0.0015 && Laid->Dequeue(Done))
@@ -1819,10 +1836,10 @@ void ARvWorld::UpdateLines()
 		C.bBusy = true;
 		BusyLines++;
 		const FVector Origin(((Key % 125 + 0.5) * LINES - REGION_HALF) * 100, ((Key / 125 + 0.5) * LINES - REGION_HALF) * 100, 0);
-		UE::Tasks::Launch(TEXT("RvLines"), [Shared = Shared, Laid = Laid, Net = ShownNet, Key, Version = C.Wanted, Origin, Edges = C.Edges.Array(), Nodes = C.Nodes.Array(), Lays = Lays] {
+		UE::Tasks::Launch(TEXT("RvLines"), [Shared = Shared, Laid = Laid, Net = ShownNet, Key, Version = C.Wanted, Origin, Edges = C.Edges.Array(), Nodes = C.Nodes.Array(), Lays = Lays, Towns = Moment ? Moment->Towns : nullptr] {
 			FRvReading May(*Shared);
 			if (!May) return;
-			FRvLines L = MakeLines(Shared->World->land, *Net, Edges, Nodes, Origin, Lays);
+			FRvLines L = MakeLines(Shared->World->land, *Net, Edges, Nodes, Origin, Lays, Towns.get());
 			L.Cell = Key;
 			L.Version = Version;
 			Laid->Enqueue(MoveTemp(L));

@@ -610,6 +610,18 @@ static void TestSame()
 	Check(digest[0] == EXPECTED, "towns are the same as on the other computers");
 }
 
+/** How many towns in the desert have no water tower, but should. */
+static size_t WithoutTower(const World &w)
+{
+	size_t without = 0;
+	for (auto &[id, t] : w.Cities()->list) {
+		const Vec2 c = t.Centre();
+		if (t.people < tune::TOWER_PEOPLE || w.Map()->GroundAt(c.x, c.y, w.Map()->Height(c.x, c.y)).desert <= 0.5) continue;
+		without += std::none_of(w.Money()->industries.begin(), w.Money()->industries.end(), [&](const auto &i) { return LikeOf(i.second.kind) == Works::WaterTower && (i.second.site->Middle() - c).Length() < t.Radius(); });
+	}
+	return without;
+}
+
 /** Towns in the snow and in the desert wait for food and water, and then grow. */
 static void TestHard()
 {
@@ -625,12 +637,23 @@ static void TestHard()
 			waiting++;
 			hard = id;
 			for (auto &[n, i] : w.Money()->industries) towers += LikeOf(i.kind) == Works::WaterTower && i.site->Distance(t.Centre()) < t.Radius() + 60;
+			Check((why.find("drinking water") != std::string::npos) == (climate == Climate::South), why);
 		}
 		for (auto &[n, i] : w.Money()->industries) springs += LikeOf(i.kind) == Works::Spring;
 		const bool south = climate == Climate::South;
 		Check(waiting > 1, south ? "towns in the desert" : "towns in the snow", waiting);
 		if (south) Check(towers >= waiting && springs > 0, "each with a water tower, and a spring somewhere", towers);
 		if (!hard) continue;
+		/* Nobody came to the other towers for ten years, and a town begins in the desert. */
+		uint32_t fresh = 0;
+		if (south) {
+			for (auto &[n, i] : w.Money()->industries) if (LikeOf(i.kind) == Works::WaterTower) { Industry &old = const_cast<Industry &>(i); old.unused = 120; old.warned = 13; }
+			Result made;
+			w.Do({1, EconomyCommand{ChangeSetting{Setting::Creative, 1}}}, Threads);
+			for (double y = -3300; y <= 3300 && !made.ok; y += 300) for (double x = -3300; x <= 3300 && !made.ok; x += 300) if (w.Map()->GroundAt(x, y, w.Map()->Height(x, y)).desert > 0.6) made = w.Do({1, TownCommand{FoundTown{Mm(x), Mm(y), 800, Pattern::SmallBlocks, "Newhaven"}}}, Threads);
+			Check(made.ok, "a new town in the desert");
+			fresh = made.id;
+		}
 		const TownData &t = w.Cities()->list.at(hard);
 		const int32_t before = t.people;
 		for (int month = 0; month < 36; month++) {
@@ -641,7 +664,10 @@ static void TestHard()
 			for (int i = 0; i < World::MONTH; i++) { w.Step(&Threads0); w.changed.clear(); }
 		}
 		Check(t.people > before * 103 / 100, "it grows with food" + std::string(south ? " and water" : ""), double(t.people) / before);
+		if (south) Check(rv::ItemOf(w.Cities()->list, fresh).people >= tune::TOWER_PEOPLE && WithoutTower(w) == 0, "the new town got a water tower, and no other one closed", rv::ItemOf(w.Cities()->list, fresh).people);
 	}
+	/* Here a small village got one of the towers, and the largest town in the desert got none. */
+	Check(WithoutTower(World(Game(7, 8, Climate::South), Threads)) == 0, "each larger town in the desert has a water tower");
 }
 
 /** Towns between hills: farms at the outer edge, and now and then a street through a hill. */

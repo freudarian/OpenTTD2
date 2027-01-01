@@ -89,7 +89,7 @@ static void TestNature(int nature)
 		Check(l, "a line with trucks");
 		if (!l) return;
 		const uint32_t line = l->id;
-		const_cast<Economy &>(*w.Money()).industries.at(l->from.id).level = 20; // Its works gives very little from now on, and goes on like that.
+		const_cast<Economy &>(*w.Money()).industries.at(l->from.id).level = 30; // Its works gives little from now on, and goes on like that. Much less, and the whole line closes.
 		w.Do({0, EconomyCommand{ChangeSetting{Setting::Production, PRODUCTION_FROZEN}}}, Threads);
 		w.Do({0, EconomyCommand{ChangeSetting{Setting::Unlimited, 1}}}, Threads); // For the trucks.
 		for (int i = 0; i < 12 && l->vehicles.size() < 16; i++) { Command c; c.company = r.company; c.what = TrafficCommand{CopyRoad{l->vehicles[0], l->yard, true}}; const Result now = w.Do(c, Threads); if (now.ok) { l->vehicles.push_back(now.id); c.what = TrafficCommand{RunTrain{now.id, true}}; w.Do(c, Threads); } }
@@ -282,7 +282,7 @@ static void TestKeeps()
 			const bool rail = std::any_of(r.lines.begin(), r.lines.end(), [](const RivalLine &l) { return l.kind == RivalLine::Kind::Train && !l.closing; });
 			if (rail && r.stage == Rival::Stage::Lays && r.plan.kind == RivalLine::Kind::Train && r.part + 1 == r.drafts.size()) { r.drafts.clear(); r.part = r.tries = 0; r.stage = Rival::Stage::Tears; failed++; }
 			if (r.stage != Rival::Stage::Tears) continue;
-			for (const RivalLine &l : r.lines) if (l.kind == RivalLine::Kind::Train && !l.closing) for (Vec2 p : l.track) { pieces++; lost += !w.Net()->Nearest(p, 5, Kind::Track).edge; }
+			for (const RivalLine &l : r.lines) if (l.kind == RivalLine::Kind::Train && !l.closing) for (Vec2 p : l.track) { pieces++; lost += !w.Net()->Nearest(p, 5, Kind::Track, true).edge; }
 		}
 	}
 	Check(failed == 3 && pieces > 1000, "plans were given up beside railways that work", pieces);
@@ -395,6 +395,7 @@ namespace rv { struct TestVehicles {
 	static std::vector<RivalIdea> Ideas(World &w, Rival &r) { std::vector<RivalIdea> all; w.FindIdea(r, &all); return all; }
 	static void Invest(World &w, Rival &r) { w.Invest(r); }
 	static bool Prepare(World &w, Rival &r) { return w.Prepare(r); }
+	static void Think(World &w, Rival &r) { w.Think(r); }
 }; }
 /** Shops that have more than they can sell pay less, so a rival expects less from them. */
 static void TestShops()
@@ -472,6 +473,28 @@ static void TestPieces()
 		return;
 	}
 	Check(false, "no such road could be tried");
+}
+
+/** Railways that a rival plans can be built: it tries several ways between two platforms, and platforms where the land is level enough. */
+static void TestRails()
+{
+	World w = NewWorld(1, 8, 1, 4, 2);
+	for (int k = 0; k < 24 && w.Others().all.empty(); k++) Run(w, World::MONTH);
+	const Rival &one = w.Others().all.begin()->second;
+	const_cast<Economy &>(*w.Money()).companies.at(one.company).cash = 200000000000;
+	Rival r = one;
+	std::vector<RivalIdea> ideas = TestVehicles::Ideas(w, r);
+	std::erase_if(ideas, [](const RivalIdea &i) { return i.line.kind != RivalLine::Kind::Train; });
+	std::stable_sort(ideas.begin(), ideas.end(), [](const RivalIdea &p, const RivalIdea &q) { return p.profit / p.cost > q.profit / q.cost; });
+	int tried = 0, good = 0;
+	for (; tried < std::min<int>(30, int(ideas.size())); tried++) {
+		r = one;
+		r.plan = ideas[size_t(tried)].line; r.stage = Rival::Stage::Looks; r.tries = r.part = 0; r.joined = false; r.price = 0; r.drafts.clear();
+		while (r.stage == Rival::Stage::Looks || r.stage == Rival::Stage::Checks) TestVehicles::Think(w, r);
+		good += r.stage == Rival::Stage::Saves;
+	}
+	std::printf("%d of %d railways can be built\n", good, tried);
+	Check(good >= 13, "a rival can build about half of the railways that it plans", good); // 9 with one way between two platforms, 17 with three.
 }
 
 /** An airline with money flies to a third town from an airport that it has. */
@@ -563,7 +586,7 @@ static void TestCopies(uint32_t seed, int nature)
 }
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0x555ded6ff5d3ba99;
+	static constexpr uint64_t EXPECTED = 0xf2aaa25328cac1a2;
 	const uint64_t now = Contest(5, 3, 4, false);
 	std::printf("  0x%016llx\n", (unsigned long long)now);
 	Check(now == EXPECTED, "a game with rivals is the same as on other computers");
@@ -571,7 +594,7 @@ static void TestSame()
 
 int main(int count, char **args)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"great", TestGreat}, {"keeps", TestKeeps}, {"search", TestSearch}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"shops", TestShops}, {"late", TestLate}, {"rich", TestRich}, {"pieces", TestPieces}, {"shares", TestShares}, {"half", TestHalf}, {"kinds", TestKinds}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"great", TestGreat}, {"keeps", TestKeeps}, {"search", TestSearch}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"shops", TestShops}, {"late", TestLate}, {"rich", TestRich}, {"pieces", TestPieces}, {"rails", TestRails}, {"shares", TestShares}, {"half", TestHalf}, {"kinds", TestKinds}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(args[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

@@ -204,7 +204,6 @@ private:
 		HarboursPtr harbours_before, harbours_after;
 		BuildingPtr building;                            ///< That was removed.
 		std::vector<std::pair<int, TilePtr>> ground;     ///< The land below it.
-		uint32_t town = 0;
 		std::vector<std::pair<int32_t, uint8_t>> squares; ///< Of land that was bought or sold, with the owner before that.
 		uint8_t square_owner = 0;                        ///< And after it.
 		std::vector<uint32_t> walls_made;
@@ -212,7 +211,7 @@ private:
 		std::vector<MarkPtr> marks_made, marks_gone;
 		std::vector<uint32_t> marks_map;                 ///< Objects of the map that were removed.
 		std::vector<uint32_t> plots;                     ///< Districts that were made.
-		int32_t opinion = 0;                             ///< Of this town, and how it changed.
+		std::vector<std::pair<uint32_t, int32_t>> opinions; ///< Of towns, and how each changed.
 	};
 	std::shared_ptr<const MapPlan> map;
 	uint64_t map_digest = 0;
@@ -279,7 +278,7 @@ private:
 	Result DropPieces(uint8_t player, std::vector<ClearPlan::Piece> pieces, int &kept, const Parallel &parallel);
 	void FollowTrains(const std::map<uint32_t, std::vector<uint32_t>> &split);
 	void PassProperty(uint8_t from, uint8_t to);
-	Result Lay(uint8_t player, const Draft &draft, const Parallel &parallel, Plan *keep = nullptr, const std::vector<WallRow> *rows = nullptr, WallPlan *walls = nullptr, std::pair<std::vector<uint32_t>, std::vector<uint32_t>> *shape = nullptr); ///< @param shape Leaves the land as it is, and notes the edges and nodes for that.
+	Result Lay(uint8_t player, const Draft &draft, const Parallel &parallel, Plan *keep = nullptr, const std::vector<WallRow> *rows = nullptr, WallPlan *walls = nullptr, std::pair<std::vector<uint32_t>, std::vector<uint32_t>> *shape = nullptr, Plan *ready = nullptr); ///< @param shape Leaves the land as it is, and notes the edges and nodes for that. @param ready What MakePlan says of this draft, when that is known.
 	Result TakeBack(uint8_t player);
 	Result PullDown(uint8_t player, BuildingPtr building);
 	int64_t PullAll(uint8_t player, const std::vector<BuildingPtr> &houses, Result &r); ///< @return What it costs.

@@ -89,12 +89,12 @@ Who does well gets another building, up to three times (`GrowthOf`, `Economy::Gr
 - What a poor station leaves behind stays in the store of the industry. When the store is full, a mine stops. So a bad rating means less production, not heaps of lost coal.
 - A works with two products, such as a refinery with fuel and chemicals, goes on while there is room for one of them. What no longer fits of the other is lost, and the window says so. Before, one product that nobody collected stopped the works, the ships with oil and the trucks with fuel for ever.
 - A mine without transport shrinks and closes after 20 to 30 years or later, always a year after a warning. With at least half of its cargo carried away it never closes.
-- New factories close after about eight years without supplies, but never the last one of its kind.
+- New factories close after about eight years without supplies, but never the last one of its kind, and never a water tower.
 - A company is for sale after 12 months in debt and closes after 15. Warnings come after 3, 6 and 9.
 - Only own money can be given away, not borrowed money.
 - `World::PriceOf(company)` is the price to buy a company now (`BuyCompany`), and 0 when it does not exist. The buyer also needs enough for its debts and gets its cash and loan.
 - Off at the start of a normal game: inflation, recessions, costs of large networks, buying healthy companies. On at "hard", except the last one.
-- Each larger town in the desert has a water tower at the start, and there is a spring for them. What is made always has a taker on the map: when a refinery finds no water, the wells go too.
+- Each town in the desert with at least 200 people has a water tower, because it cannot grow without water, and there is a spring for them. A village that grows, or a town that somebody founds, gets one too (`Economy::DryTowns`). Water towers never close. What is made always has a taker on the map: when a refinery finds no water, the wells go too.
 - `rv_long seed=1 size=32 years=20 crowd=3 from=1950` lets 14 computer companies play for years, with three times as many vehicles on their lines. For each year it tells how long the steps took and which part was slow, and which vehicles stand still. At the end: what each model earned against its price. `RV_SAVE=file` keeps the last state, with `keep=10` one every ten years. `RV_LOAD=file` goes on from there, `months=6` for so long. `player=1` lets company 1 buy the largest other one every three years, so that a player owns hundreds of vehicles.
 - The climates are equally good for a company. Measured with `rv_climates play`: ten years, 16 companies in each on four maps of 8 km. Without building and buying they earn 470,000 a year in the mild climate, 550,000 in the north, 450,000 in the south and 820,000 in the toy world. Since version 40 the goods of the toy world pay less, because its vehicles take two to four times as many of them: with twelve companies on three maps, after eight years, they earn 3.2 million a year there (before 6.1) and 2.8 million in the mild climate. In fifteen years nobody closed in either, but companies of the toy world own less at the end, 4.2 million against 13.5: its trucks of 1930 to 1955 and after 1972 are smaller than those elsewhere. Of the first industries at most a tenth closed. `rv_climates start` shows what stands on the maps and how far cargo has to go.
 
@@ -111,7 +111,10 @@ The outcome is the same with and without all of this. It only makes steps short.
 - Vehicles keep their way when a town adds a street, as long as all roads of that way are still there.
 - `Lanes` and `Tracks` renew only what lies beside a change. The rest lies in shared pages (`rv/paged.h`, also the network itself), and `Tracks` is shared whole while only roads change. Vehicles far away only get another number for their queues.
 - The chart of the water is copied only when a piece of it differs, and `Sea::Nearest` skips land.
+- `Finder::Ahead` in `route.cpp` prices whole straight lines side by side. Dividing one line into small looks woke the other cores more often than it helped.
 - Look for slow steps in a saved world of a late year, not in a new one.
+- Measured for version 43 on four slow cores in the cloud, 32 km. The full world of 2020 (14 rivals): a step takes 3.3 to 3.5 ms, the slowest 1% 16 to 23 ms (with d514a4e9b alone 51), the worst mostly 30 ms (before 70), a rare one 55. 4,000 road vehicles, 66 trains and 26 ships in 2010: 8 ms, 23 ms, 78 ms. At normal speed there are 50 ms for a step, at four times 12.5. Memory of the rules 0.7 to 1.5 GB. A save of 45 to 49 MB is written in 4 to 5 s beside the game, which stands still for 15 to 35 ms, and is loaded in 5 to 9 s, a third of that for making the map.
+- Played on from 1990 to 2015, towns go on growing (317,000 to 553,000 people by 2010 in 90 towns), no company is in debt, and industries that somebody serves work. Those that nobody serves fall to about half of what they could make, but do not vanish: in the full world of 2020 the rivals serve 20 of 150.
 
 ## Not there yet
 

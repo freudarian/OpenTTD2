@@ -99,9 +99,9 @@ static bool SoundCanal(const World &w, const Edge &e, std::string &why)
 		}
 		for (size_t i = 0; i < e->line.size(); i++) if (e->bridge[i] == uint8_t(Bed::Tunnel)) {
 			double above = w.land.Height(e->line[i].x, e->line[i].y) - e->z[i];
-			const bool mouth = (i > 0 && e->bridge[i - 1] != e->bridge[i]) || (i + 1 < e->bridge.size() && e->bridge[i + 1] != e->bridge[i]); // The hill begins beside it.
+			const bool mouth = i == 0 || i + 1 == e->bridge.size() || e->bridge[i - 1] != e->bridge[i] || e->bridge[i + 1] != e->bridge[i]; // The hill begins beside it. At an end the next piece can be the open one.
 			/* At a mouth in a steep hill the edge of the cutting lies between two metres of land, so look a little further in too. */
-			if (mouth) for (double in : {-1.5, 1.5}) if (const double s = double(i) * e->Spacing() + in; e->InTunnel(s)) { const Vec2 q = e->path.At(s); above = std::max(above, w.land.Height(q.x, q.y) - e->Z(s)); }
+			if (mouth) for (double in : {-3.0, -1.5, 1.5, 3.0}) if (const double s = double(i) * e->Spacing() + in; e->InTunnel(s)) { const Vec2 q = e->path.At(s); above = std::max(above, w.land.Height(q.x, q.y) - e->Z(s)); }
 			if (above < (mouth ? 2.5 : 5)) return bad("a tunnel without ground above it", e->At(i * e->Spacing()), above);
 		}
 		for (size_t i = 0; i < e->line.size(); i++) if (!e->bridge[i]) {
