@@ -253,7 +253,7 @@ struct ModelReader {
 		like.rough = float(std::clamp(base["roughnessFactor"].Number(1), 0.05, 1.0));
 		like.grain = base["metallicRoughnessTexture"].Has() || !base.Has() ? 0.f : float(std::clamp(base["metallicFactor"].Number(1), 0.0, 1.0));
 		const bool glows = shine.At(0).Number(0) + shine.At(1).Number(0) + shine.At(2).Number(0) > 0.05;
-		like.kind = name.starts_with("company") ? 1.f : name.starts_with("window") ? -2.f : name.starts_with("lamp") || glows ? -1.f : 0.f;
+		like.kind = name.starts_with("company second") ? 2.f : name.starts_with("company") ? 1.f : name.starts_with("window") ? -2.f : name.starts_with("lamp") || glows ? -1.f : 0.f;
 
 		std::vector<OwnPart> &all = this->wheel ? *this->wheel : this->out.parts;
 		size_t number = 0;

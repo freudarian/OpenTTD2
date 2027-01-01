@@ -7,7 +7,7 @@
 namespace rv::art {
 
 namespace air {
-	inline const Paint Livery = Made(Surface::Metal, 0xFFFFFF, .34, true), White = Made(Surface::Metal, 0xF9F5EA, .34), Silver = Made(Surface::Metal, 0xC3C8CB, .24), Belly = Made(Surface::Metal, 0xB4BBC0, .4), Dark = Made(Surface::Plain, 0x1B1A1C, .9), Black = Made(Surface::Metal, 0x2B2C31, .5), Cream = Made(Surface::Metal, 0xF3E6C8, .4), Cloth = Made(Surface::Cloth, 0xF3E6C8, .75), Rubber = Made(Surface::Plain, 0x232122, .9);
+	inline const Paint Livery = Made(Surface::Metal, 0xFFFFFF, .34, true), White = Made(Surface::Metal, 0xF9F5EA, .34), Trim = Second(White), Silver = Made(Surface::Metal, 0xC3C8CB, .24), Belly = Made(Surface::Metal, 0xB4BBC0, .4), Dark = Made(Surface::Plain, 0x1B1A1C, .9), Black = Made(Surface::Metal, 0x2B2C31, .5), Cream = Made(Surface::Metal, 0xF3E6C8, .4), Cloth = Made(Surface::Cloth, 0xF3E6C8, .75), Rubber = Made(Surface::Plain, 0x232122, .9);
 }
 
 /** A body with round cuts. Angles: 0 is the left side, Pi / 2 up, Pi the right side and -Pi / 2 down. */

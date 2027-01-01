@@ -6,12 +6,14 @@
 #include "rvart/panel.h"
 #include "rvui/company.h"
 #include "rvui/game.h"
+#include "rvui/ride.h"
 #include "Async/Async.h"
 #include "Engine/Canvas.h"
 #include "Engine/Texture2D.h"
 #include "ImageUtils.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Modules/ModuleManager.h"
 #include <cstring>
 #include <iterator>
 #include <map>
@@ -80,6 +82,63 @@ void ARvHud::DrawFace(const rvui::Face& Face, float X, float Y, float Wide)
 	UTexture2D* Picture = FacePicture(Face, Wide < 60);
 	if (Picture) DrawTexture(Picture, X, Y, Wide, High, 0, 0, 1, 1, FLinearColor::White, BLEND_Opaque);
 	else DrawRect(FLinearColor(1, 1, 1, 0.06f), X, Y, Wide, High);
+}
+
+/* ---------------------------------------------------------------- Vehicles in the shop */
+
+static std::map<std::string, TFuture<std::vector<uint8_t>>> GRideMaking;
+
+/** Null as long as it is being made, and when there is none. */
+UTexture2D* ARvHud::RidePicture(const ARvWorld& World, const rvui::Ride& Ride, int32 Wide)
+{
+	const TSharedPtr<const TArray64<uint8>, ESPMode::ThreadSafe> Own = World.OwnRide(Ride.kind, Ride.model);
+	const std::string File = Own ? "own" + std::to_string(int(Ride.kind)) + "," + std::to_string(Ride.model) : rvui::RideFile(rv::Goods(), Ride);
+	const int32 Step = Wide * 4 <= rvui::RIDE_WIDE ? 2 : Wide * 2 <= rvui::RIDE_WIDE ? 1 : 0;
+	const std::string Name = File + ";" + std::to_string(int(Ride.colours[0])) + ";" + std::to_string(int(Ride.colours[1])) + ";" + std::to_string(Step);
+	const FString Key(UTF8_TO_TCHAR(Name.c_str()));
+	if (const TObjectPtr<UTexture2D>* Known = RidePictures.Find(Key)) return *Known;
+	const auto Making = GRideMaking.find(Name);
+	if (Making == GRideMaking.end())
+	{
+		if (GRideMaking.size() >= 8) return nullptr; // The others first.
+		FModuleManager::Get().LoadModule(TEXT("ImageWrapper")); // Only this thread may load it.
+		static const bool bOnce = [] { RvBeforeEnd([] { for (auto& [Which, Making] : GRideMaking) Making.Wait(); GRideMaking.clear(); }); return true; }();
+		(void)bOnce;
+		std::array<std::array<float, 3>, 2> Paint;
+		for (size_t i = 0; i < 2; i++) { const rv::art::V3 C = i && Ride.colours[1] == Ride.colours[0] ? rv::art::V3{1, 1, 1} : rv::art::PaintOf(Ride.colours[i]); Paint[i] = {float(C.x), float(C.y), float(C.z)}; }
+		GRideMaking.emplace(Name, Async(EAsyncExecution::ThreadPool, [Own, Paint, Step, Path = FPaths::ProjectContentDir() / TEXT("Choices") / FString(UTF8_TO_TCHAR(File.c_str())) + TEXT(".png")]() -> std::vector<uint8_t> {
+			TArray<uint8> Bytes;
+			if (!Own && (!FPaths::FileExists(Path) || !FFileHelper::LoadFileToArray(Bytes, *Path))) return {};
+			FImage Image;
+			if (!FImageUtils::DecompressImage(Own ? Own->GetData() : Bytes.GetData(), Own ? Own->Num() : int64(Bytes.Num()), Image)) return {};
+			Image.ChangeFormat(ERawImageFormat::BGRA8, EGammaSpace::sRGB);
+			if (Image.SizeX != rvui::RIDE_WIDE) return {};
+			uint8* const All = Image.RawData.GetData();
+			for (int64 i = 0; i + 3 < Image.RawData.Num(); i += 4) Swap(All[i], All[i + 2]);
+			std::vector<uint8_t> Pixels = rvui::DyeRide(std::span<const uint8_t>(All, size_t(Image.RawData.Num())), Paint);
+			rvui::ShrinkRide(Pixels, (rvui::RIDE_WIDE >> Step) / 2 + 1);
+			return Pixels;
+		}));
+		return nullptr;
+	}
+	if (!Making->second.IsReady()) return nullptr;
+	const std::vector<uint8_t> Pixels = Making->second.Get();
+	GRideMaking.erase(Making);
+	if (RidePictures.Num() > 120) RidePictures.Empty(); // Other colours and long lists give many.
+	const int32 W = rvui::RIDE_WIDE >> Step, H = rvui::RIDE_HIGH >> Step;
+	UTexture2D* Made = Pixels.size() == size_t(W) * H * 4 ? UTexture2D::CreateTransient(W, H, PF_R8G8B8A8) : nullptr;
+	if (Made)
+	{
+		Made->SRGB = true;
+		Made->Filter = TF_Bilinear;
+		Made->AddressX = Made->AddressY = TA_Clamp;
+		FTexture2DMipMap& Mip = Made->GetPlatformData()->Mips[0];
+		FMemory::Memcpy(Mip.BulkData.Lock(LOCK_READ_WRITE), Pixels.data(), Pixels.size());
+		Mip.BulkData.Unlock();
+		Made->UpdateResource();
+	}
+	RidePictures.Add(Key, Made);
+	return Made;
 }
 
 /* ---------------------------------------------------------------- Pictures of stories */

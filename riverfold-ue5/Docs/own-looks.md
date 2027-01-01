@@ -42,6 +42,7 @@ The name of a material says what the game does with it:
 | Name begins with | What it does |
 | --- | --- |
 | `company` | takes the colour of the company. Make it white or grey, because the two colours are multiplied |
+| `company second` | takes the second colour, when a company has chosen another one than its first. Until then it keeps its own. White or cream is best |
 | `window` | is glass, and lit in the evening as other windows are |
 | `lamp` | shines at night. So does every material that glows (Emission) |
 | anything else | keeps its own colour |
@@ -57,7 +58,9 @@ The game reads the colour, how rough and how metallic a material is, colours of 
 | Pictures on a model | 4, each at most 2048 points on a side |
 | All add-ons of a game together | 256 models and 256 MB |
 
-What does not work yet: wheels that steer, doors that open, bones, clocks that show the time, and models for cargo and people. The pictures in the windows still show what it is `like`. Beyond 2 km a train or road vehicle also shows that, because it is made for far away.
+The shop shows a vehicle with a model of its own as it is, in the colours of the company: `DrawRide` in `rvui/ride.h` draws it once, when the files are read.
+
+What does not work yet: wheels that steer, doors that open, bones, clocks that show the time, and models for cargo and people. Beyond 2 km a train or road vehicle also shows that, because it is made for far away.
 
 ## A sound
 

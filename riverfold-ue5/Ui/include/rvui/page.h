@@ -33,6 +33,7 @@ struct Element {
 		Rule,      ///< A plain rectangle in `ink`.
 		Face,      ///< `face`.
 		Picture,   ///< `name`: a picture for a choice (rvart/choice.h). `alpha`.
+		Ride,      ///< `ride`: a vehicle, RIDE_WIDE to RIDE_HIGH. `alpha`.
 		Story,     ///< The picture of `key`: of a page of the story, or of a saved game.
 		Graph,     ///< `part`: its lines, as large as w and h. Kit::Graph has made it already.
 		View,      ///< `part`: the land through a camera of its own.
@@ -57,6 +58,7 @@ struct Element {
 	int32_t part = -1;
 	uint64_t key = 0;
 	std::optional<Face> face;
+	std::optional<Ride> ride;
 };
 
 /** A place that listens to the mouse. */

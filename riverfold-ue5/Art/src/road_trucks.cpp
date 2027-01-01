@@ -247,7 +247,7 @@ void Donkey(Shape &s)
 	Person(s, {-2.14, -.36, 1.26}, Made(Surface::Cloth, 0x7A5A3A, .9), Made(Surface::Cloth, 0x5A4A3A, .9), true);
 	/* Roof of cloth on four posts, with donkey's ears of brass. */
 	for (double k : {-1.0, 1.0}) for (double x : {-1.54, -2.34}) s.Bar({x, k * .82, 1.40}, {x, k * .82, 2.44}, .02, .02, 8, Brass);
-	{ Hull roof; roof.levels = {{2.40, -1.36, -2.44, .92, .10}, {2.46, -1.34, -2.46, .94, .12}}; roof.Top(.12, .40, 5, .4); roof.Skin(s, [](double) { return Made(Surface::Cloth, 0xE6D8B8, .9); }); }
+	{ Hull roof; roof.levels = {{2.40, -1.36, -2.44, .92, .10}, {2.46, -1.34, -2.46, .94, .12}}; roof.Top(.12, .40, 5, .4); roof.Skin(s, [](double) { return Second(Made(Surface::Cloth, 0xE6D8B8, .9)); }); }
 	for (double k : {-1.0, 1.0}) s.Lathe({-.34, k * .10, 1.30}, {{.02, 0}, {.035, .05}, {.03, .11}, {0, .17}}, 10, Brass);
 	for (double k : {-1.0, 1.0}) RoundLamp(s, {-6.08, k * .40, .72}, .05, .08, Brass, Red, true);
 	PlateNumber(s, {-6.07, 0, .72}, true);

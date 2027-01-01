@@ -1,6 +1,7 @@
 """Riverfold: draws the scenes of rvart_choices as small pictures without a background, with Blender as a Python module.
 
 choices.py FOLDER_WITH_BIN FOLDER_FOR_PNG [width height] [samples] [NAME ...]
+With PLAIN=1 in the environment the light is not bent like that of a film, so the game can add and multiply it: for vehicles, which get the colour of a company.
 """
 import math
 import os
@@ -14,6 +15,7 @@ rest = sys.argv[3:]
 numbers = [int(v) for v in rest if v.isdigit()]
 width, height, samples = (numbers + [360, 270, 96][len(numbers):])[:3]
 names = [v for v in rest if not v.isdigit()] or sorted(f[:-4] for f in os.listdir(source) if f.endswith(".bin"))
+PLAIN = bool(os.environ.get("PLAIN"))
 SURFACES = ["Plain", "Plaster", "Brick", "Stone", "Wood", "Tile", "Metal", "Glass", "Leaf", "Lamp", "Cloth"]
 
 
@@ -105,7 +107,7 @@ def draw(name):
 
     # Light from the left of the camera, so that both sides that one sees have their own tone.
     sun = bpy.data.lights.new("sun", "SUN")
-    sun.energy, sun.angle, sun.color = 4.6, .05, (1, .89, .74)
+    sun.energy, sun.angle, sun.color = (3.9, .05, (1, .96, .90)) if PLAIN else (4.6, .05, (1, .89, .74))
     so = bpy.data.objects.new("sun", sun)
     so.rotation_euler = (Vector((math.cos(turn), math.sin(turn), 0)) * .45 - right * .62 + Vector((0, 0, .95))).to_track_quat("Z", "Y").to_euler()
     scene.collection.objects.link(so)
@@ -121,6 +123,8 @@ def draw(name):
     scene.view_settings.view_transform = "AgX"
     scene.view_settings.look = "AgX - High Contrast"
     scene.view_settings.exposure = .22
+    if PLAIN:
+        scene.view_settings.view_transform, scene.view_settings.look, scene.view_settings.exposure = "Standard", "None", -.15
     scene.render.resolution_x, scene.render.resolution_y = width, height
     scene.render.image_settings.file_format = "PNG"
     scene.render.image_settings.color_mode = "RGBA"

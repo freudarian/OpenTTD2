@@ -137,7 +137,7 @@ class Hull:
 def bus():
     """A tin bus with round corners and a key to wind it up."""
     m, h = Model(), Hull()
-    for paint, a, b in (('company skirt', .38, 1.30), ('cream', 1.30, 2.45), ('company roof', 2.45, 2.78)): h.patch(m, paint, -h.round / 2, h.round / 2, a, b, step=.3)
+    for paint, a, b in (('company skirt', .38, 1.30), ('company second', 1.30, 2.45), ('company roof', 2.45, 2.78)): h.patch(m, paint, -h.round / 2, h.round / 2, a, b, step=.3)
     h.patch(m, 'chrome', -h.round / 2, h.round / 2, 1.27, 1.33, .025, step=.3); h.patch(m, 'chrome', -h.round / 2, h.round / 2, 2.42, 2.46, .02, step=.3)
     def window(s0, s1, y0=1.48, y1=2.2, r=.14, out=.012):
         h.patch(m, 'chrome', s0 - .035, s1 + .035, y0 - .035, y1 + .035, out, r + .035, .3); h.patch(m, 'window', s0, s1, y0, y1, out + .01, r, .3)
@@ -160,17 +160,17 @@ def bus():
             m.tube('company skirt', [(s * 1.20, .44 + .57 * math.sin(a), z + .57 * math.cos(a)) for a in [math.pi * i / 12 for i in range(13)]], .065, 6)
         m.tube('chrome', [(s * .98, 1.40, 2.98), (s * 1.30, 1.50, 3.16), (s * 1.34, 1.70, 3.18)], .02); m.lathe('chrome', (s * 1.34, 1.78, 3.19), (0, 0, -1), [(0, -.05), (.10, -.03), (.12, .0), (0, .0)])
     for a, b in ((-1.5, 1.5), (h.round / 2 - 1.5, h.round / 2 + 1.5)): m.tube('chrome', [h.place(a + (b - a) * i / 14, .5, None, .1) for i in range(15)], .06, 6)
-    for z in (-1.7, -.2, 1.3): m.lathe('cream', (0, 2.74, z), (0, 1, 0), [(.26, 0), (.26, .07), (.2, .11), (0, .12)])
+    for z in (-1.7, -.2, 1.3): m.lathe('company second', (0, 2.74, z), (0, 1, 0), [(.26, 0), (.26, .07), (.2, .11), (0, .12)])
     # The key.
     m.tube('brass', [(0, 1.05, -3.2), (0, 1.05, -3.72)], .05); m.lathe('brass', (0, 1.05, -3.2), (0, 0, -1), [(.15, 0), (.15, .05), (.1, .09), (.05, .1)])
     for s in (-1, 1): m.tube('brass', [(s * (.24 - .2 * math.cos(a)), 1.05 + .2 * math.sin(a), -3.72) for a in [2 * math.pi * i / 14 for i in range(15)]], .05, 6)
     for s in (-1, 1):
-        w = Model(); w.lathe('tyre', (0, 0, 0), (s, 0, 0), [(0, -.12), (.43, -.12), (.45, -.08), (.45, .08), (.43, .12), (.31, .145)], 24); w.lathe('cream', (0, 0, 0), (s, 0, 0), [(.32, .14), (.30, .15), (.24, .11), (.12, .12)], 24)
+        w = Model(); w.lathe('tyre', (0, 0, 0), (s, 0, 0), [(0, -.12), (.43, -.12), (.45, -.08), (.45, .08), (.43, .12), (.31, .145)], 24); w.lathe('company second', (0, 0, 0), (s, 0, 0), [(.32, .14), (.30, .15), (.24, .11), (.12, .12)], 24)
         w.lathe('chrome', (0, 0, 0), (s, 0, 0), [(.13, .11), (.12, .17), (.07, .20), (0, .21)], 12)
         for i in range(6): a = math.pi / 3 * i; w.lathe('dark', (0, .19 * math.sin(a), .19 * math.cos(a)), (s, 0, 0), [(.035, .11), (.035, .124), (0, .124)], 6)
         m.turning.append((w, [(s * 1.12, .45, z) for z in (-1.98, 1.95)]))
     white, chrome = (0xFFFFFF, .28, 0, 0), (0xD9DCDD, .22, .6, 0)
-    m.write(os.path.join(HERE, 'models', 'bus.glb'), {'company skirt': white, 'company roof': white, 'cream': (0xF6EBD2, .35, 0, 0), 'chrome': chrome, 'window': (0x2C4254, .1, 0, 0), 'dark': (0x1E2124, .7, 0, 0), 'sign': (0x23272B, .4, 0, 0), 'letters': (0xF7D774, .5, 0, 0),
+    m.write(os.path.join(HERE, 'models', 'bus.glb'), {'company skirt': white, 'company roof': white, 'company second': (0xF6EBD2, .35, 0, 0), 'chrome': chrome, 'window': (0x2C4254, .1, 0, 0), 'dark': (0x1E2124, .7, 0, 0), 'sign': (0x23272B, .4, 0, 0), 'letters': (0xF7D774, .5, 0, 0),
         'lamp': (0xFFF3CF, .2, 0, 0), 'red': (0xC9342B, .25, 0, 0), 'orange': (0xF09A2E, .25, 0, 0), 'brass': (0xE0AC48, .3, .5, 0), 'tyre': (0x232220, .85, 0, 0)})
 
 def house():

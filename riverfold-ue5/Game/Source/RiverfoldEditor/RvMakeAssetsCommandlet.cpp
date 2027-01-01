@@ -928,7 +928,7 @@ return lerp(col, float3(0.72, 0.76, 0.82) * (1 - 0.18 * water), White);
 	for (const int32 Sort : {0, 1, 2})
 	{
 		const bool bGlass = Sort == 1, bOwn = Sort == 2;
-		/* For the pieces of Art. U = 1 takes the paint of the instance, U = -1 is a lamp and U = -2 a window, for the night. V = 1 is metal and V = -1 a leaf. From far away these numbers get mixed, so what lies between must make sense. */
+		/* For the pieces of Art. U = 1 takes the paint of the instance, U = 2 the second colour of a company, U = -1 is a lamp and U = -2 a window, for the night. V = 1 is metal and V = -1 a leaf. From far away these numbers get mixed, so what lies between must make sense. */
 		FMaterialMaker K(bGlass ? TEXT("M_ArtGlass") : bOwn ? TEXT("M_ArtOwn") : TEXT("M_Art"));
 		/* 1 for people, animals and goods, which keep no snow: ARvWorld::AddInstances. */
 		auto* Bare = K.Add<UMaterialExpressionScalarParameter>();
@@ -968,7 +968,10 @@ float season = floor(-UV.y * 8 - 7.5);
 	col = lerp(col, col * float3(1.14, 1.12, 0.85), fresh);
 	if (season > 4.5 && season < 5.5) col = lerp(col, float3(0.74, 0.50, 0.52), saturate(fresh * 1.4 - 0.1) * clamp(shine * 5.5 - 0.25, 0, 0.92));
 }
-col *= lerp(1, Tint, saturate(UV.x));
+/* Two colours in one number: BothPaints in Art/src/shape.cpp. Without a second one, what takes it stays as it is. */
+float3 both = step(2, Tint), times = floor(Tint / 2), root = (times - 1) / 255, second = lerp(1, root * root, both);
+Tint = lerp(Tint, Tint - times * 2 - 0.25, both);
+col *= lerp(1, lerp(Tint, second, saturate(UV.x - 1)), saturate(UV.x));
 col *= lerp(1, lerp(float3(0.78, 0.88, 0.80), float3(1.10, 1.02, 0.92), Random), saturate(-UV.y));
 col = lerp(dot(col, float3(0.3, 0.6, 0.1)).xxx, col, 0.84);
 Rough = max(A, 0.06);
@@ -1466,7 +1469,7 @@ static FShape ShapeOf(int32 i, ETree Tree = ETree::Full)
 	for (const rv::art::Triangle& T : (Tree == ETree::Winter ? rv::art::WinterTree(i) : Tree == ETree::WinterLight ? rv::art::LightWinterTree(i) : Tree == ETree::Calm ? rv::art::CalmTree(i) : rv::art::MakePiece(i)).triangles)
 	{
 		const FVector3f RGB(FMath::Min(T.paint.rgb.x, 1.0), FMath::Min(T.paint.rgb.y, 1.0), FMath::Min(T.paint.rgb.z, 1.0));
-		const FColour C{RGB, float(FMath::Min(T.paint.rough, 1.0)), T.paint.tinted ? 1.f : T.paint.surface == rv::art::Surface::Lamp ? -1.f : T.paint.surface == rv::art::Surface::Glass ? -2.f : 0.f, (T.paint.tinted && T.paint.surface == rv::art::Surface::Lamp) || (bAllNight && T.paint.surface == rv::art::Surface::Glass) ? 3.f : T.paint.surface == rv::art::Surface::Metal ? 1.f : T.paint.surface == rv::art::Surface::Leaf ? (Tree >= ETree::Winter ? -1.f : -1.f - rv::art::SeasonalOf(i) / 8.f) : 0.f}; // V = 3: a lamp with paint of its own, or a pane that is lit all night.
+		const FColour C{RGB, float(FMath::Min(T.paint.rough, 1.0)), T.paint.second ? 2.f : T.paint.tinted ? 1.f : T.paint.surface == rv::art::Surface::Lamp ? -1.f : T.paint.surface == rv::art::Surface::Glass ? -2.f : 0.f, (T.paint.tinted && T.paint.surface == rv::art::Surface::Lamp) || (bAllNight && T.paint.surface == rv::art::Surface::Glass) ? 3.f : T.paint.surface == rv::art::Surface::Metal ? 1.f : T.paint.surface == rv::art::Surface::Leaf ? (Tree >= ETree::Winter ? -1.f : -1.f - rv::art::SeasonalOf(i) / 8.f) : 0.f}; // V = 3: a lamp with paint of its own, or a pane that is lit all night.
 		/* The body of a calm crown is round: it is closed, and shares its points as a wall does. A leaf is flat. */
 		const bool bBody = Tree == ETree::Calm && rv::art::Len(T.n[0] - T.n[1]) > 1e-6;
 		S.bLoose = T.paint.surface == rv::art::Surface::Leaf && !bBody;

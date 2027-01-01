@@ -41,6 +41,8 @@ For the small windows of the bars: every kind of depot, station, stop, dock, air
 
 ## Changing them
 
+`tools/vehicles.py` draws all vehicles for the shop, with the same two programs: see its first lines.
+
 `tools/choices.cpp` makes the scenes and `tools/choices.py` draws them with Blender as a Python module (`bpy`). After a change of a model:
 
     tools/choices.sh BUILD/rvart_choices PYTHON            # All, about 15 minutes.

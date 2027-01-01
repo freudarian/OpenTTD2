@@ -15,6 +15,7 @@
 #include "Sound/SoundWaveProcedural.h"
 #include "StaticMeshResources.h"
 #include "rvui/own.h"
+#include "rvui/ride.h"
 #include <atomic>
 /* The part of the engine that unpacks .ogg. Without it only .wav plays. */
 #if WITH_OGGVORBIS && __has_include("Decoders/VorbisAudioInfo.h")
@@ -86,6 +87,7 @@ struct FRvOwnRead
 {
 	TArray<TSharedPtr<FRvOwnShape, ESPMode::ThreadSafe>> Shapes;
 	TArray<TPair<FString, TSharedPtr<const FRvOwnTone, ESPMode::ThreadSafe>>> Tones;
+	TMap<int32, TSharedPtr<const TArray64<uint8>, ESPMode::ThreadSafe>> Rides; ///< As ARvWorld::OwnRides.
 	TArray<FString> Left;
 	std::atomic<bool> bStop{false};
 };
@@ -170,12 +172,28 @@ static TSharedPtr<const FRvOwnTone, ESPMode::ThreadSafe> ToneOf(const rvui::OwnS
 #endif
 }
 
+static int32 RideKey(Good What, int32 Number) { return int32(What) << 16 | Number; }
+/** The picture of a vehicle for the shop. As a PNG, because there can be hundreds of them. */
+static TSharedPtr<const TArray64<uint8>, ESPMode::ThreadSafe> RideOf(const rvui::OwnModel& M, const FRvOwnShape& Shape, bool bFlies)
+{
+	std::vector<rvui::Skinned> Skins;
+	for (const auto& P : Shape.Pictures) Skins.push_back({P->Sizes[0].GetData(), P->Wide, P->High});
+	const std::vector<uint8_t> Layers = rvui::DrawRide(M, Skins, bFlies);
+	TArray<FColor> Points;
+	Points.SetNumUninitialized(int32(Layers.size() / 4));
+	for (int32 i = 0; i < Points.Num(); i++) Points[i] = FColor(Layers[size_t(i) * 4], Layers[size_t(i) * 4 + 1], Layers[size_t(i) * 4 + 2], Layers[size_t(i) * 4 + 3]);
+	TArray64<uint8> Png;
+	if (Points.IsEmpty() || !FImageUtils::CompressImage(Png, TEXT("png"), FImageView(Points.GetData(), rvui::RIDE_WIDE, Points.Num() / rvui::RIDE_WIDE), 0)) return nullptr;
+	return MakeShared<TArray64<uint8>, ESPMode::ThreadSafe>(MoveTemp(Png));
+}
+
 static void ReadOwn(FRvOwnRead& Out, const std::vector<std::filesystem::path>& Roots, const Catalog& Goods)
 {
 	const rvui::OwnThings All = rvui::LoadOwn(Roots, Goods, &Out.bStop);
 	for (const std::string& L : All.left) Out.Left.Add(FString(UTF8_TO_TCHAR(L.c_str())));
 	static const bool bLooks = RvHas(TEXT("OwnLooks")), bSounds = RvHas(TEXT("OwnSounds"));
 	std::map<const rvui::OwnModel*, TSharedPtr<FRvOwnShape, ESPMode::ThreadSafe>> Known;
+	std::map<const rvui::OwnModel*, TSharedPtr<const TArray64<uint8>, ESPMode::ThreadSafe>> Seen;
 	if (bLooks) for (const rvui::OwnThings::Look& L : All.looks)
 	{
 		if (Out.bStop) return;
@@ -186,7 +204,12 @@ static void ReadOwn(FRvOwnRead& Out, const std::vector<std::filesystem::path>& R
 			At = Known.emplace(L.model.get(), ShapeOf(*L.model)).first;
 			if (At->second) { Out.Shapes.Append(At->second->Turning); Out.Shapes.Add(At->second); } else Out.Left.Add(TEXT("a picture on a model cannot be unpacked"));
 		}
-		if (At->second) At->second->Shows.Emplace(L.kind, L.number);
+		if (!At->second) continue;
+		At->second->Shows.Emplace(L.kind, L.number);
+		if (L.kind != Good::Train && L.kind != Good::Road && L.kind != Good::Ship && L.kind != Good::Aircraft) continue;
+		auto Drawn = Seen.find(L.model.get());
+		if (Drawn == Seen.end()) Drawn = Seen.emplace(L.model.get(), RideOf(*L.model, *At->second, L.kind == Good::Aircraft)).first;
+		if (Drawn->second && L.number >= 0 && L.number < NUMBERS) Out.Rides.Add(RideKey(L.kind, L.number), Drawn->second);
 	}
 	std::map<const rvui::OwnSound*, TSharedPtr<const FRvOwnTone, ESPMode::ThreadSafe>> Heard;
 	if (bSounds) for (const rvui::OwnThings::Tone& T : All.tones)
@@ -318,6 +341,7 @@ void ARvWorld::UpdateOwn()
 		return;
 	}
 	for (const auto& [Name, Tone] : OwnRead->Tones) OwnTones.Add(Name, Tone);
+	OwnRides.Append(OwnRead->Rides);
 	UE_LOG(LogTemp, Display, TEXT("Riverfold add-ons: %d models, %d sounds, %d files not used"), OwnRead->Shapes.Num(), OwnRead->Tones.Num(), OwnRead->Left.Num());
 	/* What stands there already is put together again. */
 	if (bOwnStands) for (auto& [Key, C] : HomeCells) C.Wanted++;
@@ -332,6 +356,8 @@ void ARvWorld::EndOwn()
 	if (OwnReading.IsValid()) OwnReading.Wait();
 	OwnRead.Reset(); OwnReading = {};
 }
+
+TSharedPtr<const TArray64<uint8>, ESPMode::ThreadSafe> ARvWorld::OwnRide(Good What, int32 Number) const { return OwnRides.FindRef(RideKey(What, Number)); }
 
 /* ---------------------------------------------------------------- Sounds */
 

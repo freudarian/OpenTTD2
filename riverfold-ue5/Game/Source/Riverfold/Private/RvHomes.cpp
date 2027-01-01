@@ -28,15 +28,20 @@ art::Frame FrameAt(const Vec3& P, Vec2 Way)
 	return F;
 }
 
-/* For each company and kind of vehicle its colour and 1. 0: not known yet. The last one is that of the whole company. */
-static std::atomic<uint8> GPaints[256][int32(Livery::COUNT) + 1];
+/* For each company and kind of vehicle its first colour and 1, and 256 times its second one. 0: not known yet. The last one is that of the whole company. */
+static std::atomic<uint16> GPaints[256][int32(Livery::COUNT) + 1];
 static std::atomic<uint32> GPaintTurn{0};
 static int32 PaintNumber(uint8 Company, Livery Kind)
 {
 	const int32 Known = GPaints[Company][int32(Kind)].load(std::memory_order_relaxed);
-	return Known ? Known - 1 : FMath::Max(0, int32(Company) - 1);
+	return Known ? (Known & 255) - 1 : FMath::Max(0, int32(Company) - 1);
 }
 art::V3 RvPaint(uint8 Company, Livery Kind) { return art::PaintOf(PaintNumber(Company, Kind)); }
+art::V3 RvPaints(uint8 Company, Livery Kind)
+{
+	const int32 First = PaintNumber(Company, Kind), Second = GPaints[Company][int32(Kind)].load(std::memory_order_relaxed) >> 8;
+	return Second && Second != First + 1 ? art::BothPaints(art::PaintOf(First), art::PaintOf(Second - 1)) : art::PaintOf(First);
+}
 FLinearColor RvPaintColour(uint8 Company) { const art::V3 C = RvPaint(Company); return FLinearColor(FMath::Pow(C.x, 1 / 2.2) , FMath::Pow(C.y, 1 / 2.2), FMath::Pow(C.z, 1 / 2.2)); }
 void RvTakePaints(const Economy& Money)
 {
@@ -44,8 +49,9 @@ void RvTakePaints(const Economy& Money)
 	for (const auto& [Id, C] : Money.companies) for (int32 i = 0; i <= int32(Livery::COUNT); i++)
 	{
 		const auto Own = C.liveries.find(Livery(i));
-		const uint8 Now = uint8((Own != C.liveries.end() ? Own->second : C.colours)[0] % COLOURS + 1);
-		if (GPaints[uint8(Id)][i].exchange(Now, std::memory_order_relaxed) != Now && i == int32(Livery::COUNT)) bOther = true;
+		const auto& Both = Own != C.liveries.end() ? Own->second : C.colours;
+		const uint16 Now = uint16((Both[0] % COLOURS + 1) | (Both[1] % COLOURS + 1) << 8);
+		if (((GPaints[uint8(Id)][i].exchange(Now, std::memory_order_relaxed) ^ Now) & 255) && i == int32(Livery::COUNT)) bOther = true;
 	}
 	if (bOther) GPaintTurn++;
 }

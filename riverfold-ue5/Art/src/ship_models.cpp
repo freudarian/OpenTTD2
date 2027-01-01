@@ -29,7 +29,7 @@ void Otter(Shape &s)
 	const Hold &h = p.holds[0];
 	Hatch(s, h.x0, h.x1, h.half, h.z, .75, colour::Oak);
 	DeckHouse(s, {.x0 = -8.6, .x1 = -1.6, .half = 1.75, .z = .92, .high = 1.65, .round = .3, .window = 1.3, .sill = .75, .holes = true, .front = false, .doors = false, .body = Livery, .roof = Teak, .lip = .12});
-	Bridge(s, -4.6, -2.5, 1.15, 2.65, 2.05, 0, White);
+	Bridge(s, -4.6, -2.5, 1.15, 2.65, 2.05, 0, Trim);
 	Funnels(s, p);
 	Mast(s, {9.8, 0, .9}, 4.9, .10, colour::Oak);
 	s.Bar({9.65, 0, 1.6}, {1.2, .35, 4.4}, .075, .05, 10, colour::Oak); Stay(s, {9.8, 0, 5.6}, {1.4, .34, 4.36}); Stay(s, {9.8, 0, 5.6}, {12.5, 0, 2.2}); Stay(s, {1.3, .35, 4.35}, {1.3, .35, 2.4}); s.Blob({1.3, .35, 2.3}, {.10, .06, .14}, 8, Black);
@@ -49,12 +49,12 @@ void Beaver(Shape &s)
 	const ShipPlan &p = PlanOf(Boat::Beaver);
 	const Keel k{.length = 53.6, .beam = 5.7, .draught = 1.2, .edge = 1.55, .bow = .75, .stern = .25, .rake = .9, .over = 1.0, .fore = 5.5, .aft = 4.5, .closed = 1, .wall = .35, .full = 1};
 	k.Skin(s, {.top = Livery, .deck = DeckBlue, .boot = .22, .line_high = .12, .top_high = .16});
-	k.Strake(s, -25.5, 24.5, .24, .09, White);
+	k.Strake(s, -25.5, 24.5, .24, .09, Trim);
 	for (const Hold &h : p.holds) Hatch(s, h.x0, h.x1, h.half, h.z, .75, Rust);
 	/* The home of the family, with curtains and flowers. */
 	DeckHouse(s, {.x0 = -24.2, .x1 = -18.2, .half = 2.2, .z = 1.2, .high = 2.05, .round = .45, .window = 1.35, .wide = .75, .tall = .7, .sill = .85, .front = false, .doors = false, .roof = Teak, .frame = Livery});
 	DeckHouse(s, {.x0 = -18.3, .x1 = -14.8, .half = 1.95, .z = 1.2, .high = 1.75, .round = .3, .window = 0, .doors = false, .body = Livery, .lip = .1});
-	Bridge(s, -18.0, -15.1, 1.75, 3.05, 2.15, 0, White);
+	Bridge(s, -18.0, -15.1, 1.75, 3.05, 2.15, 0, Trim);
 	RadarFoot(s, p.radars[0], 5.2);
 	Funnels(s, p);
 	Mast(s, {22.6, 0, 1.4}, 4.2, .08, White);
@@ -97,7 +97,7 @@ void Duckling(Shape &s)
 	for (int i = 0; i < 8; i++) { const double x = -7.0 + i * 1.75; SeatedRow(s, {x, 1.3, .9}, .85, i % 2 ? 1 : -1, r, .7); SeatedRow(s, {x, -1.3, .9}, .85, i % 2 ? 1 : -1, r, .7); }
 	Awning(s, -8.2, 7.4, 2.55, 3.05, .9, .28, 2.55);
 	s.Box({-1.9, -.5, 3.18}, {4.0, .5, 3.38}, Teak, .03); s.Box({1.2, -1.3, 3.2}, {4.1, 1.3, 3.42}, White, .03);
-	Bridge(s, 1.5, 3.7, 1.1, 3.40, 1.90, 0, White);
+	Bridge(s, 1.5, 3.7, 1.1, 3.40, 1.90, 0, Trim);
 	Funnels(s, p);
 	DeckRails(s, k, -10.6, -7.6, 0, .55, White); DeckRails(s, k, 7.0, 10.6, 0, .55, White);
 	LifeRing(s, {8.4, 1.9, 1.75}, Pi / 2 - .5, .24); LifeRing(s, {-8.6, -1.9, 1.75}, -Pi / 2 - .5, .24);
@@ -183,11 +183,11 @@ void Gannet(Shape &s)
 	const Keel k{.length = 57.6, .beam = 10.6, .draught = 2.9, .edge = 3.4, .bow = 1.3, .stern = .4, .rake = 2.4, .over = 1.6, .fore = 17, .aft = 9, .closed = 1, .wall = .9, .full = .1};
 	k.Skin(s, {.boot = .35, .line_high = .18, .top_high = .5});
 	for (double x = -20; x < 18; x += 2.0) k.Porthole(s, x, 1.75, .19);
-	k.Strake(s, -26, 25, .62, .10, White);
+	k.Strake(s, -26, 25, .62, .10, Trim);
 	DeckHouse(s, {.x0 = -21.5, .x1 = 15.0, .half = 4.45, .z = 2.52, .high = 2.65, .round = 1.6, .window = 2.0, .wide = 1.4, .tall = 1.05, .sill = 1.0, .lip = .3});
 	DeckHouse(s, {.x0 = -16, .x1 = 11.6, .half = 3.45, .z = 5.27, .high = 2.6, .round = 1.3, .window = 1.75, .wide = 1.25, .tall = 1.1, .sill = .95, .lip = .5});
 	HouseRails(s, -21.2, 14.6, 4.55, 5.30, true, true); HouseRails(s, -15.9, 7.0, 3.75, 7.98, false, true);
-	Bridge(s, 7.4, 10.8, 3.0, 8.0, 2.6, 1.3, White);
+	Bridge(s, 7.4, 10.8, 3.0, 8.0, 2.6, 1.3, Trim);
 	Funnels(s, p); RadarFoot(s, p.radars[0], 10.6);
 	Mast(s, {6.6, 0, 8.0}, 7.6, .16, White);
 	for (double e : {1.0, -1.0}) { LifeBoat(s, {1.6, e * 4.2, 6.35}, 5.6, false, e); LifeBoat(s, {-6.2, e * 4.2, 6.35}, 5.6, false, e); Vent(s, {3.2, e * 2.0, 8.02}, .3, 1.3, 0); LifeRing(s, {-12, e * 4.62, 5.85}, e * Pi / 2); LifeRing(s, {9.4, e * 4.62, 5.85}, e * Pi / 2); Stay(s, {6.6, 0, 14.6}, {3.0, e * 3.4, 8.1}); }
@@ -212,7 +212,7 @@ void Albatross(Shape &s)
 	DeckHouse(s, {.x0 = -43.5, .x1 = 28.5, .half = 7.3, .z = 8.13, .high = 2.75, .round = 2.6, .window = 2.1, .wide = 1.5, .tall = 1.2, .sill = .95, .roof = DeckBlue, .lip = .7});
 	DeckHouse(s, {.x0 = -36, .x1 = 25, .half = 6.2, .z = 11.0, .high = 2.8, .round = 2.4, .window = 2.3, .wide = 1.8, .tall = 1.3, .sill = .9, .roof = Teak, .lip = .6});
 	HouseRails(s, -46, 30, 8.2, 8.15, false, true); HouseRails(s, -42.8, 27, 7.85, 11.02, false, true); HouseRails(s, -36, 16, 6.65, 13.92, false, true);
-	Bridge(s, 17.5, 24.0, 6.0, 13.95, 2.9, 2.3, White);
+	Bridge(s, 17.5, 24.0, 6.0, 13.95, 2.9, 2.3, Trim);
 	/* Round room with a view, behind. */
 	DeckHouse(s, {.x0 = -14, .x1 = 6, .half = 4.4, .z = 13.93, .high = 2.7, .round = 2.2, .window = 1.25, .wide = 1.1, .tall = 1.6, .sill = .6, .roof = DeckBlue, .lip = .5});
 	s.Lathe({12, 0, 13.93}, {{1.5, 0}, {1.5, 1.2}, {1.25, 1.25}}, 24, White); s.Blob({12, 0, 16.0}, {1.25, 1.25, 1.25}, 28, White);
@@ -241,7 +241,7 @@ void Skimmer(Shape &s)
 	for (int j = 0; j < N; j++) for (int i = 0; i < M; i++) { const V3 a = skirt(j, i), b = skirt(j + 1, i), c = skirt(j + 1, i + 1), d = skirt(j, i + 1); V3 n = Norm(Cross(b - a, d - a)); if (Dot(n, V3{a.x * .3, a.y, 0}) < 0) n = -n; Facing(s, a, b, c, d, n, n, n, n, vehicle::Rubber.Times(1.25)); }
 	Hull deck; deck.levels = {{1.85, 19.4, -19.4, 6.95, 3.6}, {2.25, 19.4, -19.4, 6.95, 3.6}, {2.35, 19.2, -19.2, 6.75, 3.4}}; deck.Skin(s, [](double z) { return z > 2.24 ? Grey : Buff; });
 	Hull b; b.levels = {{2.3, 16.6, -14.0, 5.6, 2.6}, {3.2, 16.8, -14.0, 5.7, 2.7}, {3.45, 16.7, -14.0, 5.7, 2.7}, {5.0, 14.6, -13.6, 5.4, 2.4}}; b.Top(.55, 1.6, 5);
-	b.Skin(s, [](double z) { return z < 3.2 ? Livery : White; });
+	b.Skin(s, [](double z) { return z < 3.2 ? Livery : Trim; });
 	b.Band(s, 3.22, 3.42, .012, Buff);
 	for (double k : {1.0, -1.0}) { for (int i = 0; i < 10; i++) b.Window(s, k, -9.2 + i * 2.05, -7.6 + i * 2.05, 3.75, 4.75, .22, White); Doorway(s, b, k, -11.6, 1.1, 2.6, 4.7); }
 	for (int i = -2; i <= 2; i++) b.EndWindow(s, false, i * 1.25 - .52, i * 1.25 + .52, 3.75, 4.8, .15, White);
@@ -328,7 +328,7 @@ void SternHouse(Shape &s, double x0, double x1, double half, double z, int floor
 		z += high + .12;
 	}
 	const double f = x1 - floors * .35 - .1, w = half - floors * .12;
-	Bridge(s, f - std::min(6.0, (x1 - x0) * .36), f, w - .35, z + .02, high, wing, White);
+	Bridge(s, f - std::min(6.0, (x1 - x0) * .36), f, w - .35, z + .02, high, wing, Trim);
 	HouseRails(s, x0 + 1, f - std::min(6.0, (x1 - x0) * .36) - .3, w, z + .03, false, true);
 }
 

@@ -5,7 +5,7 @@
 namespace rv::art {
 
 namespace ship {
-	inline const Paint Livery = Made(Surface::Metal, 0xFFFFFF, .42, true), White = Made(Surface::Metal, 0xF8F3E6, .42), Below = Made(Surface::Metal, 0xB0432F, .6), Black = Made(Surface::Metal, 0x2B2C31, .5), Teak = Made(Surface::Wood, 0xC99A63, .75), Rust = Made(Surface::Metal, 0xA85F48, .75), Sea = Made(Surface::Metal, 0x5E8F78, .7), Buff = Made(Surface::Metal, 0xE9B65A, .45), Orange = Made(Surface::Plain, 0xF07A2C, .5), Dark = Made(Surface::Plain, 0x1B1A1C, .95), Grey = Made(Surface::Metal, 0x8E979C, .5), Rope = Made(Surface::Cloth, 0xCDB183, .9);
+	inline const Paint Livery = Made(Surface::Metal, 0xFFFFFF, .42, true), White = Made(Surface::Metal, 0xF8F3E6, .42), Trim = Second(White), Below = Made(Surface::Metal, 0xB0432F, .6), Black = Made(Surface::Metal, 0x2B2C31, .5), Teak = Made(Surface::Wood, 0xC99A63, .75), Rust = Made(Surface::Metal, 0xA85F48, .75), Sea = Made(Surface::Metal, 0x5E8F78, .7), Buff = Made(Surface::Metal, 0xE9B65A, .45), Orange = Made(Surface::Plain, 0xF07A2C, .5), Dark = Made(Surface::Plain, 0x1B1A1C, .95), Grey = Made(Surface::Metal, 0x8E979C, .5), Rope = Made(Surface::Cloth, 0xCDB183, .9);
 }
 
 /** The body of a ship. z = 0 is the water, x points to the bow and y to the left. All in metres. */

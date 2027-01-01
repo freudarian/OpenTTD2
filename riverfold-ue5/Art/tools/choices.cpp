@@ -3,7 +3,6 @@
 #include "rvart/build.h"
 #include "rvart/canal.h"
 #include "rvart/choice.h"
-#include "rvart/panel.h"
 #include "rvart/feast.h"
 #include "rvart/harbour.h"
 #include "rvart/head.h"
@@ -431,22 +430,36 @@ void Number(FILE *f, int v) { std::fwrite(&v, 4, 1, f); }
 
 } // namespace
 
-/** A vehicle for the shop, such as "Train12", on nothing: the number of its model in the rules. The third word is the colour of its company, 0 to 15. */
+/** A vehicle for the shop on nothing, such as "Train12": the number of its model in the rules, and "Train27Toy" as the toy world dresses it. It carries what it is made for. */
 bool Vehicle(const std::string &name, V3 company, Scene &s)
 {
 	const auto number = [&](const char *kind, int end) { const size_t n = std::string(kind).size(); const int i = name.starts_with(kind) && name.size() > n ? std::atoi(name.c_str() + n) : -1; return i < end ? i : -1; };
+	const V3 grain = Rgb(0xD9B45A), wood = Rgb(0x9A6B42), sweet = Rgb(0xD9483B), yarn = Rgb(0xE08AA0);
 	s.turn = 62; s.tilt = 17;
 	if (const int i = number("Train", int(Car::End)); i >= 0) {
-		CarArt c; c.car = Car(i); c.company = company; c.fill = 1; c.wire = true;
+		CarArt c; c.car = Car(i); c.company = company; c.fill = 1; c.toy = name.ends_with("Toy");
+		switch (c.car) {
+			case Car::Grain: case Car::GrainHopper: case Car::BeamSilo: case Car::GlideSilo: c.goods = grain; break;
+			case Car::Flat: case Car::LongFlat: case Car::BeamFlat: case Car::GlideFlat: c.goods = wood; break;
+			default: if (i == 57 || i == 62) { c.look = Goods::Rolls; c.goods = yarn; } else if (c.car >= Car::Teapot) c.goods = sweet; // The trays of the toy world.
+		}
 		const double pivot = SizeOf(c.car).pivot; Frame front, back; front.o = {pivot, 0, 0}; back.o = {-pivot, 0, 0};
 		PoseCar(c, front, back, 1.3, s.all);
 	} else if (const int i = number("Road", int(Road::End)); i >= 0) {
-		RoadArt r; r.road = Road(i); r.company = company; r.fill = 1;
+		RoadArt r; r.road = Road(i); r.company = company; r.fill = .9;
+		switch (r.road) {
+			case Road::Magpie: case Road::Wagtail: case Road::Swift: case Road::Envelope: case Road::Parcel: r.goods = Goods::Bags; break;
+			case Road::Donkey: case Road::Ox: case Road::Bison: case Road::Mammoth: r.goods = Goods::Heap; break;
+			case Road::Blocks: case Road::Crayon: case Road::Drum: case Road::Domino: r.goods = Goods::Heap; r.colour = sweet; break;
+			case Road::CottonReel: r.goods = Goods::Rolls; r.colour = yarn; break;
+			case Road::Oak: r.goods = Goods::Containers; break;
+			default: break;
+		}
 		std::vector<V3> holds; for (const double b : HoldsOf(r.road)) holds.push_back({-b, 0, 0});
 		PoseRoad(r, holds, 3, s.all);
 	} else if (const int i = number("Ship", int(Boat::End)); i >= 0) { BoatArt b; b.boat = Boat(i); b.company = company; b.fill = 1; PoseBoat(b, {}, s.all); }
 	else if (const int i = number("Plane", int(Plane::End)); i >= 0) { PlaneArt p; p.plane = Plane(i); p.company = company; s.turn = 40; s.tilt = 28; PosePlane(p, {}, s.all); }
-	std::erase_if(s.all, [](const Placement &p) { return p.piece < 0; }); // What is not there now, such as the load of an empty wagon.
+	std::erase_if(s.all, [](const Placement &p) { return p.piece < 0; }); // What is not there now.
 	return !s.all.empty();
 }
 
@@ -456,21 +469,31 @@ int main(int argc, char **argv)
 	if (argc < 3) {
 		for (int i = 0; i < CHOICES; i++) std::printf("%s\n", std::string(NameOf(static_cast<Choice>(i))).c_str());
 		for (const auto &[kind, end] : {std::pair{"Train", int(Car::End)}, {"Road", int(Road::End)}, {"Ship", int(Boat::End)}, {"Plane", int(Plane::End)}}) for (int i = 0; i < end; i++) std::printf("%s%d\n", kind, i);
+		for (int i = int(Car::Bluebell); i < int(Car::Teapot); i++) std::printf("Train%dToy\n", i);
 		return 0;
 	}
 	const Choice what = ChoiceOf(argv[1]);
 	Scene s;
+	std::vector<Shape> parts;
+	/* How bright both colours of the company are, or the colours themselves as RRGGBB. */
+	const auto number = [&](int i) { const std::string v = i < argc ? argv[i] : "1"; return v.size() == 6 && v.find('.') == v.npos ? Rgb(uint32_t(std::strtoul(v.c_str(), nullptr, 16))) : V3{1, 1, 1} * std::atof(v.c_str()); };
 	if (what != Choice::End) {
 		Make(what, s);
 		Cut(s.body, s); Land(s);
 		s.all.push_back({piece::COUNT, {}, 1, {1, 1, 1}, {1, 1, 1}});
-	} else if (!Vehicle(argv[1], argc > 3 ? std::string(argv[3]) == "black" ? V3{} : std::string(argv[3]) == "grey" ? V3{.5, .5, .5} : PaintOf(std::atoi(argv[3])) : GREEN, s)) return 1;
+	} else if (!Vehicle(argv[1], argc > 3 ? BothPaints(number(3), number(4)) : GREEN, s)) return 1;
+	else for (size_t i = 0; i < s.all.size(); i++) {
+		/* A mesh of its own for each part, with both colours in it. */
+		Placement &p = s.all[i]; Shape own = MakePiece(p.piece); const V3 a = FirstOf(p.tint), b = SecondOf(p.tint);
+		for (Triangle &t : own.triangles) { if (t.paint.tinted || t.paint.second) { const V3 c = t.paint.second ? b : a; t.paint.rgb = {t.paint.rgb.x * c.x, t.paint.rgb.y * c.y, t.paint.rgb.z * c.z}; } t.paint.tinted = false; }
+		p.piece = piece::COUNT + 1 + int(i); parts.push_back(std::move(own));
+	}
 	std::set<int> used; for (const Placement &p : s.all) used.insert(p.piece);
 	FILE *f = std::fopen(argv[2], "wb");
 	if (f == nullptr) return 1;
 	Number(f, static_cast<int>(used.size()));
 	for (int i : used) {
-		const Shape shape = i == piece::COUNT ? s.body : MakePiece(i);
+		const Shape shape = i > piece::COUNT ? parts[size_t(i - piece::COUNT - 1)] : i == piece::COUNT ? s.body : MakePiece(i);
 		Number(f, i); Number(f, static_cast<int>(shape.triangles.size()));
 		for (const Triangle &t : shape.triangles) { for (int k = 0; k < 3; k++) Put(f, {t.p[k].x, t.p[k].y, t.p[k].z, t.n[k].x, t.n[k].y, t.n[k].z}); Put(f, {t.paint.rgb.x, t.paint.rgb.y, t.paint.rgb.z, t.paint.rough, static_cast<double>(t.paint.surface), t.paint.tinted ? 1.0 : 0.0}); }
 	}

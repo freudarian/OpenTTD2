@@ -3253,8 +3253,30 @@ static void LocalHalls()
 	d.year = e.year = 2010; const auto now = BuildDepot(d, {}).still; CHECK(std::none_of(now.begin(), now.end(), [](const Placement &p) { return p.piece == piece::SHED_WALL || p.piece == piece::DEPOT_STEEL; }), "a late depot has walls of steel in the cold");
 }
 
+/** The second colour of a company. */
+static void TwoColours()
+{
+	for (int i = 0; i <= 20; i++) {
+		const V3 a{i / 20.0, 1 - i / 20.0, 0}, b{1, i / 20.0, .5}, t = BothPaints(a, b), one = FirstOf(t), two = SecondOf(t);
+		const V3 f{static_cast<float>(t.x), static_cast<float>(t.y), static_cast<float>(t.z)}; // As the graphics card gets it.
+		CHECK(Len(one - a) < 1e-9 && Len(two - b) < .008 && Len(FirstOf(f) - a) < 1e-4 && Len(SecondOf(f) - two) < 1e-9, "two colours in one");
+		CHECK(Len(FirstOf(a) - a) < 1e-12 && Len(SecondOf(a) - V3{1, 1, 1}) < 1e-12, "one colour stays one");
+	}
+	int seen = 0;
+	for (int i = 0; i < static_cast<int>(Road::End); i++) {
+		RoadArt r; r.road = static_cast<Road>(i);
+		std::vector<V3> holds; for (const double b : HoldsOf(r.road)) holds.push_back({-b, 0, 0});
+		std::vector<Placement> all; PoseRoad(r, holds, 0, all);
+		bool has = false;
+		for (const Placement &p : all) if (p.piece >= 0) for (const Triangle &t : MakePiece(p.piece).triangles) { CHECK(!(t.paint.second && t.paint.tinted), "one place has one of both colours"); has |= t.paint.second; }
+		seen += has;
+	}
+	CHECK(seen == static_cast<int>(Road::End), "every road vehicle has a place for the second colour");
+}
+
 int main()
 {
+	TwoColours();
 	Lanes();
 	LocalHalls();
 	LocalBuildings();

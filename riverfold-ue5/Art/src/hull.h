@@ -68,7 +68,7 @@ Painting PaintingOn(const Hull &h, double step = .3);
 
 /* Colours and parts that many vehicles share. */
 namespace vehicle {
-	inline const Paint Livery = Made(Surface::Metal, 0xFFFFFF, .34, true), Ivory = Made(Surface::Metal, 0xF7EDD6, .36), Black = Made(Surface::Metal, 0x26272B, .5), Rubber = Made(Surface::Plain, 0x232122, .9), Chrome = Made(Surface::Metal, 0xDDE0E0, .16), Night = Made(Surface::Plain, 0x241E1A, .95), Red = Made(Surface::Lamp, 0xE8402E, .3), Amber = Made(Surface::Lamp, 0xF6A02C, .3), Seat = Made(Surface::Cloth, 0x9A5B3A, .85), Floor = Made(Surface::Wood, 0xA8784C, .8), Silver = Made(Surface::Metal, 0xB9BEC2, .35);
+	inline const Paint Livery = Made(Surface::Metal, 0xFFFFFF, .34, true), Ivory = Second(Made(Surface::Metal, 0xF7EDD6, .36)), Black = Made(Surface::Metal, 0x26272B, .5), Rubber = Made(Surface::Plain, 0x232122, .9), Chrome = Made(Surface::Metal, 0xDDE0E0, .16), Night = Made(Surface::Plain, 0x241E1A, .95), Red = Made(Surface::Lamp, 0xE8402E, .3), Amber = Made(Surface::Lamp, 0xF6A02C, .3), Seat = Made(Surface::Cloth, 0x9A5B3A, .85), Floor = Made(Surface::Wood, 0xA8784C, .8), Silver = Made(Surface::Metal, 0xB9BEC2, .35);
 }
 Frame AlongY(const Frame &g); ///< Axes for a round thing that lies along y.
 /** Dark opening behind a door, with a step. `k` as in Hull. */
