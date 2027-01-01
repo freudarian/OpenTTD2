@@ -349,6 +349,7 @@ Not built in Unreal. No change of saves or rules, no new sounds, 1726 pieces. **
 | Models of 18 road vehicles (28 to 45 of `Road`), wrapper `ArtRoadNew.cpp` | `riverfold-art/unreal-vehicles/new-road-vehicles.png`. Two bodies stay together in a bend (Silkworm, trucks with a trailer, trams); wheels turn |
 | Models of 11 ships (17 to 27 of `Boat`), wrapper `ArtShipNew.cpp` | `riverfold-art/unreal-vehicles/new-ships.png`. The Flying fish rises on its foils when it leaves and lies down in the harbour; cylinders of the Marlin and sails of the Bowhead turn at sea and stand still at a dock; gangways at the Petrel, Kittiwake and Flying fish |
 | Models of 13 trains and wagons (64 to 76 of `Car`), wrapper `ArtTrainNew.cpp`. Primrose and Clover are sold as two coaches, as Breeze | `riverfold-art/unreal-vehicles/new-trains.png`. Of two Primroses only the one behind reaches the wire; doors open at a platform; the Quick hopper fills, and the Quick flat carries containers, wood and steel |
+| The smallest dock is a quay along the ships, a pier 9 m wide and a yard on the shore, with water between them, instead of one deck of 60 x 40 m. Small boats float at narrow side bridges, and none lies on the planks. Same length, same place, same rules. Code only (`BuildDock` in `Art/src/harbour.cpp`). A landing closer than 32 m to deep water stays one deck | `riverfold-art/unreal-life/landing-with-piers.png`. A landing on a flat shore and one on a steep shore: nobody walks on the water, and no boat lies on dry land |
 
 ## Version 48, the animals of the pack before carts
 
