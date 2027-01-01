@@ -301,6 +301,14 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 ## Version 48, so far
 
+Open since 2027-01-01 on top of 47, not built in Unreal. Saves are version 18 (towns in groups); games of 47 still open.
+
+**First on the PC:**
+
+1. `Scripts/dev.sh animals`, which must now end with 47 of 47 files, or the package stops.
+2. When all assets were made for 47: `Scripts/dev.sh assets -RvOnly=SM_Hood_+SM_Harness+SM_Yoke`, which must end with "SAVED all 89 files" (calculated, never run). 3 new pieces, 1746 in all.
+3. `RvMakeAssets -RvSounds`, 125 sounds.
+
 **From the driver's place, second part** (branch 35n5rn, joined with 39bbd824c, not built in Unreal; all about it: [driver-view.md](driver-view.md)).
 
 No new pieces and no materials. The hoods (`DRIVER_HOOD` and the 85 behind it) have to be made again: their fixed wipers are gone. Without that, a wiper that stands still is seen beside one that moves, and nothing else is wrong.
@@ -321,6 +329,14 @@ Not built in Unreal. No change of saves or rules, no new pieces, materials or so
 | New | To look at |
 |---|---|
 | Wheels of add-on vehicles turn ([own-looks.md](own-looks.md)) | a game with `AddOns/toy-box`: the yellow crosses on the wheels of the Ladybird turn, forwards, and stand still at a stop. The log must not say that `models/bus.glb` is not used |
+
+## Version 48, the animals of the pack before carts
+
+Chosen by Joris. Not built in Unreal.
+
+| New | To look at |
+|---|---|
+| The pack's horses, donkeys and oxen go before carts up to 160 m from the camera ([near.md](near.md), "Horses, donkeys and oxen from the pack") | a town of 1930 from 15 m in the mild, desert and rainforest world: collar, straps and yoke lie on the animal, hooves stand still on the road, nobody is upside down or smeared. Off with -RvNoPackCarts. To measure: a full street with and without it |
 
 ## Version 48, the help window
 

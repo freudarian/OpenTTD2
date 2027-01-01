@@ -2823,8 +2823,21 @@ static void Carts()
 		most = std::max(most, triangles);
 		for (const Placement &p : alone) CHECK(p.piece < piece::HORSE || p.piece > piece::TOY_HORSE, "An animal after an accident");
 	}
-	for (int i = piece::HORSE; i <= piece::CART_TOY; i++) CHECK(used[i] > 0, "%s is never used", PieceAt(i).name.c_str());
 	std::printf("a cart has at most %zu triangles\n", most);
+	/* With the animals of a pack: one in front of each cart, which is the same, in a harness of its own. */
+	for (int world = 0; world < 5; world++) for (const double speed : {0.0, 1.3, 3.2}) {
+		const V3 holds[] = {{0, 0, 0}, {-CART_HOLDS[1], .1, 0}, {-CART_HOLDS[2], .3, 0}};
+		std::vector<Placement> ours, packs;
+		std::vector<Deer> pack;
+		PoseCart(11, holds, speed, 5, climes[world], world == 2, view, ours);
+		PoseCart(11, holds, speed, 5, climes[world], world == 2, view, packs, false, &pack);
+		CHECK(pack.size() == (world < 4), "%zu animals", pack.size());
+		if (pack.empty()) { CHECK(packs.size() == ours.size(), "The toy world has another horse"); continue; }
+		CHECK(pack[0].beast == (world < 2 ? Beast::Horse : world == 2 ? Beast::Donkey : Beast::Ox) && pack[0].walks + pack[0].runs < 1.001 && (speed > 0) == (pack[0].walks + pack[0].runs > .99), "Its legs do not fit its speed");
+		CHECK(packs.size() < ours.size() && packs[0].piece == ours[0].piece && packs.back().piece >= piece::HARNESS && packs.back().piece <= piece::YOKE, "The cart is another one");
+		used[packs.back().piece]++;
+	}
+	for (int i = piece::HORSE; i <= piece::CART_TOY; i++) CHECK(used[i] > 0, "%s is never used", PieceAt(i).name.c_str());
 	/* A hoof on the ground stands still, and never goes below it. */
 	for (const double speed : {1.3, 3.2}) for (int world = 1; world < 4; world++) {
 		std::vector<V3> before;
