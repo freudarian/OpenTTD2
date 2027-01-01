@@ -118,3 +118,6 @@ private:
 	std::vector<uint8_t> Picture;          ///< The last small picture of the screen.
 	std::map<uint64, std::vector<uint8_t>> SavePictures;
 };
+
+/** Epic's relay, for playing together where no router lets anybody in. Null: this game was built without the codes for it. RvEpic.cpp. */
+std::unique_ptr<rv::online::Bridge> RvRelay();

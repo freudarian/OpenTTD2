@@ -219,3 +219,70 @@ H('UObject/SavePackage.h','struct FSavePackageArgs { EObjectFlags TopLevelFlags;
 H('Factories/Factory.h','class FFeedbackContext; class UFactory : public UObject { public: void SuppressImportDialogs() {} virtual UObject* FactoryCreateBinary(UClass*, UObject*, FName, EObjectFlags, UObject*, const TCHAR*, const uint8*&, const uint8*, FFeedbackContext*) { return nullptr; } virtual UObject* FactoryCreateNew(UClass*, UObject*, FName, EObjectFlags, UObject*, FFeedbackContext*) { return nullptr; } };')
 H('Factories/SoundFactory.h','class USoundFactory : public UFactory {};','Factories/Factory.h')
 H('Factories/WorldFactory.h','class UWorldFactory : public UFactory { public: TEnumAsByte<EWorldType::Type> WorldType; };','Factories/Factory.h','Engine/EngineTypes.h')
+# Epic's library for playing over the internet, as https://dev.epicgames.com/docs/api-ref gives it: RvEpic.cpp. With codes of our own making, so that the part with the relay is read too.
+H('epic-relay.gen.h','\n'.join('#define RV_EPIC_%s "check"' % x for x in ('PRODUCT','SANDBOX','DEPLOYMENT','CLIENT','SECRET')))
+H('eos_common.h','''
+#define EOS_CALL
+#define EOS_TRUE 1
+#define EOS_FALSE 0
+#define EOS_INVALID_NOTIFICATIONID ((EOS_NotificationId)0)
+#define EOS_PRODUCTUSERID_MAX_LENGTH 32
+typedef int32_t EOS_Bool; typedef uint64_t EOS_NotificationId; typedef struct EOS_ProductUserIdDetails* EOS_ProductUserId; typedef struct EOS_ContinuanceTokenDetails* EOS_ContinuanceToken;
+enum class EOS_EResult : int32_t { EOS_Success, EOS_NoConnection, EOS_InvalidCredentials, EOS_InvalidUser, EOS_InvalidAuth, EOS_AccessDenied, EOS_InvalidParameters, EOS_NotFound, EOS_NotConfigured, EOS_TimedOut, EOS_LimitExceeded, EOS_DuplicateNotAllowed };
+enum class EOS_EExternalCredentialType : int32_t { EOS_ECT_DEVICEID_ACCESS_TOKEN = 10 };
+enum class EOS_ELoginStatus : int32_t { EOS_LS_NotLoggedIn, EOS_LS_UsingLocalProfile, EOS_LS_LoggedIn };
+const char* EOS_EResult_ToString(EOS_EResult); EOS_Bool EOS_EResult_IsOperationComplete(EOS_EResult);
+EOS_EResult EOS_ProductUserId_ToString(EOS_ProductUserId, char*, int32_t*); EOS_ProductUserId EOS_ProductUserId_FromString(const char*);
+''')
+def API(*names): return '\n'.join('#define %s_API_LATEST 1' % n for n in names) + '\n'
+H('eos_sdk.h',API('EOS_PLATFORM_OPTIONS')+'''
+#define EOS_PF_LOADING_IN_EDITOR 1
+#define EOS_PF_DISABLE_OVERLAY 2
+#define EOS_PF_DISABLE_SOCIAL_OVERLAY 4
+typedef struct EOS_PlatformHandle* EOS_HPlatform; typedef struct EOS_ConnectHandle* EOS_HConnect; typedef struct EOS_P2PHandle* EOS_HP2P;
+struct EOS_Platform_ClientCredentials { const char* ClientId; const char* ClientSecret; };
+struct EOS_Platform_Options { int32_t ApiVersion; void* Reserved; const char* ProductId; const char* SandboxId; EOS_Platform_ClientCredentials ClientCredentials; EOS_Bool bIsServer; const char* EncryptionKey; const char* DeploymentId; uint64_t Flags; const char* CacheDirectory; uint32_t TickBudgetInMilliseconds; };
+EOS_HConnect EOS_Platform_GetConnectInterface(EOS_HPlatform); EOS_HP2P EOS_Platform_GetP2PInterface(EOS_HPlatform);
+''','eos_common.h')
+H('IEOSSDKManager.h','''
+class IEOSPlatformHandle { public: virtual ~IEOSPlatformHandle() = default; operator EOS_HPlatform() const { return nullptr; } };
+using IEOSPlatformHandlePtr = TSharedPtr<IEOSPlatformHandle, ESPMode::ThreadSafe>;
+class IEOSSDKManager { public: static IEOSSDKManager* Get() { return nullptr; } virtual EOS_EResult Initialize() = 0; virtual IEOSPlatformHandlePtr CreatePlatform(EOS_Platform_Options&) = 0; };
+''','eos_sdk.h')
+H('eos_connect.h',API('EOS_CONNECT_CREATEDEVICEID','EOS_CONNECT_CREDENTIALS','EOS_CONNECT_USERLOGININFO','EOS_CONNECT_LOGIN','EOS_CONNECT_CREATEUSER','EOS_CONNECT_ADDNOTIFYAUTHEXPIRATION')+'''
+struct EOS_Connect_CreateDeviceIdOptions { int32_t ApiVersion; const char* DeviceModel; };
+struct EOS_Connect_Credentials { int32_t ApiVersion; const char* Token; EOS_EExternalCredentialType Type; };
+struct EOS_Connect_UserLoginInfo { int32_t ApiVersion; const char* DisplayName; const char* NsaIdToken; };
+struct EOS_Connect_LoginOptions { int32_t ApiVersion; const EOS_Connect_Credentials* Credentials; const EOS_Connect_UserLoginInfo* UserLoginInfo; };
+struct EOS_Connect_CreateUserOptions { int32_t ApiVersion; EOS_ContinuanceToken ContinuanceToken; };
+struct EOS_Connect_AddNotifyAuthExpirationOptions { int32_t ApiVersion; };
+struct EOS_Connect_CreateDeviceIdCallbackInfo { EOS_EResult ResultCode; void* ClientData; };
+struct EOS_Connect_LoginCallbackInfo { EOS_EResult ResultCode; void* ClientData; EOS_ProductUserId LocalUserId; EOS_ContinuanceToken ContinuanceToken; };
+struct EOS_Connect_CreateUserCallbackInfo { EOS_EResult ResultCode; void* ClientData; EOS_ProductUserId LocalUserId; };
+struct EOS_Connect_AuthExpirationCallbackInfo { void* ClientData; EOS_ProductUserId LocalUserId; };
+void EOS_Connect_CreateDeviceId(EOS_HConnect, const EOS_Connect_CreateDeviceIdOptions*, void*, void (*)(const EOS_Connect_CreateDeviceIdCallbackInfo*));
+void EOS_Connect_Login(EOS_HConnect, const EOS_Connect_LoginOptions*, void*, void (*)(const EOS_Connect_LoginCallbackInfo*));
+void EOS_Connect_CreateUser(EOS_HConnect, const EOS_Connect_CreateUserOptions*, void*, void (*)(const EOS_Connect_CreateUserCallbackInfo*));
+EOS_NotificationId EOS_Connect_AddNotifyAuthExpiration(EOS_HConnect, const EOS_Connect_AddNotifyAuthExpirationOptions*, void*, void (*)(const EOS_Connect_AuthExpirationCallbackInfo*));
+void EOS_Connect_RemoveNotifyAuthExpiration(EOS_HConnect, EOS_NotificationId); EOS_ELoginStatus EOS_Connect_GetLoginStatus(EOS_HConnect, EOS_ProductUserId);
+''','eos_sdk.h')
+H('eos_p2p.h',API('EOS_P2P_SOCKETID','EOS_P2P_SENDPACKET','EOS_P2P_RECEIVEPACKET','EOS_P2P_CLOSECONNECTION','EOS_P2P_CLOSECONNECTIONS','EOS_P2P_ACCEPTCONNECTION','EOS_P2P_SETPACKETQUEUESIZE','EOS_P2P_ADDNOTIFYPEERCONNECTIONREQUEST','EOS_P2P_ADDNOTIFYPEERCONNECTIONCLOSED')+'''
+#define EOS_P2P_MAX_PACKET_SIZE 1170
+enum class EOS_EPacketReliability : int32_t { EOS_PR_UnreliableUnordered, EOS_PR_ReliableUnordered, EOS_PR_ReliableOrdered };
+enum class EOS_EConnectionClosedReason : int32_t { EOS_CCR_Unknown, EOS_CCR_ClosedByLocalUser };
+struct EOS_P2P_SocketId { int32_t ApiVersion; char SocketName[33]; };
+struct EOS_P2P_SendPacketOptions { int32_t ApiVersion; EOS_ProductUserId LocalUserId; EOS_ProductUserId RemoteUserId; const EOS_P2P_SocketId* SocketId; uint8_t Channel; uint32_t DataLengthBytes; const void* Data; EOS_Bool bAllowDelayedDelivery; EOS_EPacketReliability Reliability; EOS_Bool bDisableAutoAcceptConnection; };
+struct EOS_P2P_ReceivePacketOptions { int32_t ApiVersion; EOS_ProductUserId LocalUserId; uint32_t MaxDataSizeBytes; const uint8_t* RequestedChannel; };
+struct EOS_P2P_AcceptConnectionOptions { int32_t ApiVersion; EOS_ProductUserId LocalUserId; EOS_ProductUserId RemoteUserId; const EOS_P2P_SocketId* SocketId; };
+typedef EOS_P2P_AcceptConnectionOptions EOS_P2P_CloseConnectionOptions;
+struct EOS_P2P_CloseConnectionsOptions { int32_t ApiVersion; EOS_ProductUserId LocalUserId; const EOS_P2P_SocketId* SocketId; };
+typedef EOS_P2P_CloseConnectionsOptions EOS_P2P_AddNotifyPeerConnectionRequestOptions; typedef EOS_P2P_CloseConnectionsOptions EOS_P2P_AddNotifyPeerConnectionClosedOptions;
+struct EOS_P2P_SetPacketQueueSizeOptions { int32_t ApiVersion; uint64_t IncomingPacketQueueMaxSizeBytes; uint64_t OutgoingPacketQueueMaxSizeBytes; };
+struct EOS_P2P_OnIncomingConnectionRequestInfo { void* ClientData; EOS_ProductUserId LocalUserId; EOS_ProductUserId RemoteUserId; const EOS_P2P_SocketId* SocketId; };
+struct EOS_P2P_OnRemoteConnectionClosedInfo { void* ClientData; EOS_ProductUserId LocalUserId; EOS_ProductUserId RemoteUserId; const EOS_P2P_SocketId* SocketId; EOS_EConnectionClosedReason Reason; };
+EOS_EResult EOS_P2P_SendPacket(EOS_HP2P, const EOS_P2P_SendPacketOptions*); EOS_EResult EOS_P2P_ReceivePacket(EOS_HP2P, const EOS_P2P_ReceivePacketOptions*, EOS_ProductUserId*, EOS_P2P_SocketId*, uint8_t*, void*, uint32_t*);
+EOS_EResult EOS_P2P_AcceptConnection(EOS_HP2P, const EOS_P2P_AcceptConnectionOptions*); EOS_EResult EOS_P2P_CloseConnection(EOS_HP2P, const EOS_P2P_CloseConnectionOptions*); EOS_EResult EOS_P2P_CloseConnections(EOS_HP2P, const EOS_P2P_CloseConnectionsOptions*);
+EOS_EResult EOS_P2P_SetPacketQueueSize(EOS_HP2P, const EOS_P2P_SetPacketQueueSizeOptions*);
+EOS_NotificationId EOS_P2P_AddNotifyPeerConnectionRequest(EOS_HP2P, const EOS_P2P_AddNotifyPeerConnectionRequestOptions*, void*, void (*)(const EOS_P2P_OnIncomingConnectionRequestInfo*)); void EOS_P2P_RemoveNotifyPeerConnectionRequest(EOS_HP2P, EOS_NotificationId);
+EOS_NotificationId EOS_P2P_AddNotifyPeerConnectionClosed(EOS_HP2P, const EOS_P2P_AddNotifyPeerConnectionClosedOptions*, void*, void (*)(const EOS_P2P_OnRemoteConnectionClosedInfo*)); void EOS_P2P_RemoveNotifyPeerConnectionClosed(EOS_HP2P, EOS_NotificationId);
+''','eos_sdk.h')

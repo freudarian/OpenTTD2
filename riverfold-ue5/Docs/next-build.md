@@ -315,6 +315,8 @@ Open since 2027-01-01 on top of 47, not built in Unreal. Saves are version 18 (t
 
 **Playing over the internet**: [two-homes.md](two-homes.md) is the plan for the first try. Riverfold.Build.cs names a new library of Windows, iphlpapi.lib.
 
+**Epic's relay** (`RvEpic.cpp`, never built; [connection.md](connection.md), "The codes for Epic"). The codes are in `Secrets/epic-relay.txt` on the PC. New: the plugin EOSShared, so the project files have to be made again. Two names are from memory, because Epic's pages don't show them: `IEOSSDKManager::Initialize` and `CreatePlatform(EOS_Platform_Options&)`, in `Engine/Plugins/Online/EOSShared`. Then start once with `-RvTryRelay` and look for codes in the logs, as that page says.
+
 **Carts, and depots and airports of a region**: `look 48-cart` shows a cart from close by and fails when none is drawn. In 1925 there is one cart for about two hundred people, so a picture of any street seldom has one. `look 48-depot`, `look 48-airport`: a rail depot, a road depot and an international airport, each in the cold, the desert and the rainforest.
 
 **The colours of a company** (asked for after the pictures of 47): `look 48-colours`. Three pictures of the same place, with a bus, a mail van and the window: another first colour for all, another one for buses alone, another second colour for all.

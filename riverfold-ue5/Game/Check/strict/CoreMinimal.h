@@ -340,4 +340,4 @@ struct FSoftObjectPath;
 template <class T> T* LoadObject(UObject*, const TCHAR*, const TCHAR* = nullptr, uint32 = 0) { static_assert(std::is_base_of_v<UObject, T>); return nullptr; }
 template <class T> struct TSubclassOf { TSubclassOf() = default; TSubclassOf(UClass*) {} TSubclassOf& operator=(UClass*) { return *this; } };
 template <class T> const T* GetDefault() { return nullptr; } template <class T> T* GetMutableDefault() { return nullptr; }
-inline uint64 GFrameCounter = 0; inline double GStartTime = 0;
+inline uint64 GFrameCounter = 0; inline double GStartTime = 0; inline bool GIsEditor = false;
