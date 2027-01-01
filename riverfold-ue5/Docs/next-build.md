@@ -336,7 +336,7 @@ Off: `-RvNoHush` (all sounds as before), `-RvNoCabs` (no cab, no wipers).
 
 **From the driver's place, third part** (after the first pictures of 47 from the game; not built in Unreal).
 
-53 new hoods, 1888 pieces in all: **all assets again**, because the numbers behind them move. `far_data.cpp` needed only its first number, since nothing that has a shape for far away stands behind the hoods.
+53 new hoods, 1994 pieces in all with the great works: **all assets again**, because the numbers behind them move. `far_data.cpp` needed only its first number, since nothing that has a shape for far away stands behind the hoods.
 
 | What | How to see it |
 | --- | --- |
