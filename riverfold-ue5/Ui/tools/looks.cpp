@@ -746,6 +746,43 @@ static void Drivers()
 	Keep("look-drivers", w);
 }
 
+/** The window with the colours of the company, and a bus and a mail van near each other that wear them. */
+static void Paints()
+{
+	World w = Begin(6, Climate::Mild, 1960);
+	std::vector<uint32_t> stops;
+	std::vector<Vec2> at;
+	const uint32_t yard = Stops(w, Largest(w), 2, 300, stops, at);
+	uint16_t truck = 0;
+	while (truck < RoadModels().size() && (RoadModels()[truck].load != Cargo::Mail || RoadModels()[truck].tram || !OnSale(RoadModels()[truck], 1960, 0))) truck++;
+	uint32_t one = 0, other = 0;
+	const bool runs = yard && stops.size() == 2 && truck < RoadModels().size() && Drive(w, yard, Bus(1960), stops, &one) && Drive(w, yard, truck, stops, &other);
+	Check(runs, "colours: a bus and a mail van");
+	if (!runs) return;
+	const Parallel threads = Threads;
+	const auto place = [&](uint32_t id) { return w.Roads()->HeadOf(w.Roads()->vehicles.at(id)).XY(); };
+	const auto moves = [&](uint32_t id) { return w.Roads()->vehicles.at(id).speed > 1; };
+	int tick = 0;
+	for (; tick < 20 * 900 && !(moves(one) && moves(other) && (place(one) - place(other)).Length() < 40); tick++) { w.Step(&threads); w.changed.clear(); }
+	Check(tick < 20 * 900, "colours: they are near each other", tick * World::STEP);
+	const Vec2 p = (place(one) + place(other)) * .5;
+	const auto shot = [&](const char *name, Paint paint, const char *shows) {
+		Check(w.Do({1, EconomyCommand{paint}}, Threads).ok, std::string(name) + ": painted");
+		const std::string save = std::string("look-") + name;
+		Shot(save, name, p, 40, 45, -45, Open(Window::Company, 1, 0, int(rvui::CompanyTab::Colours)), shows);
+		Keep(save, w);
+	};
+	const std::array<uint8_t, 2> was = w.Money()->companies.at(1).colours;
+	const uint8_t first = uint8_t((was[0] + 5) % COLOURS), second = uint8_t((was[1] + 7) % COLOURS);
+	Paint all, buses;
+	all.first = first; all.second = was[1]; all.kind = Livery::COUNT;
+	shot("48-colours-all", all, "another first colour for the whole company: the bus and the mail van wear it, and the first row of the window shows it");
+	buses.first = uint8_t((first + 4) % COLOURS); buses.second = was[1]; buses.kind = Livery::Bus;
+	shot("48-colours-bus", buses, "another colour for buses alone: only the bus has changed, and the mail van has the colour of the company");
+	all.second = second;
+	shot("48-colours-second", all, "another second colour for the company: the mail van shows it in its stripes or details, and the bus keeps both of its own");
+}
+
 /** What the add-on Toy box brings: a station, a track, a bridge and a tower. It must be the last one, because the add-on stays for the whole program. */
 static void ToyBox()
 {
@@ -982,7 +1019,7 @@ int main(int count, char **args)
 		{{"44-street-north"}, [] { Regions(Climate::North); }}, {{"44-street-desert", "44-street-rainforest", "45-lane"}, [] { Regions(Climate::South); }},
 		{{"46-deck-street", "46-deck-switch", "46-deck-cross"}, OnDecks},
 		{{"46-try-lane", "46-try-beside", "46-try-over", "46-try-airport", "46-try-dock", "46-try-refused"}, Tools}, {{"46-mail-van"}, Mail},
-		{{"47-driver-", "48-driver-"}, Drivers},
+		{{"47-driver-", "48-driver-"}, Drivers}, {{"48-colours-"}, Paints},
 		{{"39-edge-small"}, [] { Coast(8); }}, {{"39-edge-large"}, [] { Coast(32); }},
 		{{"39-beach-low", "39-airport", "40-sea-low", "40-mist"}, Free}, {{"37-box", "48-box"}, ToyBox}};
 	for (const auto &s : all) if (std::any_of(s.names.begin(), s.names.end(), [](const std::string &n) { return n.find(wanted) != std::string::npos || wanted.find(n) != std::string::npos; })) { const double began = Now(); s.make(); std::printf("  %s: %.1f s\n", s.names[0], (Now() - began) / 1000); }

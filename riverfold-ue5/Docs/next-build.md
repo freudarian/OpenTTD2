@@ -309,6 +309,8 @@ Open since 2027-01-01 on top of 47, not built in Unreal. Saves are version 18 (t
 2. When all assets were made for 47: `Scripts/dev.sh assets -RvOnly=SM_Hood_+SM_Harness+SM_Yoke`, which must end with "SAVED all 89 files" (calculated, never run). 3 new pieces, 1746 in all.
 3. `RvMakeAssets -RvSounds`, 125 sounds.
 
+**The colours of a company** (asked for after the pictures of 47): `look 48-colours`. Three pictures of the same place, with a bus, a mail van and the window: another first colour for all, another one for buses alone, another second colour for all.
+
 **From the driver's place, second part** (branch 35n5rn, joined with 39bbd824c, not built in Unreal; all about it: [driver-view.md](driver-view.md)).
 
 No new pieces and no materials. The hoods (`DRIVER_HOOD` and the 85 behind it) have to be made again: their fixed wipers are gone. Without that, a wiper that stands still is seen beside one that moves, and nothing else is wrong.
