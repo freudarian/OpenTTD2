@@ -106,7 +106,7 @@ struct Display {
 	static constexpr int32_t MOST[] = {0, 30, 60, 90, 120, 144};
 	bool wait = false;                     ///< Each picture waits for the screen, so that none is torn.
 	bool light = true;                     ///< Light that is thrown back by land and houses, as fine as `glow` says.
-	bool meter = true;                     ///< Pictures per second in the corner.
+	bool meter = false;                    ///< Pictures per second in the corner.
 	bool operator==(const Display &) const = default;
 };
 /** How texts are written: see style.h. */

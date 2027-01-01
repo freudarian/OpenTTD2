@@ -419,6 +419,7 @@ Not built in Unreal. No new files of the game, no assets. Another font inside th
 | "Before you play", once | the first start of a player: the sheet stands below the logo, and no key, no click elsewhere and no window works before "I agree". "Quit" closes the program, and the next start asks again. After "I agree" the signs come, and the next start goes straight to them. In the credits the button "Before you play" shows it again. To see it once more: take the line `Agreed` out of `GameUserSettings.ini` |
 | The strip with seven pictures | the words appear above a picture at the mouse; each window takes the place of the whole menu, and closing it brings the menu back |
 | No bars, names or money behind the menu, also with "Saved games" open | a click on the land behind it does nothing. Closing the window brings the signs back |
+| The speed in the corner is off for a new player | delete `GameUserSettings.ini`, start and begin a game: no speed in the corner; "Show the speed" in Settings brings it back. With settings of 47 or older, and never switched off: it stays |
 | Sizes | 3440 x 1440, 1920 x 1080 and 1280 x 720, with 100, 150 and 200 per cent: nothing is cut off, the logo gets smaller and then goes |
 
 ## Version 48, lessons and scenarios
