@@ -110,8 +110,50 @@ constexpr Named COMPANY[16] = {
 V3 PaintOf(int number) { return Rgb(COMPANY[(number % 16 + 16) % 16].rgb); }
 const char *NameOfPaint(int number) { return COMPANY[(number % 16 + 16) % 16].name; }
 
+namespace {
+/** A plate with a round bite out of each corner, a gold rim and a thin gold line, as the sign of the logo. Its thickness and its shadow lie outside. */
+SkinPicture DrawSign(const SkinArt &s)
+{
+	constexpr double RIM = 4, BITE = 11, INNER = 5, LIP = 4, BLUR = 7, DROP = 6, CORNER = 26;
+	const double k = s.scale;
+	SkinPicture out;
+	out.out = static_cast<int>(std::ceil((BLUR + DROP) * k)) + 1;
+	out.corner = out.out + static_cast<int>(std::ceil(CORNER * k));
+	out.side = 2 * out.corner + 2;
+	const double half = out.side / 2.0 - out.out;
+	std::vector<Pix> px(static_cast<size_t>(out.side) * out.side);
+	const bool lit = s.skin == Skin::SignMain || s.skin == Skin::SignMainOver, over = s.skin == Skin::SignOver || s.skin == Skin::SignMainOver, down = s.skin == Skin::SignDown;
+	auto cover = [](double d) { return std::clamp(.5 - d, 0.0, 1.0); };
+	/* Colours from the top to the bottom. */
+	auto blend = [](const auto &c, double t) { return t < .5 ? Mix(c[0], c[1], t * 2) : Mix(c[1], c[2], t * 2 - 1); };
+	using Three = std::array<V3, 3>;
+	const Three plate = lit && over ? Three{Rgb(0x43A088), Rgb(0x2E7D67), Rgb(0x205D4E)} : lit || over ? Three{Rgb(0x3A9079), Rgb(0x2A7360), Rgb(0x1D5547)} : Three{Rgb(0x2F7F69), Rgb(0x1F5A4C), Rgb(0x143F35)}, gold = {Rgb(0xFFEBA4), Rgb(0xE8AE44), Rgb(0xB0711F)};
+	/* To the edge of the rim. The plate itself begins RIM further in, and there its bites are larger. */
+	auto edge = [&](double x, double y) {
+		const double a = std::abs(x) - (half - RIM * k), b = std::abs(y) - (half - RIM * k);
+		return std::max(std::max(a, b), BITE * k - std::hypot(a, b)) - RIM * k;
+	};
+	for (int j = 0; j < out.side; j++) for (int i = 0; i < out.side; i++) {
+		const double x = i + .5 - out.side / 2.0, y = j + .5 - out.side / 2.0, t = std::clamp(.5 + std::copysign(std::max(0.0, std::abs(y) - 2) / (half - 2) / 2, y), 0.0, 1.0); // The middle is stretched, so there it stays the same.
+		Pix &d = px[static_cast<size_t>(j) * out.side + i];
+		const double shade = Box(x, y - DROP * k, half, half, 6 * k, 6 * k);
+		d.Over(Rgb(0x04120F), .42 * std::pow(1 - Smooth(-BLUR * k * .6, BLUR * k, shade), 1.4));
+		if (!down) for (double low = LIP * k; low > 0; low -= .5) d.Over(Rgb(0x0E2A26), cover(edge(x, y - low)));
+		const double far = edge(x, y);
+		d.Over(blend(gold, t), cover(far));
+		V3 c = blend(plate, down ? 1 - t * .6 : t);
+		const double line = std::abs(far + (RIM + INNER) * k) - .7 * k;
+		c = Mix(c, blend(gold, t), cover(line) * .9);
+		d.Over(c, cover(far + RIM * k));
+	}
+	Write(out.pixels, px);
+	return out;
+}
+} // namespace
+
 SkinPicture DrawSkin(const SkinArt &s)
 {
+	if (s.skin >= Skin::Sign && s.skin <= Skin::SignMainOver) return DrawSign(s);
 	const Make m = MakeOf(s);
 	const double k = s.scale;
 	SkinPicture out;
@@ -223,6 +265,7 @@ std::vector<uint8_t> DrawGlyph(Glyph glyph, V3 colour, int size)
 	auto far = [&](double x, double y) {
 		if (glyph == Glyph::Pause) return Box(std::abs(x) - .34, y, .17, .58, .08, .08);
 		if (glyph == Glyph::Dots) return std::hypot(std::abs(x) < .28 ? x : std::abs(x) - .56, y) - .17;
+		if (glyph == Glyph::Play) return std::max(-x - .42, std::abs(y) * .88 + x * .47 - .36) - .06;
 		/* All arrows are the one to the right, turned. */
 		double u = x, v = y;
 		if (glyph == Glyph::Left) u = -x;

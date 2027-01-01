@@ -3020,6 +3020,7 @@ static void FarTowns()
 /** The great works of towns: every kind, world, step and size, on level land and on a slope. */
 static void GreatWorks()
 {
+	auto large = [](int i) { return i >= piece::GLASS_MAIN && i < piece::GARDEN_LAWN; };
 	size_t most = 0;
 	for (int kind = 0; kind < static_cast<int>(Great::End); kind++) for (int world = 0; world < GREAT_WORLDS; world++) for (int size = 0; size < 3; size++) {
 		GreatArt a; a.kind = static_cast<Great>(kind); a.clime = world == 1 ? Clime::Cold : world == 2 || world == 3 ? Clime::Hot : world == 4 ? Clime::Toy : Clime::Mild; a.dry = world == 2; a.seed = kind * 5 + world; a.year = 1880 + 45 * size;
@@ -3037,7 +3038,7 @@ static void GreatWorks()
 			CHECK(last > 40 && l.crew.size() <= 60 && (a.step < GREAT_STEPS - 1 || l.crew.empty()), "great work %d in world %d, stage %d: %zu pieces, %zu people", kind, world, stage, last, l.crew.size());
 			/* What stands keeps its colour and its place until the end. */
 			if (stage % 5 == 4) for (const Placement &p : l.still) {
-				const bool part = p.piece >= piece::GREAT_BAY && p.piece < piece::GREAT_GROUND, tree = kind == 0 && (p.piece == piece::OAK || p.piece == piece::BIRCH || p.piece == piece::SPRUCE || p.piece == piece::PINE || p.piece == piece::PALM || p.piece == piece::LOLLY || p.piece == piece::CONE);
+				const bool part = (p.piece >= piece::GREAT_BAY && p.piece < piece::GREAT_GROUND) || large(p.piece), tree = kind == 0 && (p.piece == piece::OAK || p.piece == piece::BIRCH || p.piece == piece::SPRUCE || p.piece == piece::PINE || p.piece == piece::PALM || p.piece == piece::LOLLY || p.piece == piece::CONE);
 				if (!part && !tree) continue;
 				const auto q = std::find_if(ready.still.begin(), ready.still.end(), [&](const Placement &o) { return o.piece == p.piece && Len(V3{o.frame.o.x - p.frame.o.x, o.frame.o.y - p.frame.o.y, 0}) < .01 && std::abs(o.frame.o.z - p.frame.o.z) < 1; });
 				CHECK(q != ready.still.end() || !tree, "a tree of the park moves");
@@ -3049,7 +3050,7 @@ static void GreatWorks()
 				const bool sound = p.piece >= 0 && p.piece < piece::COUNT && Finite(p.frame.o) && std::abs(Dot(p.frame.x, p.frame.y)) < 1e-6 && std::abs(Len(p.frame.z) - 1) < 1e-6 && p.scale > 0 && p.stretch.x > 0 && p.stretch.y > 0 && p.stretch.z > 0;
 				CHECK(sound, "a part of great work %d is wrong: %d", kind, p.piece); if (!sound) continue;
 				const V3 d = p.frame.o - a.frame.o; const double x = Dot(d, a.frame.x), y = Dot(d, a.frame.y), z = Dot(d, a.frame.z);
-				CHECK(std::abs(x) < a.depth / 2 + .3 && std::abs(y) < a.width / 2 + .3 && z > -6 && z < 40, "great work %d in world %d, stage %d: %s stands at %.1f %.1f %.1f, outside the plot", kind, world, stage, PieceAt(p.piece).name.c_str(), x, y, z);
+				CHECK(std::abs(x) < a.depth / 2 + .3 && std::abs(y) < a.width / 2 + .3 && z > -6 && z < (a.kind == Great::Tower ? 115 : 40), "great work %d in world %d, stage %d: %s stands at %.1f %.1f %.1f, outside the plot", kind, world, stage, PieceAt(p.piece).name.c_str(), x, y, z);
 			}
 		}
 		CHECK(same < 9, "great work %d in world %d grows in every stage: %d did not change it", kind, world, same);
@@ -3067,10 +3068,18 @@ static void GreatWorks()
 			w.goods[1].share = 7; for (const Placement &p : BuildGreat(w).still) { const V3 d = p.frame.o - w.frame.o; CHECK(std::abs(Dot(d, w.frame.x)) < w.depth / 2 && std::abs(Dot(d, w.frame.y)) < w.width / 2, "goods %d lie outside the plot", look); }
 		}
 		/* Its walls stay on the plot as well, not only their middles. */
-		for (const Placement &p : BuildGreat(a).still) if ((p.piece >= piece::GREAT_BAY && p.piece < piece::GREAT_GROUND) || p.piece == piece::GREAT_LAKE) {
+		for (const Placement &p : BuildGreat(a).still) if ((p.piece >= piece::GREAT_BAY && p.piece < piece::GREAT_GROUND) || p.piece == piece::GREAT_LAKE || large(p.piece)) {
 			double far = 0; Corners(p, [&](V3 v) { const V3 d = v - a.frame.o; far = std::max({far, std::abs(Dot(d, a.frame.x)) - a.depth / 2, std::abs(Dot(d, a.frame.y)) - a.width / 2}); });
 			CHECK(far < 1.0, "great work %d in world %d, size %d: %s goes %.1f m over the edge of the plot", kind, world, size, PieceAt(p.piece).name.c_str(), far);
 		}
+	}
+	/* Walls and roof of the large ones meet without a gap: what the cut leaves open in one is open in the other. */
+	for (int i = piece::GLASS_MAIN; i < piece::GARDEN_LAWN; i++) {
+		const int kind = (i - piece::GLASS_MAIN) / GREAT_WORLDS, world = (i - piece::GLASS_MAIN) % GREAT_WORLDS; const bool house = kind < 6 || (kind >= 10 && kind < 16); if (!house || kind % 2) continue;
+		const double cut = LARGE_CUTS[kind < 6 ? kind / 2 : 3 + (kind - 10) / 2][world]; double low = -1e9, high = 1e9;
+		for (const Triangle &t : MakePiece(i).triangles) for (V3 p : t.p) low = std::max(low, p.z);
+		for (const Triangle &t : MakePiece(i + GREAT_WORLDS).triangles) for (V3 p : t.p) high = std::min(high, p.z);
+		CHECK(std::abs(low - cut) < .01 && std::abs(high - cut) < .01, "%s ends at %.2f and its roof begins at %.2f, not at %.2f", PieceAt(i).name.c_str(), low, high, cut);
 	}
 	std::printf("Great works: at most %zu pieces\n", most);
 }
@@ -3285,7 +3294,7 @@ static void Seats()
 		std::vector<Placement> cab; PoseCab(seat, {}, at, cab);
 		CHECK(parts.size() == own + cab.size() && parts.size() > own, "%s: no piece more or less", name.c_str());
 		int hood = 0; double close = 1e9;
-		for (size_t i = 0; i < own; i++) { if (parts[i].piece >= piece::DRIVER_HOOD && parts[i].piece < piece::BODY_CHEST) { hood++; hoods.insert(parts[i].piece); CHECK(HoodOf(before[i].piece) == parts[i].piece && BodyOfHood(parts[i].piece) == before[i].piece, "%s: its own hood", name.c_str()); } }
+		for (size_t i = 0; i < own; i++) { if (parts[i].piece >= piece::DRIVER_HOOD && parts[i].piece < piece::GLASS_MAIN) { hood++; hoods.insert(parts[i].piece); CHECK(HoodOf(before[i].piece) == parts[i].piece && BodyOfHood(parts[i].piece) == before[i].piece, "%s: its own hood", name.c_str()); } }
 		CHECK(hood >= 1, "%s has a hood", name.c_str());
 		/* Rays to the horizon and a little above it, 11 degrees to each side: below lies the hood. */
 		const V3 eye = at.At(seat.eye); constexpr int N = 5; V3 ray[N * 3]; bool shut[N * 3] = {};

@@ -4,6 +4,7 @@
  *     Scripts/dev.sh look 39           pictures of what is new, with a list of what each should show: scenes with the saved games of Ui/tools/looks.cpp
  *     Scripts/dev.sh together          two programs beside each other: "host" and "guest" play together
  *     Scripts/dev.sh server            the game joins the server without a picture: "server"
+ *     Scripts/dev.sh screens           the loading picture, the main menu and its windows in English and Dutch, the step into a saved game, and a lesson
  *     Scripts/dev.sh newcomer          a bus line, only with what the line of help says: RvLineTest.cpp with -RvByHelp
  * That is -RvKeys -RvChecks or -RvChecks=shore. The report and the pictures are in Saved/Tests, and the log has the same lines behind "Riverfold check:". See "The checks by themselves" in Docs/next-build.md. */
 #include "RvPlayer.h"
@@ -25,6 +26,7 @@
 #include "rvui/quality.h"
 #include "rvui/select.h"
 #include "rvui/game.h"
+#include "rvui/lessons.h"
 #include "rvui/together.h"
 #include "rvui/vehicles.h"
 #include "rvui/wash.h"
@@ -152,6 +154,14 @@ void ARvPlayer::PressChecks(float Delta)
 		Wait(1);
 	};
 	auto Look = [LookAt](double X, double Y, double Far, double InYaw, double InPitch) { LookAt([X, Y, InYaw] { return FVector(X, Y, InYaw); }, Far, InPitch); };
+	/* Its page is made, says something, and was drawn. */
+	auto Stands = [this](rvui::Window Which) {
+		const int32 i = Panes.IndexOfByPredicate([Which](const FPane& P) { return P.Ask.window == Which; });
+		if (i < 0 || !Panes[i].Box.bIsValid) return false;
+		bool bFresh = false;
+		const auto Page = World->UiSheet(bFresh, Panes[i].Slot);
+		return Page && !Page->gone && !Page->parts.empty();
+	};
 	/** Finds something to click on, waits for it, goes there with the mouse and clicks. */
 	using FFind = std::function<bool(FVector2D&)>;
 	auto Click = [Do, Wait, Until, Tap, Place, Check](FFind Find, const FString& Name) {
@@ -901,14 +911,6 @@ void ARvPlayer::PressChecks(float Delta)
 					if (Which == rvui::Window::Building) Next.filter = {int32(Focus.X * 1000), int32(Focus.Y * 1000)}; // It is looked for near this place.
 					OpenUi(Next, -2);
 				};
-				/* Its page is made, says something, and was drawn. */
-				auto Stands = [this](rvui::Window Which) {
-					const int32 i = Panes.IndexOfByPredicate([Which](const FPane& P) { return P.Ask.window == Which; });
-					if (i < 0 || !Panes[i].Box.bIsValid) return false;
-					bool bFresh = false;
-					const auto Page = World->UiSheet(bFresh, Panes[i].Slot);
-					return Page && !Page->gone && !Page->parts.empty();
-				};
 				if (Act == TEXT("window"))
 				{
 					const rvui::Window Which = rvui::Window(int32(Number(10)));
@@ -1131,6 +1133,85 @@ void ARvPlayer::PressChecks(float Delta)
 				Do([Check, Game = Games[Here + 1]] { Run().bLoads = false; Check(false, Game + TEXT(": it opens")); });
 			}
 		}
+		else if (Part == TEXT("screens"))
+		{
+			/* What a player sees before the game, in English and in Dutch: dev.sh starts it, with -RvMenu=NAME. Then into that game as Continue does, and a lesson. No mouse, no keys. */
+			static uint32 Usual = RvTongue();
+			static const TCHAR* const Of[] = {TEXT("-en"), TEXT("-nl")};
+			auto Says = [Do, Wait, Check](uint32 Which) {
+				Do([Which, Check] { RvSpeak(Which); Check(RvTongue() == Which && (RvSay(TEXT("Covered bridge")) != TEXT("Covered bridge")) == (Which > 0), FString(TEXT("the language is there: ")) + Of[Which]); });
+				Wait(0.5);
+			};
+			if (!R.bLoads)
+			{
+				Until(60, [this] { return World->Evening->Now.bMenu; });
+				Do([this, Check] { Check(World->Evening->Now.bMenu, TEXT("the game begins in the menu")); });
+				for (uint32 k = 0; k < 2; k++)
+				{
+					Says(k);
+					Do([this] { CloseUi(); OpenSheet(RvNoSheet); OpeningInTest = 0.6; });
+					Wait(4); // The train has to come so far.
+					Snap(*(FString(TEXT("loading")) + Of[k]));
+					Do([this] { OpeningInTest = -1; });
+					Wait(1);
+					Do([this, Check] { Check(bMenu, TEXT("the menu lies open")); });
+					Snap(*(FString(TEXT("menu")) + Of[k]));
+					struct FScreen { const TCHAR* Name; int32 Menu; rvui::Window Which; };
+					for (const FScreen& Each : {FScreen{TEXT("new-game"), 1, rvui::Window::NewGame}, {TEXT("scenarios"), 18, rvui::Window::Tales}, {TEXT("lessons"), 19, rvui::Window::Lessons}, {TEXT("help"), 17, rvui::Window::Help},
+						{TEXT("languages"), 10, rvui::Window::Languages}, {TEXT("saves"), 6, rvui::Window::Saves}, {TEXT("play-together"), 7, rvui::Window::Play}, {TEXT("scores"), 16, rvui::Window::Scores}, {TEXT("settings"), 12, rvui::Window::Settings}})
+					{
+						const FString Name = FString(Each.Name) + Of[k];
+						Do([this, Menu = Each.Menu] { PressSheet({FBox2D(), ERvAct::Menu, Menu}); });
+						Until(20, [Stands, Which = Each.Which] { return Stands(Which); });
+						Wait(1.5); // Its pictures come a little later.
+						Do([Check, Stands, Name, Which = Each.Which] { Check(Stands(Which), Name + TEXT(": its window is there")); });
+						Snap(*Name);
+						Do([this] { CloseUi(); });
+						Wait(0.2);
+					}
+				}
+				/* From the show behind the menu back to the game of the player: everything that differs is made again. */
+				Until(60, [this] { return World->Loop().Shows(); });
+				Wait(20);
+				Do([this, Check] {
+					FString Name;
+					FParse::Value(FCommandLine::Get(), TEXT("RvMenu="), Name);
+					Check(World->Loop().Shows(), TEXT("the world goes on behind the menu"));
+					Check(World->Loop().From() == TCHAR_TO_UTF8(*Name), TEXT("the game behind the menu is ") + Name);
+					Run().High = Run().Solid = 0; LastCycles = FPlatformTime::Cycles64();
+					PressSheet({FBox2D(), ERvAct::Menu, 0});
+				});
+				Until(6, [this] {
+					FRun& Is = Run();
+					const uint64 Cycles = FPlatformTime::Cycles64();
+					if (const double Ms = FPlatformTime::ToMilliseconds64(Cycles - LastCycles); Ms > Is.High) { Is.High = Ms; Is.Solid = Is.Time; }
+					LastCycles = Cycles;
+					return false;
+				});
+				Do([this, Check, Note] {
+					Check(!World->Evening->Now.bMenu && !World->Loop().Shows(), TEXT("Continue goes into the game without loading"));
+					Note(FString::Printf(TEXT("from the menu into the game: the longest frame took %.0f ms, %.1f s after the click"), Run().High, Run().Solid));
+				});
+				Snap(TEXT("continued"));
+				Do([this] { Run().bLoads = true; World->Loop().New(rvui::WorldFor(rvui::Lesson::Bus)); });
+				Until(120, [] { return false; }); // The level goes, and with it these steps.
+				Do([Check] { Run().bLoads = false; RvSpeak(Usual); Check(false, TEXT("the first lesson begins")); });
+			}
+			else
+			{
+				R.bLoads = false;
+				Do([this] { bHelpInTest = true; });
+				Until(60, [this] { return World->IsComplete() && !Step.text.empty(); });
+				for (uint32 k = 0; k < 2; k++)
+				{
+					Says(k);
+					Wait(2);
+					Do([this, Check] { Check(World->Loop().Teaching() == rvui::Lesson::Bus && !Step.text.empty(), TEXT("the first lesson says what to do")); });
+					Snap(*(FString(TEXT("lesson")) + Of[k]));
+				}
+				Do([this] { bHelpInTest = false; RvSpeak(Usual); });
+			}
+		}
 		else if (Part == TEXT("restart"))
 		{
 			Do([Check] { Check(RvKeyText(rvui::Deed::Map) == TEXT("Ctrl + K"), TEXT("after a new start the map still has the key that was chosen")); });
@@ -1213,7 +1294,7 @@ void ARvPlayer::PressChecks(float Delta)
 				OpenPlay();
 				Click(InPane(rvui::Window::Play, 31), TEXT("the password of the game"));
 				Write(TEXT("sesame"));
-				Click(InPane(rvui::Window::Play, 35), TEXT("Open"));
+				Click(InPane(rvui::Window::Play, 35), TEXT("Open at home"));
 				Until(5, [Is] { return Is(ERole::Open); });
 				Do([Is, Need] { Need(Is(ERole::Open), TEXT("the button opens the game for others")); });
 				Snap(TEXT("play"));

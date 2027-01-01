@@ -170,7 +170,7 @@ void ARvHud::DrawPlain(const rvui::Page& Page, const FVector2D& At, const FLinea
 		else if (Item.kind == Kind::Icon) { if (const int32 Which = RvIconNumber(Item.name); Which >= 0 && End - Top > Item.h * 0.9) Icon(Which, X, Y, W, Item.alpha * Tint.A, true); }
 		else if (Item.kind == Kind::Glyph)
 		{
-			static const TCHAR* Signs[] = {TEXT("<"), TEXT(">"), TEXT("^"), TEXT("v"), TEXT("||"), TEXT("...")};
+			static const TCHAR* Signs[] = {TEXT("<"), TEXT(">"), TEXT("^"), TEXT("v"), TEXT("||"), TEXT("..."), TEXT(">")};
 			const int32 Which = int32(Item.glyph);
 			if (Which >= int32(UE_ARRAY_COUNT(Signs)) || End - Top < Item.h * 0.9) continue;
 			float Wide = 0, High = 0;

@@ -539,7 +539,11 @@ Piece PieceAt(int i)
 		"Cab_Brass", "Cab_Round", "Cab_Modern", "Cab_Tram", "Cab_Steam", "Cab_Desk", "Cab_Wheelhouse", "Cab_Bridge", "Cab_Cockpit", "Cab_Toy", "Cab_Needle", "Cab_Wheel_Brass", "Cab_Wheel_Round", "Cab_Wheel_Modern", "Cab_Wheel_Toy", "Cab_Helm", "Cab_Crank", "Cab_Regulator", "Cab_Lever", "Cab_Yoke",
 	};
 	static_assert(std::size(OTHER) == piece::DRIVER_HOOD - piece::WINDOW);
-	if (i >= piece::DRIVER_HOOD && i < piece::BODY_CHEST) return {"Hood_" + PieceAt(BodyOfHood(i)).name};
+	if (i >= piece::DRIVER_HOOD && i < piece::GLASS_MAIN) return {"Hood_" + PieceAt(BodyOfHood(i)).name};
+	static constexpr const char *LARGE[] = {"Glass_Main", "Glass_Main_Top", "Glass_Wing", "Glass_Wing_Top", "Glass_End", "Glass_End_Top", "Garden_Thing", "Garden_Basin", "Garden_Bed", "Garden_Rows", "Museum_Main", "Museum_Main_Top", "Museum_Right", "Museum_Right_Top", "Museum_Side", "Museum_Side_Top", "Museum_Thing", "View_Tower", "View_Tower_Low", "View_Tower_High", "View_Tower_Top"}, *WORLDS[] = {"Mild", "North", "Desert", "Jungle", "Toy"};
+	static_assert(std::size(LARGE) * std::size(WORLDS) == piece::GARDEN_LAWN - piece::GLASS_MAIN);
+	if (i == piece::GARDEN_LAWN) return {"Garden_Lawn"};
+	if (i >= piece::GLASS_MAIN && i < piece::GARDEN_LAWN) { const int k = i - piece::GLASS_MAIN; return {std::string(LARGE[k / 5]) + "_" + WORLDS[k % 5] + (k / 5 == 14 || k / 5 == 15 ? "_Left" : "")}; }
 	if (i >= piece::BODY_CHEST && i < piece::COUNT) return {PieceAt(piece::BodyOf((i - piece::BODY_CHEST) % piece::BODY_KINDS)).name + (i < piece::BODY_HEAD ? "_Chest" : "_Head")};
 	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
 	if (i < piece::FEET) return {std::string("Roof_") + BODY[(i - piece::ROOFS) / COVERS] + "_" + COVER[(i - piece::ROOFS) % COVERS]};
@@ -619,7 +623,7 @@ bool LiesFlat(int i)
 	using namespace piece;
 	if (i >= DRESS_BLIND && i < DRESS_OPEN) return true; // Behind glass.
 	if (i >= MURAL_TRAIN && i <= MURAL_FLOWERS) return true;
-	if (i >= GREAT_GROUND && i < GREAT_LAKE) return true;
+	if ((i >= GREAT_GROUND && i < GREAT_LAKE) || i == GARDEN_LAWN) return true;
 	for (int k : {SITE_GROUND, PAVING, WORN, FURROWS, PARK_LINE, LAWN, PATIO, STONE_PATH, LIGHT_PATH, LEAF_LINE, TRAM_LINE, HOPSCOTCH, CIRCLE, PEBBLES, EDGE, ROAD_DEPOT_GROUND, TRAM_DEPOT_GROUND, WILD_VERGE, WALL_GRASS, WALL_WEEDS}) if (i == k) return true;
 	return false;
 }
