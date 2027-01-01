@@ -4,7 +4,7 @@
 
 It also reads `RvMakeAssetsCommandlet.cpp` of the editor module, and `strict/shaders.py` gives the text of each material to a real shader compiler (`apt-get install glslang-tools`; without it that part is left out). That compiler is not the one of Unreal: a mistake it finds is worth a repair, but only Unreal can say that a material is good.
 
-`mac.sh` does the same with a compiler for a Mac, and builds the rules, the windows, the server and the models with it. See `Docs/mac.md`.
+`mac.sh` does the same with a compiler for a Mac, and builds the rules, the windows, the server and the models with it. See `Docs/mac.md`. `LINUX=1 strict.sh` reads the files of the game as for Linux.
 
 `unreal/` is a small stand-in for the names of Unreal that our own code uses: arrays, maps, vectors, tasks, components. We wrote it ourselves. It is not a part of the game, and no build of Unreal sees this folder.
 
