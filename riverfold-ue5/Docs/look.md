@@ -414,12 +414,12 @@ Sources: Wikipedia, "Loft (building)" (logs, outer galleries); RIBA Journal on t
 
 To look at in Unreal: a street of each of the three worlds from 30 m, a city from 500 m and 3 km, people who go into a shop, a building site, a station and a factory, and the walls between two neighbours of different heights.
 
-## Depots, hangars and terminals of a region (for 45, not switched on)
+## Depots, hangars and terminals of a region (on since 47)
 
 All other buildings were set beside each other in grey for the three worlds (depots, garages, docks, shipyards, airports, headquarters, great works, industries). Docks, shipyards, headquarters, great works, industries and small airports already differ. The same everywhere were: depots and garages of steel (since about 1985), hangars, and the terminals of city and large airports. Picture: project files riverfold-art/unreal-worlds/depots-and-airports-by-region.png.
 
 - Code: local.h, by the table above for 2005. Depots and garages (`BuildLocalHall`) stand in the pieces of the houses. Hangars, bays and ends of terminals are 22 pieces of their own, `LOCAL_HANGAR` to `LOCAL_LAST`, put together from those same pieces by `PartsOfLocal`: **1600 pieces in all, all assets again.**
-- On with `local` in `DepotArt`, `RoadDepotArt` and `AirportArt`. Nothing sets it. To switch on: `Art.local = RvRegions();` in `AddDepot`, `AddYard` and `AddAirport` (RvHomes.cpp).
+- On with `local` in `DepotArt`, `RoadDepotArt` and `AirportArt`. `AddDepot`, `AddYard` and `AddAirport` (RvHomes.cpp) set it since 47: Joris, 2027-01-01, "Yes, all as in the picture". Off with -RvNoRegions, as the other buildings of a region.
 - Cost, counted: a depot with two tracks 87 to 102 pieces and 55,000 to 69,000 triangles, before 69 and 70,000. A city or large airport with three stands 77 to 117 pieces, before 77 to 98, and 0.34 to 0.69 M triangles, before 0.25 to 0.35 M. The desert has the most, because of its screens.
 - Left as they are: bus yards (their house already differs, the small roofs over the bays don't), control towers and cranes.
 

@@ -194,8 +194,9 @@ namespace piece {
 		LANE_CLOTH = LOCAL_LAST + 1, LANE_ARCH, ///< Across a narrow lane in the desert: see BuildLane in yard.h. x lies along the lane.
 		STAIRS_COLD, STAIRS_DESERT, STAIRS_RAIN, STAIRS_TOY, FOOTBRIDGE_COLD, FOOTBRIDGE_DESERT, FOOTBRIDGE_RAIN, FOOTBRIDGE_TOY, ///< In the order of PortLook(): see OfWorld().
 		STATUE_COLD, STATUE_DESERT, STATUE_RAIN, STATUE_TOY, OWNER_STATUE_COLD, OWNER_STATUE_DESERT, OWNER_STATUE_RAIN, OWNER_STATUE_TOY, ///< The last four have their own ring, so they need no STATUE_BED.
+		TRACK_POLE, TRACK_SPAN, ///< Telegraph poles beside tracks, 6.9 m high with their arms along x, and 40 m of the wires between two of them along y. See TrackSideArt in fence.h.
 		BODY_KINDS = 19,
-		BODY_CHEST = OWNER_STATUE_TOY + 1, BODY_HEAD = BODY_CHEST + BODY_KINDS, ///< The same people in two, for near the camera. Plus BodyKind().
+		BODY_CHEST = TRACK_SPAN + 1, BODY_HEAD = BODY_CHEST + BODY_KINDS, ///< The same people in two, for near the camera. Plus BodyKind().
 		COUNT = BODY_HEAD + BODY_KINDS
 	};
 	/** Foundation for a wall that shows `down` metres above the land. From 1.3 m it is still over two pixels where small things end at Low, 1,750 m away. */

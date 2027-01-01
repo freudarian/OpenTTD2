@@ -531,7 +531,7 @@ Piece PieceAt(int i)
 		"Local_Hangar_Cold_Small", "Local_Hangar_Cold_Middle", "Local_Hangar_Cold_Large", "Local_Hangar_Desert_Small", "Local_Hangar_Desert_Middle", "Local_Hangar_Desert_Large", "Local_Hangar_Rain_Small", "Local_Hangar_Rain_Middle", "Local_Hangar_Rain_Large", "Local_Bay_City_Cold", "Local_Bay_City_Desert", "Local_Bay_City_Desert_Porch", "Local_Bay_City_Rain", "Local_Bay_City_Rain_High", "Local_Bay_Large_Cold", "Local_Bay_Large_Desert", "Local_Bay_Large_Desert_Porch", "Local_Bay_Large_Rain", "Local_Bay_Large_Rain_High", "Local_End_Cold", "Local_End_Desert", "Local_End_Rain",
 		"Lane_Cloth", "Lane_Arch",
 		"Stairs_Cold", "Stairs_Desert", "Stairs_Rain", "Stairs_Toy", "Footbridge_Cold", "Footbridge_Desert", "Footbridge_Rain", "Footbridge_Toy",
-		"Statue_Cold", "Statue_Desert", "Statue_Rain", "Statue_Toy", "Owner_Statue_Cold", "Owner_Statue_Desert", "Owner_Statue_Rain", "Owner_Statue_Toy",
+		"Statue_Cold", "Statue_Desert", "Statue_Rain", "Statue_Toy", "Owner_Statue_Cold", "Owner_Statue_Desert", "Owner_Statue_Rain", "Owner_Statue_Toy", "Track_Pole", "Track_Span",
 	};
 	static_assert(std::size(OTHER) == piece::BODY_CHEST - piece::WINDOW);
 	if (i >= piece::BODY_CHEST && i < piece::COUNT) return {PieceAt(piece::BodyOf((i - piece::BODY_CHEST) % piece::BODY_KINDS)).name + (i < piece::BODY_HEAD ? "_Chest" : "_Head")};
@@ -620,6 +620,7 @@ bool LiesFlat(int i)
 
 int DetailOf(int i)
 {
+	if (i == piece::TRACK_POLE || i == piece::TRACK_SPAN) return i == piece::TRACK_POLE ? 2 : 3;
 	if (i >= piece::GLASS_PANEL && i < piece::BODY_CHEST) return i == piece::LANE_CLOTH || (i >= piece::STAIRS_COLD && i <= piece::STATUE_TOY) ? 1 : 0;
 	if (i >= piece::BODY_SUIT_A) return i == piece::VINE || i == piece::STREET_CLOCK ? 2 : 3;
 	if (i >= piece::STATION_BLOCKS) return 0;

@@ -2799,6 +2799,47 @@ static void Verges()
 	for (int i = piece::FIELD_HEDGE; i <= piece::TALL_LAMP; i++) CHECK(kinds[i] > 0, "%s is never used", PieceAt(i).name.c_str());
 }
 
+static void TrackSides()
+{
+	auto ground = [](double x, double y) { return 3 * std::sin(x * .02) + 2 * std::sin(y * .03); };
+	int kinds[piece::COUNT] = {};
+	for (int k = 0; k < 160; k++) {
+		TrackSideArt a;
+		a.clime = static_cast<Clime>(k % 4); a.dry = k / 4 % 2; a.seed = k * 7; a.length = 60 + k; a.ground = ground; a.near = k % 3 > 0;
+		a.along = [&](double s) { Frame f; f.o = {0, s, 0}; f.x = {-1, 0, 0}; f.y = {0, -1, 0}; return f; };
+		a.poles = [](double) { return true; };
+		a.taken = [&](double, double y, double room) { return std::abs(y - 42) < room + 5; };
+		a.fenced = [](double, double y) { return y > 90; };
+		const std::vector<Placement> all = BuildTrackSide(a), same = BuildTrackSide(a);
+		CHECK(all.size() > 2 && all.size() == same.size() && all.size() < a.length * 2, "%zu things beside %.0f m of track", all.size(), a.length);
+		int poles = 0, spans = 0;
+		for (const Placement &p : all) {
+			kinds[p.piece]++;
+			poles += p.piece == piece::TRACK_POLE; spans += p.piece == piece::TRACK_SPAN;
+			const double x = -p.frame.o.x;
+			CHECK(x > 3.2 && x < 11.1, "%s stands %.1f m from a track", PieceAt(p.piece).name.c_str(), x);
+			if (p.piece == piece::TRACK_SPAN) {
+				/* Both ends hang where a pole has its caps. */
+				for (const double end : {-20.0, 20.0}) {
+					const V3 q = p.frame.At({0, end * p.stretch.y, 6.35 * p.stretch.z});
+					bool found = false;
+					for (const Placement &o : all) if (o.piece == piece::TRACK_POLE) found |= Len(o.frame.At({0, 0, 6.35}) - q) < .02;
+					CHECK(found, "Wires end in the air at %.1f", q.y);
+				}
+				continue;
+			}
+			CHECK(std::abs(p.frame.o.z - ground(p.frame.o.x, p.frame.o.y)) < .5 && p.frame.z.z > .7, "%s off the ground", PieceAt(p.piece).name.c_str());
+			CHECK(std::abs(p.frame.o.y - 42) > 3, "%s stands on a crossing", PieceAt(p.piece).name.c_str());
+			CHECK(p.piece < piece::FIELD_POST || p.piece > piece::FIELD_RAILS || p.frame.o.y < 90.1, "Two fences at one place");
+		}
+		CHECK(poles >= 2 && spans == poles - 1, "%d poles with %d spans", poles, spans);
+		a.poles = nullptr;
+		for (const Placement &p : BuildTrackSide(a)) CHECK(p.piece != piece::TRACK_POLE && p.piece != piece::TRACK_SPAN, "A pole that nobody asked for");
+	}
+	for (const int i : {piece::TRACK_POLE, piece::TRACK_SPAN, piece::FIELD_WIRES, piece::FIELD_RAILS, piece::HAZEL, piece::CACTUS, piece::JUNGLE, piece::BIRCH, piece::LOLLY}) CHECK(kinds[i] > 0, "%s is never used", PieceAt(i).name.c_str());
+	CHECK(BuildTrackSide({}).empty(), "Something beside no track");
+}
+
 static void Ditches()
 {
 	int parts = 0, wet = 0, all = 0;
@@ -3176,6 +3217,7 @@ int main()
 	Nooks();
 	Verges();
 	Ditches();
+	TrackSides();
 	StreetWorlds();
 	StreetLamps();
 	Boarding();

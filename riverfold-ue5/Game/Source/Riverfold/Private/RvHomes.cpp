@@ -1146,7 +1146,7 @@ void FBuilder::AddYard(const Yard& Y)
 	Art.tram = Y.tram;
 	Art.company = CompanyColour;
 	Art.seed = Y.id;
-	Art.varied = RvDepotLooks(); Art.year = Year; Art.clime = Clime; Art.dry = Clime != art::Clime::Hot || RvDryAt(Land, Y.p.XY());
+	Art.varied = RvDepotLooks(); Art.local = RvRegions(); Art.year = Year; Art.clime = Clime; Art.dry = Clime != art::Clime::Hot || RvDryAt(Land, Y.p.XY());
 	AddStill(art::BuildRoadDepot(Art, GateOf(Y)));
 }
 
@@ -1157,7 +1157,7 @@ void FBuilder::AddAirport(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh)
 	art::AirportArt Art;
 	if (!Now.Layout || !AirportArtOf(S, *Now.Layout, Art)) return;
 	static const bool bLanes = RvHas(TEXT("MownLanes"));
-	Art.squares = !bLanes;
+	Art.squares = !bLanes; Art.local = RvRegions();
 	if (RvPortWorlds()) { Art.clime = Clime; Art.dry = RvDryAt(Land, S.At(S.Length() / 2).XY()); }
 	Art.life = RvPortLife();
 	AddShape(Mesh, art::PaveAirport(Art), Out.Origin);
@@ -1524,7 +1524,7 @@ void FBuilder::AddDepot(const Depot& D, FRvMesh& Mesh)
 	if (const Node* N = Net.GetNode(D.node); N && !N->edges.empty()) if (const Edge* E = Net.GetEdge(N->edges[0])) Art.way = RvWayOf(*E);
 	Art.company = CompanyColour;
 	Art.seed = D.id;
-	Art.varied = RvDepotLooks(); Art.year = Year; Art.clime = Clime; Art.dry = Clime != art::Clime::Hot || RvDryAt(Land, D.p.XY());
+	Art.varied = RvDepotLooks(); Art.local = RvRegions(); Art.year = Year; Art.clime = Clime; Art.dry = Clime != art::Clime::Hot || RvDryAt(Land, D.p.XY());
 	AddStill(art::BuildDepot(Art, FrameAt(D.p, D.in * -1.0)));
 	AddShape(Mesh, art::PaveDepot(Art, FrameAt(D.p, D.in * -1.0)), Out.Origin);
 }
