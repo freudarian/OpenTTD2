@@ -3,6 +3,7 @@
 #include "rvart/road.h"
 #include "rvart/harbour.h"
 #include "rvart/line.h"
+#include "rvart/local.h"
 #include <algorithm>
 
 namespace rv::art {
@@ -39,6 +40,9 @@ WorksLook BuildRoadDepot(const RoadDepotArt &d, const Frame &gate)
 	if (look == DepotLook::Brick) {
 		Add(out.still, piece::ROAD_DEPOT_HALL, f, wall);
 		Add(out.still, d.tram ? piece::TRAM_DEPOT_FRONT : piece::ROAD_DEPOT_FRONT, f, wall);
+	} else if (d.local && look == DepotLook::Steel && (d.clime == Clime::Cold || d.clime == Clime::Hot)) {
+		LocalHall h; h.frame = f; h.width = 17.2; h.depth = 13.6; h.half = ROAD_DEPOT_DOOR / 2; h.clime = d.clime; h.dry = d.dry; h.seed = d.seed;
+		const TownLook hall = BuildLocalHall(h); out.still.insert(out.still.end(), hall.still.begin(), hall.still.end());
 	} else {
 		const DepotColours c = ColoursOf(look, d.clime, d.dry, d.seed);
 		const int coat = look == DepotLook::Log ? 1 : look == DepotLook::Clay ? 2 : look == DepotLook::Steel ? 3 : look == DepotLook::Toy ? 4 : 0;
@@ -46,7 +50,8 @@ WorksLook BuildRoadDepot(const RoadDepotArt &d, const Frame &gate)
 		Add(out.still, piece::ROAD_FRONT_WOOD + coat, f, c.wall);
 		if (coat != 2) Add(out.still, coat >= 3 ? piece::ROAD_ROOF_ARCH : look == DepotLook::Hut ? piece::ROAD_ROOF_THATCH : piece::ROAD_ROOF_SHINGLE, f, coat >= 3 ? c.roof : PLAIN);
 	}
-	Add(out.still, DiscOf(d.tram ? StopFor::Tram : StopFor::Bus), f.Moved({look == DepotLook::Brick ? .10 : .24, 0, 7.55}), d.company, {1, 1, 1}, 2.9);
+	const bool low = d.local && look == DepotLook::Steel && d.clime == Clime::Hot && !d.dry; // A roof that floats leaves no wall for a large sign.
+	Add(out.still, DiscOf(d.tram ? StopFor::Tram : StopFor::Bus), f.Moved({look == DepotLook::Brick ? .10 : .24, 0, low ? 6.05 : 7.55}), d.company, {1, 1, 1}, low ? 1.3 : 2.9);
 	for (double k : {1.0, -1.0}) { Add(out.still, piece::WALL_LAMP, f.Moved({.18, k * (ROAD_DEPOT_DOOR / 2 + .25), 4.35}), PLAIN, {1, 1, 1}, 1.3); out.marks.push_back({Mark::Kind::Lamp, f.At({.8, k * (ROAD_DEPOT_DOOR / 2 + .25), 4.3}), 10}); }
 	for (double x : {-3.65, -6.95, -10.25}) out.marks.push_back({Mark::Kind::Lamp, f.At({x, 0, 5.3}), 9});
 	/* What stands beside the door. */

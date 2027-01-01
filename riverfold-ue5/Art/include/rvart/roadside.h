@@ -16,6 +16,7 @@ struct RoadDepotArt {
 	Clime clime = Clime::Mild;
 	bool dry = true;           ///< Only for Hot: false where jungle grows.
 	bool varied = false;       ///< Follow the year and the world. Otherwise it is of bricks.
+	bool local = false;        ///< As DepotArt::local.
 };
 constexpr double ROAD_DEPOT_WALL = 2.2; ///< From the gate to the wall with the door.
 constexpr double ROAD_DEPOT_DOOR = 7.0; ///< Width of the door: the longest tram swings out this far in the bend. It is 5.5 m high.
