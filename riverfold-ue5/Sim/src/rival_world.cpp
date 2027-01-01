@@ -1740,7 +1740,7 @@ void World::LookAfter(Rival &r, RivalLine &l)
 		int64_t has = 0, fits = 0;
 		for (const Hold &h : unit(first)->holds) { has += h.load.Amount(); fits += h.room; }
 		if (has * 2 > fits) this->Tell(r, l.kind, SkipTo{first, 1}); else this->Tell(r, l.kind, SendToDepot{first, true}); // What it waited for so long is still paid.
-		/* A look comes only every few months. One at a time, a long queue would eat up all that the line ever won. So a quarter of it goes too, from the front. */
+		/* One at a time, a long queue would eat up all that the line ever won. So a quarter of it goes too, from the front. */
 		std::sort(behind.begin(), behind.end());
 		if (!BothWays(l.cargo)) for (size_t i = 0; i < behind.size() / 4; i++) this->Tell(r, l.kind, SendToDepot{behind[i].second, true});
 		return;
@@ -1907,6 +1907,11 @@ void World::Think(Rival &r)
 	const bool whole = rail || ship || air; // Its places were planned to the metre.
 	RivalLine &l = r.plan;
 	r.next = int64_t(this->tick) + PACE[r.skill];
+	/* To find the way for a railway can take a year. Its lines are looked after every month all the same, or its trains would stand in the depot for that long. Not while it plans a tram: a new depot for buses would get rails. */
+	if ((r.stage == Stage::Looks || r.stage == Stage::Checks || r.stage == Stage::Saves) && l.kind != RivalLine::Kind::Tram) {
+		if (r.turn < r.lines.size()) { RivalLine &line = r.lines[r.turn++]; this->LookAfter(r, line); return; }
+		if (day - r.looked >= 28) { r.looked = day; r.turn = 0; this->KeepHouse(r); return; }
+	}
 	switch (r.stage) {
 		case Stage::Rests: {
 			/* Its lines first, one each time, and all of them about once a month. */
