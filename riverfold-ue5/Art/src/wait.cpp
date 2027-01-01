@@ -72,14 +72,16 @@ std::vector<Placement> BuildWaiting(const WaitArt &a, std::span<const Waiting> a
 		if (w.look == Goods::People || w.units <= 0) continue;
 		Random r = Dice(a.seed, kind * 131); const int size = Slots(w.look);
 		int left = std::max(1, (w.units + size - 1) / size);
-		for (int n = 0; left > 0 && at < slots.size(); ) {
+		const size_t began = at;
+		int n = 0;
+		while (left > 0 && at < slots.size()) {
 			bool room = true; for (int k = 0; k < size; k++) room = room && free(at + k) && slots[at + k].second == slots[at].second;
 			if (!room) { at++; continue; }
 			const double s = (slots[at].first + slots[at + size - 1].first) / 2;
 			Stack(w, a.along(s).Moved({slots[at].second, 0, .01}).Turned(Pi / 2), n++, r, out);
 			at += size; left--;
 		}
-		at++; // A lane between two kinds.
+		at = n ? at + 1 : began; // A lane between two kinds. What is too large for the free places leaves them to the next kind.
 	}
 	/* People: the first ones near the middle, then further away. */
 	int people = 0; for (const Waiting &w : all) if (w.look == Goods::People) people += w.units * w.units / 4 + w.units;
