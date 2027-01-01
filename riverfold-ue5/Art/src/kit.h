@@ -16,6 +16,8 @@ namespace colour {
 
 /** The same colour, but the instance may change it: walls of bridges and tunnels take the stone of their world. */
 inline Paint Dyed(Paint p) { p.tinted = true; return p; }
+/** White that takes the second colour of the company. */
+inline Paint Second(Paint p) { p.second = true; return p; }
 
 inline Paint Vary(Paint p, Random &r, double size)
 {

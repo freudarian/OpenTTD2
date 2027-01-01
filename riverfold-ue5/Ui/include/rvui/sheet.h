@@ -326,6 +326,8 @@ struct Button {
 
 /** A portrait, for DrawFace of the models. */
 struct Face { std::array<uint8_t, rv::FACE_PARTS> parts{}; std::array<uint8_t, 2> colours{}; };
+/** A vehicle in the colours of its company, for ride.h. Model: a number of the rules. Toy: as the toy world dresses it. */
+struct Ride { rv::Good kind{}; int32_t model = 0; std::array<uint8_t, 2> colours{}; bool toy = false; };
 struct Cell {
 	std::string text;
 	const char *icon = "";                 ///< Before the text.
@@ -335,6 +337,7 @@ struct Cell {
 	double number = 0;
 	Measure measure = Measure::None;       ///< Not None: put it at the right side of its column.
 	std::optional<Face> face;
+	std::optional<Ride> ride;              ///< In a table before the text, in place of the icon. In facts large above all of them.
 	double share = -1;                     ///< 0 to 1: a bar behind or below the text. Below 0: none.
 	std::string tip;
 	uint64_t key = 0;                      ///< In a strip: what it is.

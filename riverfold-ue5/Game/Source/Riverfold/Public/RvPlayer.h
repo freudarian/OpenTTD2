@@ -511,6 +511,8 @@ private:
 	/* Faces and pictures in those windows. See RvFaces.cpp. */
 	UPROPERTY() TMap<FString, TObjectPtr<class UTexture2D>> FacePictures;
 	class UTexture2D* FacePicture(const rvui::Face& Face, bool bSmall, int32 Print = 2); ///< Print: a rv::PaperEra. Before colours came it is grey.
+	UPROPERTY() TMap<FString, TObjectPtr<class UTexture2D>> RidePictures;
+	class UTexture2D* RidePicture(const ARvWorld& World, const rvui::Ride& Ride, int32 Wide); ///< A vehicle in the colours of its company, for so many points on the screen.
 	void DrawFace(const rvui::Face& Face, float X, float Y, float Wide);
 	UPROPERTY() TObjectPtr<class UTexture2D> StoryTexture;
 	UPROPERTY() TObjectPtr<class UTexture2D> SaveTexture;

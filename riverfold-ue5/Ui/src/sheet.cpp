@@ -175,6 +175,7 @@ struct Mix {
 		this->Put(uint64_t(c.tone) | uint64_t(c.company) << 8 | uint64_t(c.picked) << 16 | uint64_t(c.gap) << 17 | uint64_t(c.picture) << 18 | uint64_t(uint32_t(c.length)) << 24); this->Put(uint64_t(int64_t(c.colour)));
 		if (c.face) for (uint64_t v : c.face->parts) this->Put(v);
 		if (c.face) for (uint64_t v : c.face->colours) this->Put(v);
+		if (c.ride) this->Put(uint64_t(c.ride->kind) | uint64_t(c.ride->toy) << 8 | uint64_t(c.ride->colours[0]) << 16 | uint64_t(c.ride->colours[1]) << 24 | uint64_t(uint32_t(c.ride->model)) << 32);
 		this->Put(uint64_t(int64_t(std::floor(c.share * 100)))); this->Put(c.act);
 	}
 	void Put(const Row &r) { this->Put(r.key); this->Put(uint64_t(r.picked) | uint64_t(r.depth) << 1); for (const Cell &c : r.cells) this->Put(c); for (const Button &b : r.buttons) this->Put(b); this->Put(r.act); }
@@ -252,6 +253,7 @@ struct Text {
 				if (c.length) this->Put("length", c.length);
 				this->Yes("right", c.measure != Measure::None); this->Yes("picked", c.picked); this->Yes("gap", c.gap); this->Yes("picture", c.picture); this->Yes("click", c.act.has_value()); this->Yes("pin", c.act && c.act->look);
 				if (c.face) { this->List("face", c.face->parts, [&](uint8_t v) { this->Put(nullptr, double(v)); }); this->List("colours", c.face->colours, [&](uint8_t v) { this->Put(nullptr, double(v)); }); }
+				if (c.ride) { this->Put("ride", double(c.ride->model)); this->Put("kind", double(c.ride->kind)); this->List("colours", c.ride->colours, [&](uint8_t v) { this->Put(nullptr, double(v)); }); }
 			}); });
 			this->List("buttons", r.buttons, [&](const Button &b) { this->One(b); });
 		});

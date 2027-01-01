@@ -2,6 +2,7 @@
 #pragma once
 #include "rvui/paint.h"
 #include "rvart/face.h"
+#include "rvui/ride.h"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -74,6 +75,7 @@ struct Canvas {
 		else if (p.kind == Element::Kind::View && sheet && sheet->parts[size_t(p.part)].image) { const Image &m = *sheet->parts[size_t(p.part)].image; w = m.wide; h = m.high; for (uint32_t c : m.pixels) for (int k : {16, 8, 0, 24}) pixels.push_back(uint8_t(c >> k)); }
 		else if (p.kind == Element::Kind::Picture) { const char *folder = std::getenv("RV_PICTURES"); if (folder) if (std::ifstream in(std::string(folder) + "/" + p.name + ".raw", std::ios::binary); in) { pixels.assign((std::istreambuf_iterator<char>(in)), {}); w = 360; h = 270; if (pixels.size() != 360 * 270 * 4) pixels.clear(); } }
 		else if (const char *story = p.kind == Element::Kind::Story ? std::getenv("RV_STORY") : nullptr) { std::ifstream in(story, std::ios::binary); pixels.assign((std::istreambuf_iterator<char>(in)), {}); w = 640; h = 360; if (pixels.size() != 640 * 360 * 4) pixels.clear(); } // Raw, 640 by 360.
+		else if (p.kind == Element::Kind::Ride) { const char *folder = std::getenv("RV_PICTURES"); if (folder) if (std::ifstream in(std::string(folder) + "/" + RideFile(rv::Goods(), *p.ride) + ".raw", std::ios::binary); in) { pixels.assign((std::istreambuf_iterator<char>(in)), {}); const auto of = [](uint8_t n) { const rv::art::V3 c = rv::art::PaintOf(n); return std::array<float, 3>{float(c.x), float(c.y), float(c.z)}; }; pixels = DyeRide(pixels, {of(p.ride->colours[0]), p.ride->colours[1] == p.ride->colours[0] ? std::array<float, 3>{1, 1, 1} : of(p.ride->colours[1])}); w = RIDE_WIDE; h = RIDE_HIGH; } }
 		if (pixels.empty()) { pixels.assign(64, 0); w = h = 4; for (int i = 0; i < 16; i++) { pixels[size_t(i) * 4] = 120; pixels[size_t(i) * 4 + 1] = 150; pixels[size_t(i) * 4 + 2] = 110; pixels[size_t(i) * 4 + 3] = 255; } }
 		canvas.Put(pixels.data(), w, h, s.x + float(x), s.y + float(y), s.w, s.h, s.u * float(w), s.v * float(h), s.uw * float(w), s.vh * float(h), p.alpha);
 	}

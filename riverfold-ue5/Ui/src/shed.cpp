@@ -1,6 +1,7 @@
 // Riverfold: the window of a depot, shipyard or hangar, and the shop that belongs to it.
 // Ask::about: the depot, or 0 for a list of all. Ask::picked: the wagons that are chosen, by RailCar::id.
 #include "garage.h"
+#include "rvui/shelf.h"
 #include "rv/tuning.h"
 #include "rv/safe.h"
 #include <algorithm>
@@ -520,6 +521,14 @@ Sheet MakeShop(const World &w, const Ask &given)
 	const Economy &e = *w.Money();
 	const Dispatch &all = AllOf(w, kind);
 	const int32_t year = e.Today().year;
+	const auto seen = [&](uint16_t n) {
+		Ride r{kind == Kind::Train ? Good::Train : kind == Kind::Road ? Good::Road : kind == Kind::Ship ? Good::Ship : Good::Aircraft, n, {}, w.Map() && w.Map()->Choices().climate == Climate::Toy};
+		if (const auto me = e.companies.find(ask.company); me != e.companies.end()) {
+			const auto own = me->second.liveries.find(LiveryOf(r.kind, n));
+			r.colours = own != me->second.liveries.end() ? own->second : me->second.colours;
+		}
+		return r;
+	};
 	const Unit *into = train && ask.other ? Find(w, kind, ask.other) : nullptr;
 	if (into && (into->company != ask.company || into->depot != d->id || into->state != TrainState::InDepot)) into = nullptr;
 	s.title = into ? "More wagons for " + into->name : std::string("Buy a ") + (d->tram ? "tram" : kind == Kind::Road ? "bus or truck" : train ? "train" : Word(kind));
@@ -606,6 +615,7 @@ Sheet MakeShop(const World &w, const Ask &given)
 		r.act = Go(then);
 		Cell name = Say(all.ModelName(ask.company, n), no.empty() ? Tone::Normal : Tone::Dim);
 		name.icon = m.icon; name.tip = no.empty() ? m.about : no;
+		name.ride = seen(n);
 		const int64_t price = e.Cost(m.price, Setting::BuildingCosts) + (m.partner >= 0 ? e.Cost(ModelOf(kind, uint16_t(m.partner)).price, Setting::BuildingCosts) : 0);
 		Cell power = train && m.leads ? Say(Count(m.power) + " kW") : Number(m.room + (m.partner >= 0 ? ModelOf(kind, uint16_t(m.partner)).room : 0), Measure::Count);
 		power.number = train && m.leads ? m.power : m.room; power.measure = Measure::Count;
@@ -631,6 +641,7 @@ Sheet MakeShop(const World &w, const Ask &given)
 		Part facts;
 		facts.kind = Part::Kind::Facts; facts.title = all.ModelName(ask.company, n);
 		facts.rows.push_back(Fact("About", Say(m.about)));
+		facts.rows.back().cells[1].ride = seen(n);
 		if (all.ModelName(ask.company, n) != m.name) facts.rows.push_back(Fact("Made as", Say(m.name)));
 		if (m.kmh) facts.rows.push_back(Fact("Highest speed", Number(m.kmh, Measure::Speed)));
 		if (m.power) facts.rows.push_back(Fact("Power", Say(Count(m.power) + " kW" + (m.pull ? ", pulls " + Count(m.pull) + " kN" : ""))));

@@ -297,8 +297,9 @@ void Doorway(Shape &s, const Hull &h, double k, double x, double wide, double lo
 	h.Side(s, k, x - .012, x + .012, low + .6, high - .3, 0, .034, Brass);
 }
 
-void Board(Shape &s, const Hull &h, bool back, double half, double z0, double z1, const Paint &letters, const Paint &frame)
+void Board(Shape &s, const Hull &h, bool back, double half, double z0, double z1, const Paint &ink, const Paint &frame)
 {
+	Paint letters = ink; letters.second = false; // They must be read.
 	h.End(s, back, -half - .03, half + .03, z0 - .03, z1 + .03, .03, .024, frame);
 	h.End(s, back, -half, half, z0, z1, .01, .030, Night);
 	const double high = z1 - z0, a = z0 + high * .24, b = z1 - high * .24;

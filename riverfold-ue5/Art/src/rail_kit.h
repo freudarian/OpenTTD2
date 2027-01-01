@@ -5,7 +5,7 @@
 namespace rv::art {
 
 namespace rail {
-	inline const Paint Livery = Made(Surface::Metal, 0xFFFFFF, .38, true), Black = Made(Surface::Metal, 0x2B2C2F, .5), Lining = Made(Surface::Plain, 0xF0D9A0, .5), Signal = Made(Surface::Plain, 0xB8372C, .5), Copper = Made(Surface::Metal, 0xC97B4A, .3), Steel = Made(Surface::Metal, 0xB9B6AE, .28), Pale = Made(Surface::Plain, 0xF4EAD2, .5), Night = Made(Surface::Plain, 0x1E1B1A, .9), Stuff = Made(Surface::Stone, 0xFFFFFF, .85, true), Roofing = Made(Surface::Cloth, 0xD8D2C4, .8);
+	inline const Paint Livery = Made(Surface::Metal, 0xFFFFFF, .38, true), Black = Made(Surface::Metal, 0x2B2C2F, .5), Lining = Second(Made(Surface::Plain, 0xF0D9A0, .5)), Signal = Made(Surface::Plain, 0xB8372C, .5), Copper = Made(Surface::Metal, 0xC97B4A, .3), Steel = Made(Surface::Metal, 0xB9B6AE, .28), Pale = Second(Made(Surface::Plain, 0xF4EAD2, .5)), Night = Made(Surface::Plain, 0x1E1B1A, .9), Stuff = Made(Surface::Stone, 0xFFFFFF, .85, true), Roofing = Made(Surface::Cloth, 0xD8D2C4, .8);
 }
 
 /** Axes for a round thing that lies along x, or along y. */

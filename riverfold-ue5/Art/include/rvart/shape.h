@@ -53,9 +53,17 @@ struct Paint {
 	double rough = .8;
 	Surface surface = Surface::Plain;
 	bool tinted = false; ///< The colour of the instance multiplies this one.
+	bool second = false; ///< The second colour of a company does, see BothPaints. Without one it stays as it is.
 
 	Paint Times(double f) const { Paint p = *this; p.rgb = p.rgb * f; return p; }
 };
+/**
+ * Two colours in the three numbers of Placement::tint, for the vehicles of a company that has chosen two. One colour alone stays as it is, and M_Art tells them
+ * apart: 2, 4, 6... is added for the second one.
+ */
+V3 BothPaints(V3 first, V3 second);
+V3 FirstOf(V3 tint);
+V3 SecondOf(V3 tint); ///< White for one colour alone.
 /** Colour written as in a paint program. */
 V3 Rgb(uint32_t hex);
 Paint Made(Surface surface, uint32_t hex, double rough = .8, bool tinted = false);

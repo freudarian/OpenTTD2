@@ -337,11 +337,14 @@ Off: `-RvNoShow`.
 
 ## Version 48, models
 
-Not built in Unreal. No change of saves or rules, no new pieces, materials or sounds.
+Not built in Unreal. No change of saves or rules, no new pieces or sounds. **The materials and all assets again**: all vehicles have a place for the second colour, and M_Art, M_ArtGlass and M_ArtOwn read two colours from one tint. With only one of the two made again, vehicles have wrong colours.
 
 | New | To look at |
 |---|---|
-| Wheels of add-on vehicles turn ([own-looks.md](own-looks.md)) | a game with `AddOns/toy-box`: the yellow crosses on the wheels of the Ladybird turn, forwards, and stand still at a stop. The log must not say that `models/bus.glb` is not used |
+| Wheels of add-on vehicles turn ([own-looks.md](own-looks.md)) | a game with `AddOns/toy-box`: the Ladybird is a round tin bus with a key on its back. The dark holes in its wheels go round, forwards, and stand still at a stop. The log must not say that `models/bus.glb` is not used |
+| Everything of a company has the colour that it chose. Until 47 vehicles, stations and depots took a colour from the number of the company, and the choice in the company window only changed windows and faces | Company window, Colours: another first colour for the whole company. Vehicles change at once, stations, depots, airports, shipyards, headquarters, signs and the map within a second or two. Then another one for buses only: only buses change. Company 1 of an older save may look different from before: it has the colour of its windows now. |
+| The second colour of a company is on all its vehicles: roofs, lines, bridges of ships, bodies of aircraft. While both colours are the same, as in a new game, those parts stay ivory and nothing looks different from before. `Second()` in `Art/src/kit.h`, `BothPaints` in `shape.h`, `RvPaints` in `RvHomes.h` | First a game with one colour: everything as in 47, no white or black parts. Then Company window, Colours, a second colour: blue and orange must look like `riverfold-art/unreal-life/two-company-colours.png`. Also from far away, and a bus behind glass at night |
+| The shop shows each vehicle, small in the list and large above its facts, in the colours of the company. 151 new files in `Content/Choices`, copied by `dev.sh`. `RidePicture` in `RvFaces.cpp`, `rvui/ride.h`, pictures by `Art/tools/vehicles.py` | the shop of each kind of depot: pictures come within a moment, all with colour. Other company colours: other pictures. In the toy world electric trains wear their toy look. With `AddOns/toy-box`: the round tin bus, also in the shop |
 
 ## Version 48, the animals of the pack before carts
 

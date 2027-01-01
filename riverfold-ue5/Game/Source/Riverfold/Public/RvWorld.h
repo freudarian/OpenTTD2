@@ -562,6 +562,7 @@ public:
 	rvui::Reply UseHand(const rvui::Hand& Hand, const rvui::Mouse& Mouse);
 	std::optional<rvui::Load> LiftUi(const rvui::Ask& Ask, const rvui::Spot& Spot); ///< Dragging in windows: see Docs/keys.md.
 	rvui::Landing OverUi(const rvui::Load& Load, const rvui::Ask& On, const rvui::Spot& Spot);
+	TSharedPtr<const TArray64<uint8>, ESPMode::ThreadSafe> OwnRide(rv::Good What, int32 Number) const; ///< The picture of a vehicle with a model of its own, as a PNG: see rvui::DrawRide. Null: it has none.
 	double Shaking = 0;  ///< The ground trembles below the camera, 0 to 1. For the player's camera: a few centimetres at most.
 	bool bHold = false;  ///< The picture of the whole map is being made: the world stands still. The player sets it in each frame.
 	bool WithWorld(TFunctionRef<void(const rv::World&)> Work);           ///< Between two steps, on the thread of the game. False: there is no world yet.
@@ -578,6 +579,7 @@ private:
 	TSharedPtr<const struct FRvOwnTone, ESPMode::ThreadSafe> OwnTone(rv::Sound Sound, const rv::Timbre& Timbre) const;
 	class USoundWave* OwnWave(const TSharedPtr<const struct FRvOwnTone, ESPMode::ThreadSafe>& Tone, bool bGoesOn, double Start);
 	TMap<FString, TSharedPtr<const struct FRvOwnTone, ESPMode::ThreadSafe>> OwnTones; ///< By the name of the file that they replace.
+	TMap<int32, TSharedPtr<const TArray64<uint8>, ESPMode::ThreadSafe>> OwnRides; ///< By 65536 times its kind, and its number.
 	TSharedPtr<struct FRvOwnRead, ESPMode::ThreadSafe> OwnRead; ///< What a worker reads, or what waits to be shown.
 	TFuture<void> OwnReading;
 	int32 OwnShown = 0;                      ///< Models of it that are shown.
