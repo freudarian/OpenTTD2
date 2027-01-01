@@ -1027,7 +1027,7 @@ bool Traffic::Loaded(NetworkPtr net)
 	if (!this->Healthy()) return false;
 	this->Reset();
 	for (auto &[id, v] : this->vehicles) { this->Refresh(v); this->Register(v); }
-	for (auto &[id, c] : this->cars) { c.top = 13 + c.look % 8; c.pull = 14; this->Register(c); }
+	for (auto &[id, c] : this->cars) { c.Made(); this->Register(c); }
 	return true;
 }
 

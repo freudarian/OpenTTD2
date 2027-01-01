@@ -221,7 +221,7 @@ std::vector<Voice> VoicesNear(const World &w, const Listener &l)
 			if (edge && !floats) if (const double tight = std::abs(edge->path.Curve(front.s)) * tune::TIGHT; tight > 1 && t.speed > 4) add(Sound::Squeal, Key(3, id), head, Clamp01((tight - 1) * 1.5) * SmoothStep(4, 14, t.speed), pace);
 		}
 	}
-	/* Roads: buses, trucks and trams by themselves, and private cars as one hum. */
+	/* Roads: buses, trucks and trams by themselves, and private cars as one hum. Carts have no engine. */
 	const Traffic &roads = *w.Roads();
 	for (auto &[id, t] : roads.vehicles) {
 		if (t.state == TrainState::InDepot || t.state == TrainState::Crashed || t.way.empty()) continue;
@@ -237,7 +237,7 @@ std::vector<Voice> VoicesNear(const World &w, const Listener &l)
 		int cars = 0;
 		for (auto &[id, c] : roads.cars) {
 			Vec3 p;
-			if (c.speed < 1 || !roads.Point(c, 0, p) || Between(p, l.ear) > 350) continue;
+			if (c.Cart() || c.speed < 1 || !roads.Point(c, 0, p) || Between(p, l.ear) > 350) continue;
 			sum = {sum.x + p.x, sum.y + p.y, sum.z + p.z}; cars++;
 		}
 		if (cars) add(Sound::Traffic, Key(5, 0), {sum.x / cars, sum.y / cars, sum.z / cars}, Clamp01(0.15 + cars * 0.06), 0, Clamp01(cars / 14.0));

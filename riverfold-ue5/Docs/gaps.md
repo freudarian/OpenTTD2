@@ -31,6 +31,6 @@ Looked for again on 2026-12-31, in the descriptions 01 to 19, the pictures of ve
 
 | Gap | Why it waits |
 |---|---|
-| No traffic of horses before 1905 | needs the rules: towns have no private traffic before `CARS_FROM` |
+| Horse carts make no sound | needs a free recording of hoofs on a street; the rules drive them (`Car::Cart()`, Docs/roads.md) |
 | Waypoints are the same in all years and worlds; the sheds of truck stops differ by cargo, but not by world | plain, but small |
 | Hedges, bay roofs and kiosks of yards are the same in all worlds | seen beside the new houses |
