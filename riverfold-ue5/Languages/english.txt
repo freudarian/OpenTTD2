@@ -3084,6 +3084,12 @@ en plants trees
 # to
 en fells trees
 # to
+en paints the ground
+# to
+en fills the map with towns
+# to
+en fills the map with industries
+# to
 en builds at a station
 # to
 en changes a station
@@ -4470,11 +4476,21 @@ en Airways
 # to
 
 # Sim river
+en A river has to end in the sea, a lake or another river. Let go there.
+# to
+en Too long. Draw the lower part first, and then the part that runs into it.
+# to
+en Too short. Make it at least 30 m long.
+# to
+en A hill is in the way: the water would lie more than 30 m below the land. Begin on this side of it.
+# to
 en There are no rivers to work on here.
 # to
 en A river can be made {1} to {2} m wide.
 # to
 en A river can be made 1 to {1} m deep.
+# to
+en New rivers can only be drawn in Creative.
 # to
 en There is no river here.
 # to
@@ -4483,8 +4499,6 @@ en This is another river. Do one river at a time.
 en The river falls too fast here for ships. Dig a canal with locks beside it.
 # to
 en Too long for one part. Do at most 3 km at once.
-# to
-en Too short. Make it at least 30 m long.
 # to
 en A station is in the way.
 # to
@@ -5593,6 +5607,132 @@ en Open, but cut off
 en Too shallow, narrow or low
 # to
 
+# Sim tales
+en River
+# to
+en The River Bend
+# to
+en A farm, a mill and one small town beside a wide river. A good place to learn the trade.
+# to
+en Feed the mill, and bring people to Alderbend.
+# to
+en Islands
+# to
+en Three islands
+# to
+en Three islands with a town each, and no bridge is long enough. Whoever has a ship has friends everywhere.
+# to
+en Connect the three islands by ship.
+# to
+en Winter
+# to
+en The long winter
+# to
+en The stoves of the largest town go out one by one, and the coal lies in the hills.
+# to
+en Bring coal before the second winter is over.
+# to
+en Pass
+# to
+en Over the pass
+# to
+en The ore lies west of the mountains and the steelworks stands east of them. Everybody says that a railway cannot cross.
+# to
+en Bring iron ore through the mountains.
+# to
+en Roses in the desert
+# to
+en A town in the desert dreams of gardens. Without water and food nobody stays.
+# to
+en Make the town in the desert grow.
+# to
+en Newcomer
+# to
+en Carrier
+# to
+en Director
+# to
+en Legend
+# to
+en The farm has more grain than it can store, and the mill stands still. Somebody has to bring them together.
+# to
+en Build a stop for trucks at both, and a road depot between them. Then buy two or three trucks.
+# to
+en The mill turns
+# to
+en The miller waves from the window, white from head to foot.
+# to
+en Alderbend hears of it. Its people would like to go somewhere too: a bus through the town is a good beginning.
+# to
+en A town that travels
+# to
+en Nobody in Alderbend walks any more when it rains.
+# to
+en A good start
+# to
+en You know the trade now. The whole river lies open: go on here, or try something harder.
+# to
+en From {1} one can see the lights of {2} and {3}. Nobody has ever been there and back in one day.
+# to
+en Begin with one ferry between two towns: a landing in each of them, a ship depot in the water and two ships. Build close to the houses, for people do not walk far.
+# to
+en The first crossing
+# to
+en Half of {1} stood on the quay. The other half was on board.
+# to
+en One town on three islands
+# to
+en They share a football club now, and quarrel about its name.
+# to
+en The stoves of {1} go out one by one.
+# to
+en There is coal in the hills. Bring it to any power station that you like, before the second winter is over. Trucks are ready sooner than a railway.
+# to
+en Warm hands
+# to
+en Children skate on the pond again, and the mayor of {1} takes off a glove to shake your hand.
+# to
+en The other towns have heard of it. They need six times as much, and have five years.
+# to
+en Too late
+# to
+en Spring came by itself. Nobody says anything about it, and that is worse.
+# to
+en The end of the winter
+# to
+en Everybody is warm. There will be a statue of a coal wagon.
+# to
+en Three engineers have looked at these mountains, and three went home.
+# to
+en There is one low place in the wall, and where that is not low enough there are tunnels. Choose a strong engine and keep the slopes gentle. You have eight years.
+# to
+en The first ore
+# to
+en The steelworks is black with smoke, and everybody is happy about it.
+# to
+en Now there is steel. Somebody will want it.
+# to
+en Three went home
+# to
+en And now there are four. The mountains do not mind.
+# to
+en In {1} a glass of water costs more than a glass of wine.
+# to
+en Bring water from a spring to the water tower, and food to the town. Only then it can grow. Buses help as well: a town grows where people can travel.
+# to
+en The fountain
+# to
+en There is water in the fountain of {1}. The oldest people say that they remember it, but nobody believes them.
+# to
+en The first market
+# to
+en Melons, bread and a queue around the corner. Keep it coming, every month.
+# to
+en Roses
+# to
+en Behind each new house is a small garden, and in each garden stands a rose. They named one after you.
+# to
+
 # Sim town
 en small advertising
 # to
@@ -5763,6 +5903,20 @@ en The council of {1} only listens to companies with a good name.
 en There is no town here.
 # to
 en There is no room for more.
+# to
+en Fill a map with 1 to 50 at a time.
+# to
+en There is no place left for another town.
+# to
+en There is no place left for another industry.
+# to
+en new town
+# to
+en new towns
+# to
+en new industry
+# to
+en new industries
 # to
 en This setting is not possible.
 # to
@@ -6057,6 +6211,8 @@ en A shipyard
 en This circle has a wrong size.
 # to
 en There is no room for more trees here.
+# to
+en The ground can only be painted in Creative.
 # to
 en There are no trees here.
 # to
@@ -6467,10 +6623,6 @@ en Dock
 en Where ships load and unload
 # to
 en A place on the water, for orders
-# to
-en River
-# to
-en Deepen a river
 # to
 en Make room for larger ships
 # to
@@ -7702,6 +7854,10 @@ en Click on your track, where it begins.
 # to
 en Click where the bridge begins.
 # to
+en For the other half: {1} Or choose One way, and draw each half by itself.
+# to
+en only one half joins the road there: end it on the side of a road, and both do
+# to
 en tram track
 # to
 en Length
@@ -7805,6 +7961,8 @@ en Opens for ships
 en Low bridges, with a part that opens
 # to
 en One way
+# to
+en Only one half of the highway. Otherwise both directions beside each other
 # to
 en Traffic only goes in the direction in which you draw
 # to
@@ -8589,6 +8747,24 @@ en COM
 en LPT
 # to
 en Land {1}
+# to
+en First choose a picture.
+# to
+en This text is too long for a list of towns.
+# to
+en A map can have 2,000 towns at most.
+# to
+en Line {1} cannot be read. Write for each town: name, percent from the left, percent from the top, people.
+# to
+en The size of the picture is too small.
+# to
+en There are no towns in this text.
+# to
+en The names must be saved as UTF-8.
+# to
+en {1} lies outside the picture.
+# to
+en {1} needs at least 20 people.
 # to
 
 # Ui here
@@ -10088,9 +10264,29 @@ en Beach
 # to
 en A gentle shore of sand
 # to
+en Ground
+# to
+en Paint desert, rocks or green land
+# to
+en Only possible in Creative.
+# to
+en What to paint
+# to
+en Rocks
+# to
+en Rainforest
+# to
+en Green land
+# to
+en As the map was
+# to
 en Size
 # to
 en How wide the brush is. Ctrl and the wheel do the same
+# to
+en Keep the button down and move.
+# to
+en Trees go where you paint desert or rocks. In the south a town in the desert needs water and food to grow.
 # to
 en Strength
 # to
@@ -10105,6 +10301,16 @@ en Keep the button down and move over a hill.
 en Keep the button down at a shore, on land and in the water.
 # to
 en Moving earth costs more, the higher or deeper you go.
+# to
+en a little deeper, and
+# to
+en {1} m deeper, and
+# to
+en {1}the water would run away over the land. The ground stays as it is then
+# to
+en {1}water runs in{2}
+# to
+en Paint the ground
 # to
 en A slope
 # to
@@ -10236,7 +10442,17 @@ en Other words on this sign
 # to
 en A sign on this place
 # to
+en Deepen
+# to
+en Make a river wider and deeper, for ships
+# to
+en New river
+# to
+en Draw a river where there is none
+# to
 en Width
+# to
+en How wide the river becomes. It begins as a small stream
 # to
 en How wide the water becomes. Where it is wider, it stays so
 # to
@@ -10244,13 +10460,23 @@ en Depth
 # to
 en How deep the water becomes. Large ships need more
 # to
+en Pull from the spring to the sea, a lake or another river.
+# to
+en The river finds its own way through the valleys.
+# to
 en Pull along a river, from one place to another.
 # to
 en Then larger ships can come through. Bridges above it do not become higher.
 # to
+en A new river
+# to
+en Deepen a river
+# to
 en Pull along a river.
 # to
-en Deepen {1} of river
+en A river of
+# to
+en of river
 # to
 en There is nothing to place in this game. Add-ons can bring objects. In Creative there are also lighthouses and transmitters.
 # to
@@ -11774,8 +12000,6 @@ en Deeper, as long as you hold the button
 # to
 en Takes away bumps
 # to
-en Keep the button down and move.
-# to
 en Point at
 # to
 en one of your signals, or pull along the track
@@ -12453,6 +12677,30 @@ en Place a building
 en A building of a chosen kind, beside a street
 # to
 en First choose All free.
+# to
+en Make the world
+# to
+en Draw a river from its spring to the sea, a lake or another river
+# to
+en Paint ground
+# to
+en Desert, rocks or green land
+# to
+en How many new towns
+# to
+en How many new industries
+# to
+en More towns
+# to
+en More industries
+# to
+en Put new towns of all sizes at good places, everywhere on the map
+# to
+en Put new industries everywhere on the map, those that are missed most first
+# to
+en The new towns are there. Undo takes them away.
+# to
+en The new industries are there. Undo takes them away.
 # to
 en Click a mine, a farm or a forest
 # to
@@ -13500,6 +13748,8 @@ en Drawing the land.
 # to
 en {1} with {2}, {3}. {4} is water. The highest point lies at {5} m.
 # to
+en {1} of your list cannot be there, because of water, the edge or another town: {2}.
+# to
 en This computer has {1} GB of memory. That is little for so large a map: the game may become slow after many years. Up to 16 by 16 km is safer.
 # to
 en Begin this game. A large world takes a while to make
@@ -13531,6 +13781,20 @@ en Make the land from a picture of heights, such as one of a real place
 en Without the picture
 # to
 en The game makes the land again
+# to
+en Choose a text with a town on each line: name, percent from the left, percent from the top, people
+# to
+en Real towns
+# to
+en Other towns
+# to
+en Put towns at their real places in the picture, from a list that you wrote
+# to
+en First choose a picture of heights.
+# to
+en Without the list
+# to
+en The game chooses the towns again
 # to
 en A good railway earns its price back in about 3 to 5 years
 # to
@@ -13825,8 +14089,6 @@ en So far
 en Time left
 # to
 en Not needed to win
-# to
-en Too late
 # to
 en {1} there, {2} back
 # to
@@ -14171,8 +14433,6 @@ en Price at most
 en The council of {1} wants a better name from you first. Yours is {2}
 # to
 en nearly good enough.
-# to
-en Only possible in Creative.
 # to
 en Found a town
 # to

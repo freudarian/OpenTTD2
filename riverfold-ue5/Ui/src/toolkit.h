@@ -31,6 +31,7 @@ struct Ground {
 	std::map<uint8_t, Vec2> heads;         ///< Where headquarters stand.
 	std::map<uint32_t, uint32_t> only;     ///< Stations of this company that are for one industry.
 	int walking = 0;                       ///< The setting.
+	bool flooding = true;                  ///< The setting: water runs into low land.
 	int32_t day = 0;
 	std::set<uint32_t> busy;               ///< Tracks with a train on them, or on its way there.
 	std::string council;                   ///< Why the town here does not allow it.
@@ -69,6 +70,7 @@ rv::PutBuilding PutOf(const Hand &hand);     ///< In land.cpp: what a click with
 inline constexpr size_t DRAW_PLAN = 10;    ///< In Ask::filter of the tool Draw. 0: build at once. Otherwise lines go into the first own drawing with at least this number, or into a new one.
 const rv::Kept *DrawingOf(const rv::World &world, const Ask &ask); ///< Null: none.
 Reply UseLine(const rv::World &world, const Hand &hand, const Mouse &mouse); ///< Use(), for the tool Draw.
+void WarnOfWater(const Ground &g, const rv::Terrain &land, Vec2 at, double radius, std::optional<double> down_to, Preview &p); ///< What a brush that digs lets in, with the land that would drown. @param down_to: no deeper than this height.
 Preview DemolishWork(const Ground &g, const rv::Terrain &land, const Hand &hand); ///< What the tool Demolish does.
 Preview TakeAway(const Ground &g, const rv::Terrain &land, const Hand &hand); ///< The same, but only for what this tool builds: when the switch "Take away" of its bar is on (Ask::kind is 1).
 /** The way of the nearest road or track, or nothing: what is placed lies along it by itself. */

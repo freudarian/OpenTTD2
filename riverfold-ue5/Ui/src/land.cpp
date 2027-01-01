@@ -3,6 +3,7 @@
 #include "rvui/measure.h"
 #include "firm.h"
 #include "rv/canal.h"
+#include "rv/flood.h"
 #include "rv/safe.h"
 #include <algorithm>
 
@@ -75,9 +76,12 @@ static Preview ClearWork(const Ground &g, const Terrain &, const Hand &h)
 
 /* ---------------------------------------------------------------- Brushes */
 
-static Sheet ShapePanel(const World &, const Ask &ask)
+static Sheet ShapePanel(const World &w, const Ask &ask)
 {
-	std::vector<Button> tabs = {Tab(1, ask, 0, "Slope", "Slope", "An even slope from one place to another"), Tab(2, ask, 1, "Terrace", "Terraces", "Level steps with banks of grass"), Tab(3, ask, 2, "Cliff", "Cliffs", "Level steps with walls of rock"), Tab(4, ask, 3, "Beach", "Beach", "A gentle shore of sand")};
+	std::vector<Button> tabs = {Tab(1, ask, 0, "Slope", "Slope", "An even slope from one place to another"), Tab(2, ask, 1, "Terrace", "Terraces", "Level steps with banks of grass"), Tab(3, ask, 2, "Cliff", "Cliffs", "Level steps with walls of rock"), Tab(4, ask, 3, "Beach", "Beach", "A gentle shore of sand"),
+		Grey(Tab(5, ask, 4, "Design", "Ground", "Paint desert, rocks or green land"), w.Creative() ? "" : "Only possible in Creative.")};
+	if (ask.tab == 4) return Panel(ask, std::move(tabs), {Menu(13, ask, 3, int(GroundPaint::Desert), "What to paint", {{int(GroundPaint::Desert), "Beach", "Desert"}, {int(GroundPaint::Rock), "Cliff", "Rocks"}, {int(GroundPaint::Green), "Plant", w.Map() && w.Map()->Choices().climate == Climate::South ? "Rainforest" : "Green land"}, {int(GroundPaint::AsMade), "Undo", "As the map was"}}),
+		Slider(10, ask, 0, 45, "Look", "Size", "How wide the brush is. Ctrl and the wheel do the same", 8, 200, 1, " m")}, {"Keep the button down and move.", "Trees go where you paint desert or rocks. In the south a town in the desert needs water and food to grow."});
 	std::vector<Button> options = {Slider(10, ask, 0, 45, "Look", "Size", "How wide the brush is. Ctrl and the wheel do the same", 8, 200, 1, " m"), Slider(11, ask, 1, 100, "Fast", "Strength", "How fast it works", 25, 400, 25, "%", Measure::Percent)};
 	if (ask.tab == 1 || ask.tab == 2) options.push_back(Slider(12, ask, 2, 6, "Cliff", "Steps", "How high each step is", 1, 40, 1, " m"));
 	static const char *const HELP[] = {"First pull from the beginning of the slope to its end. Then brush between them. The right button begins again.", "Keep the button down and move over a hill.", "Keep the button down and move over a hill.", "Keep the button down at a shore, on land and in the water."};
@@ -91,9 +95,42 @@ static double WaterNear(const Terrain &land, Vec2 p, double reach)
 	}
 	return Terrain::NO_WATER;
 }
+void WarnOfWater(const Ground &g, const Terrain &land, Vec2 at, double radius, std::optional<double> down_to, Preview &p)
+{
+	constexpr double DEEP = 8; // Metres. Who would have to dig deeper than that hears nothing yet.
+	if (!g.flooding || !p.ok) return;
+	const FloodPlan plan = FloodIf(land, at, radius);
+	if (!plan.wet) return;
+	double lowest = 1e9;
+	const double step = std::max(2.0, radius / 12);
+	for (double y = -radius; y <= radius; y += step) for (double x = -radius; x <= radius; x += step) if (const Vec2 q = at + Vec2{x, y}; x * x + y * y < radius * radius && land.Water(q.x, q.y) == Terrain::NO_WATER) lowest = std::min(lowest, land.Height(q.x, q.y));
+	const double left = lowest - plan.level;
+	if (left > DEEP || (down_to && *down_to >= plan.level)) return;
+	/* How much of it lies outside the brush. */
+	std::vector<Vec2> beside;
+	for (int32_t b : plan.blocks) if (const Vec2 q = MiddleOf(b); (q - at).Length() > radius && land.Water(q.x, q.y) == Terrain::NO_WATER) beside.push_back(q);
+	const std::string when = left < 0.5 ? "a little deeper, and " : std::to_string(int(std::ceil(left))) + " m deeper, and ";
+	if (plan.away) p.facts.push_back(Fact("Look out", Say(when + "the water would run away over the land. The ground stays as it is then", Tone::Bad)));
+	else p.facts.push_back(Fact("Look out", Say(when + "water runs in" + (beside.size() > 60 ? ", also over " + std::to_string(std::lround(double(beside.size()) * FLOOD_BLOCK * FLOOD_BLOCK / 10000 + 0.5)) + " hectares beside it" : ""), Tone::Warning)));
+	/* Where it goes: a stripe for each row of blocks that lie beside each other. */
+	std::sort(beside.begin(), beside.end(), [](Vec2 a, Vec2 b) { return a.y != b.y ? a.y < b.y : a.x < b.x; });
+	constexpr double HALF = FLOOD_BLOCK / 2.0;
+	for (size_t i = 0, from = 0, rows = 0; i < beside.size() && rows < 400; i++) if (i + 1 == beside.size() || beside[i + 1].y != beside[i].y || beside[i + 1].x > beside[i].x + FLOOD_BLOCK + 0.5) {
+		p.marks.push_back(Rect(beside[from] - Vec2{HALF, HALF}, beside[i] + Vec2{HALF, HALF}, Tone::Warning));
+		from = i + 1; rows++;
+	}
+}
 /** While it works, Hand::level holds the seconds of this frame. */
 static Preview ShapeWork(const Ground &g, const Terrain &land, const Hand &h)
 {
+	if (h.ask.tab == 4) {
+		if (!g.creative) return Fail("Paint the ground", "This is only possible in Creative.");
+		const int radius = std::clamp(Or(h.ask, 0, 45), 8, 200);
+		Preview p;
+		p.shown = p.ok = true; p.what = "Paint the ground"; p.marks = {Round(h.at, radius, Tone::Good)};
+		p.commands = {By(h.ask, PaintGround{Mm(h.at.x), Mm(h.at.y), radius * 1000, GroundPaint(std::clamp(Or(h.ask, 3, int(GroundPaint::Desert)), 0, int(GroundPaint::COUNT) - 1)), h.stroke})};
+		return p;
+	}
 	static const Brush BRUSHES[] = {Brush::Slope, Brush::Terrace, Brush::Cliff, Brush::Beach};
 	static const char *const NAMES[] = {"A slope", "Terraces", "Cliffs", "A beach"};
 	const int tab = std::clamp(h.ask.tab, 0, 3);
@@ -120,6 +157,7 @@ static Preview ShapeWork(const Ground &g, const Terrain &land, const Hand &h)
 		c.level = Mm(water);
 	} else c.level = std::clamp(Or(h.ask, 2, 6), 1, 40) * 1000;
 	p.problem = g.council; p.ok = p.problem.empty();
+	if (tab == 0) WarnOfWater(g, land, h.at, radius, std::min(h.ends[0].z, h.ends[1].z), p);
 	p.commands = {By(h.ask, c)};
 	return p;
 }
@@ -309,19 +347,23 @@ static Preview SignWork(const Ground &g, const Terrain &, const Hand &h)
 
 /* ---------------------------------------------------------------- Rivers */
 
-static Sheet RiverPanel(const World &, const Ask &ask)
+static Sheet RiverPanel(const World &w, const Ask &ask)
 {
-	return Panel(ask, {}, {Slider(10, ask, 0, 30, "River", "Width", "How wide the water becomes. Where it is wider, it stays so", RIVER_LEAST, RIVER_WIDEST, 1, " m"), Slider(11, ask, 1, 4, "Down", "Depth", "How deep the water becomes. Large ships need more", 2, RIVER_DEEPEST / 10, 1, " m")},
-		{"Pull along a river, from one place to another.", "Then larger ships can come through. Bridges above it do not become higher."});
+	const bool fresh = ask.tab == 1;
+	return Panel(ask, {Tab(1, ask, 0, "River", "Deepen", "Make a river wider and deeper, for ships"), Grey(Tab(2, ask, 1, "Plus", "New river", "Draw a river where there is none"), w.Creative() ? "" : "Only possible in Creative.")},
+		{Slider(10, ask, 0, 30, "River", "Width", fresh ? "How wide the river becomes. It begins as a small stream" : "How wide the water becomes. Where it is wider, it stays so", RIVER_LEAST, RIVER_WIDEST, 1, " m"), Slider(11, ask, 1, 4, "Down", "Depth", "How deep the water becomes. Large ships need more", 2, RIVER_DEEPEST / 10, 1, " m")},
+		fresh ? std::vector<std::string>{"Pull from the spring to the sea, a lake or another river.", "The river finds its own way through the valleys."} : std::vector<std::string>{"Pull along a river, from one place to another.", "Then larger ships can come through. Bridges above it do not become higher."});
 }
 static Preview RiverWork(const Ground &g, const Terrain &land, const Hand &h)
 {
 	Preview p;
-	if (!h.Pulls()) return Fail("Deepen a river", "Pull along a river.");
-	const RiverDraft d{Mm(h.from.x), Mm(h.from.y), Mm(h.at.x), Mm(h.at.y), std::clamp(Or(h.ask, 0, 30), RIVER_LEAST, RIVER_WIDEST), std::clamp(Or(h.ask, 1, 4), 1, RIVER_DEEPEST / 10) * 10};
+	const bool fresh = h.ask.tab == 1;
+	const char *const what = fresh ? "A new river" : "Deepen a river";
+	if (!h.Pulls()) return Fail(what, fresh ? "Pull from the spring to the sea, a lake or another river." : "Pull along a river.");
+	const RiverDraft d{Mm(h.from.x), Mm(h.from.y), Mm(h.at.x), Mm(h.at.y), std::clamp(Or(h.ask, 0, 30), RIVER_LEAST, RIVER_WIDEST), std::clamp(Or(h.ask, 1, 4), 1, RIVER_DEEPEST / 10) * 10, fresh};
 	const RiverPlan plan = PlanRiver(land, *g.net, d, *g.around);
-	if (!plan.ok) return Fail("Deepen a river", plan.problem, plan.where);
-	p.what = "Deepen " + Long(plan.length) + " of river";
+	if (!plan.ok) return Fail(what, plan.problem, plan.where);
+	p.what = (fresh ? "A river of " : "Deepen ") + Long(plan.length) + (fresh ? "" : " of river");
 	Mark m;
 	m.points = plan.line; m.hangs = true;
 	for (double half : plan.half) m.wide = std::max(m.wide, half * 2);

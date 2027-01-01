@@ -309,7 +309,7 @@ void Economy::Close(uint32_t id, Outside &outside, const std::string &why)
 	Industry i = rv::ItemOf(this->industries, id);
 	const Slots &slots = SlotsOf(i.kind);
 	for (size_t s = 0; s < slots.out.size(); s++) this->lost[int(slots.out[s])] += i.out[s];
-	this->Tell(NewsKind::IndustryCloses, 2, 0, {Party::Type::Industry, id}, i.site->x, i.site->y, i.name + " closes. " + why, i.name);
+	if (!why.empty()) this->Tell(NewsKind::IndustryCloses, 2, 0, {Party::Type::Industry, id}, i.site->x, i.site->y, i.name + " closes. " + why, i.name);
 	this->industries.erase(id);
 	Party gone{Party::Type::Industry, id};
 	std::erase_if(this->subsidies, [&](const auto &s) { return s.second.from == gone || s.second.to == gone; });
