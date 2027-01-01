@@ -935,6 +935,7 @@ void ARvWorld::UpdateSky(float Delta)
 	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("PlainStreets"), bWear && !bPlainStreets ? 0.f : 1.f);
 	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("Grit"), Showing.bCalm || Showing.Detail < 0.8 ? 0.f : 1.f); // The rough stone and plaster of towns, from close by.
 	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("Reach"), float(Showing.Detail)); // How far hedges stand: RvNear.cpp.
+	if (SkyValues && Moment) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("World"), Moment->Map ? float(Moment->Map->Choices().climate) : 0.f); // Here, not with the weather: pictures of -RvShots have a fixed sky, and showed the ground of the mild world in every world until 45.
 	/* A test that asks for an hour gets its light. The sky does not fall asleep again in this game: after that it holds an hour with about the same sun, in fine weather. */
 	if (bFixed && Pose && Pose->hour >= 0) bAwake = true;
 	if (bFixed && !bAwake && Mist) SetMist(*Mist, Pose ? rvui::WeatherFor(*Pose, {}) : Weather{}, 0); // Pictures of a test have the mist of the game as well.
@@ -1129,7 +1130,6 @@ void ARvWorld::UpdateSky(float Delta)
 		}
 		Put(TEXT("Wet"), float(Sky.wet));
 		Put(TEXT("White"), float(Sky.white));
-		Put(TEXT("World"), Moment->Map ? float(Moment->Map->Choices().climate) : 0.f);
 		Put(TEXT("Lamps"), On / 64.f);
 		Put(TEXT("LampGlow"), LampGlow);
 		Put(TEXT("Windows"), LitWindows);
