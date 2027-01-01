@@ -37,6 +37,14 @@ double Woods::Chance(Vec2 p, Ground &g) const
 	double chance = g.forest * 0.92 + lonely * (1 - g.rock);
 	if (this->map->RiverDistance(p.x, p.y) < 70) chance += lonely * 8 * (1 - g.farm);
 	chance += lonely * 3 * g.town;
+	/* Small woods, lines of trees along old borders, and groups of trees on the banks of rivers. Fields leave more room for them than for other trees. */
+	if (this->map->Choices().rules >= 9) {
+		const uint32_t seed = this->map->Choices().seed;
+		double groups = 0.85 * SmoothStep(0.44, 0.50, Noise(p.x / 120, p.y / 120, seed + 211));
+		if (std::abs(Noise(p.x / 420, p.y / 420, seed + 212)) < 0.03) groups += 0.6;
+		if (this->map->RiverDistance(p.x, p.y) < 40) groups += 0.75 * SmoothStep(0.05, 0.25, Noise(p.x / 50, p.y / 50, seed + 213));
+		chance += lonely / 0.014 * groups * (1 - 0.6 * g.farm) / (1 - 0.85 * g.farm);
+	}
 	chance *= (1 - 0.85 * g.farm) * (1 - 0.6 * g.town) * (1 - 0.95 * g.sand) * (1 - 0.7 * g.rock);
 	if (g.desert > 0.5) chance = std::min(chance, 0.02 + 0.5 * g.forest);
 	return std::min(chance, 0.92);

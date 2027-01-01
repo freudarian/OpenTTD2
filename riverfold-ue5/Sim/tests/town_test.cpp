@@ -739,9 +739,70 @@ static void TestDebt()
 	}
 }
 
+/** Each world lays its towns out in its own way. */
+static void TestLay()
+{
+	struct Sum { double front = 0, beside = 0; int n = 0, touching = 0; } of[size_t(TownLay::COUNT)];
+	for (Climate climate : {Climate::Mild, Climate::North, Climate::South, Climate::Toy}) {
+		World w(Game(7, 8, climate), Threads);
+		std::string why;
+		Check(Healthy(w, why) && SoundTowns(w, why), "sound towns " + why, double(climate));
+		const Buildings &all = w.Cities()->buildings;
+		for (auto &[cell, list] : all.Cells()) for (const BuildingPtr &b : *list) {
+			const TownData &t = w.Cities()->list.at(b->town);
+			if (b->zone != Zone::Middle || LikeOf(b->kind) == BuildingKind::Park || LikeOf(b->kind) == BuildingKind::Square) continue;
+			Sum &sum = of[size_t(t.lay)];
+			const Hit h = w.Net()->Nearest(b->p.XY() + b->Front() * (b->depth / 2 + 4), 24, Kind::Road);
+			if (!h.edge) continue;
+			sum.front += std::min(20.0, h.distance + 4 - RulesOf(*w.Net()->GetEdge(h.edge)).side);
+			sum.n++; sum.touching += b->touches != 0;
+		}
+	}
+	double front[size_t(TownLay::COUNT)], rows[size_t(TownLay::COUNT)];
+	for (size_t i = 0; i < size_t(TownLay::COUNT); i++) {
+		const Sum &x = of[i];
+		front[i] = x.front / std::max(1, x.n); rows[i] = double(x.touching) / std::max(1, x.n);
+		std::printf("  lay %zu: %d houses, %.1f m in front, %.0f%% touch another one\n", i, x.n, front[i], rows[i] * 100);
+		Check(x.n > 30, "towns of this kind", x.n);
+	}
+	const auto at = [](const double *list, TownLay lay) { return list[size_t(lay)]; };
+	Check(at(front, TownLay::Cold) > at(front, TownLay::Mild) + 2 && at(front, TownLay::Rainforest) > at(front, TownLay::Mild) + 1, "gardens in the cold world and the rainforest");
+	Check(at(rows, TownLay::Desert) > at(rows, TownLay::Mild) + 0.1 && at(rows, TownLay::Cold) < 0.1 && at(rows, TownLay::Toy) < 0.1, "rows in the desert, loose houses elsewhere");
+}
+
+/** Offices and towers in the heart of a city may take up to seven plots, others three. */
+static void TestTowers()
+{
+	NewGame g = Game(7, 8);
+	TownWish wish;
+	wish.name = "Bigham"; wish.people = 20000;
+	MapChoices c = g.map->Choices();
+	c.town_wishes.push_back(wish);
+	g.map = MapPlan::Make(c, Threads);
+	g.settings[Setting::FirstYear] = 1970;
+	World w(g, Threads);
+	const TownData *big = TownLike(w, 15000, 99999);
+	if (!big) { Check(false, "a city"); return; }
+	TownData t = *big;
+	const auto around = w.Around(1);
+	const TownLand land{w.land, *w.Net(), w.Cities()->buildings, *w.Money()->Sites(), w.Cities()->districts, around.get(), w.Cities()->rules, w.Money()->clock.day + 365 * 60, w.Money()->Today().year + 60};
+	size_t heart = 0, other = 0;
+	int towers = 0;
+	for (int i = 0; i < 1500; i++) {
+		Building out;
+		std::vector<BuildingPtr> old;
+		if (!PlanLarger(land, t, out, old)) continue;
+		const bool tall = SpecOf(out.kind).least_floors >= 5 && ZoneAt(t, old[0]->p.XY()) == Zone::Core;
+		towers += tall;
+		(tall ? heart : other) = std::max(tall ? heart : other, old.size());
+	}
+	Check(heart > 3 && heart <= 7, "a tower takes the plots that it needs", double(heart));
+	Check(other <= 3 && towers > 0, "others at most three", double(other));
+}
+
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"made1", [] { TestMade(1); }}, {"made2", [] { TestMade(2); }}, {"made3", [] { TestMade(3); }}, {"growth", TestGrowth}, {"shape", TestShape}, {"council", TestCouncil}, {"plots", TestPlots}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"great", TestGreat}, {"scenic", TestScenic}, {"debt", TestDebt}, {"shops", TestShops}, {"works", TestWorks}, {"hard", TestHard}, {"tunnels", TestTunnels}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"made1", [] { TestMade(1); }}, {"made2", [] { TestMade(2); }}, {"made3", [] { TestMade(3); }}, {"growth", TestGrowth}, {"lay", TestLay}, {"towers", TestTowers}, {"shape", TestShape}, {"council", TestCouncil}, {"plots", TestPlots}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"great", TestGreat}, {"scenic", TestScenic}, {"debt", TestDebt}, {"shops", TestShops}, {"works", TestWorks}, {"hard", TestHard}, {"tunnels", TestTunnels}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

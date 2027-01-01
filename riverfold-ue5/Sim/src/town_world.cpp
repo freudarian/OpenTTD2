@@ -7,6 +7,17 @@
 
 namespace rv {
 
+/** In the south a town follows its own ground: the rainforest or the desert. */
+static TownLay LayAt(const MapPlan &map, const Terrain &land, Vec2 p)
+{
+	switch (map.Choices().climate) {
+		case Climate::North: return TownLay::Cold;
+		case Climate::Toy: return TownLay::Toy;
+		case Climate::South: { const Cover g = land.CoverAt(p.x, p.y, land.Height(p.x, p.y)); return g.jungle > g.desert ? TownLay::Rainforest : TownLay::Desert; }
+		default: return TownLay::Mild;
+	}
+}
+
 void FitLand(Terrain &land, const Network &net, const std::vector<uint32_t> &edges, const std::vector<uint32_t> &nodes, const Parallel &parallel, std::vector<LandChange> &log, const std::vector<Corridor> &pads = {}); // world.cpp
 
 static constexpr int TURN = 50;                    ///< Each town gets a turn once in so many steps.
@@ -54,6 +65,7 @@ void World::MakeTowns(const NewGame &game, const Parallel &parallel)
 		t.name = places[i].name;
 		t.x = int32_t(std::lround(places[i].p.x * 1000)); t.y = int32_t(std::lround(places[i].p.y * 1000));
 		t.people = places[i].people;
+		t.lay = LayAt(*this->map, this->land, places[i].p);
 		t.random.state = uint64_t(Hash(int32_t(i), 1, seed + 401)) << 32 | Hash(int32_t(i), 2, seed + 402);
 		/* Towns differ a little from the pattern of the map. */
 		int pattern = int(game.towns.pattern);
@@ -328,6 +340,7 @@ Result World::Run(uint8_t, const FoundTown &c)
 	const Vec2 p{c.x / 1000.0, c.y / 1000.0};
 	TownData t;
 	t.x = c.x; t.y = c.y; t.people = c.people; t.pattern = c.pattern; t.founder = this->payer;
+	t.lay = LayAt(*this->map, this->land, p);
 	if (!this->map->Inside(p.x, p.y, t.Radius() + 100)) return No("This is too close to the edge of the map.");
 	const double z = this->land.Height(p.x, p.y);
 	if (z < 2 || this->land.Water(p.x, p.y, z) != Terrain::NO_WATER) return No("A town needs dry ground.");

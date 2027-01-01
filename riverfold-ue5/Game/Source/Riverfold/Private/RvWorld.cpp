@@ -1316,11 +1316,8 @@ static FRvStationsChanged StationsChanged(const Layout* Old, const Layout* New)
 	const Layout &A = Old ? *Old : Nothing, &B = New ? *New : Nothing;
 	FRvStationsChanged Out;
 	auto SameLine = [](const std::vector<Vec2>& P, const std::vector<Vec2>& Q) { return std::equal(P.begin(), P.end(), Q.begin(), Q.end(), [](const Vec2& S, const Vec2& T) { return S.x == T.x && S.y == T.y; }); };
-	/* All that is kept of a slab and of a berth: see their Fields. */
-	auto SameSlab = [&](const Slab& P, const Slab& Q) {
-		return P.station == Q.station && P.left == Q.left && P.right == Q.right && P.width == Q.width && P.z == Q.z && P.hall == Q.hall && P.stairs == Q.stairs && P.bays == Q.bays && P.dock == Q.dock && P.shore == Q.shore
-			&& P.rig == Q.rig && P.field == Q.field && P.door == Q.door && P.door_way == Q.door_way && P.roof == Q.roof && P.cover == Q.cover && P.rails == Q.rails && SameLine(P.line, Q.line);
-	};
+	auto SameSlab = [](const Slab& P, const Slab& Q) { return P == Q; };
+	/* All that is kept of a berth: see its Fields. */
 	auto SameBerth = [&](const Berth& P, const Berth& Q) {
 		return P.station == Q.station && P.kind == Q.kind && P.edge == Q.edge && P.from == Q.from && P.to == Q.to && P.side == Q.side && P.yard == Q.yard && P.bay == Q.bay && P.rails == Q.rails && SameLine(P.line, Q.line);
 	};
@@ -1582,6 +1579,8 @@ void ARvWorld::FollowNetwork()
 				const FBox2D Around(Low - FVector2D(60, 60), Low + FVector2D(LINES + 60, LINES + 60));
 				return Other.Places.ContainsByPredicate([&](const FBox2D& Place) { return Around.Intersect(Place); });
 			};
+			/* No grass on a square before a station that came or grew. It reaches 43 m from its platform. */
+			for (const FBox2D& Place : Other.Places) for (FRvTuft& T : Tufts) if (T.Cell.X != MAX_int32 && Place.ExpandBy(45).Intersect(FBox2D(FVector2D(T.Cell) * 32, FVector2D(T.Cell) * 32 + FVector2D(32, 32)))) T.Wanted++;
 			/* Gardens end before a station, also when it lies in the next square. */
 			if (Moment->Homes) for (auto& [Key, C] : HomeCells) if (C.Content && !Slabs.Contains(Key) && Beside(Key))
 			{
@@ -2979,6 +2978,8 @@ void ARvWorld::UpdateGrass()
 			}
 			TArray<Vec2> Floors;   // Platforms, depots and old houses: nothing grows around them.
 			if (Now->Layout) for (const auto& [Id, S] : Now->Layout->slabs) for (const Vec2& P : S.line) if (P.x > X0 - 30 && P.x < X0 + SQUARE + 30 && P.y > Y0 - 30 && P.y < Y0 + SQUARE + 30) Floors.Add(P);
+			TArray<const Slab*> Squares; // Those before stations. Their ground is not levelled, so the grass must be told.
+			if (Now->Layout) for (const auto& [Id, S] : Now->Layout->slabs) if (S.hall >= 0 && S.square > 0 && (S.HallAt().XY() - Vec2{X0 + SQUARE / 2.0, Y0 + SQUARE / 2.0}).Length() < SQUARE + 40) Squares.Add(&S);
 			if (Now->Rails) for (const auto& [Id, D] : Now->Rails->depots) Floors.Add({D.p.x + D.in.x * 12, D.p.y + D.in.y * 12});
 			if (Now->Houses) for (const House& H : *Now->Houses) if (FMath::Abs(H.p.x - X0 - 16) < 40 && FMath::Abs(H.p.y - Y0 - 16) < 40) Floors.Add(H.p.XY());
 			std::vector<Building> Walls;
@@ -3001,6 +3002,7 @@ void ARvWorld::UpdateGrass()
 					Beside = FMath::Min(Beside, Far - Room);
 				}
 				if (Beside < 0) continue;
+				if (Squares.ContainsByPredicate([&](const Slab* S) { return S->OnSquare({Px, Py}, 0.4); })) continue;
 				if (Land.Kept(X, Y) > 235)
 				{
 					/* Flat land beside a line gets grass again, but not around buildings and platforms. */
