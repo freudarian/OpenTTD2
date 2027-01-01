@@ -1059,6 +1059,14 @@ static void Rigs()
 		const WorksLook a = BuildRig(rig, f), b = BuildRig(rig, f);
 		CHECK(a.still.size() == b.still.size() && a.still.size() > 120 && a.still.size() < 500, "A rig has %zu pieces", a.still.size());
 		CHECK(a.moving.size() == 3, "A rig has %zu moving parts", a.moving.size());
+		CHECK(a.ways.size() >= 2 && a.crew.size() == 5, "On a rig are %zu ways and %zu people", a.ways.size(), a.crew.size());
+		std::vector<V3> feet; for (const Crew &c : a.crew) feet.push_back(c.at.o);
+		for (const WorksWay &w : a.ways) { CHECK(Len(w.line.back() - w.line.front()) > 9, "A way on a rig is short"); for (size_t i = 0; i + 1 < w.line.size(); i++) for (double t : {0.0, .5, 1.0}) feet.push_back(Mix(w.line[i], w.line[i + 1], t)); }
+		for (const V3 &q : feet) {
+			CHECK(std::abs(q.z - f.o.z) < .01 && std::abs(Dot(q - f.o, f.x)) < RIG_HALF_WIDE - .9 && std::abs(Dot(q - f.o, f.y)) < RIG_HALF_DEEP - .9, "Somebody on a rig is over the water");
+			for (const WorksPart &p : rig.parts) { const V3 d = q - p.at; Frame g = Frame{}.Turned(p.turn); CHECK(std::abs(Dot(d, g.x)) > p.width / 2 + .3 || std::abs(Dot(d, g.y)) > p.depth / 2 + .3, "Somebody on a rig is in a building"); }
+			for (const Placement &p : a.still) if (p.piece == piece::CONTAINER || p.piece == piece::RIG_LAMP) CHECK(Len(q - p.frame.o) > (p.piece == piece::CONTAINER ? 1.9 : 1), "Somebody on a rig is in %s", PieceAt(p.piece).name.c_str());
+		}
 		const Frame pad = RigPad(rig, f);
 		for (const Placement &p : a.still) {
 			const V3 q = p.frame.o - f.o;
@@ -1185,7 +1193,6 @@ static void Errands()
 		CHECK(std::abs(d.x) < SizeOf(static_cast<Car>(c)).length / 2 - 1, "a door beside car %d", c);
 		CarArt a; a.car = static_cast<Car>(c); std::vector<Placement> out;
 		PoseCarDoors(a, {}, true, 0, out); CHECK(out.empty(), "a shut door is there twice");
-		if (d.wide <= 0) continue;
 		for (bool left : {true, false}) { out.clear(); PoseCarDoors(a, {}, left, 1, out); CHECK(!out.empty(), "car %d has no doors", c); for (const Placement &q : out) Corners(q, [&](V3 p) { const double y = left ? p.y : -p.y; CHECK(y > 1.4 && y < 2.55 && p.z > 1 && p.z < 3.3, "a door of car %d is at %.2f, %.2f", c, y, p.z); }); }
 	}
 	/* Who waits stays where they are, and far away nothing moves. */
@@ -1927,6 +1934,27 @@ void Places()
 		CHECK(std::abs(Len(first - landing) - 1.9) < .3, "the bridge begins %.2f m from the stairs", Len(first - landing));
 		const V3 out = p.along(at).At({-way, 0, 0});
 		for (const Placement &q : door.still) if (q.piece == piece::DOOR_SHAFT) CHECK(std::hypot(q.frame.o.x - out.x, q.frame.o.y - out.y) < .01 && q.frame.o.z == .3 && Dot(q.frame.x, out - landing) > 0, "the tower stands in the wrong place");
+	}
+	/* Who waits in a yard with bays stands on an island, not in a bench or a post, and leaves the way along the bus free. */
+	for (int k = 0; k < 24; k++) {
+		BayYardArt y; y.seed = k; y.bays = 2 + k % 9; y.truck = k % 3 == 0; y.tram = k % 3 == 1; y.hall = k % 2; y.corner.o = {300, 200, 5};
+		y.corner = y.corner.Turned(k * .7); if (k % 4 > 1) y.corner.y = y.corner.y * -1;
+		const std::vector<WaitArt> rooms = WaitOnBays(y); const WorksLook yard = BuildBayYard(y);
+		CHECK(static_cast<int>(rooms.size()) == y.bays, "%zu places to wait for %d bays", rooms.size(), y.bays);
+		size_t all = 0;
+		for (const WaitArt &w : rooms) for (const Placement &q : BuildWaiting(w, std::vector<Waiting>{{y.truck ? Goods::Crates : Goods::People, {1, 1, 1}, 5}})) {
+			all++;
+			double island = 1e9, near = 1e9;
+			for (const Placement &o : yard.still) {
+				const V3 d = q.frame.o - o.frame.o; const double s = std::abs(Dot(d, o.frame.x)), x = std::abs(Dot(d, o.frame.y));
+				if (o.piece == piece::BAY_ISLAND) island = std::min(island, std::max(s / 7.2, x / .35));
+				else if (o.piece == piece::BAY_ROOF) for (double at : {-4.2, 0.0, 4.2}) near = std::min(near, std::hypot(Dot(d, o.frame.x) - at, x));
+				else if (o.piece != piece::CRATES || !y.truck) near = std::min(near, std::hypot(d.x, d.y));
+			}
+			CHECK(island < 1 && near > .3, "somebody in yard %d waits %.2f from the island, %.2f from something", k, island, near);
+			CHECK(std::abs(q.frame.o.z - 5.165) < (y.truck ? 1.5 : .01), "somebody waits at a height of %.2f", q.frame.o.z);
+		}
+		CHECK(all >= rooms.size() * 2, "only %zu wait in yard %d", all, k);
 	}
 	HallArt h; h.bays = 7; h.length = 35;
 	int columns = 0;
