@@ -1285,6 +1285,26 @@ static void TestWhole()
 	Check(over >= 2 && refused == 0, "a line across it goes over it, and what is shown is built", over * 100 + level * 10 + refused);
 }
 
+/** A street beside a railway on a bank, in a direction across the metres of the land: nobody digs away the ground under the rails. */
+static void TestBank()
+{
+	for (double apart : {9.5, 11.0}) {
+		MapChoices c;
+		c.width = c.depth = 4; c.empty = true;
+		NewGame g;
+		g.map = MapPlan::Make(c, Threads);
+		World w(g, Threads);
+		const Vec2 a{-300, -210}, b{300, 190}, off = (b - a).Unit().Left() * apart;
+		auto steady = [](Command k) { Draft &d = std::get<Build>(k.what).draft; d.steady = d.exact = true; d.wish = Draft::Wish::Earth; return k; };
+		Check(w.Do(steady(Line(Kind::Track, a, b, 3, 3)), Threads).ok, "a railway on a bank", apart);
+		const Result r = w.Do(steady(Line(Kind::Road, a + off, b + off)), Threads);
+		Check(r.ok == (apart > 10), "a street far enough beside it " + r.message, apart);
+		double most = 0;
+		for (const EdgePtr &e : w.Net()->edges) if (e && e->kind == Kind::Track) for (size_t i = 0; i < e->line.size(); i++) most = std::max(most, e->z[i] - w.land.Height(e->line[i].x, e->line[i].y));
+		Check(most < 0.6, "the ground stays under the rails", most);
+	}
+}
+
 /** The square before the building of a station: it grows, makes room for roads, is renewed, and is saved. */
 static void TestSquare()
 {
@@ -1378,7 +1398,7 @@ static void TestSquare()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"shut", TestShut}, {"handy", TestHandy}, {"square", TestSquare}, {"junction", TestJunction}, {"whole", TestWhole}, {"lost", TestLost}, {"beside", TestBeside}, {"goal", TestGoal}, {"area", TestArea}, {"bays", TestBays}, {"throat", TestThroat}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"sound", TestSound}, {"kinds", TestKinds}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"shut", TestShut}, {"handy", TestHandy}, {"square", TestSquare}, {"bank", TestBank}, {"junction", TestJunction}, {"whole", TestWhole}, {"lost", TestLost}, {"beside", TestBeside}, {"goal", TestGoal}, {"area", TestArea}, {"bays", TestBays}, {"throat", TestThroat}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"sound", TestSound}, {"kinds", TestKinds}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
