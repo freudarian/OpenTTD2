@@ -192,7 +192,7 @@ static void TestLoop()
 /** Three or four trains on one line, with more places to pass each other. */
 static void TestLoops()
 {
-	size_t most = 0, jams = 0, trains = 0;
+	size_t most = 0, jams = 0, trains = 0, paid = 0;
 	int64_t sum = 0;
 	/* All such lines of two worlds together, because a single railway can have poor years. */
 	for (uint32_t seed : {11u, 2u}) {
@@ -203,17 +203,20 @@ static void TestLoops()
 		};
 		for (int half = 0; half < 14; half++) { Run(w, World::MONTH * 6); look(); }
 		std::set<uint32_t> all;
-		for (auto &[id, r] : w.Others().all) for (const RivalLine &l : r.lines) if (l.kind == RivalLine::Kind::Train && l.cargo == Cargo::People && l.vehicles.size() > 1) all.insert(l.vehicles.begin(), l.vehicles.end());
+		for (auto &[id, r] : w.Others().all) for (const RivalLine &l : r.lines) if (l.kind == RivalLine::Kind::Train && l.vehicles.size() > 1) all.insert(l.vehicles.begin(), l.vehicles.end());
 		trains += all.size();
+		std::map<uint32_t, int64_t> earned;
 		for (int year = 0; year < 2; year++) {
 			Run(w, World::MONTH * 12);
 			look();
-			for (uint32_t v : all) if (auto t = w.Rail()->trains.find(v); t != w.Rail()->trains.end()) { sum += t->second.earned_before; std::printf("  %u %u: %.0f\n", seed, v, double(t->second.earned_before) / 100); }
+			for (uint32_t v : all) if (auto t = w.Rail()->trains.find(v); t != w.Rail()->trains.end()) earned[v] += t->second.earned_before;
 		}
+		for (auto &[v, cents] : earned) { sum += cents; paid += cents > 0; }
 		Show(w);
 	}
 	Check(most > 2, "more than two trains on a line", double(most));
-	Check(trains > 2 && sum / int64_t(trains) > 2 * 50000 * 100, "and trains that share a line earn well, each one in two years", double(sum) / 100 / double(std::max<size_t>(trains, 1)));
+	Check(paid > 2 && paid * 8 >= trains * 7, "nearly all of them earn money", double(trains - paid)); // A train that waits until it is full may arrive only once in two years.
+	Check(trains > 2 && sum / int64_t(trains) > 2 * 150000 * 100, "and trains that share a line earn well, each one in two years", double(sum) / 100 / double(std::max<size_t>(trains, 1)));
 	Check(jams == 0, "nobody stands face to face", double(jams));
 }
 
