@@ -363,3 +363,23 @@ The real pictures of 39 to 42 held beside the chosen ones ("Warm miniature", riv
 **A large station** (project files riverfold-measure/large-station, made with `LARGE=FILE scene full-2020.riverfold 0`, see `LargeStation` in Game/Check/cases.cpp). Full world of 2020, twelve tracks of 320 m with twelve trains beside Kinghaven, at 5760 -9642. Counted without the trains: from 100 m 1,400 pieces and 1.6 M triangles, from 500 m 4,500 pieces and 0.3 M; so a small part of what a street of houses costs. Most pieces are edges of platforms (3,700 from 500 m). Not measured on a graphics card.
 
 Seen there: **a station that is built with an even number of tracks gets no building.** All its platforms then lie between two tracks, and `AddHall` in the rules (Sim/src/layout.cpp) wants a platform with a free side. Two tracks is what the station tool begins with. This belongs to the maps thread.
+
+## Buildings that belong to their region (proposal, off in the game)
+
+Joris, 1 January 2027: buildings may be "a little bit more characteristic for the climate area", "all of it, what really distinguishes the architecture for the area". Pictures: project files riverfold-art/unreal-worlds/streets-by-region-1930.png, -1965, -2005 and -grey. The test: in grey, without trees, one must still know the world.
+
+Code: `Art/src/local.cpp` (rules), `Art/src/local_models.cpp` (13 pieces), on with `local` in `TownArt`, `StationArt` and `PlantArt`. Nothing in the game sets it yet. The mild and the toy world do not change.
+
+| | Cold | Desert | Rainforest |
+|---|---|---|---|
+| 1 | steep gables to the street, the roof is a third to half of the height | thick closed walls, few small openings | wide hipped roofs above each other, air between them |
+| 2 | wood above a ground floor or plinth of stone | arches with shade along the street | raised on posts, or the upper floors on posts above a covered way |
+| 3 | carved galleries below the eaves | flat roofs with parapets, vaults, domes | galleries on every floor |
+| 4 | small windows in groups | towers that catch the wind | shutters and slats over the full width |
+| 5 | porches with steps, chimneys, pointed towers | wall to wall, terraces on stepped blocks, courts | open and planted |
+| 1965 | one large roof down to the ground, glass gables | white rows of vaults, boxes of concrete against the sun | blades and blocks with holes, a thin roof that floats |
+| 2005 | rows of slim gables, wood and glass | blocks of clay with patterned screens | slats of wood, planted edges, floating roofs |
+
+Sources: Wikipedia, "Loft (building)" (logs, outer galleries); RIBA Journal on the hotel in Borgafjall, 1950 (long roofs that become part of the land); arXiv 2507.09365 on passive cooling in dry cities (thick walls, courts, wind towers, screens, arcades); parametric-architecture.com on Hassan Fathy (vaults, domes, lattices); festival.si.edu on houses of the Emirates; V&A, "What is Tropical Modernism?" (sun breakers, wide eaves, slats); tatlerasia.com on shophouses (covered way, shutters); geographyworlds.com and MDPI Sustainability 6/9/6278 on houses of the tropics. For windows, porches and plinths of the cold world no good source was found: that is general knowledge. No real building was copied.
+
+Before it is switched on: `TopOf` must know the new heights (neighbours paint the wall above a lower house), far shapes are baked, `JoinPanels` should join the new bays, and the number of pieces in a city must be counted again.

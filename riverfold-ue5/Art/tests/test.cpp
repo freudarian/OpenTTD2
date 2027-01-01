@@ -12,6 +12,7 @@
 #include "rvart/head.h"
 #include "rvart/town.h"
 #include "rvart/adobe.h"
+#include "rvart/local.h"
 #include "rvart/yard.h"
 #include "rvart/far.h"
 #include "rvart/canal.h"
@@ -2954,8 +2955,38 @@ static void Callers()
 	for (const Caller &c : farm) CHECK(Len(c.at - V3{100, 100, 3}) < 40, "an animal is not at its farm");
 }
 
+/* Buildings that belong to their region: every kind, size and time works, stays on its plot and looks the same each time. Neighbours get no windows in the wall between them. */
+static void LocalBuildings()
+{
+	int built = 0;
+	for (int world = 0; world < 3; world++) for (int kind = 0; kind < static_cast<int>(Town::End); kind++) for (int i = 0; i < 24; i++) {
+		TownArt a; a.kind = static_cast<Town>(kind); a.local = a.varied = a.periods = true; a.clime = world ? Clime::Hot : Clime::Cold; a.dry = world == 1; a.seed = i * 7919 + kind;
+		a.year = std::array{1900, 1965, 2005}[i % 3]; a.width = 5 + i * 1.3; a.depth = 7 + i % 7 * 2; a.floors = 1 + i % 8; a.left = i % 4 == 1 || i % 4 == 3; a.right = i % 4 > 1; a.front = i % 5; a.base = 1 + i % 3;
+		if (!HasLocal(a)) continue;
+		built++;
+		const auto all = BuildTown(a).still, again = BuildTown(a).still;
+		CHECK(all.size() > 8 && all.size() == again.size(), "building %d of kind %d in world %d has %d parts", i, kind, world, static_cast<int>(all.size()));
+		for (const Placement &p : all) {
+			const V3 o = p.frame.o, t = p.stretch;
+			CHECK(std::isfinite(o.x + o.y + o.z + t.x + t.y + t.z) && t.x > 0 && t.y > 0 && t.z > 0, "%s of building %d of kind %d in world %d is broken", PieceAt(p.piece).name.c_str(), i, kind, world);
+			CHECK(std::abs(o.y) < a.width / 2 + .7 && o.x > -a.depth / 2 - 1 && o.x < a.depth / 2 + 3.6, "%s of building %d of kind %d in world %d stands at %.1f, %.1f of %.1f x %.1f", PieceAt(p.piece).name.c_str(), i, kind, world, o.x, o.y, a.depth, a.width);
+			const bool window = p.piece == piece::WOOD_WINDOW || p.piece == piece::LOG_WINDOW || p.piece == piece::ADOBE_WINDOW || p.piece == piece::LOUVRES || p.piece == piece::SUN_GRID || p.piece == piece::CLAUSTRA;
+			CHECK(!window || !((a.right && p.frame.x.y > .9 && o.y > a.width / 2 - .2) || (a.left && p.frame.x.y < -.9 && o.y < .2 - a.width / 2)), "%s of building %d of kind %d in world %d looks into its neighbour", PieceAt(p.piece).name.c_str(), i, kind, world);
+		}
+	}
+	CHECK(built > 1000, "only %d buildings", built);
+	for (int world = 0; world < 3; world++) for (int i = 0; i < 24; i++) {
+		const Clime clime = world ? Clime::Hot : Clime::Cold; const int year = std::array{1900, 1965, 2005}[i % 3];
+		StationArt s; s.look = StationLook::Town; s.local = s.varied = true; s.seed = i; s.clime = clime; s.dry = world == 1; s.year = year; s.floor = .5;
+		for (const Placement &p : BuildStation(s).still) CHECK(p.frame.o.x > -6.1 && p.frame.o.x < 5 && std::abs(p.frame.o.y) < 12.4, "%s of a station in world %d, %d, stands at %.1f, %.1f", PieceAt(p.piece).name.c_str(), world, year, p.frame.o.x, p.frame.o.y);
+		PlantArt h; h.local = true; h.width = 10 + i * 2; h.depth = 8 + i % 6 * 3; h.height = 5 + i % 5 * 3; h.seed = i; h.works = i; h.year = year; h.clime = clime; h.dry = world == 1; h.office = i % 4 == 0;
+		for (const Placement &p : BuildPlant(h).still) CHECK(std::isfinite(p.frame.o.z) && std::abs(p.frame.o.x) < h.depth / 2 + 2 && std::abs(p.frame.o.y) < h.width / 2 + .7, "%s of a hall in world %d, %d, stands at %.1f, %.1f", PieceAt(p.piece).name.c_str(), world, year, p.frame.o.x, p.frame.o.y);
+	}
+}
+
 int main()
 {
+	LocalBuildings();
 	Callers();
 	Choices();
 	Shores();

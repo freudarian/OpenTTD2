@@ -186,8 +186,9 @@ namespace piece {
 		TOY_BUTTONS, TOY_BLUEBELL, TOY_THISTLE, TOY_LARKSPUR, TOY_HERON, TOY_BUFFALO, TOY_DAMSELFLY, TOY_PEREGRINE, TOY_MOONBEAM, TOY_WHISPER, TOY_GLACIER, TOY_METEOR, ///< What electric trains, monorails and maglevs wear in the toy world, at the place of their body: see CarArt::toy.
 		BLANK_TRIO, BLANK_HIGH, BLANK_TALL, PANE_TRIO, PANE_HIGH, PANE_TALL, BALCONY_TRIO, BALCONY_HIGH, BALCONY_TALL, LOW_BLANK_TRIO, LOW_PANE_TRIO, CORNER_HIGH, CORNER_TALL, FOOT_TRIO, FOOT_PAIR, ROOF_NINE, ROOF_FOUR, BRICK_SIX, BRICK_TRIO, BRICK_TALL_PAIR, ///< Bays of flat houses and works that are alike, in one piece: see PanelKinds in town.h.
 		TALL_FOOT, ///< CITY_FOOT where it is high, on a slope or under the end of a bridge: this one never ends from afar, or there would be a gap. See FootOf.
+		NORTH_GABLE, NORTH_GABLE_GLASS, NORTH_GALLERY, NORTH_PORCH, NORTH_SPIRE, ARCADE, WIND_TOWER, SUN_GRID, CLAUSTRA, LOUVRES, SUN_FINS, GREEN_EDGE, PLAIN_BLOCK, ///< Buildings that belong to their region: see local.h. The last one is 1 m in each direction.
 		BODY_KINDS = 19,
-		BODY_CHEST = TALL_FOOT + 1, BODY_HEAD = BODY_CHEST + BODY_KINDS, ///< The same people in two, for near the camera. Plus BodyKind().
+		BODY_CHEST = PLAIN_BLOCK + 1, BODY_HEAD = BODY_CHEST + BODY_KINDS, ///< The same people in two, for near the camera. Plus BodyKind().
 		COUNT = BODY_HEAD + BODY_KINDS
 	};
 	/** Foundation for a wall that shows `down` metres above the land. From 1.3 m it is still over two pixels where small things end at Low, 1,750 m away. */

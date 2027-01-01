@@ -22,6 +22,7 @@ Shape MakePiece(int i)
 	else if (i < piece::FEET) MakeRoof(s, static_cast<Body>((i - piece::ROOFS) / COVERS), static_cast<Cover>((i - piece::ROOFS) % COVERS));
 	else if (i < piece::WINDOW) MakeFoot(s, static_cast<Body>(i - piece::FEET));
 	else if (i == piece::DEPOT_FRONT || i == piece::DEPOT_DOOR) MakeWorksWall(s, i);
+	else if (i >= piece::NORTH_GABLE && i <= piece::PLAIN_BLOCK) MakeLocal(s, i);
 	else if (i >= piece::ADOBE_GATE && i <= piece::VAULT_END) MakeAdobe(s, i);
 	else if (i >= piece::TOY_BUTTONS && i <= piece::TOY_METEOR) MakeToyDress(s, i);
 	else if (i >= piece::BODY_LONG) MakeLife(s, i);

@@ -47,6 +47,7 @@ struct TownArt {
 	double trade = -1;                ///< How full the shops of the town are, 0 to 1: more or fewer stalls on squares and at market halls. Below 0: as until version 37. The picture only changes when TradeOf changes.
 	double grass = 0, vines = 0;      ///< How much of them grows against the walls, 0 to 1: more at old houses. For Overgrow in yard.h.
 	int now = 0;                      ///< The year of the game: what people put on their chimneys. 0: nothing.
+	bool local = false;               ///< Buildings that belong to their region, see local.h. False: as until version 43.
 	bool halls = false;               ///< Only for Hot: public buildings of the south, see adobe.h.
 };
 
@@ -72,6 +73,8 @@ struct PlantArt {
 	Clime clime = Clime::Mild;
 	bool dry = true;
 	SafeFunction<double(double x, double y)> ground; ///< Height of the land, seen from `frame`.
+	bool local = false;                   ///< As TownArt::local.
+	int year = 0;                         ///< Only for that.
 };
 TownLook BuildPlant(const PlantArt &plant);
 

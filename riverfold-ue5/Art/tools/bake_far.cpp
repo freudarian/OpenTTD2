@@ -400,7 +400,7 @@ int main(int argc, char **argv)
 	for (int kind = 0; kind < static_cast<int>(Town::End); kind++) for (int clime = 0; clime < 4; clime++) for (int i = 0; i < 40; i++) {
 		TownArt art;
 		art.kind = static_cast<Town>(kind); art.clime = static_cast<Clime>(clime); art.seed = i * 977 + 5; art.town = i / 4; art.varied = true; art.dry = i % 2;
-		art.floors = 1 + i % 6; art.width = 9 + i % 7 * 4; art.depth = 9 + i % 5 * 4; art.front = i % 3 * 2; art.year = 1880 + i * 3; art.left = i % 4 == 1; art.right = i % 5 == 1;
+		art.floors = 1 + i % 6; art.width = 9 + i % 7 * 4; art.depth = 9 + i % 5 * 4; art.front = i % 3 * 2; art.year = 1880 + i * 3; art.local = i % 3 == 0; art.left = i % 4 == 1; art.right = i % 5 == 1;
 		take(BuildTown(art).still);
 	}
 	take(SampleTrees());

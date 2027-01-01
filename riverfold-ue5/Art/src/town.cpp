@@ -1,6 +1,7 @@
 // Riverfold: rules that put the buildings of a town together. This runs in the game, and is safe on any thread.
 #include "rvart/great.h"
 #include "rvart/adobe.h"
+#include "rvart/local.h"
 #include "rvart/build.h"
 #include "rvart/yard.h"
 #include "rvart/harbour.h"
@@ -2355,7 +2356,7 @@ static void DressChimneys(const TownArt &art, std::vector<Placement> &still)
 	still.push_back({piece::ROOF_DISH, Frame{f.At(std::abs(x) > std::abs(y) ? V3{x > 0 ? .34 : -.34, 0, 1.15} : V3{0, y > 0 ? wide : -wide, 1.15})}.Turned(sky), size});
 }
 
-static TownLook MakeTown(const TownArt &art) { if (art.clime == Clime::Hot && HasAdobe(art.kind) && WorldPeriodOf(art) == 0) return art.dry ? BuildAdobe(art) : BuildHut(art); if (art.clime == Clime::Hot && art.halls && HasSouthHall(art.kind)) return BuildSouthHall(art); return Builder(art).Run(); }
+static TownLook MakeTown(const TownArt &art) { if (HasLocal(art)) return BuildLocal(art); if (art.clime == Clime::Hot && HasAdobe(art.kind) && WorldPeriodOf(art) == 0) return art.dry ? BuildAdobe(art) : BuildHut(art); if (art.clime == Clime::Hot && art.halls && HasSouthHall(art.kind)) return BuildSouthHall(art); return Builder(art).Run(); }
 
 std::span<const PanelKind> PanelKinds()
 {
@@ -2430,6 +2431,7 @@ TownLook BuildTown(const TownArt &art)
 
 TownLook BuildPlant(const PlantArt &a)
 {
+	if (a.local && (a.clime == Clime::Cold || a.clime == Clime::Hot)) return BuildLocalPlant(a);
 	TownArt art;
 	art.kind = Town::Park; // No town building: it chooses its own colours.
 	art.seed = a.seed; art.frame = a.frame; art.ground = a.ground; art.clime = a.clime; art.dry = a.dry; art.panels = art.periods = true;
@@ -2483,6 +2485,7 @@ V3 StationAccent(uint64_t station, Clime clime)
 
 TownLook BuildStation(const StationArt &a)
 {
+	if (a.local && (a.clime == Clime::Cold || a.clime == Clime::Hot) && a.look < StationLook::Glass) return BuildLocalStation(a);
 	/* Half of the villages of the mild climate get a building from the kit of halls, and all those of the other climates. */
 	const bool house = !a.varied || a.clime == Clime::Toy || (a.clime == Clime::Mild && ModernOf(a.year) == 0 && Random(a.seed ^ 0x57A7).Chance(.5));
 	if ((a.look == StationLook::Village && house) || a.look >= StationLook::End) {

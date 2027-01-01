@@ -45,6 +45,7 @@ struct StationArt {
 	Clime clime = Clime::Mild;
 	bool dry = true;            ///< In Clime::Hot: whether it is a desert, and not a jungle.
 	int year = 0;               ///< In which it was built. Since 1950, and again since 1985, halts, village and town stations look like their time. 0: as before. Not in the toy world, and needs `varied`.
+	bool local = false;         ///< As TownArt::local.
 };
 /** A colour for ironwork and signs that fits a station. Give it to its building and all its platforms. */
 V3 StationAccent(uint64_t station, Clime clime);
