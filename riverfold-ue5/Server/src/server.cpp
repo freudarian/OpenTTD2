@@ -324,6 +324,8 @@ void Server::Change()
 	this->host->on_old_world = nullptr;
 	this->Shut("The server opens another world. Come back in a moment.");
 	this->keeper.Wait();
+	if (this->trying) this->wire.Close(this->trying);
+	this->trying = 0;
 	this->host = nullptr;
 	std::vector<uint8_t> book;
 	std::string problem;
@@ -363,9 +365,14 @@ void Server::Update(double seconds)
 	if (this->over) return;
 	if (this->next) { this->Change(); this->Flush(); return; }
 	this->wire.Poll({
-		[&](uint32_t line, std::string address) { this->host->Connected(line, std::move(address), this->wire.Bond(line)); },
+		[&](uint32_t line, std::string address) {
+			if (line != this->trying) { this->host->Connected(line, std::move(address), this->wire.Bond(line)); return; }
+			this->host->Tried(this->tried, true); this->wire.Close(line); this->trying = 0;
+		},
 		[&](uint32_t line, const uint8_t *bytes, size_t count) { this->host->Received(line, bytes, count); },
-		[&](uint32_t line, std::string) { this->host->Gone(line); }});
+		[&](uint32_t line, std::string) { if (line != this->trying) { this->host->Gone(line); return; } this->host->Tried(this->tried, false); this->trying = 0; }});
+	/* Who could go on when this server stops. One after the other, as Together does it. */
+	if (!this->trying) for (const on::Heir &h : this->host->Leaves().list) if (!h.address.empty() && h.way == on::Heir::Way::Untried) { this->tried = h.player; this->trying = this->wire.Dial(h.address, std::string(h.mark.begin(), h.mark.end())); break; }
 	/* Nothing has happened since the last save: then the next one is not needed. */
 	if (this->host->on_keep && !this->touched && this->host->Now().tick == this->saved_at) {
 		const auto keep = std::move(this->host->on_keep);
