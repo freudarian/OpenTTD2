@@ -272,6 +272,34 @@ So 100 towers in one view go from about 48,000 pieces to 23,000. Bays that are a
 
 One thing does change: at night a glass tower lights three bays of a floor together where they are one large piece, because their glass touches (`ShapeOf` counts that as one window). Windows with frames keep a light of their own.
 
+**The rest of the town in large pieces** (`PanelKinds`, the same switch `-RvNoPanels`). Flat houses since 1960 are built of bays as flats are, so they had about 60 pieces from far away where the old ones have 11, and the whole city needed a quarter more than in 42. Now bays that are alike are one piece for flats, shops, flat houses and brick works too: three beside each other, or two or four above each other, with their foundations and flat roofs. Foundations and the edges of flat roofs end at 3,500 m, where they are smaller than three pixels (`-RvFarSmall` brings them back). **Twenty new pieces, 1547 in all, all assets again.** The same picture to the eye: a flat, a villa and brick works rendered with and without differ by 0.03 of 255. Each kind of piece is a component in each square of 256 m, so eight more shapes that seldom fit were left out: they saved 5 pieces for each component. A building takes 0.025 instead of 0.009 ms to put together, on a worker.
+
+Counted in nfull-2020 at Ultra (Game/Check/count.cpp), 42 | 44 before | 44 now. An estimate of what is drawn, not measured on a graphics card:
+
+| Place, height | M triangles | pieces in view | components in view | shadow casters | pieces around the camera |
+|---|---|---|---|---|---|
+| largest city, 100 m | 6.5, 6.5, 6.7 | 3,500, 3,700, 3,400 | 278, 290, 304 | 2,700, 2,700, 2,500 | 1.26, 1.56, 1.10 M |
+| largest city, 500 m | 15.2, 14.7, 14.8 | 56,700, 55,200, 46,300 | 1,370, 1,290, 1,450 | 53,100, 50,300, 41,400 | 1.25, 1.55, 1.09 M |
+| skyline, 3 km | 6.1, 6.3, 5.7 | 303,800, 384,300, 254,700 | 8,590, 6,710, 8,390 | 302,100, 382,700, 253,100 | 1.15, 1.56, 0.99 M |
+| station, 100 m | 0.8, 1.0, 1.0 | 450, 490, 490 | 71, 75, 75 | 320, 360, 360 | 0.62, 0.80, 0.50 M |
+| wood, 100 m | 7.5, 7.5, 7.5 | 334 in all three | 13 | 330 | 1.33, 1.79, 1.07 M |
+| wood, 3 km (towns behind it) | 2.4, 2.5, 2.3 | 78,000, 91,500, 66,100 | 2,350, 2,000, 2,400 | 77,900, 91,400, 66,100 | 0.90, 1.24, 0.77 M |
+
+Stations in that world have one platform. A built sample of a large one has about 450 to 630 pieces and 1.0 to 1.3 M triangles, a third of them trees and the canopy; nothing there is new since 42.
+
+The heaviest, most first: **wood** beeches (two thirds), oaks, birches. **City from 100 m** oaks, brick windows, paving of squares, foundations and roofs of shops, balconies. **From 500 m** terraces in gardens, flat roofs, foundations, brick and plaster windows, oaks. **Skyline** beeches and oaks, edges of flat roofs, foundations, balconies, windows. **Station** field hedges, beeches, roofs of works, platform edges.
+
+Looked at and left alone: faces that nobody can ever see, such as the backs of stones in a foundation. They are 15 percent of the 15.9 million triangles of hard pieces (half in foundations). Taking them out would save about 34 MB on disk and hardly any time in the picture, and costs half an hour of one processor for each `dev.sh assets`. Trees: fewer leaves would be seen.
+
+**To measure for 44, the most expensive first** (full-2020, Medium and Ultra, the same kind of build, in turns):
+
+1. `-RvNoPanels`: a flight at 1 to 3 km over the largest city (7744, 8192). The drawing thread and the shadows should win; memory in the log too.
+2. `-RvNoWear` and `-RvNoStreetWear`, then `-RvNoCityDust`: a street from 10 m. Only the materials cost here, and it was never measured.
+3. A wood from 100 m (1800, 5400) at Medium and High: 7.5 million triangles, as much as a city. No switch: compare with the calm trees of Low.
+4. `-RvNoLimbs`: a crowded platform from 15 m, at High and Ultra only.
+5. `-RvNoPeriods`: the skyline once more. It says what all new buildings cost together.
+6. `-RvNoHedges`: fields from 100 m. `-RvNoBaskets`, `-RvNoAerials` and `-RvNoToyTrains` only when something is left over: each is a few pieces.
+
 Picture: project file riverfold-art/unreal-life/houses-in-three-periods.png. What stood where before: houses-by-place-and-decade.png.
 
 **The other worlds** (`Builder::Recolour`, same switch `-RvNoPeriods`): flats, offices, department stores, supermarkets and towers were the grey and brown ones of the mild world in every world. Now each has one of six pairs of colours of its world: painted walls and dark roofs in the north, sand in the desert, bright paint in the rainforest, sweets in the toy world, where flats, offices and towers follow the decades too. The south builds no steep roofs of slate, offices there and in the north have painted walls instead of glass, and spruces, palms or lollies stand before towers instead of birches. Shops and rows of the north get painted boards where their body has them. Steep roofs can be coloured now, so **assets again**. The far shapes of `-RvFarTowns`, which are off, were not made again and keep slate roofs. To look at: a city of the toy world from 1 km, and roofs of the north in snow. Not done: homes of the other worlds look the same in all decades. Pictures: riverfold-art/unreal-worlds/streets-north.png, -desert, -rainforest and -toy.

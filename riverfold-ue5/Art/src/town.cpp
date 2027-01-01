@@ -2065,29 +2065,61 @@ static void DressChimneys(const TownArt &art, std::vector<Placement> &still)
 
 static TownLook MakeTown(const TownArt &art) { if (art.clime == Clime::Hot && HasAdobe(art.kind)) return art.dry ? BuildAdobe(art) : BuildHut(art); if (art.clime == Clime::Hot && art.halls && HasSouthHall(art.kind)) return BuildSouthHall(art); return Builder(art).Run(); }
 
-/** Puts the bays of a high wall together, where 3 x 4 of them are alike. From far away the graphics card pays for each piece, not for its triangles. */
+std::span<const PanelKind> PanelKinds()
+{
+	constexpr V3 BAY{0, CITY_BAY, 0}, FLOOR{0, 0, CITY_FLOOR};
+	static constexpr PanelKind ALL[] = {
+		{piece::GLASS_PANEL, piece::GLASS_WALL, BAY, 3, FLOOR, 4}, {piece::GLASS_PAIR, piece::GLASS_WALL, BAY, 1, FLOOR, 2},
+		{piece::MODERN_PANEL, piece::MODERN_WALL + 2, BAY, 3, FLOOR, 4}, {piece::GLASS_CORNER_PANEL, piece::GLASS_CORNER, BAY, 1, FLOOR, 4},
+		{piece::BLANK_TRIO, piece::MODERN_WALL, BAY, 3, FLOOR, 1},
+		{piece::BLANK_HIGH, piece::MODERN_WALL, BAY, 1, FLOOR, 4},
+		{piece::BLANK_TALL, piece::MODERN_WALL, BAY, 1, FLOOR, 2},
+		{piece::PANE_TRIO, piece::MODERN_WALL + 1, BAY, 3, FLOOR, 1},
+		{piece::PANE_HIGH, piece::MODERN_WALL + 1, BAY, 1, FLOOR, 4},
+		{piece::PANE_TALL, piece::MODERN_WALL + 1, BAY, 1, FLOOR, 2},
+		{piece::BALCONY_TRIO, piece::MODERN_WALL + 3, BAY, 3, FLOOR, 1},
+		{piece::BALCONY_HIGH, piece::MODERN_WALL + 3, BAY, 1, FLOOR, 4},
+		{piece::BALCONY_TALL, piece::MODERN_WALL + 3, BAY, 1, FLOOR, 2},
+		{piece::LOW_BLANK_TRIO, piece::MODERN_BASE, BAY, 3, FLOOR, 1},
+		{piece::LOW_PANE_TRIO, piece::MODERN_BASE + 1, BAY, 3, FLOOR, 1},
+		{piece::CORNER_HIGH, piece::MODERN_CORNER, BAY, 1, FLOOR, 4},
+		{piece::CORNER_TALL, piece::MODERN_CORNER, BAY, 1, FLOOR, 2},
+		{piece::FOOT_TRIO, piece::CITY_FOOT, BAY, 3, {}, 1},
+		{piece::FOOT_PAIR, piece::CITY_FOOT, BAY, 2, {}, 1},
+		{piece::ROOF_NINE, piece::FLAT_ROOF, {4, 0, 0}, 3, {0, 4, 0}, 3},
+		{piece::ROOF_FOUR, piece::FLAT_ROOF, {4, 0, 0}, 2, {0, 4, 0}, 2},
+		{piece::BRICK_SIX, piece::BRICK_WINDOW, {0, BAY_WIDE, 0}, 3, {0, 0, STOREY}, 2},
+		{piece::BRICK_TRIO, piece::BRICK_WINDOW, {0, BAY_WIDE, 0}, 3, {0, 0, STOREY}, 1},
+		{piece::BRICK_TALL_PAIR, piece::BRICK_WINDOW, {0, BAY_WIDE, 0}, 1, {0, 0, STOREY}, 2},
+		{piece::MODERN_PAIR, piece::MODERN_WALL + 2, BAY, 1, FLOOR, 2},
+	};
+	return ALL;
+}
+
+/** Puts bays together that are alike. From far away the graphics card pays for each piece, not for its triangles.
+ * Each kind of piece is one more component in each square of 256 m, so a large piece that seldom fits is not worth it. */
 static void JoinPanels(std::vector<Placement> &still)
 {
-	constexpr struct { int one, panel, bays, floors; } KINDS[] = {{piece::GLASS_WALL, piece::GLASS_PANEL, PANEL_BAYS, PANEL_FLOORS}, {piece::GLASS_WALL, piece::GLASS_PAIR, 1, 2}, {piece::MODERN_WALL + 2, piece::MODERN_PANEL, PANEL_BAYS, PANEL_FLOORS}, {piece::MODERN_WALL + 2, piece::MODERN_PAIR, 1, 2}, {piece::GLASS_CORNER, piece::GLASS_CORNER_PANEL, 1, PANEL_FLOORS}};
-	std::vector<bool> gone(still.size());
+	std::vector<bool> gone(still.size()); // Part of a large piece.
 	const auto same = [](V3 a, V3 b) { return Len(a - b) < 1e-3; };
-	for (const auto &kind : KINDS) {
+	for (const PanelKind &kind : PanelKinds()) {
 		std::vector<size_t> all;
 		for (size_t i = 0; i < still.size(); i++) if (!gone[i] && still[i].piece == kind.one) all.push_back(i);
 		std::stable_sort(all.begin(), all.end(), [&](size_t a, size_t b) { return still[a].frame.o.z < still[b].frame.o.z - 1e-3; });
 		for (const size_t first : all) {
-			const Placement &p = still[first];
+			if (gone[first] || still[first].piece != kind.one) continue;
+			const Placement p = still[first];
 			std::vector<size_t> found;
-			for (int bay = 0; bay < kind.bays; bay++) for (int floor = 0; floor < kind.floors; floor++) {
-				const V3 at = p.frame.At({0, bay * CITY_BAY * p.stretch.y, floor * CITY_FLOOR * p.stretch.z});
+			for (int n = 0; n < kind.na * kind.nb; n++) {
+				const V3 to = kind.a * (n / kind.nb) + kind.b * (n % kind.nb), at = p.frame.At({to.x * p.stretch.x, to.y * p.stretch.y, to.z * p.stretch.z});
 				const auto next = std::find_if(all.begin(), all.end(), [&](size_t i) { const Placement &q = still[i]; return !gone[i] && q.piece == kind.one && same(q.frame.o, at) && same(q.frame.x, p.frame.x) && same(q.stretch, p.stretch) && same(q.tint, p.tint); });
-				if (next == all.end()) goto single;
+				if (next == all.end()) break;
 				found.push_back(*next);
 			}
+			if (found.size() < static_cast<size_t>(kind.na * kind.nb)) continue; // Not all of them are there.
 			for (const size_t i : found) gone[i] = true;
 			gone[first] = false;
-			still[first].piece = kind.panel;
-			single:; // Not all of them are there.
+			still[first].piece = kind.piece;
 		}
 	}
 	size_t left = 0;
@@ -2100,7 +2132,7 @@ TownLook BuildTown(const TownArt &art)
 	TownLook out = MakeTown(art);
 	if (art.dressed) DressWindows(art, out.still);
 	DressChimneys(art, out.still);
-	if (art.panels && art.kind == Town::GlassTower) JoinPanels(out.still);
+	if (art.panels) JoinPanels(out.still);
 	return out;
 }
 

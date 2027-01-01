@@ -2,6 +2,7 @@
 #pragma once
 #include "rvart/safe.h"
 #include "industry.h"
+#include <span>
 
 namespace rv::art {
 
@@ -16,7 +17,10 @@ enum class Town : uint8_t {
 	End
 };
 
-constexpr int PANEL_BAYS = 3, PANEL_FLOORS = 4; ///< Of the large pieces of towers.
+/** A large piece that is `na` by `nb` times the same small one. */
+struct PanelKind { int piece, one; V3 a; int na; V3 b; int nb; };
+/** From large to small, in the order in which BuildTown looks for them. */
+std::span<const PanelKind> PanelKinds();
 
 struct TownArt {
 	Town kind = Town::Cottage;
@@ -32,7 +36,7 @@ struct TownArt {
 	double left_high = 1e9, right_high = 1e9; ///< The neighbour hides the wall up to here, in metres above `frame`. What is higher gets windows or a painting. 1e9: all of it is hidden, or plain.
 	int year = 1900;                  ///< In which it was built.
 	bool periods = false;         ///< Shops, flats and offices show when they were built: until 1920, until 1960 and after. False: all alike, as until version 43.
-	bool panels = false;          ///< The walls of towers in large pieces: it looks the same with a third of the pieces.
+	bool panels = false;          ///< Walls, foundations and flat roofs in large pieces: it looks the same with fewer of them.
 	bool village = false;         ///< Most of its shops are a baker, a general store or a smithy, that is a garage since 1925. Not in the hot and the toy world.
 	SafeFunction<double(double x, double y)> ground; ///< Height of the land, seen from `frame`. Empty when it is flat.
 	uint64_t town = 0;                ///< As Site::town.

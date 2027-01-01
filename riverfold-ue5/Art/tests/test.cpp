@@ -2165,31 +2165,35 @@ static void Greens()
 		}
 		CHECK(doors == 1, "tower %d has %d doors in the front", i, doors);
 	}
-	/* Large pieces of a tower show the same bays in the same places. */
-	for (int i = 0; i < 24; i++) {
-		TownArt a; a.kind = Town::GlassTower; a.seed = i; a.width = a.depth = 22; a.floors = 10 + i % 11; a.year = 2005; a.periods = a.tones = a.dressed = true; a.frame = Frame{{40, -70, 3}}.Turned(i);
-		std::map<std::array<int, 4>, int> bays;
+	/* Large pieces show the same bays in the same places. */
+	const auto panels = PanelKinds();
+	const auto large = [&](int i) { return std::find_if(panels.begin(), panels.end(), [i](const PanelKind &k) { return k.piece == i; }); };
+	size_t loose = 0, joined = 0;
+	for (int kind = 0; kind < static_cast<int>(Town::Square); kind++) for (int i = 0; i < 24; i++) {
+		const bool tower = kind == static_cast<int>(Town::GlassTower);
+		TownArt a; a.kind = static_cast<Town>(kind); a.seed = i; a.width = a.depth = tower ? 22 : 11 + i % 7; a.floors = tower ? 10 + i % 11 : 1 + i % 6; a.year = 2005; a.periods = a.tones = a.dressed = a.varied = true; a.left = i % 3 == 0; a.frame = Frame{{40, -70, 3}}.Turned(i);
+		std::map<int, std::vector<Placement>> small;
 		size_t before = 0, after = 0;
-		const auto count = [&](int by) {
-			for (const Placement &p : BuildTown(a).still) {
-				(by > 0 ? before : after)++;
-				const int k = p.piece, one = k == piece::GLASS_PANEL || k == piece::GLASS_PAIR ? piece::GLASS_WALL : k == piece::MODERN_PANEL || k == piece::MODERN_PAIR ? piece::MODERN_WALL + 2 : k == piece::GLASS_CORNER_PANEL ? piece::GLASS_CORNER : k;
-				if (one != piece::GLASS_WALL && one != piece::MODERN_WALL + 2 && one != piece::GLASS_CORNER) continue;
-				const bool whole = k == piece::GLASS_PANEL || k == piece::MODERN_PANEL;
-				for (int bay = 0; bay < (whole ? PANEL_BAYS : 1); bay++) for (int floor = 0; floor < (k == one ? 1 : whole || k == piece::GLASS_CORNER_PANEL ? PANEL_FLOORS : 2); floor++) {
-					const V3 q = p.frame.At({0, bay * CITY_BAY * p.stretch.y, floor * CITY_FLOOR * p.stretch.z});
-					bays[{one, static_cast<int>(std::lround(q.x * 20)), static_cast<int>(std::lround(q.y * 20)), static_cast<int>(std::lround(q.z * 20))}] += by;
-				}
-			}
-		};
-		count(1);
+		for (const Placement &p : BuildTown(a).still) { small[p.piece].push_back(p); before++; }
 		a.panels = true;
-		count(-1);
 		int wrong = 0;
-		for (const auto &[at, n] : bays) wrong += n != 0;
-		CHECK(wrong <= 4 && after < before * .7, "tower %d in large pieces: %d bays differ, %zu pieces instead of %zu", i, wrong, after, before); // A place between two steps of 5 cm can round to either.
+		for (const Placement &p : BuildTown(a).still) {
+			after++;
+			const auto k = large(p.piece);
+			if (k == panels.end()) continue;
+			for (int n = 0; n < k->na * k->nb; n++) {
+				const V3 to = k->a * (n / k->nb) + k->b * (n % k->nb), at = p.frame.At({to.x * p.stretch.x, to.y * p.stretch.y, to.z * p.stretch.z});
+				auto &all = small[k->one];
+				const auto it = std::find_if(all.begin(), all.end(), [&](const Placement &q) { return Len(q.frame.o - at) < .01 && Len(q.frame.x - p.frame.x) < .01 && Len(q.tint - p.tint) < .01; });
+				if (it != all.end()) all.erase(it); else if (k->one != piece::FLAT_ROOF || !tower) wrong++; // Roofs of towers lie in larger slabs.
+			}
+		}
+		CHECK(wrong == 0 && after <= before && (!tower || after < before * .7), "kind %d number %d in large pieces: %d bays differ, %zu pieces instead of %zu", kind, i, wrong, after, before);
+		loose += before; joined += after;
 	}
-	for (int i : {piece::GLASS_PANEL, piece::MODERN_PANEL}) CHECK(MakePiece(i).triangles.size() == PANEL_BAYS * PANEL_FLOORS * MakePiece(i == piece::GLASS_PANEL ? piece::GLASS_WALL : piece::MODERN_WALL + 2).triangles.size(), "a large piece is not whole");
+	CHECK(joined < loose * .8, "only %zu of %zu pieces are left out", loose - joined, loose);
+	std::printf("buildings of 2005 in large pieces: %zu instead of %zu\n", joined, loose);
+	for (const PanelKind &k : panels) CHECK(MakePiece(k.piece).triangles.size() == k.na * k.nb * MakePiece(k.one).triangles.size(), "%s is not whole", PieceAt(k.piece).name.c_str());
 	/* Homes since 1960 stand on the plot of the old ones, with a front door for each family, and nothing but the house itself stands on their drive. */
 	int flat = 0, drives = 0;
 	for (Town kind : {Town::GableHouse, Town::Cottage, Town::WingHouse, Town::WorkersRow, Town::Villa, Town::GardenHouse}) for (int i = 0; i < 60; i++) {

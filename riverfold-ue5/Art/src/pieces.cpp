@@ -4,12 +4,11 @@
 namespace rv::art {
 
 /** The same piece again and again, as it would stand in a wall. */
-static void MakePanel(Shape &s, int i)
+static void MakePanel(Shape &s, const PanelKind &kind)
 {
-	const bool corner = i == piece::GLASS_CORNER_PANEL, pair = i == piece::GLASS_PAIR || i == piece::MODERN_PAIR;
-	const Shape one = MakePiece(corner ? piece::GLASS_CORNER : i <= piece::GLASS_PAIR ? piece::GLASS_WALL : piece::MODERN_WALL + 2);
-	for (int bay = 0; bay < (corner || pair ? 1 : PANEL_BAYS); bay++) for (int floor = 0; floor < (pair ? 2 : PANEL_FLOORS); floor++) for (Triangle t : one.triangles) {
-		for (V3 &p : t.p) p = p + V3{0, bay * CITY_BAY, floor * CITY_FLOOR};
+	const Shape one = MakePiece(kind.one);
+	for (int a = 0; a < kind.na; a++) for (int b = 0; b < kind.nb; b++) for (Triangle t : one.triangles) {
+		for (V3 &p : t.p) p = p + kind.a * a + kind.b * b;
 		s.triangles.push_back(t);
 	}
 }
@@ -17,12 +16,12 @@ static void MakePanel(Shape &s, int i)
 Shape MakePiece(int i)
 {
 	Shape s;
+	for (const PanelKind &kind : PanelKinds()) if (kind.piece == i) { MakePanel(s, kind); return s; }
 	if (i < piece::ROOFS) { for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) MakeWalls(s, static_cast<Body>(b), static_cast<Finish>(f)); }
 	else if (i < piece::FEET) MakeRoof(s, static_cast<Body>((i - piece::ROOFS) / COVERS), static_cast<Cover>((i - piece::ROOFS) % COVERS));
 	else if (i < piece::WINDOW) MakeFoot(s, static_cast<Body>(i - piece::FEET));
 	else if (i == piece::DEPOT_FRONT || i == piece::DEPOT_DOOR) MakeWorksWall(s, i);
 	else if (i >= piece::ADOBE_GATE && i <= piece::VAULT_END) MakeAdobe(s, i);
-	else if (i >= piece::GLASS_PANEL && i <= piece::GLASS_CORNER_PANEL) MakePanel(s, i);
 	else if (i >= piece::TOY_BUTTONS && i <= piece::TOY_METEOR) MakeToyDress(s, i);
 	else if (i >= piece::BODY_LONG) MakeLife(s, i);
 	else if (i >= piece::STREET_CLOCK) MakeYard(s, i);
