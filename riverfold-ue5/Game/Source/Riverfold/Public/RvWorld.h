@@ -359,6 +359,7 @@ public:
 	void AddAnimals(); ///< After AddLife, because some run away from people: RvAnimals.cpp.
 	bool ReadPack(); ///< False when the deer of the pack are not there. Then ours are shown.
 	void ShowPack(const std::vector<rv::art::Deer>& Deer);
+	bool PackPulls(); ///< Whether the horses, donkeys and oxen of the pack are there too. Then they go before the carts near the camera.
 	bool FindDeer(const FVector2D& Near, FVector2D& Found) const;
 	bool bFrighten = false;                  ///< For pictures of deer that run from the camera.
 	bool bTame = false;                      ///< For pictures of pigeons: they come down and stay.
@@ -582,8 +583,9 @@ private:
 	TSharedPtr<struct FRvLife> LifeShown;     ///< People near the camera: RvTraffic.cpp.
 	TSharedPtr<struct FRvAnimals> AnimalsShown; ///< RvAnimals.cpp.
 	TSharedPtr<struct FRvPack> Pack;
-	UPROPERTY() TArray<TObjectPtr<class USkeletalMesh>> PackSkins; ///< Stag, doe and fawn.
-	UPROPERTY() TArray<TObjectPtr<class UPoseableMeshComponent>> PackParts; ///< One for each deer that was ever near at the same time.
+	std::vector<rv::art::Deer> Pullers;       ///< Animals of the pack before the carts of this frame.
+	UPROPERTY() TArray<TObjectPtr<class USkeletalMesh>> PackSkins; ///< In the order of FRvPack::EKind.
+	UPROPERTY() TArray<TObjectPtr<class UPoseableMeshComponent>> PackParts; ///< One for each animal that was ever near at the same time.
 	std::vector<rv::art::Wake> Wakes;         ///< Ships of this frame that gulls go with.
 	UInstancedStaticMeshComponent* PuffPart = nullptr;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> RainPart; ///< Drops and flakes around the camera.

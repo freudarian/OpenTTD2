@@ -156,7 +156,7 @@ H('Engine/GameInstance.h','class UGameInstance : public UObject { public: virtua
 H('Misc/SecureHash.h','struct FMD5Hash { static FMD5Hash HashFile(const TCHAR*) { return {}; } }; inline FString LexToString(const FMD5Hash&) { return {}; }')
 
 # A mesh with bones that we move ourselves, for the deer of a pack. GetSkeleton and GetReferenceSkeleton are not on the pages that we could read, all others are.
-H('ReferenceSkeleton.h','struct FReferenceSkeleton { int32 GetNum() const { return 0; } const TArray<FTransform>& GetRefBonePose() const { static TArray<FTransform> a; return a; } int32 FindBoneIndex(const FName&) const { return 0; } FName GetBoneName(const int32) const { return {}; } };')
+H('ReferenceSkeleton.h','struct FReferenceSkeleton { int32 GetNum() const { return 0; } const TArray<FTransform>& GetRefBonePose() const { static TArray<FTransform> a; return a; } int32 FindBoneIndex(const FName&) const { return 0; } FName GetBoneName(const int32) const { return {}; } int32 GetParentIndex(const int32) const { return 0; } };')
 H('Engine/SkinnedAsset.h','class USkinnedAsset : public UObject {};')
 H('Engine/SkeletalMesh.h','class USkeletalMesh : public USkinnedAsset { public: virtual FReferenceSkeleton& GetRefSkeleton() { static FReferenceSkeleton r; return r; } virtual const FReferenceSkeleton& GetRefSkeleton() const { static FReferenceSkeleton r; return r; } };','Engine/SkinnedAsset.h','ReferenceSkeleton.h')
 H('Animation/Skeleton.h','class USkeleton : public UObject { public: const FReferenceSkeleton& GetReferenceSkeleton() const { static FReferenceSkeleton r; return r; } };','ReferenceSkeleton.h')

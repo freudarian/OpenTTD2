@@ -306,6 +306,14 @@ Not built in Unreal. No change of saves or rules, no new pieces, materials or so
 |---|---|
 | Wheels of add-on vehicles turn ([own-looks.md](own-looks.md)) | a game with `AddOns/toy-box`: the yellow crosses on the wheels of the Ladybird turn, forwards, and stand still at a stop. The log must not say that `models/bus.glb` is not used |
 
+## The pack's animals before carts
+
+**Only to be joined when Joris has chosen them** (clip riverfold-art/unreal-animals/carts-side-by-side.mp4 in the project files). Not built in Unreal. No change of saves or rules, no materials or sounds. First `Scripts/dev.sh animals`, which must now end with 47 of 47 files, or the package stops. **3 new pieces, 1640 in all**: `Scripts/dev.sh assets -RvOnly=SM_Harness+SM_Yoke`, which must end with "SAVED all 3 files" (calculated, never run).
+
+| New | To look at |
+|---|---|
+| The pack's horses, donkeys and oxen go before carts up to 160 m from the camera ([near.md](near.md), "Horses, donkeys and oxen from the pack") | a town of 1930 from 15 m in the mild, desert and rainforest world: collar, straps and yoke lie on the animal, hooves stand still on the road, nobody is upside down or smeared. Off with -RvNoPackCarts. To measure: a full street with and without it |
+
 ## Version 47, models
 
 On top of e71fee584, not built in Unreal. No change of saves or rules. **19 new pieces, 1637 in all**, no materials: `Scripts/dev.sh assets -RvOnly=SM_Track_Pole+SM_Track_Span+SM_Horse+SM_Donkey_Head+SM_Ox_+SM_Toy_Horse+SM_Cart_`, which must end with "SAVED all 19 files" (calculated, never run). **Two new sounds**: `RvMakeAssets -RvSounds`, the log must say 119 sounds.

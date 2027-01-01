@@ -475,7 +475,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 				static const bool bCarts = RvHas(TEXT("Carts"));
 				if (!bCarts) continue;
 				art::LifeView View = PeopleView(120); // Further away nobody sits on it.
-				art::PoseCart(V.Look, std::span<const art::V3>(Holds.GetData(), Holds.Num()), V.Speed, Travelled, RvClimeOf(Moment->Map.get()), RvDryAt(Shared->World->land, {V.Holds[0].X, V.Holds[0].Y}), View, Out);
+				art::PoseCart(V.Look, std::span<const art::V3>(Holds.GetData(), Holds.Num()), V.Speed, Travelled, RvClimeOf(Moment->Map.get()), RvDryAt(Shared->World->land, {V.Holds[0].X, V.Holds[0].Y}), View, Out, false, Far < 160 && PackPulls() ? &Pullers : nullptr); // Further away ours are cheaper, and nobody sees the difference.
 				if (bNight) { art::NightLight& L = Pose.lights.emplace_back(); L.kind = art::NightLight::Kind::Always; L.at = Holds[1] + art::V3{0, 0, 1.7}; L.colour = {1, 0.72, 0.40}; L.reach = 5; }
 			}
 			else if (bNight && V.bCar) art::LightCar(std::span<const art::V3>(Holds.GetData(), Holds.Num()), Pose);

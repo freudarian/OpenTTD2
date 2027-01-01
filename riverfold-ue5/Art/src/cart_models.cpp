@@ -108,6 +108,29 @@ void Shin(Shape &s)
 	s.Lathe({.012, 0, -.52}, {{0, 0}, {.070, 0}, {.060, .035}, {.045, .075}, {0, .075}}, 14, Hoof);
 }
 
+/* What the animals of a pack wear, who have no harness of their own (PACK_BEASTS in road.h). On the ground below the middle of the animal. */
+struct Worn { double belly, deep, wide, hip, rear, bar, neck, high, tall, round, lean; }; ///< Middle, half height and half width of the strap; the strap behind: half width, x and height; the collar: x, height, half height, half width, how far its top lies back.
+void Harness(Shape &s, const Worn &w)
+{
+	Strap(s, {.18, 0, w.belly}, w.wide, w.deep, .018, Leather);
+	s.Blob({.18, 0, w.belly + w.deep - .01}, {.10, w.wide * .62, .045}, 14, Leather);
+	for (const double k : {-1.0, 1.0}) {
+		s.Tube(std::vector<V3>{{w.neck, k * w.round, w.neck * .1 + w.bar}, {.18, k * (w.wide + .008), w.bar + .02}, {-.30, k * (w.hip + .005), w.bar}, {-.56, k * w.hip, w.bar}, {w.rear + .05, k * w.hip * .62, w.bar}, {w.rear, 0, w.bar + .01}}, .017, .017, 6, Leather);
+		s.Blob({.18, k * .09, w.belly + w.deep + .03}, {.022, .022, .03}, 8, Brass);
+	}
+	/* The collar is wide below and narrow above. */
+	for (const double out : {0.0, .012}) {
+		std::vector<V3> ring;
+		for (int i = 0; i <= 28; i++) { const double a = 2 * Pi * i / 28, up = std::sin(a); ring.push_back({w.neck - w.lean * up + out, (w.round + out) * std::cos(a) * (1 - .28 * up), w.high + (w.tall + out) * up}); }
+		s.Tube(ring, out > 0 ? .016 : .046, out > 0 ? .016 : .046, 7, out > 0 ? Brass : Leather.Times(1.25));
+	}
+}
+void Yoke(Shape &s)
+{
+	s.Beam({.66, -.44, 1.345}, {.66, .44, 1.345}, {1, 0, 0}, .11, .12, Oak, .03);
+	for (const double k : {-1.0, 1.0}) s.Tube(std::vector<V3>{{.66, k * .25, 1.34}, {.68, k * .31, 1.05}, {.72, k * .22, .76}, {.73, 0, .69}}, .018, .018, 7, Rope);
+}
+
 /** A horse of wood on a board with wheels, which are pieces of their own. */
 void ToyHorse(Shape &s)
 {
@@ -270,6 +293,9 @@ void MakeCart(Shape &s, int index)
 		case piece::HORSE_ARM: Bone(s, {{.018, -.585}, {.050, -.56}, {.058, -.52}, {.052, -.44}, {.070, -.30}, {.092, -.14}, {.105, 0}, {.085, .10}, {.03, .17}}, 1.3); break;
 		case piece::HORSE_THIGH: Bone(s, {{.018, -.585}, {.048, -.56}, {.056, -.52}, {.054, -.44}, {.085, -.30}, {.118, -.14}, {.135, 0}, {.11, .12}, {.04, .20}}, 1.5); break;
 		case piece::HORSE_SHIN: Shin(s); break;
+		case piece::HARNESS: Harness(s, {1.09, .335, .295, .305, -.78, 1.03, .62, 1.19, .40, .285, .19}); break;
+		case piece::HARNESS_SMALL: Harness(s, {.885, .335, .262, .225, -.76, .84, .42, .98, .27, .24, .05}); break;
+		case piece::YOKE: Yoke(s); break;
 		case piece::TOY_HORSE: ToyHorse(s); break;
 		case piece::CART_SHAFTS: Shafts(s); break;
 		case piece::CART_REINS: for (const double k : {-1.0, 1.0}) s.Tube(std::vector<V3>{{0, k * .09, 0}, {.3, k * .10, -.045}, {.6, k * .11, -.05}, {1, k * .11, 0}}, .008, .008, 5, Leather); break; // 1 m.
