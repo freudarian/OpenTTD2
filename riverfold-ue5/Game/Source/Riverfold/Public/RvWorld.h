@@ -199,7 +199,8 @@ struct FRvSpeaker
 	rv::Sound Sound = rv::Sound::Click;
 	class UAudioComponent* Player = nullptr;
 	float Loud = 0, Wanted = 0, Rate = 1, WantedRate = 1;
-	bool bOnce = false, bSeen = false;
+	bool bOnce = false, bSeen = false, bTunnel = false;
+	float Cut = 0;                    ///< Hertz that it lets through now.
 	double Seconds = 0;               ///< How long a sound of an add-on lasts that happens once. 0: the engine knows it.
 };
 struct FRvLater { rv::Noted What; double At = 0; };
@@ -395,6 +396,7 @@ public:
 		rv::art::Seat Seat;
 		double Speed = 0, Pulls = 0, Wheel = 0; ///< What moves in the cab, softly.
 		rv::art::V3 Ahead;
+		rv::art::Wipers Wipers;
 	} Driven;
 	void SitIn(const rv::art::Seat& Seat, const rv::art::Frame& Is, const rv::art::V3& Company, double Speed, double Fill, float Delta, std::vector<rv::art::Placement>& Parts); ///< Changes the pieces of the vehicle into what its driver sees.
 	void LightCab();
@@ -534,6 +536,7 @@ protected:
 	UPROPERTY() TMap<FString, TObjectPtr<class USoundWave>> Waves;
 	UPROPERTY() TObjectPtr<class UAudioComponent> MusicPlayer;
 	TSharedPtr<struct FStreamableHandle> SongRead; ///< The file of the song that begins. Reading it at once held up the picture for 73 ms.
+	float NatureCut[7] = {};
 	UPROPERTY() TArray<TObjectPtr<class UAudioComponent>> NaturePlayers; ///< Three that go on, small waves, reeds and road works, and four for calls.
 	int32 NatureKind = 0, NatureWhich = 0;   ///< How many of those recordings are read.
 	std::vector<rv::art::Caller> Callers;    ///< Animals near the camera, as AddAnimals shows them.
@@ -543,6 +546,10 @@ protected:
 	double DugFar = 1e9;                     ///< how far it is, in metres,
 	uint32 DugId = 0;                        ///< and its road.
 	void PlaySounds(float Delta);
+	/** Sounds of the world while the player sits in a cab: lets less of a player through. -RvNoHush: as loud as outside. @param Cut What it let through before, in hertz. @return How loud it is then, from 0 to 1. */
+	float Hush(class UAudioComponent* Player, float& Cut, bool bOwn, bool bTunnel);
+	float Shut = 0;                          ///< 1: inside a cab. It glides.
+	rv::art::Cab HushedBy = rv::art::Cab::None;
 	void PlayNature(float Delta);            ///< Animals, small waves and reeds close to the camera. RvNature.cpp.
 	void PlayMusic(float Real);
 public:

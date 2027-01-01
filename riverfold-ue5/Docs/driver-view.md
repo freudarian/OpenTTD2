@@ -1,6 +1,6 @@
 # The view from the driver's place
 
-First person while you follow a vehicle: from the driver's seat, over the vehicle's own front. Asked for by Joris on 1 January 2027, made for version 47. **Not built in Unreal yet.** The pictures come from our own models, drawn with Blender.
+First person while you follow a vehicle: from the driver's seat, over the vehicle's own front. Asked for by Joris on 1 January 2027, made for version 47; wipers, muffled sounds and a cab for vehicles from add-ons came with 48. **Not built in Unreal yet.** The pictures come from our own models, drawn with Blender.
 
 ## For the player
 
@@ -26,9 +26,21 @@ First person while you follow a vehicle: from the driver's seat, over the vehicl
 - **Light:** a lamp without shadows hangs in the cab, as strong as 0.06 of the sun and at least 25 candela. `-RvCabLight=2` is twice as much, `-RvCabLight=0` puts it out.
 - `-RvNoCabs` is the camera of before: in front of the vehicle, without a cab. The small views and the journey always use that one.
 - It costs one vehicle that is drawn differently. Nothing is looked up for the others.
+- **Wipers** (`art::Wipers`) move when it rains or snows at the camera: with a rest of up to 3 seconds in drizzle, without a rest in heavy rain, and they always end their stroke. The open bus of brass and the steam engines have none. They are the needle of a gauge, dark and longer, so they need no piece of their own. The hoods lost the wipers that did not move.
+- **Sounds through the glass** (`art::HeardIn`): a low-pass filter and a lower loudness for everything outside, less of both for the own engine. The open bus changes nothing, a steam engine hardly, a modern cab most. In a tunnel it is duller still. News, clicks and music stay as they are. `-RvNoHush` turns it off.
+- **A vehicle with a model from an add-on** gets the cab of the vehicle that it is `like`, a quarter of a metre behind its own front (`art::PlainSeat`), and its model is not drawn for its driver: nobody knows where that has windows. So there is no hood.
 - No mirrors that work: each one would draw the world again.
 
 ## Look at this first on the PC
+
+For 48: `Scripts/dev.sh look 48-` makes two pictures, a bus in the rain and the bus of the add-on Toy box. Then listen, because no picture tells it:
+
+1. Get in and out of a bus in a street: do the sounds glide, without a click? Is the street too dull or too loud? The numbers are in `HeardIn`.
+2. Is the own engine still clear, and is a horn of the own train clearer than that of another one?
+3. Through a tunnel: dull inside, and clear again behind it.
+4. Wipers in drizzle and in heavy rain (`-RvRain=0.2`, `-RvRain=1`). Do they come through the dashboard?
+
+For 47:
 
 `Scripts/dev.sh look 47-driver` makes five pictures without the mouse: a bus, a truck, a train, a ship, an aircraft. Then drive a few minutes yourself.
 
@@ -43,12 +55,12 @@ First person while you follow a vehicle: from the driver's seat, over the vehicl
 
 - While somebody drives, a small view and the shadow show only cab and hood of that vehicle.
 - Buses and trucks have no horn: there is no sound for it.
-- Vehicles with a look from an add-on have no cab. One looks from before their front.
+- A vehicle from an add-on has no hood of its own. The sound of a one-time horn or whistle counts as the own one when it is less than 40 m away.
 - A crash leaves the driver in the seat.
-- The angle is not a setting yet, only the wheel. Wipers, and a sound from inside, are not made.
+- The angle is not a setting yet, only the wheel. The wipers and the rain on the roof make no sound: there is no recording for them yet.
 
 ## Tests
 
-- `rvart_test`, `Seats`: every vehicle with its seat, also turned trams, trains that go back and trains dressed for the toy world. From each the way ahead is free, and nothing is nearer than 28 cm.
+- `rvart_test`, `Seats`: every vehicle with its seat, also turned trams, trains that go back and trains dressed for the toy world. From each the way ahead is free, and nothing is nearer than 28 cm. Also the plain cab, the strokes of the wipers in all weather, and that the own engine is never duller than the rest.
 - `ui_cameras_driver`: the head, the bar for all vehicles of a living world, and the button.
-- `rvart_cabs sheet KIND out.ppm` draws the view from every seat of a kind beside each other, in a second. `rvart_cabs NAME out.bin` with `Art/tools/preview.py` makes one good picture.
+- `rvart_cabs sheet KIND out.ppm` draws the view from every seat of a kind beside each other, in a second, with two numbers behind it turned to the left and with the wipers on their way. `rvart_cabs NAME out.bin` with `Art/tools/preview.py` makes one good picture.

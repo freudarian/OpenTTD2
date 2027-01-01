@@ -715,16 +715,17 @@ static void Drivers()
 	World w(g, Threads);
 	Months(w, 36);
 	/* One that drives fast: it stands in no depot and at no stop. */
-	const auto drive = [&](const auto &list, const char *name, const char *shows, auto &&is) {
+	const auto drive = [&](const auto &list, const char *name, const char *shows, auto &&is, const char *rain = nullptr) {
 		uint32_t id = 0;
 		double most = 2;
 		for (const auto &[i, u] : list) if (u.speed > most && is(u)) { most = u.speed; id = i; }
 		Check(id, std::string("drivers: ") + name);
 		if (id) Shot("look-drivers", name, Largest(w).Centre(), 0, 60, -20, "drive " + std::to_string(id), std::string("from the driver's place of ") + shows + ". One looks over its own front, in the colour of its company. The cab is neither black nor glaring, nothing of it trembles, and the bar at the top shows name, speed and load");
+		if (id && rain) Shot("look-drivers", rain, Largest(w).Centre(), 0, 60, -20, "drive " + std::to_string(id) + " 4", std::string("the same place in ") + shows + ", in the rain: two wipers move over the glass, both the same way, and rest below it between two strokes at the most for a moment. The rain falls outside and not in the cab");
 	};
 	const auto any = [](const auto &) { return true; };
 	const auto people = [](const auto &u) { return RoadModels()[u.model].load == Cargo::People; };
-	drive(w.Roads()->vehicles, "47-driver-bus", "a bus", people);
+	drive(w.Roads()->vehicles, "47-driver-bus", "a bus", people, "48-driver-rain");
 	drive(w.Roads()->vehicles, "47-driver-truck", "a truck", [&](const auto &u) { return !people(u); });
 	drive(w.Rail()->trains, "47-driver-train", "an engine", any);
 	drive(w.Fleet()->ships, "47-driver-ship", "a ship, from its bridge", any);
@@ -773,6 +774,14 @@ static void ToyBox()
 			spans = true;
 			Shot(save, "37-box-bridge", p, TurnOf(along) + 25, 75, -14, "clean", "the bridge of the add-on: blocks from one bank to the other, with pillars below, and the track on top of it");
 		}
+		/* Its bus, from the driver's place. */
+		std::vector<uint32_t> stops;
+		std::vector<Vec2> at;
+		const uint32_t yard = Stops(w, Largest(w), 2, 300, stops, at);
+		uint32_t bus = 0;
+		Check(yard && stops.size() == 2 && Drive(w, yard, Bus(1960), stops, &bus) && std::string(RoadModels()[Bus(1960)].name) == "Ladybird", "box: its bus");
+		for (int i = 0; i < 4000 && w.Roads()->vehicles.at(bus).speed < 8; i++) w.Step();
+		Shot(save, "48-box-driver", Largest(w).Centre(), 0, 60, -20, "drive " + std::to_string(bus), "from the driver's place of the bus of the add-on: a cab like that of the game's own bus, close behind the front, and nothing of the add-on's model in the picture. The other buses still have their model of blocks");
 		Check(stands && spans && marks, "box: a station, a bridge and a tower", stands + 2 * spans + 4 * marks);
 		Keep(save, w);
 	}
@@ -960,9 +969,9 @@ int main(int count, char **args)
 		{{"44-street-north"}, [] { Regions(Climate::North); }}, {{"44-street-desert", "44-street-rainforest", "45-lane"}, [] { Regions(Climate::South); }},
 		{{"46-deck-street", "46-deck-switch", "46-deck-cross"}, OnDecks},
 		{{"46-try-lane", "46-try-beside", "46-try-over", "46-try-airport", "46-try-dock", "46-try-refused"}, Tools}, {{"46-mail-van"}, Mail},
-		{{"47-driver-"}, Drivers},
+		{{"47-driver-", "48-driver-"}, Drivers},
 		{{"39-edge-small"}, [] { Coast(8); }}, {{"39-edge-large"}, [] { Coast(32); }},
-		{{"39-beach-low", "39-airport", "40-sea-low", "40-mist"}, Free}, {{"37-box"}, ToyBox}};
+		{{"39-beach-low", "39-airport", "40-sea-low", "40-mist"}, Free}, {{"37-box", "48-box"}, ToyBox}};
 	for (const auto &s : all) if (std::any_of(s.names.begin(), s.names.end(), [](const std::string &n) { return n.find(wanted) != std::string::npos || wanted.find(n) != std::string::npos; })) { const double began = Now(); s.make(); std::printf("  %s: %.1f s\n", s.names[0], (Now() - began) / 1000); }
 	Lists();
 	std::printf("%d failed\n", failures);

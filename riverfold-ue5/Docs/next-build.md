@@ -298,6 +298,20 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
+## Version 48, so far
+
+**From the driver's place, second part** (branch 35n5rn, on top of 1b07a35b9, not built in Unreal; all about it: [driver-view.md](driver-view.md)).
+
+No new pieces and no materials. The hoods (`DRIVER_HOOD` and the 85 behind it) have to be made again: their fixed wipers are gone. Without that, a wiper that stands still is seen beside one that moves, and nothing else is wrong.
+
+| What | How to see it |
+| --- | --- |
+| Wipers that move in rain and snow | `look 48-driver-rain` |
+| A cab for vehicles with a model from an add-on | `look 48-box-driver` |
+| Sounds from outside are muffled in a cab, and more in a tunnel. It uses the low-pass filter of each `UAudioComponent` (`SetLowPassFilterEnabled`, `SetLowPassFilterFrequency`) | listen: the list in driver-view.md |
+
+Off: `-RvNoHush` (all sounds as before), `-RvNoCabs` (no cab, no wipers).
+
 ## Version 47, so far
 
 **From the driver's place** (branch 35n5rn, on top of e71fee584, not built in Unreal; all about it: [driver-view.md](driver-view.md)).
