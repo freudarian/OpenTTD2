@@ -5,7 +5,7 @@
 R=$(cd "$(dirname "$0")/../.." && pwd); G="$R/Game/Source/Riverfold"; OUT=${OUT:-$(mktemp -d)}
 python3 -I "$R/Game/Check/strict/engine.py" "$OUT" && python3 -I "$R/Game/Check/strict/uht.py" "$OUT" || exit 1
 E="$R/Game/Source/RiverfoldEditor"; mkdir -p "$OUT/editor"; python3 -I "$R/Game/Check/strict/uht.py" "$OUT/editor" "$E" "$E" || exit 1
-[ -n "$MAC" ] && sed -i -E 's/\bwchar_t\b/char16_t/g; s/\bL##/u##/g; s/\bL(["'"'"'])/u\1/g' "$OUT"/*.h "$OUT"/*/*.h && MACS="-DPLATFORM_MAC=1" # See mac.sh: there letters of Unreal are 16 bits, and those of the system 32.
+[ -n "$MAC$LINUX" ] && sed -i -E 's/\bwchar_t\b/char16_t/g; s/\bL##/u##/g; s/\bL(["'"'"'])/u\1/g' "$OUT"/*.h "$OUT"/*/*.h && MACS="-DPLATFORM_${MAC:+MAC}${LINUX:+LINUX}=1" # MAC=1 (see mac.sh) or LINUX=1: there letters of Unreal are 16 bits, and those of the system 32.
 python3 -I "$R/Game/Check/strict/homes.py" "$OUT" # Is each type of Unreal defined where our stand-in says so?
 python3 -I "$R/Game/Check/strict/throws.py" # Without exceptions a throw ends the game.
 python3 -I "$R/Game/Check/strict/windows.py" # A name that windows.h has taken stops the build on Windows, as SHORT did.

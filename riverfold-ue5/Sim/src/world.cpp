@@ -1028,7 +1028,13 @@ Result World::TakeBack(uint8_t player)
 			if (part.edge >= back->edges.size() || back->edges[part.edge] != this->net->edges[part.edge]) { r.message = "A train is on this track. Try again when it has passed."; return r; }
 		}
 		if (this->ships) if (r.message = this->ships->Danger(*back); !r.message.empty()) return r;
-		if (this->railway) for (size_t id = 1; id < this->net->edges.size(); id++) if (const EdgePtr &e = this->net->edges[id]; e && (id >= back->edges.size() || back->edges[id] != e) && !(e->kind == Kind::Track && joined.contains(uint32_t(id)))) if (r.message = this->InUse(*e, false); !r.message.empty()) return r;
+		if (this->railway) for (size_t id = 1; id < this->net->edges.size(); id++) {
+			const EdgePtr &e = this->net->edges[id];
+			if (!e || (id < back->edges.size() && back->edges[id] == e) || (e->kind == Kind::Track && joined.contains(uint32_t(id)))) continue;
+			/* Another kind of bridge below the same track came while trains were on it, so it may go that way too. */
+			if (const Edge *old = back->GetEdge(uint32_t(id)); old && old->bridge_kind != e->bridge_kind && old->rail == e->rail && old->bridge == e->bridge && old->line == e->line && old->z == e->z) continue;
+			if (r.message = this->InUse(*e, false); !r.message.empty()) return r;
+		}
 		if (this->traffic) {
 			if (r.message = this->traffic->Danger(*back, &joined); !r.message.empty()) return r;
 		}

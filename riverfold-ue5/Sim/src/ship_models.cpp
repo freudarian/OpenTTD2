@@ -36,7 +36,7 @@ const std::vector<ShipModel> &OwnShips()
 		{"Narwhal", "Motor ship with its own cranes.", "cargo ship", 1944, 2004, 34, 1100 * P, 64 * K, 42, 50, 980, SEA, 900, Cargo::Coal, 1350, 48, DRY},
 		{"Blue whale", "Very large. Needs a deep harbour with cranes.", "cargo ship", 1974, 9999, 34, 2300 * P, 105 * K, 46, 40, 1850, OCEAN, 930, Cargo::Coal, 3800, 90, DRY},
 
-		{"Herring", "Small tanker for oil and fuel.", "tanker", 1888, 1958, 32, 560 * P, 40 * K, 32, 70, 540, COAST, 860, Cargo::Oil, 460, 24, TANK},
+		{"Herring", "Small tanker for oil and fuel.", "tanker", 1888, 1958, 32, 400 * P, 40 * K, 32, 70, 540, COAST, 860, Cargo::Oil, 460, 24, TANK},
 		{"Sturgeon", "Tanker with pumps that make short work of it.", "tanker", 1952, 9999, 34, 1350 * P, 72 * K, 44, 50, 1240, SEA, 910, Cargo::Oil, 1700, 70, TANK},
 
 		/* The toy world has its own, in the same balance. */
