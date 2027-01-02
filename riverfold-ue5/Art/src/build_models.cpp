@@ -1,6 +1,7 @@
 // Riverfold: pieces for building sites, road works, feasts, statues and waypoints. All designs are our own.
 #include "plane_kit.h"
 #include "rvart/build.h"
+#include <array>
 
 namespace rv::art {
 

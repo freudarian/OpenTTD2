@@ -119,9 +119,9 @@ int32 ARvPlayer::FrontPane(int32 Index)
 void ARvPlayer::OpenUi(const rvui::Ask& Wanted, int32 From, bool bInPlace, bool bShelf)
 {
 	rvui::Ask Ask = Wanted;
-	/* The languages and what is on the web always come from the shelf, and a window of the shelf stays one. */
+	/* The languages, the credits and what is on the web always come from the shelf, and a window of the shelf stays one. */
 	const bool bSame = Panes.IsValidIndex(From) && Panes[From].bShelf && Panes[From].Ask.window == Ask.window;
-	bShelf |= Ask.window == rvui::Window::Languages || Ask.window == rvui::Window::Reports || Ask.window == rvui::Window::Scores || Ask.window == rvui::Window::Finds || (Panes.IsValidIndex(From) && Panes[From].bShelf);
+	bShelf |= Ask.window == rvui::Window::Languages || Ask.window == rvui::Window::Credits || Ask.window == rvui::Window::Reports || Ask.window == rvui::Window::Scores || Ask.window == rvui::Window::Finds || (Panes.IsValidIndex(From) && Panes[From].bShelf);
 	RvNote(FString::Printf(TEXT("Opens window %d, about %u"), int32(Ask.window), uint32(Ask.about)));
 	if (Ask.window == rvui::Window::Lessons || Ask.window == rvui::Window::Tales) bShelf = false; // The GameLoop makes these, also when a page of the help in the main menu opens them.
 	if (bShelf) ShelfChoice(Ask, bSame);

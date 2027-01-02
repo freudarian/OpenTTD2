@@ -11,6 +11,7 @@
 #include "rvart/industry.h"
 #include "rvart/safe.h"
 #include <algorithm>
+#include <array>
 
 namespace rv::art {
 

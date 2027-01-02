@@ -4,6 +4,7 @@
 #include "RvRulesName.gen.h"
 #include "RvWorld.h"
 #include "rvui/shelf.h"
+#include "Async/Async.h"
 #include "Async/ParallelFor.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -14,6 +15,7 @@
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Modules/ModuleManager.h"
 #include "GameFramework/Actor.h"
 #include "UnrealClient.h"
 
@@ -130,6 +132,7 @@ void URvEvening::Init()
 
 void URvEvening::Shutdown()
 {
+	if (Packing.IsValid()) Packing.Wait();
 	RvEndMark("the evening ends");
 	if (Shot.IsValid()) UGameViewportClient::OnScreenshotCaptured().Remove(Shot);
 	KeepPlayer(true);
@@ -237,12 +240,13 @@ void URvEvening::Posed(int32 Wide, int32 High, const TArray<FColor>& Pixels)
 			constexpr int32 N = Fine * Fine;
 			Small[y * W + x] = FColor(uint8(R / N), uint8(G / N), uint8(B / N), 255);
 		}
-		TArray64<uint8> Png;
-		if (FImageUtils::CompressImage(Png, TEXT("png"), FImageView(Small.GetData(), W, H), 0) && Png.Num() < 1000000)
-		{
-			FScopeLock Hold(&PictureLock);
-			Picture.assign(Png.GetData(), Png.GetData() + Png.Num());
-		}
+		/* Packing it takes longer than the rest, so another thread does that. */
+		FModuleManager::Get().LoadModule(TEXT("ImageWrapper")); // Only this thread may load it.
+		Packing = Async(EAsyncExecution::ThreadPool, [Small = MoveTemp(Small)]() -> std::vector<uint8_t> {
+			TArray64<uint8> Png;
+			if (!FImageUtils::CompressImage(Png, TEXT("png"), FImageView(Small.GetData(), W, H), 0) || Png.Num() >= 1000000) return {};
+			return std::vector<uint8_t>(Png.GetData(), Png.GetData() + Png.Num());
+		});
 	}
 	PosedAt = 0; // The next Tick goes on: not in the middle of drawing.
 }
@@ -250,9 +254,16 @@ void URvEvening::Posed(int32 Wide, int32 High, const TArray<FColor>& Pixels)
 void URvEvening::Tick(double Seconds)
 {
 	if (!bPosing || (PosedAt > 0 && FPlatformTime::Seconds() - PosedAt < 0.5)) return;
+	if (Shot.IsValid()) { UGameViewportClient::OnScreenshotCaptured().Remove(Shot); Shot.Reset(); }
+	if (Packing.IsValid())
+	{
+		if (!Packing.IsReady()) return; // What comes now may save the game, with this picture.
+		std::vector<uint8_t> Png = Packing.Get();
+		Packing = {};
+		FScopeLock Hold(&PictureLock);
+		if (!Png.empty()) Picture = std::move(Png);
+	}
 	bPosing = false;
-	UGameViewportClient::OnScreenshotCaptured().Remove(Shot);
-	Shot.Reset();
 	TFunction<void()> Then = MoveTemp(AfterPose);
 	AfterPose = nullptr;
 	if (Then) Then();

@@ -1,5 +1,6 @@
 // Riverfold: trees for slower computers. The crown of the full tree becomes one soft body with a few leaves on it, so a wood keeps its shapes and colours.
 #include "kit.h"
+#include <array>
 #include <map>
 
 namespace rv::art {

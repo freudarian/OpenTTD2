@@ -1,6 +1,7 @@
 // Riverfold: the layout and the drawing of windows: clicks, questions, contrast, scrolling, strange texts, a full atlas, and the time it takes.
 #include "look.h"
 #include "rvui/bars.h"
+#include "rvui/game.h"
 #include "rvui/opening.h"
 #include "rv/language.h"
 #include <chrono>
@@ -146,7 +147,6 @@ static void TestStart()
 		StartMenu menu;
 		menu.can_continue = state > 0; menu.can_go_back = state > 1; menu.guest = state == 3;
 		if (state == 1) { menu.company = "Northam Railway and Shipping Company of the North"; menu.date = "28 september 1950"; }
-		menu.credits = state == 1;
 		PageLook look;
 		if (n >= 4) look.say = [&](const std::string &text) { return dutch.Say(text); };
 		look.tall = 0;
@@ -179,18 +179,69 @@ static void TestTerms()
 	std::stringstream all; all << std::ifstream(DUTCH, std::ios::binary).rdbuf();
 	std::vector<rv::Language::Problem> problems;
 	dutch.Read(all.str(), problems);
-	for (int n = 0; n < 4; n++) {
+	for (int n = 0; n < 2; n++) {
 		PageLook look;
 		if (n & 1) look.say = [&](const std::string &text) { return dutch.Say(text); };
-		const Page page = TermsPage(n < 2, look, atlas);
+		const Page page = TermsPage(look, atlas);
 		std::set<Start> has;
 		bool whole = page.items.front().h == page.high;
 		for (const Hit &h : page.hits) { has.insert(Start(h.give)); whole &= h.what == Hit::What::Give && page.At(h.x + 5, h.y + 5) >= 0; }
 		for (const Element &i : page.items) whole &= i.text.find("...") == std::string::npos;
 		const std::string bad = Crooked(page, nullptr);
 		if (!bad.empty()) std::printf("     %d: %s\n", n, bad.c_str());
-		Check(bad.empty() && whole && page.high <= 500 && has == (n < 2 ? std::set<Start>{Start::Agree, Start::SaveAndQuit} : std::set<Start>{Start::Terms}), "the text that everybody accepts", page.high);
+		Check(bad.empty() && whole && page.high <= 500 && has == std::set<Start>{Start::Agree, Start::SaveAndQuit}, "the text that everybody accepts", page.high);
 	}
+}
+
+/** Every work of others is named with its maker, licence and source, in every language as its maker wrote it, and the title and the cross stay in sight. */
+static void TestCredits()
+{
+	Atlas atlas;
+	rv::Language dutch;
+	std::stringstream all; all << std::ifstream(DUTCH, std::ios::binary).rdbuf();
+	std::vector<rv::Language::Problem> problems;
+	dutch.Read(all.str(), problems);
+	std::string seen, links;
+	const Shelf none;
+	for (int n = 0; n < 8; n++) {
+		Ask ask;
+		ask.window = Window::Credits; ask.tab = n / 2;
+		const Sheet s = Make(none, ask);
+		PageLook look;
+		look.wide = WideOf(Window::Credits); look.tall = 540; // With twice as large letters.
+		if (n & 1) look.say = [&](const std::string &text) { return dutch.Say(text); };
+		const Page page = Lay(s, look, atlas);
+		std::string bad = Crooked(page, &s);
+		for (const Element &i : page.items) { if (i.text.find("...") != std::string::npos || i.text.find("](") != std::string::npos) bad = "cut: " + i.text; if (n & 1) seen += i.text + " "; }
+		bool close = false;
+		for (const Hit &h : page.hits) { close |= h.what == Hit::What::Close && !h.body && h.y >= 0 && h.y + h.h < 60; if (h.act && !h.act->web.empty()) links += h.act->web + "\n"; }
+		if (!bad.empty()) std::printf("     %d: %s\n", n, bad.c_str());
+		Check(!s.gone && bad.empty() && close && page.high <= 540, "a page of the credits", page.high);
+		Shown(s, "credits-" + std::to_string(n / 2));
+	}
+	/* The wheel goes through the recordings when not all of them fit. */
+	Ask few;
+	few.window = Window::Credits; few.tab = 2; few.count = 9; few.from = 99;
+	const Sheet end = Make(none, few);
+	for (const Part &p : end.parts) if (p.kind == Part::Kind::Table) Check(p.rows.size() == 9 && p.from == p.total - 9 && end.from == p.from && p.total > 9, "the last recordings", p.from);
+	std::ifstream in(CREDITS, std::ios::binary);
+	int works = 0, lost = 0;
+	auto squeezed = [](std::string t) { std::erase(t, ' '); return t; }; // A long title stands on two lines.
+	const std::string words = squeezed(seen);
+	for (std::string line; std::getline(in, line);) {
+		if (line.find("[CC BY") == std::string::npos) continue;
+		std::vector<std::string> cells;
+		std::stringstream row(line.substr(2));
+		for (std::string c; std::getline(row, c, '|');) cells.push_back(c);
+		auto link = [](const std::string &c) { const size_t at = c.find("https://"); return c.substr(at, c.find_first_of(") ", at) - at); };
+		works++;
+		for (const std::string &what : {cells[1], cells[2]}) if (words.find(squeezed(what)) == std::string::npos) { lost++; std::printf("     not there: %s\n", what.c_str()); }
+		for (const std::string &what : {link(cells[3]), link(cells[4])}) if (links.find(what + "\n") == std::string::npos) { lost++; std::printf("     no link: %s\n", what.c_str()); }
+	}
+	Check(works > 30 && !lost, "each work of others with its maker, licence and source, also in Dutch", works);
+	Check(seen.find("Riverfold is gemaakt door Cooler Sheep.") != std::string::npos, "who made the game");
+	Check(seen.find("Riverfold uses Unreal") != std::string::npos && seen.find("All rights reserved.") != std::string::npos, "and what Epic asks for");
+	for (const rv::Song &song : rv::Songs()) Check(seen.find(song.title) != std::string::npos, song.title);
 }
 
 /** WCAG asks 4.5 for texts. Texts for what can't be done now may have less, but here they must be read too. */
@@ -292,7 +343,7 @@ int main(int, char **argv)
 	if (part.empty() || part == "questions") TestQuestions();
 	if (part.empty() || part == "contrast") TestContrast();
 	if (part.empty() || part == "atlas") TestAtlas();
-	if (part.empty() || part == "start") { TestStart(); TestTerms(); }
+	if (part.empty() || part == "start") { TestStart(); TestTerms(); TestCredits(); }
 	std::printf("%d failed\n", failures);
 	return failures != 0;
 }

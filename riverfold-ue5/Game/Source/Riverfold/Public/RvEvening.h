@@ -1,6 +1,7 @@
 // The whole evening: the main menu, continue, a new game, saving, loading and quitting. It lives as long as the program, and holds the world. See Docs/loop.md.
 #pragma once
 #include "CoreMinimal.h"
+#include "Async/Future.h"
 #include "Engine/GameInstance.h"
 #include "RvSim.h"
 #pragma push_macro("PI")
@@ -83,7 +84,7 @@ public:
 
 	/** A small picture of the screen for the list of saved games. Then does something, such as saving: at the latest half a second later, also without a picture. */
 	void Pose(TFunction<void()> Then);
-	bool IsPosing() const { return bPosing; } ///< This frame is without windows.
+	bool IsPosing() const { return bPosing && PosedAt > 0; } ///< This frame is without windows.
 	void Tick(double Seconds);             ///< In each frame, by ARvWorld.
 	bool bStopped = false;                 ///< The last time did not end well, and the player does not know yet.
 	rvui::GameLoop::Busy Noted = rvui::GameLoop::Busy::No; ///< For the report: see RvReports.cpp.
@@ -113,6 +114,7 @@ private:
 	double PosedAt = 0;
 	TFunction<void()> AfterPose;
 	FDelegateHandle Shot;
+	TFuture<std::vector<uint8_t>> Packing; ///< The small picture of now, on its way to a PNG.
 	void Posed(int32 Wide, int32 High, const TArray<FColor>& Pixels);
 	FCriticalSection PictureLock;
 	std::vector<uint8_t> Picture;          ///< The last small picture of the screen.

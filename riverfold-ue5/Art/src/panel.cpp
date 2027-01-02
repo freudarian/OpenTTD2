@@ -1,6 +1,7 @@
 // Riverfold: draws the panels, buttons and graphs of the windows. Runs in the game.
 #include "rvart/panel.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace rv::art {

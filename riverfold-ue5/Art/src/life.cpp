@@ -5,6 +5,7 @@
 #include "rvart/train.h"
 #include "rvart/safe.h"
 #include <algorithm>
+#include <array>
 
 namespace rv::art {
 

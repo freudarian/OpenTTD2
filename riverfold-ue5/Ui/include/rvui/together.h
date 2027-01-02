@@ -129,7 +129,8 @@ private:
 	std::shared_ptr<Locking> locking;      ///< The lock for that password. Making one takes half a second, so it begins when the window is seen.
 	std::string called;                    ///< What the player gave to Join(): with a mark and a password, when it was an invitation.
 	std::string must;                      ///< The mark for this call.
-	double relaying = 0;                   ///< Seconds since the relay was asked to call the host. 0: not.
+	double relaying = 0;                   ///< Seconds since the relay was asked to call the host. 0: not. Below 0: so long until the next call.
+	double sought = 0;                     ///< Seconds that this call has looked for the host through the relay.
 	bool relayed = false;                  ///< The line to the host goes through it.
 	bool came = false;                     ///< Somebody from outside has reached this computer.
 	uint32_t echo = 0;                     ///< A call to the own address on the internet, to see whether it comes back in. 0: not tried.
@@ -195,6 +196,7 @@ private:
 
 	Part PartOfRouter() const;
 	void MakeLock();
+	bool ByRelay() const;                  ///< Still looking for the host through it, before the first world has come.
 	bool Relays() const { return this->bridge && this->wishes.relay; }
 	std::string UseRelay(bool on);         ///< The choice of the player.
 	Button AskRelay(int32_t id, const std::string &text, const std::string &tip, bool again);
