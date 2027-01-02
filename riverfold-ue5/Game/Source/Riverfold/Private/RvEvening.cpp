@@ -204,13 +204,23 @@ void URvEvening::KeepPlayer(bool bNow)
 
 /* ---------------------------------------------------------------- Pictures for the list of saved games */
 
-void URvEvening::Pack(TArray<FColor>&& Points, int32 Wide, int32 High)
+void URvEvening::Pack(TArray<FColor>&& Points, int32 Wide, int32 High, int32 Fine)
 {
 	/* Some milliseconds, so another thread does it. */
 	FModuleManager::Get().LoadModule(TEXT("ImageWrapper")); // Only this thread may load it.
-	Packing = Async(EAsyncExecution::ThreadPool, [Points = MoveTemp(Points), Wide, High]() -> std::vector<uint8_t> {
+	Packing = Async(EAsyncExecution::ThreadPool, [Points = MoveTemp(Points), Wide, High, Fine]() -> std::vector<uint8_t> {
+		const int32 W = Wide / Fine, H = High / Fine;
+		TArray<FColor> Small;
+		Small.SetNumUninitialized(W * H);
+		for (int32 y = 0; y < H; y++) for (int32 x = 0; x < W; x++)
+		{
+			int32 R = 0, G = 0, B = 0;
+			for (int32 j = 0; j < Fine; j++) for (int32 i = 0; i < Fine; i++) { const FColor& C = Points[(y * Fine + j) * Wide + x * Fine + i]; R += C.R; G += C.G; B += C.B; }
+			const int32 N = Fine * Fine;
+			Small[y * W + x] = FColor(uint8(R / N), uint8(G / N), uint8(B / N), 255);
+		}
 		TArray64<uint8> Png;
-		if (!FImageUtils::CompressImage(Png, TEXT("png"), FImageView(Points.GetData(), Wide, High), 0) || Png.Num() >= 1000000) return {};
+		if (!FImageUtils::CompressImage(Png, TEXT("png"), FImageView(Small.GetData(), W, H), 0) || Png.Num() >= 1000000) return {};
 		return std::vector<uint8_t>(Png.GetData(), Png.GetData() + Png.Num());
 	});
 }

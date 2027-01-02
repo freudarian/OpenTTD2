@@ -82,8 +82,8 @@ public:
 	std::function<void()> Leaving;         ///< The world goes in a moment. ARvWorld lets go of it here.
 	std::function<void()> Turning;         ///< From now on GameLoop::Seen() is another one. The old one stays for a while.
 
-	/** The small picture for the list of saved games: see ARvPlayer::PoseThen. Every game that is saved from now on gets it. */
-	void Pack(TArray<FColor>&& Points, int32 Wide, int32 High);
+	/** The small picture for the list of saved games: see ARvPlayer::PoseThen. Every game that is saved from now on gets it. Of Fine x Fine points it makes one. */
+	void Pack(TArray<FColor>&& Points, int32 Wide, int32 High, int32 Fine);
 	bool IsPacking();                      ///< It is not ready yet.
 	bool bStopped = false;                 ///< The last time did not end well, and the player does not know yet.
 	rvui::GameLoop::Busy Noted = rvui::GameLoop::Busy::No; ///< For the report: see RvReports.cpp.
