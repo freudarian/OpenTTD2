@@ -42531,11 +42531,11 @@ to Dit was een openbaar spel. Speel alleen verder en open het daarna zelf.
 en Not possible through Epic's relay: your address is not known there.
 to Dat kan niet via Epic: je adres is daar niet bekend.
 
-en Open your game to everybody? It comes on a public list, where all players of Riverfold see its name, map, year and number of players. Strangers can join, and talk with you. They come through Epic's relay, so they do not see your internet address. Epic does see it, and with whom you play. Nobody needs an account.
-to Je spel voor iedereen openen? Het komt op een openbare lijst, waar alle spelers van Riverfold de naam, de kaart, het jaar en het aantal spelers zien. Onbekenden kunnen meedoen en met je praten. Ze komen via Epic, dus ze zien je internetadres niet. Epic ziet het wel, en ook met wie je speelt. Niemand heeft een account nodig.
+en Open your game to everybody? It comes on a public list, where all players of Riverfold see its name, map, year and number of players. Strangers can join, and talk with you. Who joins sees the names of everybody who has ever played in this world. Players come through Epic's relay, so they do not see your internet address. Epic does see it, and with whom you play. Nobody needs an account.
+to Je spel voor iedereen openen? Het komt op een openbare lijst, waar alle spelers van Riverfold de naam, de kaart, het jaar en het aantal spelers zien. Onbekenden kunnen meedoen en met je praten. Wie meedoet, ziet de namen van iedereen die ooit in deze wereld heeft gespeeld. Spelers komen via Epic, dus ze zien je internetadres niet. Epic ziet het wel, en ook met wie je speelt. Niemand heeft een account nodig.
 
-en Open your game to everybody who knows the password? It comes on a public list, where all players of Riverfold see its name, map, year and number of players. They come through Epic's relay, so they do not see your internet address. Epic does see it, and with whom you play. Nobody needs an account.
-to Je spel openen voor iedereen die het wachtwoord weet? Het komt op een openbare lijst, waar alle spelers van Riverfold de naam, de kaart, het jaar en het aantal spelers zien. Ze komen via Epic, dus ze zien je internetadres niet. Epic ziet het wel, en ook met wie je speelt. Niemand heeft een account nodig.
+en Open your game to everybody who knows the password? It comes on a public list, where all players of Riverfold see its name, map, year and number of players. Who joins sees the names of everybody who has ever played in this world. Players come through Epic's relay, so they do not see your internet address. Epic does see it, and with whom you play. Nobody needs an account.
+to Je spel openen voor iedereen die het wachtwoord weet? Het komt op een openbare lijst, waar alle spelers van Riverfold de naam, de kaart, het jaar en het aantal spelers zien. Wie meedoet, ziet de namen van iedereen die ooit in deze wereld heeft gespeeld. Spelers komen via Epic, dus ze zien je internetadres niet. Epic ziet het wel, en ook met wie je speelt. Niemand heeft een account nodig.
 
 en Open to everybody
 to Openen voor iedereen
