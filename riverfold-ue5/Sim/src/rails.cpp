@@ -1,5 +1,6 @@
 // Riverfold: signals, depots and waypoints, and the pieces of track between signals.
 #include "rv/rails.h"
+#include "rv/hinder.h"
 #include "rv/tuning.h"
 #include "rv/safe.h"
 #include <cstdio>
@@ -276,6 +277,7 @@ struct RailBuilder {
 	double longest;
 	RailPlan plan;
 	std::shared_ptr<Rails> now;
+	Reds reds{false};
 
 	bool Fail(Vec3 where, const std::string &text) { if (this->plan.problem.empty()) { this->plan.problem = text; this->plan.where = where; } return false; }
 	Vec2 A() const { return {this->draft.ax / 1000.0, this->draft.ay / 1000.0}; }
@@ -626,23 +628,26 @@ struct RailBuilder {
 		this->plan.outline = Outline::Of(d.p.XY() + d.in * (SHED / 2), d.in * -1, SHED_HALF * 2, SHED, d.p.z);
 		for (auto &[id, b] : this->stations.berths) if (b.edge == e.id && (node == e.a ? b.from < 5 : b.to > e.Length() - 5)) return this->Fail(d.p, "There is a platform here. A depot needs a piece of track of its own.");
 		if (std::abs(e.Slope(node == e.a ? 0 : e.Length() - 0.01)) > 0.02) return this->Fail(d.p, "The track is too steep for a depot.");
+		bool good = true;
 		for (double at = 0; at <= SHED; at += SHED / 8) {
 			Vec2 p = d.p.XY() + d.in * at;
 			Vec3 q{p.x, p.y, d.p.z};
 			double ground = this->place.Height(p);
-			if (this->place.Wet(p)) return this->Fail(q, "There is water where the depot would stand.");
-			if (std::abs(ground + RulesOf(Kind::Track).drop - d.p.z) > STATION_CUT) return this->Fail(q, "The ground is too high or too low here for a depot.");
+			auto red = [&](const std::string &why, Hindrance::Why kind) { good = this->Fail(q, why); return this->reds.Spot(q, d.in, SHED / 8, SHED_HALF * 2, kind); };
+			if (this->place.Wet(p)) if (!red("There is water where the depot would stand.", Hindrance::Why::Water)) return false;
+			if (std::abs(ground + RulesOf(Kind::Track).drop - d.p.z) > STATION_CUT) if (!red("The ground is too high or too low here for a depot.", Hindrance::Why::Steep)) return false;
 			for (uint32_t id : net.Near(p.x - 12, p.y - 12, p.x + 12, p.y + 12)) {
 				if (id == e.id && at < 12) continue;
 				const Edge &o = *net.GetEdge(id);
-				for (Vec2 l : o.line) if ((l - p).Length() < SHED_HALF + RulesOf(o).side && !(id == e.id && (l - d.p.XY()).Length() < 12)) return this->Fail(q, o.kind == Kind::Road ? "There is a road where the depot would stand." : o.kind == Kind::Canal ? "There is a canal where the depot would stand." : "There is a track where the depot would stand.");
+				for (size_t i = 0; i < o.line.size(); i++) if (const Vec2 l = o.line[i]; (l - p).Length() < SHED_HALF + RulesOf(o).side && !(id == e.id && (l - d.p.XY()).Length() < 12)) if (good = this->Fail(q, o.kind == Kind::Road ? "There is a road where the depot would stand." : o.kind == Kind::Canal ? "There is a canal where the depot would stand." : "There is a track where the depot would stand."); !this->reds.Line(o, i)) return false;
 			}
-			for (const House &house : this->place.houses) if (std::abs(house.p.x - p.x) < 40 && (house.p.XY() - p).Length() < SHED_HALF + 7 * house.size) return this->Fail(q, "There is a house where the depot would stand.");
-			if (OnPlatform(this->stations, p, SHED_HALF)) return this->Fail(q, "There is a platform where the depot would stand.");
-			if (OnDepot(*this->now, p, 2.2)) return this->Fail(q, "There is another depot here.");
-			if (this->around && this->around->ForeignLand(p, SHED_HALF)) return this->Fail(q, "This land belongs to another company.");
-			if (this->around) if (const char *what = this->around->InTheWay({p.x, p.y, d.p.z}, SHED_HALF)) return this->Fail(q, std::string(what) + " is in the way of the depot.");
+			for (const House &house : this->place.houses) if (std::abs(house.p.x - p.x) < 40 && (house.p.XY() - p).Length() < SHED_HALF + 7 * house.size) if (good = this->Fail(q, "There is a house where the depot would stand."); !this->reds.House(house)) return false;
+			if (OnPlatform(this->stations, p, SHED_HALF)) if (!red("There is a platform where the depot would stand.", Hindrance::Why::Station)) return false;
+			if (OnDepot(*this->now, p, 2.2)) if (!red("There is another depot here.", Hindrance::Why::Station)) return false;
+			if (this->around && this->around->ForeignLand(p, SHED_HALF)) if (!red("This land belongs to another company.", Hindrance::Why::Foreign)) return false;
+			if (this->around) if (const char *what = this->around->InTheWay({p.x, p.y, d.p.z}, SHED_HALF)) if (good = this->Fail(q, std::string(what) + " is in the way of the depot."); !this->reds.Thing(*this->around, q, SHED_HALF, d.in, SHED / 8, SHED_HALF * 2)) return false;
 		}
+		if (!good) return false;
 		d.name = this->NameFor(d.p.XY(), "Depot");
 		this->now->depots[d.id] = d;
 		this->plan.fresh = {d.id};
@@ -796,9 +801,9 @@ struct RailBuilder {
 
 } // namespace
 
-RailPlan PlanRails(const Place &place, const TracksPtr &tracks, const LayoutPtr &stations, uint8_t company, const RailDraft &draft, double longest, const Surroundings *around)
+RailPlan PlanRails(const Place &place, const TracksPtr &tracks, const LayoutPtr &stations, uint8_t company, const RailDraft &draft, double longest, const Surroundings *around, bool show)
 {
-	RailBuilder b{place, *tracks, *stations, company, draft, around, longest, {}, std::make_shared<Rails>(*tracks->rails)};
+	RailBuilder b{place, *tracks, *stations, company, draft, around, longest, {}, std::make_shared<Rails>(*tracks->rails), Reds{show}};
 	bool ok = false;
 	switch (draft.tool) {
 		case RailTool::Signal: ok = b.Signals(); break;
@@ -811,6 +816,7 @@ RailPlan PlanRails(const Place &place, const TracksPtr &tracks, const LayoutPtr 
 		default: b.Fail({}, "Unknown tool."); break;
 	}
 	RailPlan &plan = b.plan;
+	if (show && !ok && draft.tool == RailTool::Depot) plan.outline.blocked = b.reds.Take(plan.where, b.A());
 	if (!ok) return plan;
 	if (draft.tool == RailTool::Signal || draft.tool == RailTool::Junction) for (uint32_t id : plan.fresh) {
 		/* A train that waits at the next signal behind a switch stands on that switch when there is too little room. */

@@ -2,6 +2,7 @@
 #include "rv/addon.h"
 #include "rv/economy.h"
 #include "rv/airfield.h"
+#include "rv/hinder.h"
 #include "rv/tuning.h"
 #include "rv/safe.h"
 
@@ -166,7 +167,7 @@ Answer Economy::Run(uint8_t company, const SetFace &c, Outside &)
 	return {true, "", 0, 0};
 }
 
-HeadPlan Economy::PlanHead(uint8_t company, int32_t x, int32_t y, const Outside &outside, int32_t turn) const
+HeadPlan Economy::PlanHead(uint8_t company, int32_t x, int32_t y, const Outside &outside, int32_t turn, bool show) const
 {
 	HeadPlan plan;
 	auto found = this->companies.find(company);
@@ -186,17 +187,32 @@ HeadPlan Economy::PlanHead(uint8_t company, int32_t x, int32_t y, const Outside 
 	for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { double h = place.Height(at(i, j)); low = std::min(low, h); high = std::max(high, h); sum += h; }
 	plan.z = sum / 9;
 	plan.outline = Outline::Of(p, way, Headquarters::HALF * 2, Headquarters::HALF * 2, plan.z);
-	for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (const uint8_t owner = OwnerOf(place.lands, at(i, j)); owner && owner != company) return plan.problem = "This land belongs to another company.", plan;
-	if (const Landmark *l = MarkAt(place.map, place.lands, p, ROUND)) return plan.problem = std::string(WhatIs(l->kind)) + " is in the way.", plan;
-	if (low < 1.2 || place.Wet(p)) return plan.problem = "The headquarters needs dry ground.", plan;
-	if (high - low > 4) return plan.problem = "The land is too steep for the headquarters.", plan;
-	for (const House &h : place.houses) if ((h.p.XY() - p).Length() < ROUND + 9) return plan.problem = "A house is in the way.", plan;
-	if (place.buildings) for (const BuildingPtr &b : place.buildings->Near(p - Vec2{ROUND + LONGEST, ROUND + LONGEST}, p + Vec2{ROUND + LONGEST, ROUND + LONGEST})) if (b->Distance(p) < ROUND + 2) return plan.problem = "A house is in the way.", plan;
-	for (const Paved &c : PavedIn(place.layout, place.rails, place.streets, p - Vec2{60, 60}, p + Vec2{60, 60})) if ((c.p - p).Length() < ROUND + c.radius) return plan.problem = "A station or depot is in the way.", plan;
-	for (uint32_t id : place.net.Near(p.x - 40, p.y - 40, p.x + 40, p.y + 40)) for (Vec2 q : place.net.GetEdge(id)->line) if ((q - p).Length() < ROUND + 1.1 + (place.net.GetEdge(id)->kind == Kind::Road ? RulesOf(*place.net.GetEdge(id)).side : place.net.GetEdge(id)->kind == Kind::Canal ? 14 : 6.4)) return plan.problem = place.net.GetEdge(id)->kind == Kind::Road ? "A road is in the way." : place.net.GetEdge(id)->kind == Kind::Canal ? "A canal is in the way." : "A track is in the way.", plan;
-	if (place.layout && InTheAir(*place.layout, {p.x, p.y, plan.z}, 24)) return plan.problem = "Aircraft come down and go up here, and the headquarters may grow.", plan;
-	for (const SitePtr &s : *this->sites) if (s->Distance(p) < ROUND + 3) return plan.problem = "An industry is in the way.", plan;
-	for (auto &[id, c] : this->companies) if (id != company && c.head.built && (Vec2{c.head.x / 1000.0, c.head.y / 1000.0} - p).Length() < 2 * ROUND + 3) return plan.problem = "The headquarters of " + c.name + " is in the way.", plan;
+	/* To show it everything is asked, and the first reason is the one that is told. */
+	Reds reds(show);
+	auto no = [&](const std::string &why) { if (plan.problem.empty()) plan.problem = why; };
+	auto square = [&](int i, int j) { const Vec2 q = p + way * (i * Headquarters::HALF * 2 / 3) + way.Left() * (j * Headquarters::HALF * 2 / 3); return Vec3{q.x, q.y, plan.z}; };
+	for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (const uint8_t owner = OwnerOf(place.lands, at(i, j)); owner && owner != company) { no("This land belongs to another company."); if (!reds.Spot(square(i, j), way, Headquarters::HALF * 2 / 3, Headquarters::HALF * 2 / 3, Hindrance::Why::Foreign)) return plan; }
+	if (const Landmark *l = MarkAt(place.map, place.lands, p, ROUND)) { no(std::string(WhatIs(l->kind)) + " is in the way."); if (!reds.Box({l->p.x, l->p.y, place.Height(l->p)}, {Cos(l->turn), Sin(l->turn)}, l->Round() * 2, l->Round() * 2, l->height, Hindrance::Why::Other)) return plan; }
+	if (low < 1.2 || place.Wet(p)) {
+		no("The headquarters needs dry ground.");
+		if (!show) return plan;
+		for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (place.Height(at(i, j)) < 1.2 || (!i && !j && place.Wet(p))) reds.Spot(square(i, j), way, Headquarters::HALF * 2 / 3, Headquarters::HALF * 2 / 3, Hindrance::Why::Water);
+	}
+	if (low >= 1.2 && high - low > 4) { no("The land is too steep for the headquarters."); if (!show) return plan; reds.All(plan.outline, Hindrance::Why::Steep); }
+	for (const House &h : place.houses) if ((h.p.XY() - p).Length() < ROUND + 9) { no("A house is in the way."); if (!reds.House(h)) return plan; }
+	if (place.buildings) for (const BuildingPtr &b : place.buildings->Near(p - Vec2{ROUND + LONGEST, ROUND + LONGEST}, p + Vec2{ROUND + LONGEST, ROUND + LONGEST})) if (b->Distance(p) < ROUND + 2) { no("A house is in the way."); if (!reds.House(*b)) return plan; }
+	for (const Paved &c : PavedIn(place.layout, place.rails, place.streets, p - Vec2{60, 60}, p + Vec2{60, 60})) if ((c.p - p).Length() < ROUND + c.radius) { no("A station or depot is in the way."); if (!reds.Spot({c.p.x, c.p.y, place.Height(c.p)}, way, c.radius * 1.6, c.radius * 1.6, Hindrance::Why::Station)) return plan; }
+	for (uint32_t id : place.net.Near(p.x - 40, p.y - 40, p.x + 40, p.y + 40)) {
+		const Edge &e = *place.net.GetEdge(id);
+		for (size_t k = 0; k < e.line.size(); k++) if ((e.line[k] - p).Length() < ROUND + 1.1 + (e.kind == Kind::Road ? RulesOf(e).side : e.kind == Kind::Canal ? 14 : 6.4)) { no(e.kind == Kind::Road ? "A road is in the way." : e.kind == Kind::Canal ? "A canal is in the way." : "A track is in the way."); if (!reds.Line(e, k)) return plan; }
+	}
+	if (place.layout && InTheAir(*place.layout, {p.x, p.y, plan.z}, 24)) { no("Aircraft come down and go up here, and the headquarters may grow."); if (!show) return plan; reds.All(plan.outline, Hindrance::Why::Other); }
+	for (const SitePtr &s : *this->sites) if (s->Distance(p) < ROUND + 3) { no("An industry is in the way."); if (!reds.Site(*s)) return plan; }
+	for (auto &[id, c] : this->companies) if (id != company && c.head.built && (Vec2{c.head.x / 1000.0, c.head.y / 1000.0} - p).Length() < 2 * ROUND + 3) {
+		no("The headquarters of " + c.name + " is in the way.");
+		if (!reds.Box({c.head.x / 1000.0, c.head.y / 1000.0, c.head.z}, {Cos(c.head.turn), Sin(c.head.turn)}, Headquarters::HALF * 2, Headquarters::HALF * 2, 8, Hindrance::Why::Works)) return plan;
+	}
+	if (!plan.problem.empty()) { plan.outline.blocked = reds.Take({p.x, p.y, plan.z}, p); return plan; }
 	plan.ok = true;
 	return plan;
 }

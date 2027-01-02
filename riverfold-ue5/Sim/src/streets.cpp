@@ -1,4 +1,5 @@
 // Riverfold: lanes and turns, as they follow from the roads, and what is built beside roads.
+#include "rv/hinder.h"
 #include "rv/ring.h"
 #include "rv/roadwork.h"
 #include "rv/tuning.h"
@@ -355,6 +356,7 @@ struct StreetBuilder {
 	const Surroundings *around;
 	RoadPlan plan;
 	std::shared_ptr<Streets> now;
+	Reds reds{false};
 
 	Vec2 Mouse() const { return {this->draft.x / 1000.0, this->draft.y / 1000.0}; }
 	bool Fail(Vec3 where, const std::string &text) { if (this->plan.problem.empty()) { this->plan.problem = text; this->plan.where = where; } return false; }
@@ -410,27 +412,34 @@ struct StreetBuilder {
 		std::vector<BuildingPtr> &houses = this->plan.houses;
 		Surroundings rest;
 		if (this->around) { rest = *this->around; rest.buildings = nullptr; }
+		bool good = true;
 		for (double a : {-YARD_WIDE / 2, 0.0, YARD_WIDE / 2}) for (double d : {2.5, YARD_DEEP / 2, YARD_DEEP}) {
 			const Vec2 p = gate + along * a + y.in * d;
 			const Vec3 q{p.x, p.y, y.p.z};
-			if (this->place.Wet(p)) return this->Fail(q, "There is water where the depot would stand.");
-			if (std::abs(this->place.Height(p) - y.p.z) > STATION_CUT) return this->Fail(q, "The ground is too high or too low here for a depot.");
+			/* Of the outer ones half lies outside. */
+			const Vec2 m = gate + along * (a * 2 / 3) + y.in * (YARD_DEEP * (d < 3 ? 1 : d < YARD_DEEP ? 3 : 5) / 6);
+			const Vec3 square{m.x, m.y, y.p.z};
+			auto red = [&](const std::string &why, Hindrance::Why kind) { good = this->Fail(q, why); return this->reds.Spot(square, along, YARD_WIDE / 3, YARD_DEEP / 3, kind); };
+			if (this->place.Wet(p)) if (!red("There is water where the depot would stand.", Hindrance::Why::Water)) return false;
+			if (std::abs(this->place.Height(p) - y.p.z) > STATION_CUT) if (!red("The ground is too high or too low here for a depot.", Hindrance::Why::Steep)) return false;
 			for (uint32_t id : net.Near(p.x - 14, p.y - 14, p.x + 14, p.y + 14)) {
 				if (id == h.edge) continue;
 				const Edge &o = *net.GetEdge(id);
 				const double wide = o.kind == Kind::Road ? SpecOf(o.road).half + SpecOf(o.road).side : RulesOf(o.kind).side;
-				for (Vec2 l : o.line) if ((l - p).Length() < wide + 1) return this->Fail(q, o.kind == Kind::Road ? "There is a road where the depot would stand." : o.kind == Kind::Canal ? "There is a canal where the depot would stand." : "There is a track where the depot would stand.");
+				for (size_t i = 0; i < o.line.size(); i++) if (const Vec2 l = o.line[i]; (l - p).Length() < wide + 1) if (good = this->Fail(q, o.kind == Kind::Road ? "There is a road where the depot would stand." : o.kind == Kind::Canal ? "There is a canal where the depot would stand." : "There is a track where the depot would stand."); !this->reds.Line(o, i)) return false;
 			}
-			for (const House &house : this->place.houses) if (std::abs(house.p.x - p.x) < 40 && (house.p.XY() - p).Length() < 2 + 7 * house.size) return this->Fail(q, "There is a house where the depot would stand.");
-			if (OnPlatform(this->stations, p, 2)) return this->Fail(q, "There is a platform where the depot would stand.");
-			if (OnYard(*this->now, p, 0.5)) return this->Fail(q, "There is another depot here.");
-			if (this->around) if (const char *what = rest.InTheWay(q, 2)) return this->Fail(q, std::string("There is ") + char(what[0] + 32) + (what + 1) + " where the depot would stand.");
+			for (const House &house : this->place.houses) if (std::abs(house.p.x - p.x) < 40 && (house.p.XY() - p).Length() < 2 + 7 * house.size) if (good = this->Fail(q, "There is a house where the depot would stand."); !this->reds.House(house)) return false;
+			if (OnPlatform(this->stations, p, 2)) if (!red("There is a platform where the depot would stand.", Hindrance::Why::Station)) return false;
+			if (OnYard(*this->now, p, 0.5)) if (!red("There is another depot here.", Hindrance::Why::Station)) return false;
+			if (this->around) if (const char *what = rest.InTheWay(q, 2)) if (good = this->Fail(q, std::string("There is ") + char(what[0] + 32) + (what + 1) + " where the depot would stand."); !this->reds.Thing(rest, q, 2, along, YARD_WIDE / 3, YARD_DEEP / 3)) return false;
 			if (this->around && this->around->buildings) for (const BuildingPtr &b : this->around->buildings->Near(p - Vec2{LONGEST, LONGEST}, p + Vec2{LONGEST, LONGEST})) {
 				if (b->Distance(p) >= 2 || std::find(houses.begin(), houses.end(), b) != houses.end()) continue;
-				if (SpecOf(b->kind).once || b->great != GreatStep::None) return this->Fail(q, "An important building of the town stands where the depot would be.");
+				if (SpecOf(b->kind).once || b->great != GreatStep::None) { good = this->Fail(q, "An important building of the town stands where the depot would be."); if (!this->reds.House(*b)) return false; continue; }
 				houses.push_back(b);
 			}
 		}
+		if (!houses.empty() && !this->draft.houses) for (const BuildingPtr &b : houses) this->reds.House(*b);
+		if (!good) return false;
 		if (!houses.empty() && !this->draft.houses) return this->Fail(houses[0]->p, houses.size() == 1 ? "There is a house where the depot would stand." : std::to_string(houses.size()) + " houses would have to go for this depot.");
 		y.name = this->NameFor(gate, tram ? "Tram Depot" : "Road Depot");
 		this->now->yards[y.id] = y;
@@ -508,9 +517,9 @@ struct StreetBuilder {
 
 } // namespace
 
-RoadPlan PlanStreets(const Place &place, const LanesPtr &lanes, const LayoutPtr &stations, uint8_t company, const RoadDraft &draft, const Surroundings *around)
+RoadPlan PlanStreets(const Place &place, const LanesPtr &lanes, const LayoutPtr &stations, uint8_t company, const RoadDraft &draft, const Surroundings *around, bool show)
 {
-	StreetBuilder b{place, *lanes, *stations, company, draft, around, {}, std::make_shared<Streets>(*lanes->streets)};
+	StreetBuilder b{place, *lanes, *stations, company, draft, around, {}, std::make_shared<Streets>(*lanes->streets), Reds{show}};
 	bool ok = false;
 	switch (draft.tool) {
 		case RoadTool::Yard: ok = b.PutYard(false); break;
@@ -520,6 +529,7 @@ RoadPlan PlanStreets(const Place &place, const LanesPtr &lanes, const LayoutPtr 
 		case RoadTool::Remove: ok = b.Remove(); break;
 		default: b.Fail({}, "Unknown tool."); break;
 	}
+	if (show && !ok && (draft.tool == RoadTool::Yard || draft.tool == RoadTool::TramYard)) b.plan.outline.blocked = b.reds.Take(b.plan.where, b.Mouse());
 	if (!ok) return b.plan;
 	if (around) b.plan.cost = b.plan.cost / 1000 * around->rate / 1000;
 	b.plan.streets = b.now;

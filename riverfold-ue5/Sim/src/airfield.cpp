@@ -8,6 +8,7 @@
 #include "rv/property.h"
 #include "rv/bays.h"
 #include "rv/harbour.h"
+#include "rv/hinder.h"
 #include "rv/network.h"
 #include "rv/tuning.h"
 #include <cstdio>
@@ -336,10 +337,11 @@ Vec2 FieldSize(int size)
 	return {m.x1 - m.x0, m.y1 - m.y0};
 }
 
-FieldGround GroundFor(const Place &place, const Surroundings *around, const FieldWish &wish, const Slab *old)
+FieldGround GroundFor(const Place &place, const Surroundings *around, const FieldWish &wish, const Slab *old, Reds *reds)
 {
 	FieldGround g;
-	auto fail = [&](Vec2 p, const std::string &why) { g.problem = why; g.where = p; return g; };
+	const bool show = reds && reds->on; ///< Then it goes on after the first reason, which stays the one that is told.
+	auto fail = [&](Vec2 p, const std::string &why) { if (g.problem.empty()) { g.problem = why; g.where = p; } return g; };
 	Airport field = wish.field;
 	field.mirror = old ? old->field.mirror : wish.mirror;
 	const bool other = !old || Grows(old->field.size, field.size); // Another kind than before.
@@ -395,16 +397,18 @@ FieldGround GroundFor(const Place &place, const Surroundings *around, const Fiel
 	if (around && around->workers) (*around->workers)(nx + 1, look); else for (int i = 0; i <= nx; i++) look(i);
 	for (int i = 0; i <= nx; i++) for (int k = 0; k <= ny; k++) {
 		const Vec2 p = spot(i, k);
-		if (std::abs(p.x) > reach.x - 60 || std::abs(p.y) > reach.y - 60) return fail(p, "This is too close to the edge of the map.");
+		auto red = [&](Hindrance::Why why) { return show && reds->Spot({p.x, p.y, looks[size_t(i * (ny + 1) + k)].height}, along, long_way / nx, s.width / ny, why); };
+		if (std::abs(p.x) > reach.x - 60 || std::abs(p.y) > reach.y - 60) { fail(p, "This is too close to the edge of the map."); if (!red(Hindrance::Why::Other)) return g; continue; }
 		const Look &seen = looks[size_t(i * (ny + 1) + k)];
 		const double h = seen.height;
 		if (seen.wet || h < 0.8) {
 			/* A brook goes through a pipe below it, and a corner of a beach is filled up. A river, a lake, the sea or a canal is too much. */
-			if ((seen.wet ? seen.water - h : 0) > BROOK_DEEP || ++wet > (nx + 1) * (ny + 1) * BROOK_PART) return fail(p, "A part of the airport would lie in the water.");
+			if ((seen.wet ? seen.water - h : 0) > BROOK_DEEP || ++wet > (nx + 1) * (ny + 1) * BROOK_PART) { fail(p, "A part of the airport would lie in the water."); if (!red(Hindrance::Why::Water)) return g; continue; }
 		}
 		if (old && OnBays(*old, p, 0)) continue;
 		spots.push_back({p, h}); sum += h;
 	}
+	if (spots.empty()) return g;
 	/* As much earth taken away as brought. But higher when a hill would stand in the way of aircraft, and never further from the ground than may be dug or raised. */
 	Vec2 hill;
 	const double clear = AboveHills(place, field, m, start, along, aside, hill);
@@ -414,7 +418,8 @@ FieldGround GroundFor(const Place &place, const Surroundings *around, const Fiel
 	double earth = 0;
 	for (const Spot &o : spots) {
 		const double off = s.z - o.height;
-		if (std::abs(off) > f.cut) return fail(o.p, off > 0 ? Text("The ground lies %.0f m too low here for a level airport.", off) : Text("The ground lies %.0f m too high here for a level airport.", -off));
+		if (std::abs(off) > f.cut) fail(o.p, off > 0 ? Text("The ground lies %.0f m too low here for a level airport.", off) : Text("The ground lies %.0f m too high here for a level airport.", -off));
+		if (std::abs(off) > f.cut && !(show && reds->Spot({o.p.x, o.p.y, o.height}, along, long_way / nx, s.width / ny, Hindrance::Why::Steep))) return g;
 		earth += EarthPrice(std::abs(off)) * metres;
 	}
 	/* What stands there. */
@@ -424,14 +429,15 @@ FieldGround GroundFor(const Place &place, const Surroundings *around, const Fiel
 	Surroundings without;
 	if (around && old) { without = *around; auto now = std::make_shared<Layout>(*around->layout); now->slabs.erase(old->id); without.layout = now; }
 	Vec2 where;
-	if (std::string why = Blocked(here, around && old ? &without : around, first, along, s.width, long_way, where); !why.empty()) return fail(where, why);
+	if (std::string why = Blocked(here, around && old ? &without : around, first, along, s.width, long_way, where, reds); !why.empty()) { fail(where, why); if (!show) return g; }
 	/* A line that lies higher or lower beside it needs room for its bank, or the level ground would take the land away from below it. */
 	const Vec2 half = (first + last) * 0.5;
 	const double wide = (long_way + s.width) / 2 + 20;
 	for (uint32_t id : place.net.Near(half.x - wide, half.y - wide, half.x + wide, half.y + wide)) {
 		const Edge &e = *place.net.GetEdge(id);
-		for (size_t i = 0; i < e.line.size(); i++) if (const double room = RulesOf(e).side + 1 + std::min(10.0, std::abs(e.z[i] - s.z)); !e.bridge[i] && FromBays(s, e.line[i]) < room && !(old && FromBays(*old, e.line[i]) < room)) return fail(e.line[i], e.kind == Kind::Road ? "A road beside it lies too high or too low. Leave more room." : "A track beside it lies too high or too low. Leave more room.");
+		for (size_t i = 0; i < e.line.size(); i++) if (const double room = RulesOf(e).side + 1 + std::min(10.0, std::abs(e.z[i] - s.z)); !e.bridge[i] && FromBays(s, e.line[i]) < room && !(old && FromBays(*old, e.line[i]) < room)) { fail(e.line[i], e.kind == Kind::Road ? "A road beside it lies too high or too low. Leave more room." : "A track beside it lies too high or too low. Leave more room."); if (!show) return g; reds->Line(e, i); }
 	}
+	if (!g.problem.empty()) return g;
 	const FieldPtr plan = PlanOf(s);
 	if (!plan) return fail(wish.p, "This airport is not possible.");
 	if (clear > s.z) return fail(hill, Text("A hill is %.0f m too high here for aircraft that come down or go up.", std::ceil(clear - s.z)));

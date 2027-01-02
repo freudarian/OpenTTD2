@@ -113,6 +113,7 @@ HarboursPtr HarboursWithout(const HarboursPtr &now, const Harbours &before, cons
 std::vector<Corridor> PadsOf(const Shipyard &yard);
 bool OnHarbour(const Harbours &harbours, Vec2 p, double room); ///< For everything that may not come through.
 /** What stands in the way of a new part of a harbour. Empty: nothing. */
-std::string Blocked(const Place &place, const Surroundings *around, Vec2 back, Vec2 out, double length, double deep, Vec2 &where);
+std::string Blocked(const Place &place, const Surroundings *around, Vec2 back, Vec2 out, double length, double deep, Vec2 &where, Reds *reds = nullptr); ///< Reds: with show, all that is in the way goes there.
+void Shallows(const Place &place, const std::vector<Vec2> &water, Reds &reds); ///< Where the water before a quay is too shallow, or where there is none.
 
 } // namespace rv

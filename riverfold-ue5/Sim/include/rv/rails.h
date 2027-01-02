@@ -161,7 +161,7 @@ struct RailPlan {
 	Outline outline;                       ///< Of a depot.
 };
 /** The preview and the building use the same plan. Safe on any thread. @param longest Of the company's own trains, in metres. */
-RailPlan PlanRails(const Place &place, const TracksPtr &tracks, const LayoutPtr &stations, uint8_t company, const RailDraft &draft, double longest = 0, const Surroundings *around = nullptr);
+RailPlan PlanRails(const Place &place, const TracksPtr &tracks, const LayoutPtr &stations, uint8_t company, const RailDraft &draft, double longest = 0, const Surroundings *around = nullptr, bool show = false); ///< Show: as in PlanStation.
 /** After tracks were divided: the same signals on the new edges. Null when it can't be done: something was built on to a depot, or a switch lies under a signal. */
 RailsPtr FollowJoin(const RailsPtr &rails, const std::map<uint32_t, MovedTo> &joined); ///< After pieces became one track.
 RailsPtr FollowSplit(const RailsPtr &rails, const Network &after, const std::map<uint32_t, std::vector<uint32_t>> &split);

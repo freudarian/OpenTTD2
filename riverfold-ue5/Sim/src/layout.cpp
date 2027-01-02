@@ -2,6 +2,7 @@
 #include "rv/airfield.h"
 #include "rv/bays.h"
 #include "rv/harbour.h"
+#include "rv/hinder.h"
 #include "rv/rails.h"
 #include "rv/run.h"
 #include "rv/footprints.h"
@@ -323,9 +324,13 @@ struct Builder {
 	StationPlan plan;
 	std::shared_ptr<Layout> now;
 
-	struct Ground { Vec2 p; double height, metres; }; ///< One small square under the new part.
+	struct Ground { Vec2 p; double height, metres; Vec2 along{}; }; ///< One small square under the new part.
 	std::vector<Ground> ground;
 	bool show = false; ///< The picture wants to see it also when it is refused.
+	Reds reds{false};  ///< And everything that is in the way.
+	bool steep = false; ///< All of it.
+	double deep = 4, wide = 3; ///< Of one square of the ground.
+	bool Red(const Ground &g, Hindrance::Why why) { return this->reds.Spot({g.p.x, g.p.y, g.height}, g.along, this->deep, this->wide, why); }
 
 	bool Fail(Vec2 p, const std::string &why)
 	{
@@ -338,12 +343,13 @@ struct Builder {
 	void Cover(const Path &path, double lo, double hi)
 	{
 		int along = std::max(2, int(std::ceil(path.length / 4))), across = std::max(1, int(std::ceil((hi - lo) / 3)));
+		this->deep = path.length / along; this->wide = (hi - lo) / across;
 		for (int i = 0; i <= along; i++) {
 			double s = path.length * i / along;
 			Vec2 p = path.At(s), left = path.Direction(s).Left();
 			for (int k = 0; k <= across; k++) {
 				Vec2 q = p + left * Lerp(lo, hi, double(k) / across);
-				this->ground.push_back({q, 0, path.length * (hi - lo) / ((along + 1.0) * (across + 1))});
+				this->ground.push_back({q, 0, path.length * (hi - lo) / ((along + 1.0) * (across + 1)), path.Direction(s)});
 			}
 		}
 	}
@@ -361,8 +367,8 @@ struct Builder {
 		bool good = true;
 		for (Ground &g : this->ground) {
 			g.height = this->place.Height(g.p);
-			if (g.p.x < this->area.x0 + 45 || g.p.y < this->area.y0 + 45 || g.p.x > this->area.x1 - 45 || g.p.y > this->area.y1 - 45) good = this->Fail({std::clamp(g.p.x, this->area.x0, this->area.x1), std::clamp(g.p.y, this->area.y0, this->area.y1)}, "This is too close to the edge of the map.");
-			else if (g.height < 0.8 || this->place.Wet(g.p)) good = this->Fail(g.p, "A part of the station would lie in the water.");
+			if (g.p.x < this->area.x0 + 45 || g.p.y < this->area.y0 + 45 || g.p.x > this->area.x1 - 45 || g.p.y > this->area.y1 - 45) good = this->Fail({std::clamp(g.p.x, this->area.x0, this->area.x1), std::clamp(g.p.y, this->area.y0, this->area.y1)}, "This is too close to the edge of the map."), this->Red(g, Hindrance::Why::Other);
+			else if (g.height < 0.8 || this->place.Wet(g.p)) good = this->Fail(g.p, "A part of the station would lie in the water."), this->Red(g, Hindrance::Why::Water);
 			if (!good && !this->show) return false;
 		}
 		return good;
@@ -383,7 +389,8 @@ struct Builder {
 			this->plan.slope = rise.Length();
 		}
 		this->plan.limit = STATION_SLOPE;
-		if (this->plan.slope > STATION_SLOPE * 1.02) return this->Fail(m, Text("The land is too steep for a station: %.1f%%, and at most %.0f%% is possible.", this->plan.slope * 100, STATION_SLOPE * 100));
+		if (this->plan.slope > STATION_SLOPE * 1.02) this->steep = true;
+		if (this->steep) return this->Fail(m, Text("The land is too steep for a station: %.1f%%, and at most %.0f%% is possible.", this->plan.slope * 100, STATION_SLOPE * 100));
 		return true;
 	}
 
@@ -391,13 +398,15 @@ struct Builder {
 	bool Level(double z)
 	{
 		double earth = 0;
+		bool good = true;
 		for (const Ground &g : this->ground) {
 			double off = z - g.height;
-			if (std::abs(off) > STATION_CUT) return this->Fail(g.p, off > 0 ? Text("The ground lies %.0f m too low here for a level platform.", off) : Text("The ground lies %.0f m too high here for a level platform.", -off));
+			if (std::abs(off) > STATION_CUT) good = this->Fail(g.p, off > 0 ? Text("The ground lies %.0f m too low here for a level platform.", off) : Text("The ground lies %.0f m too high here for a level platform.", -off));
+			if (std::abs(off) > STATION_CUT && !this->Red(g, Hindrance::Why::Steep)) return false;
 			earth += EarthPrice(std::abs(off)) * g.metres;
 		}
 		this->plan.cost += std::llround(earth);
-		return true;
+		return good;
 	}
 
 	/** Whether something else stands there. @param mine Tracks that belong to the plan. @param start Tracks may end here. */
@@ -411,10 +420,11 @@ struct Builder {
 			for (const Ground &g : this->ground) if ((g.p - p).Length() < room) return true;
 			return false;
 		};
-		for (const House &h : this->place.houses) if (touches(h.p.XY(), h.kind == 3 ? 7.5 : 6)) return this->Fail(h.p.XY(), "A house is in the way. Choose another place, or remove the house first.");
-		if (this->around) for (const Ground &g : this->ground) if (this->around->ForeignLand(g.p)) return this->Fail(g.p, "This land belongs to another company.");
-		if (this->around) for (const Ground &g : this->ground) if (const char *what = this->around->InTheWay({g.p.x, g.p.y, g.height}, 2)) return this->Fail(g.p, std::string(what) + " is in the way. Choose another place.");
-		for (auto &[id, s] : this->old.slabs) for (const Ground &g : this->ground) if (OnSlab(s, g.p, 1)) return this->Fail(g.p, "Another platform is in the way.");
+		bool good = true;
+		for (const House &h : this->place.houses) if (touches(h.p.XY(), h.kind == 3 ? 7.5 : 6)) if (good = this->Fail(h.p.XY(), "A house is in the way. Choose another place, or remove the house first."); !this->reds.House(h)) return false;
+		if (this->around) for (const Ground &g : this->ground) if (this->around->ForeignLand(g.p)) if (good = this->Fail(g.p, "This land belongs to another company."); !this->Red(g, Hindrance::Why::Foreign)) return false;
+		if (this->around) for (const Ground &g : this->ground) if (const Vec3 p{g.p.x, g.p.y, g.height}; const char *what = this->around->InTheWay(p, 2)) if (good = this->Fail(g.p, std::string(what) + " is in the way. Choose another place."); !this->reds.Thing(*this->around, p, 2, g.along, this->deep, this->wide)) return false;
+		for (auto &[id, s] : this->old.slabs) for (const Ground &g : this->ground) if (OnSlab(s, g.p, 1)) if (good = this->Fail(g.p, "Another platform is in the way."); !this->Red(g, Hindrance::Why::Station)) return false;
 		for (uint32_t id : this->place.net.Near(x0 - 12, y0 - 12, x1 + 12, y1 + 12)) {
 			if (std::find(mine.begin(), mine.end(), id) != mine.end()) continue;
 			const Edge &e = *this->place.net.GetEdge(id);
@@ -422,10 +432,19 @@ struct Builder {
 			for (size_t i = 0; i < e.line.size(); i++) {
 				if (e.bridge[i] && e.z[i] > z + 9) continue; // High above the roofs.
 				if (start && (e.line[i] - *start).Dot(way) <= 0.5 && (e.line[i] - *start).Length() < 200) continue;
-				if (touches(e.line[i], room)) return this->Fail(e.line[i], e.kind == Kind::Road ? "A road is in the way." : e.kind == Kind::Canal ? "A canal is in the way." : "Another track is in the way.");
+				if (touches(e.line[i], room)) if (good = this->Fail(e.line[i], e.kind == Kind::Road ? "A road is in the way." : e.kind == Kind::Canal ? "A canal is in the way." : "Another track is in the way."); !this->reds.Line(e, i)) return false;
 			}
 		}
-		return true;
+		return good;
+	}
+	/** The ground of something flat. For the picture all three are asked, and not only until the first answer. */
+	bool CheckGround(double z, double floor, const std::vector<uint32_t> &mine)
+	{
+		const bool dry = this->ReadGround();
+		if (!dry && !this->show) return false;
+		const bool free = this->CheckFree(z, mine, nullptr, {});
+		if (!free && !this->show) return false;
+		return dry && this->Level(floor) && free; // Below water there is no height to tell about.
 	}
 
 	uint32_t AddBerth(StopKind kind, uint32_t edge, const Path &path, double from, double to, int side)
@@ -660,7 +679,7 @@ struct Builder {
 		this->plan.outline = OutlineOf(s);
 		this->plan.length = spec.length; this->plan.depth = q.depth; this->plan.reach = spec.reach;
 		if (this->show) { this->now->berths[b.id] = b; this->now->slabs[s.id] = s; }
-		if (!q.ok && !this->draft.deepen) return this->Fail(q.front, q.problem);
+		if (!q.ok && !this->draft.deepen) { Shallows(this->place, this->plan.outline.water, this->reds); return this->Fail(q.front, q.problem); }
 		if (this->draft.deepen > q.depth) {
 			DeepenPlan dug = DigBefore(this->place, this->around, this->plan.outline.water, deep - q.shore, q.level, this->draft.deepen);
 			if (!dug.ok) return this->Fail(dug.where.XY(), dug.problem);
@@ -668,7 +687,7 @@ struct Builder {
 		}
 		for (double part : {-0.5, 0.0, 0.5}) if (LeafWithin(this->place.net, q.front + along * (spec.length * part), LEAF_DOCK)) return this->Fail(mouse, "This is too close to a bridge that opens for ships. They need room to wait before it.");
 		Vec2 where;
-		if (std::string why = Blocked(this->place, this->around, q.back, q.out, spec.length, deep + 45, where); !why.empty()) return this->Fail(where, why);
+		if (std::string why = Blocked(this->place, this->around, q.back, q.out, spec.length, deep + 45, where, &this->reds); !why.empty()) return this->Fail(where, why);
 		if (std::max({std::abs(q.front.x), std::abs(q.back.x)}) > this->area.x1 - 45 || std::max(std::abs(q.front.y), std::abs(q.back.y)) > this->area.y1 - 45) return this->Fail(mouse, "This is too close to the edge of the map.");
 		/* The part on land is levelled. */
 		const Path back = Path::Straight(q.back - along * (spec.length / 2), q.back + along * (spec.length / 2));
@@ -698,7 +717,7 @@ struct Builder {
 			if (!old) return this->Fail(mouse, "There is no airport here.");
 			if (rv::ItemOf(this->old.owners, old->station) != this->company) return this->Fail(mouse, "This airport belongs to another company.");
 		}
-		FieldGround g = GroundFor(this->place, this->around, wish, old);
+		FieldGround g = GroundFor(this->place, this->around, wish, old, &this->reds);
 		this->plan.outline = OutlineOf(g.slab);
 		if (this->show && !g.slab.line.empty()) { g.slab.id = old ? old->id : this->now->next++; this->now->slabs[g.slab.id] = g.slab; }
 		if (!g.problem.empty()) return this->Fail(g.where, g.problem);
@@ -778,7 +797,7 @@ struct Builder {
 		const double z = (low + high) / 2;
 		this->Cover(ground, std::min(near, deep), std::max(near, deep));
 		this->Fell(ground, std::min(near, deep), std::max(near, deep));
-		if (!this->ReadGround() || !this->CheckFree(z, {e.id}, nullptr, {}) || !this->Level(z)) return false;
+		if (!this->CheckGround(z, z, {e.id})) return false;
 		for (double d : {near, deep}) for (double s : {0.0, 0.5, 1.0}) { const Vec2 p = ground.At(ground.length * s) + along.Left() * d; this->plan.area.push_back({p.x, p.y, z}); }
 		if (!this->FindStation()) return false;
 		if (this->show) this->Forget();
@@ -855,7 +874,9 @@ struct Builder {
 
 		this->Cover(path, lo, hi);
 		this->Fell(path, lo, hi);
-		if ((!this->ReadGround() || !this->CheckSlope()) && !this->show) return false;
+		const bool dry = this->ReadGround();
+		if (!dry && !this->show) return false;
+		if (!this->CheckSlope() && !this->show) return false;
 		double z = snap.type ? snap.p.z : 0;
 		if (!snap.type) {
 			double low = 1e9, high = -1e9;
@@ -867,7 +888,8 @@ struct Builder {
 		}
 		Vec2 start = path.At(0), way = path.Direction(0);
 		this->plan.outline = Strip(path.Points(std::max(3, int(path.length / 2))), lo, hi, z + RAIL_TOP, sign < 0);
-		if ((!this->CheckFree(z, {}, &start, way) || !this->Level(z - rules.drop)) && !this->show) return false;
+		if (!this->CheckFree(z, {}, &start, way) && !this->show) return false;
+		if ((!dry || !this->Level(z - rules.drop)) && !this->show) return false;
 
 		for (int i = 0; i <= int(path.length / 10); i++) for (double o : {track_off.front(), track_off.back()}) { double s = std::min(i * 10.0, path.length); Vec2 p = path.At(s) + path.Direction(s).Left() * o; this->plan.area.push_back({p.x, p.y, z}); }
 		if (!this->FindStation() && !this->show) return false;
@@ -1000,7 +1022,7 @@ struct Builder {
 
 		this->Cover(path, std::min(side * edge, side * (edge + SLAB_ONE)), std::max(side * edge, side * (edge + SLAB_ONE)));
 		this->Fell(path, side > 0 ? edge : -edge - SLAB_ONE, side > 0 ? edge + SLAB_ONE : -edge);
-		if (!this->ReadGround() || !this->CheckFree(z, mine, nullptr, {}) || !this->Level(z - rules.drop)) return false;
+		if (!this->CheckGround(z, z - rules.drop, mine)) return false;
 		for (int i = 0; i <= int(path.length / 10) + 1; i++) { Vec2 p = path.At(std::min(i * 10.0, path.length)); this->plan.area.push_back({p.x, p.y, z}); }
 
 		if (level.to > level.from || under.size() > 1) {
@@ -1046,9 +1068,14 @@ struct Builder {
 	{
 		this->now = std::make_shared<Layout>(this->old);
 		this->plan.style = this->draft.style;
+		this->reds.on = this->show;
 		this->plan.reach = ReachOf(this->draft.kind);
 		bool ok = run ? this->AtRun(*run, from, to) : this->draft.door ? this->Door() : this->draft.roof ? this->Roof() : this->draft.kind == StopKind::Air ? this->AirPlace() : this->draft.kind == StopKind::Dock ? this->Dock() : this->draft.kind != StopKind::Rail ? this->draft.cover && !this->draft.bays ? this->Cover() : this->draft.bays ? this->Bays() : this->Stop() : this->draft.along || this->OverTrack() ? this->Along() : this->NewTracks();
 		this->plan.ok = ok && this->plan.problem.empty();
+		if (this->show && !this->plan.ok) {
+			if (this->steep) this->reds.All(this->plan.outline, Hindrance::Why::Steep);
+			this->plan.outline.blocked = this->reds.Take(this->plan.where, {this->draft.ax / 1000.0, this->draft.ay / 1000.0});
+		}
 		const StyleSpec &style = SpecOf(this->draft.style);
 		if (this->plan.ok && !style.Free() && !this->draft.door && !this->draft.roof) {
 			std::string no;

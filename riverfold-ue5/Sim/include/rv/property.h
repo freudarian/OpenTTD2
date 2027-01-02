@@ -8,6 +8,7 @@
 
 namespace rv {
 
+class Reds; ///< See hinder.h.
 using MarkPtr = std::shared_ptr<const Landmark>;
 
 /** Bought land, in squares. Others may only cross it with bridges and tunnels. Never changed once other threads can see it. */
@@ -88,10 +89,11 @@ struct MarkPlan {
 	std::string problem;
 	Landmark mark;                         ///< Without a number yet.
 	int64_t cost = 0;                      ///< Now, with the prices of today.
+	Outline outline;
 };
 /** Safe on any thread. @param free Creative: also what companies may not place, in every year, for nothing. */
-MarkPlan PlanMark(const Place &place, const Surroundings &around, const PutMark &draft, bool free);
-std::string MarkProblem(const Place &place, const Surroundings &around, LandmarkKind kind, Vec2 p); ///< Why such an object cannot stand here, or nothing.
+MarkPlan PlanMark(const Place &place, const Surroundings &around, const PutMark &draft, bool free, bool show = false);
+std::string MarkProblem(const Place &place, const Surroundings &around, LandmarkKind kind, Vec2 p, Reds *reds = nullptr); ///< Why such an object cannot stand here, or nothing.
 /** Why this company cannot remove it, or nothing. */
 std::string KeepsMark(const Landmark &mark, uint8_t company, bool free);
 int64_t MarkGone(const Landmark &mark);    ///< Cents for removing it, before the prices of today.

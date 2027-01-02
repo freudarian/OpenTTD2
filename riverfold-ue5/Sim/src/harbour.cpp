@@ -3,6 +3,7 @@
 #include "rv/bays.h"
 #include "rv/canal.h"
 #include "rv/harbour.h"
+#include "rv/hinder.h"
 #include "rv/tuning.h"
 #include <algorithm>
 #include <cstdio>
@@ -181,37 +182,57 @@ LayoutPtr WithRigs(const LayoutPtr &layout, const std::vector<SitePtr> &sites)
 
 /* ---------------------------------------------------------------- What stands in the way */
 
-std::string Blocked(const Place &place, const Surroundings *around, Vec2 back, Vec2 out, double length, double deep, Vec2 &where)
+std::string Blocked(const Place &place, const Surroundings *around, Vec2 back, Vec2 out, double length, double deep, Vec2 &where, Reds *reds)
 {
+	const bool show = reds && reds->on;
+	std::string first;
+	auto fail = [&](Vec2 p, const std::string &why) { if (first.empty()) { first = why; where = p; } };
 	const Vec2 along = out.Left(), middle = back + out * (deep / 2);
 	auto inside = [&](Vec2 q, double room) { const Vec2 to = q - middle; return std::abs(to.Dot(out)) < deep / 2 + room && std::abs(to.Dot(along)) < length / 2 + room; };
 	const double far = (length + deep) / 2 + 12;
-	for (const House &h : place.houses) if (inside(h.p.XY(), 1 + 6 * h.size)) { where = h.p.XY(); return "A house is in the way. Choose another place, or remove the house first."; }
+	for (const House &h : place.houses) if (inside(h.p.XY(), 1 + 6 * h.size)) { fail(h.p.XY(), "A house is in the way. Choose another place, or remove the house first."); if (!show) return first; reds->House(h); }
 	for (uint32_t id : place.net.Near(middle.x - far, middle.y - far, middle.x + far, middle.y + far)) {
 		const Edge &e = *place.net.GetEdge(id);
 		const double side = e.kind == Kind::Road ? SpecOf(e.road).half + SpecOf(e.road).side + 0.5 : 2.6;
-		for (Vec2 q : e.line) if (inside(q, side)) { where = q; return e.kind == Kind::Road ? "A road is in the way." : "A track is in the way."; }
+		for (size_t i = 0; i < e.line.size(); i++) if (inside(e.line[i], side)) { fail(e.line[i], e.kind == Kind::Road ? "A road is in the way." : "A track is in the way."); if (!show) return first; reds->Line(e, i); }
 	}
 	/* Of the platforms only what is near: a large airport asks about ten thousand places. */
 	Layout beside;
 	if (place.layout) for (auto &[id, s] : place.layout->slabs) if ((s.line.front() - middle).Length() < far + PLATFORM_MOST + 60 + s.width + (s.line.back() - s.line.front()).Length()) beside.slabs.emplace_hint(beside.slabs.end(), id, s);
 	/* Each row is looked at alone, and the first row with something in it counts. */
-	struct Row { std::string why; Vec2 where; };
+	struct Row { std::string why; Vec2 where; std::vector<std::pair<Vec2, Hindrance::Why>> all; };
 	std::vector<Row> rows(size_t(deep / 6) + 1);
 	auto look = [&](int i) {
 		for (double w = -length / 2; w <= length / 2 + 0.1; w += 6) {
 			const Vec2 q = back + out * (i * 6.0) + along * w;
 			Row &row = rows[size_t(i)];
-			row.where = q;
-			if (OnPlatform(beside, q, 1)) row.why = "Another part of a station is in the way.";
-			else if (around && around->ForeignLand(q)) row.why = "This land belongs to another company.";
-			else if (const char *what = around ? around->InTheWay({q.x, q.y, place.Height(q)}, 2) : nullptr) row.why = std::string(what) + " is in the way. Choose another place.";
-			if (!row.why.empty()) return;
+			if (row.why.empty()) row.where = q;
+			auto found = [&](Hindrance::Why why, const std::string &text) { if (row.why.empty()) row.why = text; if (show) row.all.push_back({q, why}); };
+			if (OnPlatform(beside, q, 1)) found(Hindrance::Why::Station, "Another part of a station is in the way.");
+			else if (around && around->ForeignLand(q)) found(Hindrance::Why::Foreign, "This land belongs to another company.");
+			else if (const char *what = around ? around->InTheWay({q.x, q.y, place.Height(q)}, 2) : nullptr) found(Hindrance::Why::House, std::string(what) + " is in the way. Choose another place.");
+			if (!row.why.empty() && !show) return;
 		}
 	};
 	if (around && around->workers) (*around->workers)(int(rows.size()), look); else for (int i = 0; i < int(rows.size()); i++) look(i);
-	for (const Row &row : rows) if (!row.why.empty()) { where = row.where; return row.why; }
-	return "";
+	for (const Row &row : rows) if (!row.why.empty()) { fail(row.where, row.why); break; }
+	if (show) for (const Row &row : rows) for (auto &[q, why] : row.all) {
+		const Vec3 p{q.x, q.y, place.Height(q)};
+		if (why == Hindrance::Why::House) reds->Thing(*around, p, 2, out, 6, 6); else reds->Spot(p, out, 6, 6, why);
+	}
+	return first;
+}
+
+void Shallows(const Place &place, const std::vector<Vec2> &water, Reds &reds)
+{
+	if (!reds.on || !place.chart || water.size() < 4) return;
+	const Vec2 side = water[1] - water[0], along = side.Unit(), out = along.Left() * -1, quay = (water[0] + water[1]) * 0.5;
+	for (double d = 4; d < DOCK_WATER; d += 8) for (double w = 4 - side.Length() / 2; w < side.Length() / 2; w += 8) {
+		const Vec2 p = quay + along * w + out * d;
+		const int i = place.chart->IndexOf(p);
+		if (!place.Wet(p)) reds.Spot({p.x, p.y, place.Height(p)}, out, 8, 8, Hindrance::Why::Land);
+		else if (i < 0 || place.chart->depth[size_t(i)] <= SHALLOWEST) reds.Spot({p.x, p.y, 0}, out, 8, 8, Hindrance::Why::Water);
+	}
 }
 
 /* ---------------------------------------------------------------- Deeper water */
@@ -324,6 +345,7 @@ struct HarbourBuilder {
 	bool show;
 	HarbourPlan plan;
 	std::shared_ptr<Harbours> now;
+	Reds reds{show};
 
 	bool Fail(Vec2 p, const std::string &text) { this->plan.problem = text; this->plan.where = {p.x, p.y, this->place.Height(p)}; return false; }
 	std::string NameFor(Vec2 p, const char *what) const
@@ -353,7 +375,7 @@ struct HarbourBuilder {
 		this->plan.fresh = y.id; this->plan.depth = q.depth;
 		this->plan.cost = SHIPYARD_PRICE;
 		if (this->show) this->now->yards[y.id] = y;
-		if (!q.ok && !this->draft.deepen) return this->Fail(q.front, q.problem);
+		if (!q.ok && !this->draft.deepen) { Shallows(this->place, this->plan.outline.water, this->reds); return this->Fail(q.front, q.problem); }
 		if (this->draft.deepen > q.depth) {
 			DeepenPlan dug = DigBefore(this->place, this->around, this->plan.outline.water, y.slip - 24, q.level, this->draft.deepen);
 			if (!dug.ok) return this->Fail(dug.where.XY(), dug.problem);
@@ -363,7 +385,7 @@ struct HarbourBuilder {
 		if (this->place.layout) for (auto &[id, b] : this->place.layout->berths) if (b.kind == StopKind::Dock && b.Distance(y.Gate()) < 90) return this->Fail(y.p, "Too close to a dock: ships need room to turn.");
 		if (LeafWithin(this->place.net, y.Gate(), LEAF_DOCK)) return this->Fail(y.p, "This is too close to a bridge that opens for ships. They need room to wait before it.");
 		Vec2 where;
-		if (std::string why = Blocked(this->place, this->around, y.p - y.out * Shipyard::BACK, y.out, Shipyard::HALF * 2, Shipyard::BACK + y.slip - 12, where); !why.empty()) return this->Fail(where, why);
+		if (std::string why = Blocked(this->place, this->around, y.p - y.out * Shipyard::BACK, y.out, Shipyard::HALF * 2, Shipyard::BACK + y.slip - 12, where, &this->reds); !why.empty()) return this->Fail(where, why);
 		y.name = this->NameFor(y.p, "Shipyard");
 		this->now->yards[y.id] = y;
 		this->plan.where = {y.p.x, y.p.y, y.z};
@@ -406,6 +428,7 @@ HarbourPlan PlanHarbours(const Place &place, const HarboursPtr &harbours, uint8_
 	const Vec2 mouse{draft.x / 1000.0, draft.y / 1000.0};
 	b.plan.ok = draft.tool == HarbourTool::Shipyard ? b.Yard(mouse) : draft.tool == HarbourTool::Buoy ? b.PutBuoy(mouse) : b.Remove(mouse);
 	if (b.plan.ok || show) b.plan.harbours = b.now;
+	if (show && !b.plan.ok && draft.tool == HarbourTool::Shipyard) b.plan.outline.blocked = b.reds.Take(b.plan.where, mouse);
 	if (around) b.plan.cost = b.plan.cost / 1000 * around->rate / 1000;
 	return b.plan;
 }

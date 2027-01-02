@@ -1,6 +1,7 @@
 // Riverfold: kinds of industries, chains, and where they can stand.
 #include "own.h"
 #include "rv/airfield.h"
+#include "rv/hinder.h"
 #include "rv/station.h"
 #include "rv/tuning.h"
 
@@ -335,7 +336,8 @@ static SitePlan PlanRig(const Place &place, const std::vector<SitePtr> &sites, S
 			site.parts.push_back({part.kind, {at.x, at.y, z}, site.turn, double(part.width), double(part.depth), double(part.height)});
 		}
 	};
-	auto fail = [&](Vec2 at, const std::string &why) { if (show) build(); plan.problem = why; plan.where = {at.x, at.y, place.Height(at)}; return plan; };
+	Reds reds(show);
+	auto fail = [&](Vec2 at, const std::string &why) { if (show) build(); plan.problem = why; plan.where = {at.x, at.y, place.Height(at)}; if (show) plan.outline.blocked = reds.Take(plan.where, p); return plan; };
 	const std::string name = Capital(An(spec.name));
 	if (water == Terrain::NO_WATER) return fail(p, name + " stands in deep water, far from the coast.");
 	if (water - bed > tune::RIG_DEEPEST) return fail(p, "The water is too deep here for its legs.");
@@ -346,7 +348,7 @@ static SitePlan PlanRig(const Place &place, const std::vector<SitePtr> &sites, S
 		if (w == Terrain::NO_WATER || w != water || w - ground < tune::RIG_SHALLOWEST) return fail(q, name + " stands in deep water, far from the coast.");
 	}
 	for (int k = 0; k < 12; k++) if (!place.Wet(p + Vec2{Cos(k * PI / 6), Sin(k * PI / 6)} * tune::RIG_COAST)) return fail(p, name + " must be " + std::to_string(int(tune::RIG_COAST)) + " m away from the coast.");
-	for (const SitePtr &s : sites) if (SpecOf(s->kind).siting == Siting::Offshore && (s->Middle() - p).Length() < tune::RIG_APART) return fail(s->Middle(), "Another " + std::string(spec.name) + " is too close.");
+	for (const SitePtr &s : sites) if (SpecOf(s->kind).siting == Siting::Offshore && (s->Middle() - p).Length() < tune::RIG_APART) return reds.Site(*s), fail(s->Middle(), "Another " + std::string(spec.name) + " is too close.");
 	if (place.layout) for (auto &[id, b] : place.layout->berths) if (b.kind == StopKind::Dock && b.Distance(p) < tune::RIG_ROOM * 2) return fail(b.line.front(), "Too close to a dock: ships need room to turn.");
 	for (uint32_t id : place.net.Near(p.x - tune::RIG_ROOM, p.y - tune::RIG_ROOM, p.x + tune::RIG_ROOM, p.y + tune::RIG_ROOM)) for (Vec2 q : place.net.GetEdge(id)->line) if ((q - p).Length() < tune::RIG_ROOM) return fail(q, "A bridge or a canal is in the way.");
 	build();
@@ -427,12 +429,13 @@ SitePlan PlanSite(const Place &place, const std::vector<SitePtr> &sites, const A
 		return true;
 	};
 	const bool early = show || turn >= 0; // Else only where a cheap question did not refuse it.
-	auto fail = [&](Vec2 at, const std::string &why) { if (show && site.parts.empty()) { any = true; build(); } plan.problem = why; plan.where = {at.x, at.y, place.Height(at)}; return plan; };
+	Reds reds(show);
+	auto fail = [&](Vec2 at, const std::string &why) { if (show && site.parts.empty()) { any = true; build(); } plan.problem = why; plan.where = {at.x, at.y, place.Height(at)}; if (show) plan.outline.blocked = reds.Take(plan.where, p); return plan; };
 	const std::string name = Capital(An(spec.name));
 
 	if (early) face();
 	/* The cheap questions first, because new maps ask them for thousands of places. */
-	if (p.x - round < area.x0 + 8 || p.y - round < area.y0 + 8 || p.x + round > area.x1 - 8 || p.y + round > area.y1 - 8) return plan.problem = "This is too close to the edge of the map.", plan;
+	if (p.x - round < area.x0 + 8 || p.y - round < area.y0 + 8 || p.x + round > area.x1 - 8 || p.y + round > area.y1 - 8) return reds.All(plan.outline, Hindrance::Why::Other), fail(p, "This is too close to the edge of the map.");
 	if (spec.siting == Siting::Offshore) return PlanRig(place, sites, std::move(plan), turn, show);
 	double middle = place.Height(p);
 	if (middle < 1.8 || place.Wet(p)) return fail(p, name + " needs dry ground.");
@@ -452,49 +455,53 @@ SitePlan PlanSite(const Place &place, const std::vector<SitePtr> &sites, const A
 	/* Others. Similar ones keep some distance, but less on a small map. */
 	double apart = std::min(1200.0, std::min(area.x1 - area.x0, area.y1 - area.y0) * 0.12);
 	if (spec.siting == Siting::InTown) apart = 350;
-	for (const SitePtr &s : sites) if (s->kind == kind && (s->Middle() - p).Length() < apart) return fail(s->Middle(), "Another " + std::string(spec.name) + " is too close.");
+	for (const SitePtr &s : sites) if (s->kind == kind && (s->Middle() - p).Length() < apart) return reds.Site(*s), fail(s->Middle(), "Another " + std::string(spec.name) + " is too close.");
 
 	if (!early && !face()) return fail(p, name + " needs a street.");
 	if (early && spec.siting == Siting::InTown && place.net.Nearest(p, 60, Kind::Road).edge == 0) return fail(p, name + " needs a street.");
+	/* To show it everything is asked, and the first reason is the one that is told. */
+	auto no = [&](Vec2 at, const std::string &why) { if (!plan.problem.empty()) return; if (show && site.parts.empty()) { any = true; build(); } plan.problem = why; plan.where = {at.x, at.y, place.Height(at)}; };
 	double low = 1e9, high = -1e9;
 	for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) {
 		Vec2 q = p + Turned({half.x * i / 2, half.y * j / 2}, site.turn);
 		double h = place.Height(q);
-		if (h < 1.2 || place.Wet(q)) return fail(q, "A part of the site is under water.");
-		if (OwnerOf(place.lands, q)) return fail(q, "A company has bought this land.");
-		if (const Landmark *l = MarkAt(place.map, place.lands, q, std::max(half.x, half.y) / 4 + 3)) return fail(q, std::string(WhatIs(l->kind)) + " is in the way.");
+		auto red = [&](Hindrance::Why why) { const Vec2 m = p + Turned({half.x * i * 0.4, half.y * j * 0.4}, site.turn); return reds.Spot({m.x, m.y, h}, Vec2{Cos(site.turn), Sin(site.turn)}.Left(), half.y * 0.4, half.x * 0.4, why); };
+		if (h < 1.2 || place.Wet(q)) { no(q, "A part of the site is under water."); if (!red(Hindrance::Why::Water)) return plan; continue; }
+		if (OwnerOf(place.lands, q)) if (no(q, "A company has bought this land."); !red(Hindrance::Why::Foreign)) return plan;
+		if (const Landmark *l = MarkAt(place.map, place.lands, q, std::max(half.x, half.y) / 4 + 3)) if (no(q, std::string(WhatIs(l->kind)) + " is in the way."); !reds.Box({l->p.x, l->p.y, h}, {Cos(l->turn), Sin(l->turn)}, l->Round() * 2, l->Round() * 2, l->height, Hindrance::Why::Other)) return plan;
 		low = std::min(low, h); high = std::max(high, h);
 	}
 	double steep = (high - low) / (2 * round), limit = spec.siting == Siting::Hills ? 0.16 : spec.siting == Siting::Woods ? 0.14 : 0.08;
-	if (steep > limit) { char text[96]; std::snprintf(text, sizeof text, "The land is too steep here: %d%%. At most %d%% is possible.", int(steep * 100 + 0.99), int(limit * 100)); return fail(p, text); }
+	if (steep > limit) { char text[96]; std::snprintf(text, sizeof text, "The land is too steep here: %d%%. At most %d%% is possible.", int(steep * 100 + 0.99), int(limit * 100)); if (no(p, text); !show) return plan; reds.All(plan.outline, Hindrance::Why::Steep); }
 
 	/* What stands there. */
 	for (const SitePtr &s : sites) {
 		const WorksSpec &other = SpecOf(s->kind);
-		if ((s->Middle() - p).Length() < round + Vec2{double(other.half_width), double(other.half_depth)}.Length() + 25 && Touch(p, half, site.turn, s->Middle(), {double(other.half_width), double(other.half_depth)}, s->turn, 20)) return fail(s->Middle(), "Another industry is in the way.");
+		if ((s->Middle() - p).Length() < round + Vec2{double(other.half_width), double(other.half_depth)}.Length() + 25 && Touch(p, half, site.turn, s->Middle(), {double(other.half_width), double(other.half_depth)}, s->turn, 20)) if (no(s->Middle(), "Another industry is in the way."); !reds.Site(*s)) return plan;
 	}
 	double houses = spec.siting == Siting::AwayFromHouses ? 180 : 3;
 	for (const House &h : place.houses) {
 		if (std::abs(h.p.x - p.x) > round + houses + 12 || std::abs(h.p.y - p.y) > round + houses + 12) continue;
-		if (site.Distance(h.p.XY()) < houses + 8) return fail(h.p.XY(), spec.siting == Siting::AwayFromHouses ? name + " must not stand next to houses." : "A house is in the way.");
+		if (site.Distance(h.p.XY()) < houses + 8) if (no(h.p.XY(), spec.siting == Siting::AwayFromHouses ? name + " must not stand next to houses." : "A house is in the way."); !reds.House(h)) return plan;
 	}
 	if (place.buildings) for (const BuildingPtr &b : place.buildings->Near(p - Vec2{round + houses + LONGEST, round + houses + LONGEST}, p + Vec2{round + houses + LONGEST, round + houses + LONGEST})) {
-		if (site.Distance(b->p.XY()) < houses + std::max(b->width, b->depth) / 2 + 1) return fail(b->p.XY(), spec.siting == Siting::AwayFromHouses ? name + " must not stand next to houses." : "A house is in the way.");
+		if (site.Distance(b->p.XY()) < houses + std::max(b->width, b->depth) / 2 + 1) if (no(b->p.XY(), spec.siting == Siting::AwayFromHouses ? name + " must not stand next to houses." : "A house is in the way."); !reds.House(*b)) return plan;
 	}
 	for (uint32_t id : place.net.Near(p.x - round - 12, p.y - round - 12, p.x + round + 12, p.y + round + 12)) {
 		const Edge &e = *place.net.GetEdge(id);
 		double free = (e.kind == Kind::Track ? 2.5 : RulesOf(e).side) + 1;
-		for (Vec2 q : e.line) if (site.Distance(q) < free) return fail(q, e.kind == Kind::Road ? "A road is in the way." : e.kind == Kind::Canal ? "A canal is in the way." : "A track is in the way.");
+		for (size_t i = 0; i < e.line.size(); i++) if (const Vec2 q = e.line[i]; site.Distance(q) < free) if (no(q, e.kind == Kind::Road ? "A road is in the way." : e.kind == Kind::Canal ? "A canal is in the way." : "A track is in the way."); !reds.Line(e, i)) return plan;
 	}
 
-	for (const Paved &c : PavedIn(place.layout, place.rails, place.streets, p - Vec2{round + 10, round + 10}, p + Vec2{round + 10, round + 10})) if (site.Distance(c.p) < c.radius + 1) return fail(c.p, "A station or depot is in the way.");
+	for (const Paved &c : PavedIn(place.layout, place.rails, place.streets, p - Vec2{round + 10, round + 10}, p + Vec2{round + 10, round + 10})) if (site.Distance(c.p) < c.radius + 1) if (no(c.p, "A station or depot is in the way."); !reds.Spot({c.p.x, c.p.y, place.Height(c.p)}, {1, 0}, c.radius * 1.6, c.radius * 1.6, Hindrance::Why::Station)) return plan;
 
 	if (place.layout) {
 		double high = 0;
 		for (const PartSpec &part : spec.parts) if (part.count) high = std::max(high, double(part.height));
-		if (InTheAir(*place.layout, {p.x, p.y, place.Height(p)}, high)) return fail(p, "Aircraft come down and go up here, and this is too high for that.");
+		if (InTheAir(*place.layout, {p.x, p.y, place.Height(p)}, high)) { if (no(p, "Aircraft come down and go up here, and this is too high for that."); !show) return plan; reds.All(plan.outline, Hindrance::Why::Other); }
 	}
 
+	if (!plan.problem.empty()) { plan.outline.blocked = reds.Take(plan.where, p); return plan; }
 	if (!build()) return fail(p, "There is no room for all buildings here. Try a flatter place.");
 	plan.ok = true;
 	return plan;

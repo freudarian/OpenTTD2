@@ -218,6 +218,7 @@ LayoutPtr WithRoofs(const LayoutPtr &layout, const std::vector<std::pair<uint8_t
 /** Why two stations of a company cannot become one: they lie too far apart, for example. Empty: they can. */
 std::string CannotJoin(const Layout &layout, uint8_t company, uint32_t into, uint32_t from);
 /** Where a road ends that is drawn to a dock, an airport or a railway station: before the side where people come in. */
+class Reds; ///< See hinder.h.
 struct Forecourt { bool found = false; Vec2 p, out; bool level = false; double z = 0; }; ///< Out: away from the building. Level: its ground is made at z, whatever the land does.
 /** @param p Where the player points: on the building, or close to a dock. @param side From the middle of the road to its edge. Only for stations of @p company. */
 Forecourt ForecourtAt(const Layout &layout, uint8_t company, Vec2 p, double side);
