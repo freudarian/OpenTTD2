@@ -48,7 +48,8 @@ endforeach()
 # Buses, trucks, trams and traffic.
 add_executable(rv_traffic tests/traffic.cpp)
 target_link_libraries(rv_traffic PRIVATE rv Threads::Threads)
-foreach(part drive city carts stops clear lanes pass gates trams ring yard tramyard layby gate keeper across build change wild large same)
+target_compile_definitions(rv_traffic PRIVATE DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
+foreach(part drive city carts stops clear lanes pass oncoming homes gates trams ring yard tramyard layby gate keeper across build change wild large same)
     add_test(NAME traffic_${part} COMMAND rv_traffic ${part})
 endforeach()
 # The newspaper.

@@ -113,8 +113,27 @@ TSharedPtr<const FRvMore, ESPMode::ThreadSafe> TakeMore(const World& W, const FR
 		/* Always in the same order, so that what waits keeps its place. */
 		List.Sort([](const TPair<uint8, int32>& A, const TPair<uint8, int32>& B) { return A.Key < B.Key; });
 	}
+	if (Layout && M->Goods.Num())
+	{
+		for (const auto& [Station, List] : M->Goods)
+		{
+			FRvCrowd& C = M->Crowds.Add(Station);
+			for (const auto& [Kind, Amount] : List) (art::Goods(SpecOf(Cargo(Kind)).look) == art::Goods::People ? C.People : C.Goods) += Amount;
+		}
+		TSet<uint32> Trucks; ///< Yards with bays for trucks.
+		for (const auto& [Id, B] : Layout->berths) if (B.kind == StopKind::Truck && B.yard) Trucks.Add(B.yard);
+		for (const auto& [Id, S] : Layout->slabs)
+			if (FRvCrowd* C = M->Crowds.Find(S.station); C && C->People && !S.rig && !S.roof && (S.dock || S.field.size || (S.bays ? !Trucks.Contains(Id) && S.bays > 1 : S.Length() > 24))) C->Places.Add(Id);
+		for (const auto& [Id, B] : Layout->berths)
+			if (FRvCrowd* C = M->Crowds.Find(B.station); C && C->People && B.kind == StopKind::Bus && (!B.yard || B.Lay())) C->Places.Add(FRvCrowd::Stop(Id));
+	}
 	return M;
 }
+
+/** Of so many, those at place number Index: what is left over goes to the first ones. */
+static int32 PartOf(int32 All, int32 Index, int32 Count) { return Index < 0 ? 0 : (All + Count - 1 - Index) / Count; }
+int32 FRvCrowd::At(uint64 Place) const { return PartOf(art::CrowdOf(People), Places.Find(Place), FMath::Max(1, Places.Num())); }
+int32 FRvCrowd::Most(uint64 Place) const { return PartOf(art::CROWD_MOST, Places.Find(Place), FMath::Max(1, Places.Num())); }
 
 void FRvThing::Add(const art::Placement& P)
 {
@@ -319,17 +338,7 @@ struct FFinder
 		{
 			FRvThingPtr T = Want(ERvNear::Head, H.Company, H.P, Join(H.Size * 2 + H.bLanding, uint32(H.Year < 1955)), Headquarters::HALF);
 			if (!T) continue;
-			art::HeadArt Art;
-			Art.size = H.Size; Art.seed = H.Company; Art.landing = H.bLanding; Art.year = H.Year;
-			if (RvStreetWorlds()) { Art.clime = RvClimeOf(Now.Map.get()); Art.dry = RvDryAt(Land, {H.P.X, H.P.Y}); }
-			Art.frame.o = {H.P.X, H.P.Y, H.P.Z};
-			Art.frame = Art.frame.Turned(H.Turn);
-			Art.colours[0] = RvPaint(H.Company);
-			Art.ground = Seen_(Art.frame);
-			double Lowest = 0;
-			for (double X : {-13.0, 0.0, 13.0}) for (double Y : {-13.0, 0.0, 13.0}) Lowest = FMath::Min(Lowest, Art.ground(X, Y));
-			Art.base = 0.5 - Lowest;
-			Look(*T, art::BuildHead(Art));
+			Look(*T, RvHeadLook(Land, Now.Map.get(), H));
 		}
 	}
 
@@ -424,12 +433,13 @@ struct FFinder
 				art::BayYardArt Art;
 				if (S.station == Station && S.bays && !S.dock && !S.field.size && RvBaysOf(Land, Now, S, Art)) Yards.Emplace(&S, MoveTemp(Art));
 			}
-			/* People wait on platforms and at buses, goods on platforms and at trucks: each kind is spread over its places. */
-			auto Places = [&](Cargo Kind) {
-				int32 Count = Platforms.Num();
-				for (const auto& [S, Art] : Yards) Count += Art.truck == (art::Goods(SpecOf(Kind).look) != art::Goods::People);
-				return FMath::Max(1, Count);
-			};
+			/* Goods wait on platforms and at trucks: each kind is spread over its places. */
+			int32 Places = Platforms.Num();
+			for (const auto& [S, Art] : Yards) Places += Art.truck;
+			Places = FMath::Max(1, Places);
+			/* People have their places for the most that can be there. How many of them are drawn is asked in each frame, so that nothing is made again when one of them comes. */
+			const FRvCrowd* Crowd = More.Crowds.Find(Station);
+			auto Gather = [&, Station = Station](FRvThing& T, uint64 Place) { T.Station = Station; T.Place = Place; };
 			for (const auto& [S, Art] : Yards)
 			{
 				const int32 Bays = FMath::Clamp(Art.bays, 2, 10);
@@ -440,8 +450,8 @@ struct FFinder
 				{
 					const Cargo Kind = Cargo(P.Key);
 					const art::Goods Look = art::Goods(SpecOf(Kind).look);
-					if (Art.truck == (Look == art::Goods::People)) continue;
-					const int32 Here = FMath::DivideAndRoundUp(P.Value, Places(Kind));
+					if (!Art.truck || Look == art::Goods::People) continue;
+					const int32 Here = FMath::DivideAndRoundUp(P.Value, Places);
 					for (int32 i = 0; i < Bays; i++)
 					{
 						const int32 Units = art::UnitsOf((Here + Bays - 1 - i) / Bays); // What is left over waits at the first bays.
@@ -449,13 +459,19 @@ struct FFinder
 						State = Join(State, uint32(P.Key) * 100 + Units);
 					}
 				}
+				const int32 Most = Crowd && !Art.truck ? FMath::DivideAndRoundUp(Crowd->Most(S->id), Bays) : 0;
+				if (Most) for (int32 i = 0; i < Bays; i++) All[i].push_back({art::Goods::People, art::V3(1, 1, 1), Most});
+				State = Join(State, uint32(Most));
 				const art::V3 Middle = Art.corner.At({20, art::BayYardLong(Bays, Art.tram) / 2, 0});
 				const art::Folk Folk = RvFolkAt(Now, {Middle.x, Middle.y});
 				FRvThingPtr T = Want(ERvNear::Goods, S->id, ToV({Middle.x, Middle.y, Middle.z}), Join(State, uint32(Folk)), 30);
 				if (!T) continue;
 				T->Folk = Folk;
 				const std::vector<art::WaitArt> Rooms = art::WaitOnBays(Art);
-				for (int32 i = 0; i < Bays; i++) Waiting(*T, Rooms[i], All[i]);
+				std::vector<std::vector<art::Placement>> Rows(Bays);
+				for (int32 i = 0; i < Bays; i++) { Waiting(*T, Rooms[i], All[i]); Rows[i].swap(T->People); }
+				T->People = art::InTurn(Rows);
+				Gather(*T, S->id);
 			}
 			for (const Slab* S : Platforms)
 			{
@@ -464,15 +480,34 @@ struct FFinder
 				for (const TPair<uint8, int32>& P : List)
 				{
 					const Cargo Kind = Cargo(P.Key);
-					const int32 Units = art::UnitsOf(FMath::DivideAndRoundUp(P.Value, Places(Kind)));
-					All.push_back({art::Goods(SpecOf(Kind).look), CargoColour(Kind), Units});
+					const art::Goods Look = art::Goods(SpecOf(Kind).look);
+					if (Look == art::Goods::People) continue;
+					const int32 Units = art::UnitsOf(FMath::DivideAndRoundUp(P.Value, Places));
+					All.push_back({Look, CargoColour(Kind), Units});
 					State = Join(State, uint32(P.Key) * 100 + Units);
 				}
+				if (const int32 Most = Crowd ? Crowd->Most(S->id) : 0) { All.push_back({art::Goods::People, art::V3(1, 1, 1), Most}); State = Join(State, uint32(Most)); }
 				const art::Folk Folk = RvFolkAt(Now, S->At(S->Length() / 2).XY());
 				FRvThingPtr T = Want(ERvNear::Goods, S->id, ToV(S->At(S->Length() / 2)), Join(State, uint32(Folk)), S->Length() / 2);
 				if (!T) continue;
 				T->Folk = Folk;
 				Waiting(*T, art::WaitOn(RvPlatformOf(Land, *S, RvPaint(1), Now.Map.get())), All);
+				Gather(*T, S->id);
+			}
+			/* On the quay of a harbour, and at an airport: only people. -RvNoCrowds: nobody there, as until version 48. */
+			static const bool bCrowds = RvHas(TEXT("Crowds"));
+			if (Crowd && bCrowds) for (const uint64 Place : Crowd->Places)
+			{
+				const auto Found = Now.Layout->slabs.find(uint32(Place));
+				if (Place >> 32 || Found == Now.Layout->slabs.end() || (!Found->second.dock && !Found->second.field.size)) continue;
+				const Slab& S = Found->second;
+				const Vec3 M = S.At(S.Length() / 2);
+				const art::Folk Folk = RvFolkAt(Now, M.XY());
+				FRvThingPtr T = Want(ERvNear::Goods, S.id, ToV(M), Join(Join(uint32(S.line.size()), S.z), uint32(Folk)), S.Length() / 2);
+				if (!T) continue;
+				T->Folk = Folk;
+				T->People = RvPortCrowd(Land, S, Now);
+				Gather(*T, S.id);
 			}
 		}
 	}
@@ -1865,7 +1900,9 @@ void PoseNear(const FRvThing& T, const FRvMoment& Now, const FRvNearPose& Pose, 
 	{
 		art::LifeView View = Pose.View;
 		View.far = Pose.Whole < 0 ? 0 : 120; View.folk = T.Folk;
-		art::PoseWaiters(T.People, View, FMath::Max(0, Pose.Whole), Out);
+		const FRvCrowd* Crowd = Now.More ? Now.More->Crowds.Find(T.Station) : nullptr;
+		const size_t There = Crowd ? std::min(T.People.size(), size_t(Crowd->At(T.Place))) : 0;
+		art::PoseWaiters(std::span(T.People).first(There), View, FMath::Max(0, Pose.Whole), Out);
 	}
 	/* By night nobody works, but a feast goes on. */
 	if (!T.Crew.empty() && Far < Pose.View.far + 80 && (T.What == ERvNear::Feast || !Pose.bNight)) art::PoseCrew(T.Crew, T.What != ERvNear::Feast && T.What != ERvNear::View, T.Seed, Pose.View, Out);

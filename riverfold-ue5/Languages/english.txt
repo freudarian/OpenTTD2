@@ -7674,7 +7674,7 @@ en Objects
 # to
 en Things in the landscape, such as those of add-ons
 # to
-en Build or move your headquarters, in the window of your company
+en Build or move your headquarters
 # to
 en Train
 # to
@@ -8287,8 +8287,6 @@ en Make your own face
 en Show
 # to
 en Go to your headquarters. Its size: {1} of 5. It grows with your performance
-# to
-en Click where the headquarters must stand
 # to
 en Move
 # to
@@ -9871,6 +9869,76 @@ en Medal
 en Keys
 # to
 
+# Ui found
+en First you need a company.
+# to
+en Click on dry and fairly level ground. The arrow shows the door.
+# to
+en It grows with your performance, always on the same ground.
+# to
+en Moving costs a part of the value of your company.
+# to
+en People and mail of your headquarters travel too, when a station is near.
+# to
+en Your headquarters stand here now.
+# to
+en Choose an industry in the window New industry.
+# to
+en Click where it must stand. The arrow shows its front.
+# to
+en Everybody may use it, also when you have paid for it.
+# to
+en Makes
+# to
+en Price
+# to
+en It is being built.
+# to
+en Village, 200 people
+# to
+en Hamlet, 80 people
+# to
+en Large village, 400 people
+# to
+en Small town, 600 people
+# to
+en Town, 1,500 people
+# to
+en Large town, 3,000 people
+# to
+en Only possible in Creative.
+# to
+en How large the town begins
+# to
+en How its streets run
+# to
+en Winding streets
+# to
+en Winding, but well connected
+# to
+en Small blocks
+# to
+en Large blocks
+# to
+en Click on dry and fairly flat land, some hundred metres from other towns.
+# to
+en You see its first street, and the ground that it will soon need.
+# to
+en A new town
+# to
+en The town is founded.
+# to
+en Where your company lives
+# to
+en New industry
+# to
+en A place for an industry
+# to
+en Found a town
+# to
+en A place for a new town
+# to
+
 # Ui frames
 en window {1} {2} {3}
 # to
@@ -10073,8 +10141,6 @@ en From now on this one comes in its place{1}
 en This is the rule already.
 # to
 en It is not for sale any more.
-# to
-en Price
 # to
 en For all {1}
 # to
@@ -10732,8 +10798,6 @@ en In danger of closing
 # to
 en Only industries that make this or need it
 # to
-en New industry
-# to
 en Pay for a new industry, or search for a mine
 # to
 en There are no industries yet.
@@ -10844,13 +10908,7 @@ en Moonberry grove
 # to
 en Iron ore, coal
 # to
-en Makes
-# to
-en Click where the {1} should stand
-# to
 en Choose a place for it
-# to
-en It is being built.
 # to
 en Look for a place somewhere on the map, for {1}
 # to
@@ -11324,10 +11382,6 @@ en Where the town ends
 # to
 en Joined
 # to
-en Small blocks
-# to
-en Large blocks
-# to
 en Hamlet
 # to
 en Village
@@ -11766,6 +11820,14 @@ en Fewer tracks or bays, or signals closer together
 # to
 en Another kind of depot, stop or signal
 # to
+en Keep apart
+# to
+en What you place becomes a station of its own
+# to
+en Deepen the water
+# to
+en Digs the water before a dock deep enough for ships
+# to
 en About the tool in your hand, or the window in front
 # to
 en This list
@@ -12203,8 +12265,6 @@ en A gentle shore of sand
 en Ground
 # to
 en Paint desert, rocks or green land
-# to
-en Only possible in Creative.
 # to
 en What to paint
 # to
@@ -13898,6 +13958,10 @@ en Gear
 # to
 
 # Ui place
+en a new one
+# to
+en Joins
+# to
 en Takes
 # to
 en People close by
@@ -13916,17 +13980,25 @@ en By itself
 # to
 en It comes on the side where the mouse is
 # to
+en Its door looks to the nearest road
+# to
+en The game finds the way in which it fits best
+# to
+en It turns to the water
+# to
 en It lies along the nearest road or track
 # to
-en Always a new station
+en It becomes a station of its own. Otherwise it joins your station beside it
 # to
-en Otherwise it becomes a part of your station when that is near
+en Digs the water before it so deep that every ship on sale that fits can come. The panel beside the mouse has the price
 # to
 en Show the area
 # to
 en The place from where people and cargo come
 # to
-en Too small or shallow for
+en Too shallow for
+# to
+en Too small for
 # to
 en To your other docks
 # to
@@ -13937,6 +14009,18 @@ en There is no way by water
 en No way to your other docks for
 # to
 en No way to your docks for
+# to
+en The water before it is {1} m deep now. After this every ship on sale that fits can come. It costs {2}
+# to
+en The water before it is {1} m deep now. After this every ship on sale that fits can come.
+# to
+en Deepen to {1} m
+# to
+en The water is deeper now
+# to
+en Deepened to {1} m
+# to
+en {1} more
 # to
 en Towns on this water
 # to
@@ -14010,7 +14094,7 @@ en A click
 # to
 en opens it. There you buy vehicles
 # to
-en {1}.{2} m deep
+en {1} m deep
 # to
 en Only the look
 # to
@@ -14089,10 +14173,6 @@ en A tram stop
 en A tram station
 # to
 en There are no rails for trams here. Put rails in this road first.
-# to
-en Joins
-# to
-en your station here
 # to
 en Path
 # to
@@ -14235,6 +14315,20 @@ en Higher, as long as you hold the button
 en Deeper, as long as you hold the button
 # to
 en Takes away bumps
+# to
+en Water here
+# to
+en Before your dock
+# to
+en Before your shipyard
+# to
+en {1} m now
+# to
+en Ships of today need
+# to
+en Still to dig
+# to
+en nothing: it is deep enough
 # to
 en Point at {1}.
 # to
@@ -17152,6 +17246,10 @@ en Kept as a favourite
 # to
 en Twelve for each tool is the most. Take one away first.
 # to
+en Colours on the water
+# to
+en The numbers on the water are its depth in metres.
+# to
 en The right button puts the tool away.
 # to
 en Land and water
@@ -17178,37 +17276,7 @@ en The council of {1} wants a better name from you first. Yours is nearly good e
 # to
 en The council of {1} wants a better name from you first. Yours is {2}.
 # to
-en Found a town
-# to
-en Village, 200 people
-# to
-en Hamlet, 80 people
-# to
-en Large village, 400 people
-# to
-en Small town, 600 people
-# to
-en Town, 1,500 people
-# to
-en Large town, 3,000 people
-# to
-en How large the town begins
-# to
-en Winding streets
-# to
-en How its streets run
-# to
-en Winding, but well connected
-# to
-en Click on dry and fairly flat land, some hundred metres from other towns
-# to
-en Found
-# to
-en Found for {1}
-# to
 en A new town with its first streets and houses. It gets a name, and its council likes you
-# to
-en The town is founded.
 # to
 en Towns ({1}, {2} people)
 # to
@@ -17664,6 +17732,10 @@ en Beautiful land
 # to
 en Where passengers enjoy the view, and pay up to 30% more for the ride
 # to
+en Depth for ships of today
+# to
+en Where the water is deep enough for the ships that are on sale this year
+# to
 en Up to 3%: a station fits
 # to
 en Up to 6%: easy to build on
@@ -17709,6 +17781,12 @@ en Beautiful: passengers pay the most
 en Nice: they pay something more
 # to
 en Plain: nothing extra
+# to
+en Deep enough for every ship on sale
+# to
+en Only for some of them
+# to
+en Too shallow for all of them
 # to
 en Towns, or nobody
 # to

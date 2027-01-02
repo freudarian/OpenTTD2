@@ -498,6 +498,9 @@ rvui::Landing ARvWorld::OverUi(const rvui::Load& Load, const rvui::Ask& On, cons
 
 static std::atomic<float> GViewX{0}, GViewY{0}; ///< Where the camera is, for the thread of the rules.
 
+/** From 0 to 1, exactly: a single traveller is seen too. */
+static float FillOf(const std::vector<Hold>& Holds) { int64 Room = 0, In = 0; for (const Hold& H : Holds) { Room += H.room; In += H.load.Amount(); } return Room > 0 ? float(double(In) / double(Room)) : 0; }
+
 /** Everything on the roads, and the level crossings. */
 static void TakeRoads(const World& W, const FRvMoment* Before, FRvMoment& M)
 {
@@ -533,7 +536,7 @@ static void TakeRoads(const World& W, const FRvMoment* Before, FRvMoment& M)
 		V.Id = Id; V.Model = R.model; V.Company = R.company; V.Cargo = uint8(R.kind != NOTHING ? R.kind : Models[R.model].load);
 		V.bTurned = R.flips & 1; V.bDoors = R.state == TrainState::AtStation; V.bBroken = R.state == TrainState::Broken;
 		V.Speed = float(static_cast<const Mover&>(R).speed); V.Travelled = static_cast<const Mover&>(R).travelled;
-		if (!R.holds.empty() && R.holds[0].room > 0) V.Fill = float(R.holds[0].load.Amount()) / R.holds[0].room;
+		V.Fill = FillOf(R.holds);
 		M.Wheels.Add(MoveTemp(V));
 	}
 	const FVector2D View(GViewX, GViewY);
@@ -625,6 +628,7 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(URvEvening& Evening
 			if (!Air->Out(S) || S.model >= PlaneModels().size()) continue;
 			FRvPlaneView& V = M->Planes.AddDefaulted_GetRef();
 			V.Id = Id; V.Field = S.field; V.Model = S.model; V.Company = S.company; V.Phase = uint8(S.phase); V.Place = S.place;
+			if (!S.holds.empty() && S.holds[0].kind == Cargo::People) V.Fill = FillOf(S.holds);
 			V.Speed = float(S.speed); V.Bank = float(Air->BankOf(S)); V.Pitch = float(Air->PitchOf(S)); V.Served = float(Air->Served(S, int64(W.tick)));
 			V.Z = S.z; V.P = FVector2D(S.p.x, S.p.y); V.Dir = FVector2D(S.dir.x, S.dir.y);
 		}
@@ -640,7 +644,7 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(URvEvening& Evening
 			FRvShipView& V = M->Ships.AddDefaulted_GetRef();
 			V.Id = Id; V.Model = S.model; V.Company = S.company; V.Cargo = uint8(S.kind != NOTHING ? S.kind : S.Model().load);
 			V.bMoored = S.phase == Ship::Phase::Moored; V.bBroken = S.state == TrainState::Broken;
-			V.Fill = Stations::FullOf(S.holds) / 100.f; V.Speed = float(S.speed); V.Travelled = S.travelled;
+			V.Fill = FillOf(S.holds); V.Speed = float(S.speed); V.Travelled = S.travelled;
 			V.P = FVector2D(S.p.x, S.p.y); V.Dir = FVector2D(S.dir.x, S.dir.y);
 			const double Ground = W.land.Height(S.p.x, S.p.y), Water = W.land.Water(S.p.x, S.p.y, Ground);
 			V.Z = Water == Terrain::NO_WATER ? Ground : Water;
@@ -1211,8 +1215,9 @@ void ARvWorld::AskPrograms()
 	/* The same materials and shadows as in UpdateLines, UpdateHomes, RvNearShow and Setup. A new kind of AddPatch belongs here as well. */
 	const struct { UMaterialInterface* Material; bool bShadow; } Kinds[] = {
 		{RoadMaterial, false}, {PavementMaterial, false}, {PavementMaterial, true}, {BallastMaterial, false}, {RailMaterial, false}, {VergeMaterial, false}, {ShoulderMaterial, false},
-		{PreviewMaterial, false}, {WashMaterial, false}, {ArtMaterial, true}, {FieldMaterial, false}, {ShoreMaterial, false}, {DitchMaterial, false}, {RiverMaterial, false}};
+		{PreviewMaterial, false}, {GlassMaterial, false}, {WashMaterial, false}, {ArtMaterial, true}, {FieldMaterial, false}, {ShoreMaterial, false}, {DitchMaterial, false}, {RiverMaterial, false}};
 	for (const auto& Each : Kinds) if (Each.Material) AddPatch(Each.Material, Each.bShadow);
+	GhostPart(0); // Half clear pieces.
 	ReadPack(); // A third of a second. Never when the first deer come into view.
 }
 
@@ -1877,16 +1882,16 @@ void ARvWorld::WantMark(uint32 Edge)
 }
 
 static TSharedPtr<FRvPreview> FreshOf(const rvui::Preview& Seen, const Terrain& Land) { return Seen.shown && Seen.after && !Seen.edges.empty() ? MakeFresh(*Seen.after, Seen.edges, Land, Seen.ok, Seen.lacks > 0, Seen.beyond) : nullptr; }
-void ARvWorld::WantFresh(const rvui::Preview* Seen) { Fresh = Seen ? FreshOf(*Seen, Shared->World->land) : nullptr; }
+void ARvWorld::WantFresh(const rvui::Preview* Seen) { Fresh = Seen ? FreshOf(*Seen, Shared->World->land) : nullptr; Ghost = nullptr; }
 
 void ARvWorld::Ponder(uint32 Turn, std::function<rvui::Preview(const Terrain&)> Work)
 {
 	if (bPondering) { NextTurn = Turn; NextPonder = MoveTemp(Work); return; }
 	bPondering = true;
-	UE::Tasks::Launch(TEXT("RvPonder"), [Shared = Shared, Out = Ponderings, Turn, Work = MoveTemp(Work)] {
+	UE::Tasks::Launch(TEXT("RvPonder"), [Shared = Shared, Out = Ponderings, Turn, Now = Moment, Work = MoveTemp(Work)] {
 		TSharedPtr<FPondered> Done = MakeShared<FPondered>();
 		Done->Turn = Turn;
-		if (const FRvReading May(*Shared); May) { Done->Seen = Work(Shared->World->land); Done->Look = FreshOf(Done->Seen, Shared->World->land); }
+		if (const FRvReading May(*Shared); May) { Done->Seen = Work(Shared->World->land); Done->Look = FreshOf(Done->Seen, Shared->World->land); Done->Ghost = RvGhostOf(Done->Seen, Shared->World->land, Now.Get()); }
 		Out->Enqueue(MoveTemp(Done));
 	}, UE::Tasks::ETaskPriority::High);
 }
@@ -1899,6 +1904,7 @@ void ARvWorld::Pondered(uint32 Turn, rvui::Preview& Seen)
 		if (Done->Turn != Turn) continue; // Of a tool that went away.
 		Seen = MoveTemp(Done->Seen);
 		Fresh = MoveTemp(Done->Look);
+		Ghost = MoveTemp(Done->Ghost);
 	}
 	if (bPondering || !NextPonder) return;
 	auto Work = MoveTemp(NextPonder);
@@ -1931,6 +1937,7 @@ void ARvWorld::UpdatePreview()
 	if (Now && Now->Mesh && !Now->bUploaded) { Now->Mesh->Upload(); Now->bUploaded = true; }
 	const TSharedPtr<FRvGpuMesh> Mesh = Now ? Now->Mesh : nullptr;
 	if (PreviewPart->Mesh != Mesh) PreviewPart->Show(Mesh, Now ? Now->Origin : FVector::ZeroVector);
+	UpdateGhost();
 }
 
 /** How much this is a town of the desert. The map only knows a town as it began, so around a grown one the valley stayed green between the houses (45). */

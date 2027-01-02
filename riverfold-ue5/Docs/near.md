@@ -794,9 +794,38 @@ A person was 7 to 13 stiff pieces, so legs went through coats and everybody look
 - **The body**: the chest and head of before, with trousers and sleeves without joints. Each corner follows one to three of 23 bones; eight of them are strips of the coat, which give way for a knee and fall back a moment later.
 - **The walk** is our own: hips against shoulders, weight from foot to foot, elbows that bend late. 16 clips of 32 frames (walking with a bag, an umbrella, a pram, a dog; standing, talking, reading) stand in the texture `T_People`, made by `RvMakeAssets`.
 - **The drawing**: an ordinary instance with Nanite. `M_ArtSoft` is `M_Art` and moves the corners with that texture. The instance carries six numbers: two colours in the first three, its motion in the last three (`SoftNumbers`).
-- Only the body with the long coat (`BODY_GENT`) is soft so far: the PC measures it before the others are made. `SoftOf` says which ones have one. `-RvNoSoft`: nobody.
+- All 19 bodies are soft, as 34 pieces: four more with short sleeves, and eleven with another head (hat, hair, beard, glasses, skin). `LookOf` is the list, and `SoftOf` chooses by the person. All heads of a body share its rows in `T_People` (19 x 512 rows, 5.4 MB). `-RvNoSoft`: nobody.
+- `GaitOf`: each body has its own step (0.46 m for an old lady, 0.67 m for most), its own bend of the back and swing of the arms. Skirts are made of the same eight strips as coats.
+- What lies on a chest (shirt, tie, lapels, buttons, scarf) follows its shape (`OnChest`). Until then it floated up to 4 cm before it, which one saw from the side.
 - `rvart_export` bends them too (`Bend`), with the same sum as the material.
 - Left out on purpose: feet slide a little in a bend and in the half second of starting and stopping, and somebody who waits has one habit (a telephone, a hand at the side) instead of several.
+
+## Everybody who waits (version 49)
+
+Until 48 nobody stood at a harbour or an airport (`PlatformsOf` left them out), and a bus stop drew one person for each eight units of anything that waited, goods too.
+
+- One rule for every station (`CrowdOf`, rvart/wait.h): all up to 100, then one more for each 10, at most 150. They are spread over its platforms, yards for buses, bus stops, docks and airports (`FRvCrowd` in RvNear.h). Goods are never counted as people, and a truck stop counts goods only.
+- Each place knows where 150 people can stand, the first ones nearest to its middle (`CrowdOn`, `BuildWaiting`, `PoseWaiting`), and draws the first so many. So nobody moves when another one comes, and nothing is made again.
+- Harbour: below the roof and around it, off the ways of who carries goods. Airport: along the wall before the red line, on grass in the garden, at a pad for helicopters in the corners beyond the blades. When the wall is full, before the doors at the side of the road.
+- Room, counted in the tests: harbours 150; airports 100 to 150; a bus stop about 70 on a pavement of 1.6 m, 100 on 2.4 m; a platform of 40 m and 4 m wide only 31, of 70 m 71. Where there is no room fewer are drawn.
+- Still nobody: oil rigs and landings on roofs.
+- `-RvNoCrowds`: nobody at harbours and airports.
+
+## Who is on board (version 49)
+
+Until 48 a few people were part of the models of ferries, of the first bus and of the shelter at a harbour, and never more or fewer. Now the seats are empty, and `PoseAboard` (rvart/board.h) fills as many places as the vehicle is full: none at 0, and the same ones as long as the number stays.
+
+- On open decks they are the people of `PoseSitter`: they move within 120 m and sit still in one piece (`SITTER_HAT`, `SITTER_CAP`) up to 420 m.
+- Behind windows one sees a flat shape of head and shoulders on the glass (`WINDOW_FOLK`), up to 180 m and only on the side of the camera.
+- The places come from the models themselves. `rvart_bake_board Art/src/board_data.cpp` notes each `OpenSeat` and looks for all glass at the sides that is large enough, without the front, which the driver has alone. It takes 15 seconds. The test `Boards` says when a vehicle has changed since. 3,800 places in 105 bodies.
+- A vehicle shows at most as many people as it has places to see them: an airliner with 300 seats and 50 windows shows 50 when it is full.
+- Only with people as cargo, never with mail. Nobody in a vehicle with a model from an add-on, and nobody in a wreck.
+
+## Coach houses and garages (version 49)
+
+`BuildCoach` (rvart/yard.h; models in port_worlds.cpp): beside a house from before 1925 a coach house, later a garage, one of each for the mild world, the north, the desert, the rainforest and the toy world. 3.6 m wide and 8 m deep, the gate 2.9 x 2.8 m and always open, and free inside up to the back wall, where shelves, a wheel or a tyre hang. The test `Coaches` drives a box as large as the largest cart through all ten.
+
+The way is made of pieces of about 1.2 m (`COACH_WAY`) that go down 1.4 m, so that they close the ground on a slope. Measured in three regions with 697 of them: the land rises more than 11 cm above the line of the way at one in four and more than 39 cm at one in fifty. So the floor and the way rise with it, up to 35 cm.
 
 ## Sides of tracks (version 47)
 

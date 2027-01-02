@@ -196,6 +196,7 @@ void PoseWaiting(const StopArt &t, int waiting, std::vector<Placement> &out)
 	Random r(t.seed * 2 + 73);
 	const StopPlan p = PlanStop(t);
 	const double way = t.forward ? 1 : -1;
+	std::vector<V3> used;
 	for (int i = 0; i < STOP_WAITING; i++) {
 		/* First below the roof, and then in a row along the kerb. */
 		const bool inside = p.shelter && i < 4;
@@ -214,7 +215,20 @@ void PoseWaiting(const StopArt &t, int waiting, std::vector<Placement> &out)
 				continue;
 			}
 			Add(out, there ? (box == 0 ? piece::BARREL : piece::CRATE_LOAD) : -1, OnPavement(t, q, i < 6 || narrow ? .5 : 1.15), box == 1 ? Rgb(0xD9B27C) : box == 2 ? Rgb(0xB98452) : PLAIN);
-		} else Add(out, there ? piece::WAITER_A + who : -1, OnPavement(t, s, x, yaw), coat);
+		} else { Add(out, there ? piece::WAITER_A + who : -1, OnPavement(t, s, x, yaw), coat); used.push_back({s, x, 0}); }
+	}
+	if (t.what == StopFor::Truck) return;
+	/* Then all over the pavement, ever further from the roof. */
+	used.push_back({p.front, std::min(.45, t.pavement * .4), 0}); // The pole.
+	const WorksLook stop = BuildStop(t);
+	const auto blocked = [&](V3 q) { return std::ranges::any_of(stop.still, [&](const Placement &o) { const V3 v = o.frame.o - q; return (o.piece == piece::BENCH || o.piece == piece::TUB || o.piece == piece::STOP_BIN) && std::hypot(v.x, v.y) < (o.piece == piece::BENCH ? 1.15 : .85); }); };
+	const double reach = t.length / 2 + 8;
+	for (int tries = 0, i = STOP_WAITING; i < waiting && tries < 4000; tries++) {
+		const double s = p.at + r.Around(2.5 + tries * .04), x = r.In(.4, std::max(.5, t.pavement - .3)), yaw = r.Around(.9); const int who = r.Below(4); const V3 coat = CoatOf(r);
+		if (std::abs(s) > reach || (std::abs(s - p.at) < 2.6 && x > p.deep - 1.2) || std::ranges::any_of(used, [&](const V3 &q) { return std::abs(q.x - s) < .5 && std::abs(q.y - x) < .45; })) continue;
+		if (Len(t.along(s).o - t.along(s * .9).o) < std::abs(s) * .05) continue; // The road ends before that.
+		if (blocked(OnPavement(t, s, x).o)) continue;
+		used.push_back({s, x, 0}); Add(out, piece::WAITER_A + who, OnPavement(t, s, x, yaw), coat); i++;
 	}
 }
 

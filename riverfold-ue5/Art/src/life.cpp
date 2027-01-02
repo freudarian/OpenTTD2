@@ -66,13 +66,14 @@ V3 CoatOf(Random &r, int year)
 	const int i = r.Below(std::size(ALL));
 	return Rgb((year < 1920 ? OLD : year >= 1966 && year < 1980 ? SEVENTIES : ALL)[i]);
 }
+V3 BareLegs(int tone) { constexpr uint32_t ALL[] = {0xE2AC86, 0xC68A62, 0x8A5A40}; return Rgb(ALL[tone]); }
 /** Hands and legs that belong to the face, after the choice of a body. */
 void Fit(Someone &p)
 {
 	constexpr int TONES[piece::BODY_KINDS] = {0, 0, 0, 1, 1, 1, 2, 0, 0, 1, 0, 2, 1, 1, 0, 2, 1, 1, 0};
 	p.skin = TONES[piece::BodyKind(p.body)];
 	p.skirt = p.body == piece::BODY_LADY || p.body == piece::BODY_GRANNY || p.body == piece::BODY_GIRL || p.body == piece::BODY_SMART || p.body == piece::BODY_LONG || p.body == piece::BODY_SUMMER;
-	if (p.skirt) p.legs = p.skin ? Rgb(0xC68A62) : Rgb(0xE2AC86);
+	if (p.skirt) p.legs = BareLegs(p.skin);
 }
 /** What the weather does to their clothes: short sleeves in summer, and in winter thick coats and scarves, quilted ones since 1980. */
 void Season(Someone &p, const LifeView &v, double coats = .6) ///< `coats`: the part of those in a suit who wear a thick coat over it in winter.
@@ -238,16 +239,17 @@ V3 StandSoft(List &out, const Someone &p, const Frame &feet, const Mood &m, cons
 	s.first = p.hold == Pram ? Push : m.pull ? (up ? PullUmbrella : Pull) : up ? Umbrella : grip ? Grip : p.hold == Hold::Cane ? Cane : p.seed % 2 ? Brisk : Easy;
 	s.second = p.hold == Pram ? StandsPush : m.pull ? StandsPull : up ? StandsUmbrella : p.hold != Nothing ? Stands : m.wait && p.year < 2010 && p.seed % 3 == 0 ? Reads : p.year >= 2005 && own < .35 ? Phones : own > .8 ? HandAtSide : Stands; // shortcut: each has one habit; as stiff pieces they change it every 9 seconds. Mix three clips when somebody misses that.
 	/* shortcut: in a bend, and in the half second in which they start or stop, their feet slide a little. As stiff pieces they don't: Steps. */
-	const double step = SoftStep(s.first) * p.size;
+	const int piece = SoftOf(p.body, p.bare, p.seed / 7);
+	const double step = SoftStep(piece, s.first) * p.size;
 	s.at = m.done / (2 * step); s.then = circle; s.much = Soft(m.pace * 2); s.passed = v.passed * 1.25 * m.pace / (2 * step);
 	if (m.pace <= 0 && m.talk > 0 && !up && !m.pull) { s.first = Talks; s.at = circle; s.much = m.talk; s.passed = v.passed / SOFT_SECONDS; }
 	else if (m.pace <= 0 && m.spin != 0 && m.spun > 0 && m.spun < 1) { s.at = m.spun * std::abs(m.spin) / 1.8; s.much = .5 * std::sin(Pi * m.spun); } // Small steps on the spot.
-	const int piece = SoftOf(p.body);
-	Add(out, piece, feet, BothPaints(p.coat, p.legs), p.size, SoftNumbers(piece, s));
+	const V3 legs = p.skirt && Len(p.legs - BareLegs(p.skin)) < 1e-6 ? BareLegs(LookOf(piece).tone) : p.legs; // Of the same skin as the face.
+	Add(out, piece, feet, BothPaints(p.coat, legs), p.size, SoftNumbers(piece, s));
 	const bool reads = s.second == Reads && m.pace <= 0 && s.much <= 0, phones = s.second == Phones && m.pace <= 0 && s.much <= 0;
 	if (p.hold == Nothing && !m.umbrella && !m.pull && !reads && !phones) return feet.o;
 	const Frame g = Sized(feet, p.size);
-	const std::array<V3, 2> hands = SoftHands(s);
+	const std::array<V3, 2> hands = SoftHands(piece, s);
 	const V3 hand = g.At(hands[0]), other = g.At(hands[1]);
 	if (reads) Add(out, piece::NEWSPAPER, Upright(feet, Mix(hand, other, .5)).Tipped(-.45));
 	if (phones) Add(out, piece::PHONE, Upright(feet, other).Tipped(-.6));
@@ -258,7 +260,7 @@ V3 StandSoft(List &out, const Someone &p, const Frame &feet, const Mood &m, cons
 /** `feet`: on the ground, x where the person goes. Gives the place of the hand at the side of -y. */
 V3 Stand(List &out, const Someone &who, const Frame &feet, const Mood &m, const LifeView &v)
 {
-	if (v.soft && SoftOf(who.body) >= 0) return StandSoft(out, who, feet, m, v);
+	if (v.soft) return StandSoft(out, who, feet, m, v);
 	Doll doll(out, who, v, feet.o);
 	const Someone &p = doll.p;
 	const Frame g = Sized(feet, p.size);
@@ -534,8 +536,8 @@ void PoseCrowd(V3 middle, int people, const SafeFunction<double(double, double)>
 	for (int i = 0; i < people; i++) {
 		Random r = Dice(77, i);
 		Someone p{};
-		p.seed = static_cast<uint64_t>(i) * 131 + 7; p.year = v.year; p.body = piece::BODY_GENT; p.coat = CoatOf(r, v.year); p.size = r.In(.94, 1.04);
-		Fit(p); p.legs = Rgb(0x3C4450); p.hold = i % 4 == 1 ? Bag : Nothing;
+		p.seed = static_cast<uint64_t>(i) * 131 + 7; p.year = v.year; p.body = piece::BodyOf(i % piece::BODY_KINDS); p.coat = CoatOf(r, v.year); p.size = r.In(.94, 1.04);
+		p.legs = Rgb(0x3C4450); Fit(p); p.bare = i % 3 == 0; p.hold = i % 4 == 1 ? Bag : Nothing;
 		const bool stands = i % 5 == 0;
 		const double speed = r.In(1.1, 1.5), way = i % rows % 2 ? -1 : 1, s = i / rows * 2.0 + r.In(0, 1) + (stands ? 0 : speed * v.seconds), at = s - wide * std::floor(s / wide);
 		Frame f; f.o = {middle.x + way * (at - wide / 2), middle.y + (i % rows - (rows - 1) / 2.0) * 1.2, 0}; f.o.z = ground(f.o.x, f.o.y);
@@ -635,12 +637,14 @@ void PoseGathering(const Gathering &a, const LifeView &v, List &out)
 	}
 }
 
-void PoseSitter(const Frame &seat, uint64_t seed, const LifeView &v, List &out, bool drives)
+void PoseSitter(const Frame &seat, uint64_t seed, const LifeView &v, List &out, bool drives, bool far)
 {
-	if (!Near(seat.o, v)) return;
+	const bool near = Near(seat.o, v);
+	if (!near && !far) return;
 	Someone p = SomeoneOf(seed * 389 + 3, v, 1);
 	Dress(p, v, NOON);
 	if (p.skirt) { p.body = v.year < 1965 ? piece::BODY_GENT : piece::BODY_CASUAL; p.legs = Rgb(0x47525C); Fit(p); Season(p, v); }
+	if (!near) { out.push_back({p.body == piece::BODY_WORKER || p.body == piece::BODY_CASUAL ? piece::SITTER_CAP : piece::SITTER_HAT, seat, 1, p.coat, PLAIN}); return; }
 	p.size = 1;
 	Random r = Dice(seed, 21);
 	Doll doll(out, p, v, seat.o);

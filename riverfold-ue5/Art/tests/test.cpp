@@ -1,4 +1,5 @@
 // Riverfold: checks the pieces and the rules that place them.
+#include "rvart/board.h"
 #include "rvart/wall.h"
 #include "rvart/face.h"
 #include "rvart/bar.h"
@@ -1195,7 +1196,7 @@ static void Planes()
 }
 
 /** Bridges that open: closed without a step, free of the piers while they move, and out of the way of ships when they are open. */
-static bool IsBody(int i) { return (i >= piece::BODY_GENT && i <= piece::BODY_GIRL) || (i >= piece::BODY_SUIT_A && i <= piece::BODY_STRAW) || (i >= piece::BODY_LONG && i <= piece::BODY_SCARF); }
+static bool IsBody(int i) { return IsSoft(i) || (i >= piece::BODY_GENT && i <= piece::BODY_GIRL) || (i >= piece::BODY_SUIT_A && i <= piece::BODY_STRAW) || (i >= piece::BODY_LONG && i <= piece::BODY_SCARF); }
 /** People who get on and off, and who carry goods. */
 static void Errands()
 {
@@ -1253,7 +1254,7 @@ static void Errands()
 
 static void Life()
 {
-	LifeView v; v.far = 1e6;
+	LifeView v; v.soft = false; v.far = 1e6; // Shins and feet of their own: SoftPeople looks at the others.
 	/* Feet stay on the ground, and nobody leaves the pavement. */
 	Pavement p; p.length = 60; p.people = 12; p.seed = 3;
 	p.along = [](double s) { Frame f; f.o = {0, s, s * .04}; return f; };
@@ -1385,7 +1386,7 @@ static void SoftPeople()
 {
 	for (int kind = 0; kind < piece::SOFT_KINDS; kind++) {
 		const SoftBody body = MakeSoft(piece::SOFT_GENT + kind);
-		const std::vector<float> table = SoftTable(body.coat);
+		const std::vector<float> table = SoftTable(piece::SOFT_GENT + kind);
 		CHECK(table.size() == size_t(SOFT_ROWS) * SOFT_BONES * 12 && body.corners.size() < 26000, "a soft body of at most 26,000 triangles");
 		auto bent = [&](const SoftCorner &c, int row) {
 			V3 d{};
@@ -1430,6 +1431,9 @@ static void SoftPeople()
 		CHECK(low > -.03, "nobody sinks into the ground");
 		CHECK(through < .03, "no leg goes through a coat");
 	}
+	/* Each body has its own piece, and some have more than one head. */
+	for (int kind = 0; kind < piece::BODY_KINDS; kind++) for (bool bare : {false, true}) for (uint64_t who = 0; who < 9; who++) { const int i = SoftOf(piece::BodyOf(kind), bare, who); CHECK(IsSoft(i) && LookOf(i).body == piece::BodyOf(kind), "the soft piece of another body"); }
+	CHECK(SoftOf(piece::BODY_GENT, false, 0) != SoftOf(piece::BODY_GENT, false, 1) && LookOf(SoftOf(piece::BODY_BOY, true, 5)).bare, "other heads and short sleeves");
 	/* Soft people in the street: one piece for each, with its motion in three numbers. */
 	const SoftMotion m{SoftClip::Brisk, SoftClip::Reads, 3.25, -.25, 1, .01};
 	const V3 n = SoftNumbers(piece::SOFT_GENT, m);
@@ -1533,13 +1537,13 @@ static void Forwards()
 		Pavement p; p.length = 60; p.people = 8; p.seed = 5; p.from = .5; p.to = .5 + wide;
 		p.along = [=](double s) { const double t = s / 40; Frame f; f.o = {40 * std::cos(t), 40 * std::sin(t), 0}; f.x = V3{std::cos(t), std::sin(t), 0} * side; f.y = V3{-std::sin(t), std::cos(t), 0} * (back ? -1.0 : 1.0); return f; };
 		if (doors) p.doors = {{5, 3}, {30, 3}, {52, 3}};
-		check("people", piece::BODY_GENT, piece::BODY_GIRL, .4, .02, [&](const LifeView &v, std::vector<Placement> &out) { PoseWalkers(p, v, out); });
+		check("people", piece::SOFT_GENT, piece::SITTER_HAT - 1, .4, .02, [&](const LifeView &v, std::vector<Placement> &out) { PoseWalkers(p, v, out); });
 		p.from = -1; p.to = 1;
 		if (!doors) check("cyclists", piece::CYCLE, piece::CYCLE, 1, .02, [&](const LifeView &v, std::vector<Placement> &out) { PoseCyclists(p, v, out); });
 	}
 	for (uint64_t seed = 1; seed < 4; seed++) {
 		Gathering g; g.people = 16; g.radius = 12; g.seed = seed;
-		check("people on a square", piece::BODY_GENT, piece::BODY_GIRL, .4, .02, [&](const LifeView &v, std::vector<Placement> &out) { PoseGathering(g, v, out); });
+		check("people on a square", piece::SOFT_GENT, piece::SITTER_HAT - 1, .4, .02, [&](const LifeView &v, std::vector<Placement> &out) { PoseGathering(g, v, out); });
 	}
 	for (const auto &[kind, body, least] : {std::tuple{Animal::Deer, int(piece::DEER), .4}, {Animal::Camels, int(piece::CAMEL), .4}, {Animal::Fox, int(piece::FOX), .4}, {Animal::Rabbits, int(piece::RABBIT), .4}, {Animal::Cat, int(piece::CAT), .3}, {Animal::Dog, int(piece::DOG), .4}, {Animal::Swans, int(piece::LAKE_SWAN), .05}, {Animal::Ducks, int(piece::LAKE_DUCK), .2}, {Animal::Gulls, int(piece::SEAGULL), 1.0}, {Animal::Swallows, int(piece::BIRD), 1.0}, {Animal::Crows, int(piece::BIRD), 1.0}, {Animal::Geese, int(piece::GOOSE), 1.0}, {Animal::Parrots, int(piece::BIRD), 1.0}}) {
 		Herd h; h.kind = kind; h.count = 6; h.seed = 9; h.radius = 25;
@@ -3239,6 +3243,65 @@ void Builds()
 	CHECK(UnitsOf(0) == 0 && UnitsOf(1) == 1 && UnitsOf(100000) == 14, "units");
 }
 
+/** Everybody who waits at a harbour, an airport, a stop or a platform has a place of their own, and nobody stands in something. */
+static void Crowds()
+{
+	for (int64_t n : {0, 1, 70, 100}) CHECK(CrowdOf(n) == n, "%d people stand there for %d", CrowdOf(n), static_cast<int>(n));
+	CHECK(CrowdOf(109) == 100 && CrowdOf(110) == 101 && CrowdOf(400) == 130 && CrowdOf(600) == CROWD_MOST && CrowdOf(1000000) == CROWD_MOST, "the rule for more than 100 people");
+	std::map<int, Shape> made;
+	/* Cells of .2 m in which something stands between .3 and 1.8 m above the floor. */
+	const auto look = [&](const char *name, const std::vector<Placement> &still, const std::vector<Placement> &people, size_t least) {
+		std::set<std::pair<int, int>> full; std::map<std::pair<int, int>, int> of;
+		const auto cell = [](double q) { return static_cast<int>(std::floor(q / .2)); };
+		if (people.empty()) { CHECK(least == 0, "%s: nobody has a place", name); return; }
+		const double floor = people[0].frame.o.z;
+		for (const Placement &p : still) {
+			if (p.piece < 0 || std::ranges::none_of(people, [&](const Placement &q) { return std::hypot(q.frame.o.x - p.frame.o.x, q.frame.o.y - p.frame.o.y) < 22; })) continue;
+			if (!made.count(p.piece)) made[p.piece] = MakePiece(p.piece);
+			const auto at = [&](V3 v) { return p.frame.At({v.x * p.scale * p.stretch.x, v.y * p.scale * p.stretch.y, v.z * p.scale * p.stretch.z}); };
+			for (const Triangle &t : made[p.piece].triangles) {
+				const V3 a = at(t.p[0]), b = at(t.p[1]), c = at(t.p[2]);
+				if (std::max({a.z, b.z, c.z}) < floor + .3 || std::min({a.z, b.z, c.z}) > floor + 1.8) continue;
+				const int n = std::clamp(static_cast<int>(std::max(Len(b - a), Len(c - a)) / .15) + 1, 1, 80);
+				for (int i = 0; i <= n; i++) for (int j = 0; i + j <= n; j++) { const V3 v = a + (b - a) * (double(i) / n) + (c - a) * (double(j) / n); if (v.z > floor + .3 && v.z < floor + 1.8) { full.insert({cell(v.x), cell(v.y)}); of[{cell(v.x), cell(v.y)}] = p.piece; } }
+			}
+		}
+		CHECK(people.size() >= least && people.size() <= CROWD_MOST, "%s has places for %zu people", name, people.size());
+		for (size_t i = 0; i < people.size(); i++) {
+			const V3 v = people[i].frame.o;
+			if (const auto hit = of.find({cell(v.x), cell(v.y)}); hit != of.end()) CHECK(false, "%s: somebody stands in %s, %.1f %.1f", name, PieceAt(hit->second).name.c_str(), v.x, v.y);
+			for (size_t k = 0; k < i; k++) CHECK(Len(people[k].frame.o - v) > .44, "%s: two people stand in each other, %.2f m", name, Len(people[k].frame.o - v));
+		}
+	};
+	for (int size = 1; size <= 3; size++) for (double pier : {8.0, 30.0}) for (uint64_t seed = 1; seed < 4; seed++) {
+		DockArt d; d.size = size; d.length = size == 1 ? 60 : size == 2 ? 130 : 240; d.shore = size == 1 ? 14 : size == 2 ? 22 : 34; d.deep = d.shore + pier; d.seed = seed; d.life = d.wait = true;
+		const WorksLook l = BuildDock(d, {});
+		look(("harbour " + std::to_string(size)).c_str(), l.still, l.people, 100);
+		for (const Placement &p : l.people) CHECK(p.frame.o.x < -2.5 && p.frame.o.x > -d.deep && std::abs(p.frame.o.y) < d.length / 2, "somebody waits in the water: %.1f %.1f of %.0f x %.0f", p.frame.o.x, p.frame.o.y, d.deep, d.length);
+		for (const WorksWay &w : l.ways) for (const Placement &p : l.people) for (int q = 0; q <= 60; q++) { const V3 v = Mix(w.line.front(), w.line.back(), q / 60.0) - p.frame.o; CHECK(std::hypot(v.x, v.y) > .5, "somebody waits in the way of goods"); }
+	}
+	for (int size = 0; size < 8; size++) for (int world = 0; world < 4; world++) {
+		AirportArt a; a.field = static_cast<Field>(size); a.life = a.wait = a.local = true; a.seed = world; a.clime = std::array{Clime::Mild, Clime::Cold, Clime::Hot, Clime::Toy}[world]; a.dry = true;
+		const int stand = std::array{0, 1, 2, 2, 0, 2, 0, 2}[size]; const StandSize z = SizeOfStand(stand); const int many = size == 0 ? 2 : 4;
+		if (size == 4) a.pads = {{{0, 0, 0}, 0, 0}}; else { for (int i = 0; i < many; i++) a.stands.push_back({{0, (i - (many - 1) / 2.0) * z.wide, 0}, 0, stand}); a.terminals = {{{STAND_STOP, 0, 0}, Pi, std::max(24.0, many * z.wide)}}; }
+		const WorksLook l = BuildAirport(a);
+		look(("airport " + std::to_string(size)).c_str(), l.still, l.people, 60);
+	}
+	for (double wide : {1.6, 2.4, 3.5}) for (bool forward : {true, false}) for (uint64_t seed = 0; seed < 4; seed++) {
+		StopArt t; t.pavement = wide; t.forward = forward; t.seed = seed; t.length = 14; t.along = [](double s) { Frame f; f.o.y = s; return f; };
+		std::vector<Placement> who; PoseWaiting(t, CROWD_MOST, who); std::vector<Placement> few; PoseWaiting(t, 20, few);
+		look("stop", BuildStop(t).still, who, 40);
+		CHECK(few.size() == 20 && std::ranges::equal(few, std::span(who).first(20), {}, [](const Placement &p) { return p.frame.o.y; }, [](const Placement &p) { return p.frame.o.y; }), "people at a stop move when others come");
+	}
+	for (int kind = 0; kind < 6; kind++) {
+		PlatformSite p; p.length = 40 + 30 * (kind / 2); p.width = kind % 2 ? 7 : 4; p.left = kind % 2; p.seed = kind; p.canopy = .3; p.varied = true; p.station = kind; p.stairs = {p.length * .7}; p.along = [](double s) { Frame f; f.o.y = s; return f; };
+		const WaitArt w = WaitOn(p); const Waiting all[] = {{Goods::People, {1, 1, 1}, CROWD_MOST}, {Goods::Crates, {1, 1, 1}, 8}};
+		std::vector<Placement> who, rest = BuildPlatform(p);
+		for (const Placement &q : BuildWaiting(w, all)) (q.piece >= piece::WAITER_A && q.piece <= piece::WAITER_D ? who : rest).push_back(q);
+		look(("platform of " + std::to_string(static_cast<int>(p.length))).c_str(), rest, who, kind < 2 ? 25 : 60);
+	}
+}
+
 /** Each choice has its picture, of the right size and with a background that one can see through. */
 void Choices()
 {
@@ -3415,6 +3478,7 @@ static void Seats()
 	const auto look = [&](const std::string &name, Seat seat, const Frame &at, std::vector<Placement> parts, double least) {
 		if (seat.cab == Cab::None) { CHECK(name.starts_with("car ") || seat.eye.x > .2, "%s has no seat of its own in SeatOf", name.c_str()); return; } // A wagon needs none.
 		cabs++; used[static_cast<int>(seat.cab)]++;
+		LifeView people; people.eye = at.At(seat.eye); people.far = 200; people.fine = 200; people.soft = false; PoseAboard(parts, 1, cabs, people); // Nobody on board sits before the driver.
 		const size_t own = parts.size();
 		const std::vector<Placement> before = parts;
 		PoseRide(seat, {}, at, parts);
@@ -3482,6 +3546,58 @@ static void Seats()
 	std::printf("%d views from a driver's place\n", cabs);
 }
 
+/** As many people on board as there are, and everybody at a place of the model. */
+static void Boards()
+{
+	size_t all = 0;
+	for (const auto &[body, places] : FindBoards()) {
+		const std::vector<BoardPlace> &is = BoardOf(body);
+		bool same = is.size() == places.size();
+		for (size_t i = 0; same && i < is.size(); i++) same = Len(is[i].at.o - places[i].at.o) < .02 && Dot(is[i].at.x, places[i].at.x) > .999 && std::abs(is[i].high - places[i].high) < .01;
+		CHECK(same, "%s has changed since its places for people were found: run rvart_bake_board Art/src/board_data.cpp", PieceAt(body).name.c_str());
+		all += places.size();
+	}
+	LifeView v; v.soft = false; v.fine = 1e6;
+	const auto count = [&](int body, double fill, double side, double far, uint64_t seed) {
+		std::vector<Placement> parts{{body, {}, 1, {}, {1, 1, 1}}}; v.far = far; v.eye = {-4, side * 40, 2}; PoseAboard(parts, fill, seed, v); return static_cast<int>(parts.size()) - 1;
+	};
+	for (int body : {piece::CRICKET, piece::DUCKLING, piece::PUFFIN, piece::BREEZE, piece::LADYBIRD}) for (uint64_t seed = 1; seed < 9; seed++) {
+		CHECK(count(body, 0, 1, 15, seed) == 0, "nobody in an empty vehicle");
+		const int places = static_cast<int>(BoardOf(body).size());
+		int was = 0;
+		/* Without moving people each one is one piece. At 40 m with 30 one sees the windows of one side, and the two sides together are all. */
+		for (double fill : {.01, .3, .5, 1.0}) {
+			int open = 0; for (const BoardPlace &p : BoardOf(body)) open += p.high <= 0;
+			if (open == 0) { const int n = count(body, fill, 1, 30, seed) + count(body, fill, -1, 30, seed); CHECK(n == static_cast<int>(std::ceil(fill * places - 1e-6)) && n > was, "%d of %d places are taken at %.2f", n, places, fill); was = n; }
+			else if (open == places) { const int n = count(body, fill, 1, 15, seed); CHECK(n == static_cast<int>(std::ceil(fill * places - 1e-6)) && n > was, "%d of %d seats are taken at %.2f", n, places, fill); was = n; }
+		}
+	}
+	CHECK(count(piece::BREEZE, 1, 1, 10, 3) == 0, "nobody is seen behind windows from far away");
+	std::printf("%zu places for people on board\n", all);
+}
+
+/** A cart fits into each coach house and garage, nothing stands over the plot of the neighbour, and no grass comes through the floor. */
+static void Coaches()
+{
+	for (int i = piece::COACH_HOUSE; i < piece::COACH_WAY; i++) {
+		double wide = 0, back = 0, front = 0; int inside = 0;
+		for (const Triangle &t : MakePiece(i).triangles) {
+			V3 low = t.p[0], high = low;
+			for (const V3 &q : t.p) { wide = std::max(wide, std::abs(q.y)); back = std::min(back, q.x); front = std::max(front, q.x); low = {std::min(low.x, q.x), std::min(low.y, q.y), std::min(low.z, q.z)}; high = {std::max(high.x, q.x), std::max(high.y, q.y), std::max(high.z, q.z)}; }
+			inside += high.x > -7.4 && low.x < 3 && high.y > -1.4 && low.y < 1.4 && high.z > .02 && low.z < COACH_HIGH - .06;
+		}
+		CHECK(inside == 0, "%s: %d triangles are in the way of a cart", PieceAt(i).name.c_str(), inside);
+		CHECK(wide < COACH_WIDE / 2 + .52 && back > -COACH_DEEP - .5 && front < .75, "%s is %.2f m to a side, %.2f back and %.2f to the street", PieceAt(i).name.c_str(), wide, back, front);
+	}
+	for (double rise : {-.2, 0.0, .1, .25}) for (int year : {1880, 1960}) for (Clime clime : {Clime::Mild, Clime::Cold, Clime::Hot, Clime::Toy}) {
+		CoachArt a; a.door = Frame{}.Moved({0, 0, 5}); a.start = {6, 0, 5.1}; a.year = year; a.clime = clime; a.seed = year;
+		a.ground = [rise](double x, double) { return 5 + (x < 4 ? rise : rise / 2); };
+		const std::vector<Placement> all = BuildCoach(a);
+		CHECK(all.size() > 3 && all[0].piece >= (year < COACH_GARAGE ? piece::COACH_HOUSE : piece::GARAGE) && all[0].frame.o.z > 5 + rise, "a coach house of %d", year);
+		for (const Placement &p : all) CHECK(p.frame.o.z >= 5.02 && (rise < 0 || p.frame.o.z > 5 + rise / 2), "the floor and the way lie on the land");
+	}
+}
+
 /** The second colour of a company. */
 static void TwoColours()
 {
@@ -3505,7 +3621,7 @@ static void TwoColours()
 
 int main()
 {
-	Seats();
+	Seats(); Boards(); Coaches();
 	TwoColours();
 	Lanes();
 	LocalHalls();
@@ -3549,7 +3665,7 @@ int main()
 	PlaceFolk();
 	Footsteps();
 	SoftPeople();
-	Errands();
+	Crowds(); Errands();
 	Forwards();
 	Animals();
 	Walls(); Heads(); Troubles(); Places(); Nights(); Faces(); Panels(); Icons(); Stations();

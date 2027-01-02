@@ -203,6 +203,7 @@ public:
 		class Leaves *leaves = nullptr;    ///< Bridges that open for ships. Null: they always stand open for ships, and are never closed for others.
 		bool no_crashes = false;           ///< Only in the sandbox.
 		const class Woods *woods = nullptr; ///< For what travellers see. Null: nobody drives in this scene, or there are no woods.
+		const struct Surroundings *around = nullptr; ///< For the yards of houses. Null: no house has one.
 	};
 	virtual ~Dispatch() = default;
 

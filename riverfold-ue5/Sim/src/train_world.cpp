@@ -138,6 +138,8 @@ void World::StepTrains()
 	Railway::Scene scene{*this->economy, *this->stations, place, &this->locks, &this->leaves};
 	scene.no_crashes = this->story.no_crashes;
 	scene.woods = this->woods.get();
+	const auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()}, 0);
+	scene.around = around.get();
 	this->railway->Step(scene);
 	this->traffic->Step(scene, [&](uint32_t edge, double s, double seconds) { return this->railway->Coming(edge, s, seconds); });
 	this->ships->Step(scene);

@@ -4,6 +4,7 @@
 #include "rvart/build.h"
 #include "rvart/great.h"
 #include <array>
+#include "rvart/wait.h"
 #include <algorithm>
 
 namespace rv::art {
@@ -213,7 +214,8 @@ WorksLook BuildDock(const DockArt &d, const Frame &f)
 		taken.push_back({x - 6, x + 6, y - 10.5, y + 10.5});
 	}
 	/* People wait on benches below a roof, near the quay. */
-	for (int i = 0; i < (d.size == 3 ? 2 : 1); i++) { const double y = (i == 0 ? 1 : -1) * end * (d.size == 3 ? 24 : 10.5), x = d.size == 3 ? -17.5 : -6.0; Add(s, piece::DOCK_SHELTER, f.Moved({x, y, 0}), d.company); out.marks.push_back({Mark::Kind::Lamp, f.At({x, y, 2.4}), 5}); taken.push_back({x - 3, x + 4, y - 5, y + 5}); }
+	std::vector<V3> roofs;
+	for (int i = 0; i < (d.size == 3 ? 2 : 1); i++) { const double y = (i == 0 ? 1 : -1) * end * (d.size == 3 ? 24 : 10.5), x = d.size == 3 ? -17.5 : -6.0; Add(s, piece::DOCK_SHELTER, f.Moved({x, y, 0}), d.company); out.marks.push_back({Mark::Kind::Lamp, f.At({x, y, 2.4}), 5}); roofs.push_back({x, y, 0}); taken.push_back({x - 3, x + 4, y - 5, y + 5}); }
 	/* Rails for the cranes. */
 	if (CranesOf(d) > 0) {
 		for (int j = 0; j < ny; j++) for (double x : {CRANE_X - 5, CRANE_X + 5}) Add(s, piece::CRANE_RAIL, f.Moved({x, -half + (j + .5) * wy, 0}), PLAIN, {1, wy / 10, 1});
@@ -296,6 +298,19 @@ WorksLook BuildDock(const DockArt &d, const Frame &f)
 			if (!free(stand.x, stand.y, .3) || std::any_of(s.begin() + static_cast<std::ptrdiff_t>(before_goods), s.end(), [&](const Placement &p) { return &p != &s[i] && Len(p.frame.o - f.At(stand)) < 1.6; })) continue;
 			out.crew.push_back({f.Moved(stand).Turned(turn), what == piece::NET_RACK || what == piece::FISH_BOXES ? Doing::Hammer : hands.Chance(.5) ? Doing::Point : hands.Chance(.4) ? Doing::Sweep : Doing::Look});
 		}
+	}
+	if (d.wait) {
+		/* Below the roof before its bench, and around it. */
+		std::erase_if(taken, [&](const Box &b) { return std::ranges::any_of(roofs, [&](const V3 &q) { return b.x0 == q.x - 3 && b.y0 == q.y - 5; }); });
+		const auto room = [&](double x, double y, double q) {
+			if (!free(x, y, q) || std::abs(y) > half - .5 - q || x < -d.deep + .5 + q || x > -3.2 - q) return false;
+			for (const V3 &v : roofs) { const double u = x - v.x, w = std::abs(y - v.y); if (w < 4.5 + q && std::abs(u) < 2.0 + q) { if (u < .1 + q || u > 1.1 - q || w > 3.5 - q) return false; } } // On its floor: neither on the bench nor at the columns.
+			for (size_t i = before_goods; i < s.size(); i++) if (const double wide = RoomOf(s[i].piece); wide > 0) { const V3 v = s[i].frame.o - f.At({x, y, 0}); if (std::hypot(v.x, v.y) < wide + q) return false; }
+			return std::ranges::none_of(out.crew, [&](const Crew &c) { const V3 v = c.at.o - f.At({x, y, 0}); return std::hypot(v.x, v.y) < .8 + q; });
+		};
+		std::vector<V3> middles; for (const V3 &v : roofs) middles.push_back(v + V3{1, 0, 0});
+		out.people = CrowdOn(f, middles, 45, room, d.seed * 2 + 49);
+		for (Placement &p : out.people) for (const V3 &v : roofs) { const V3 q = p.frame.o - f.At(v); if (std::abs(Dot(q, f.x)) < 1.7 && std::abs(Dot(q, f.y)) < 4.1) p.frame.o.z += .12; } // Its floor.
 	}
 	/* Gulls on the bollards. */
 	for (int i = 0; i < edges; i += 2) if (r.Chance(.22)) Add(s, piece::GULL, f.Moved({-.75, -half + (i + .5) * d.length / edges, wood ? .62 : .78}).Turned(r.In(0, 2 * Pi)));

@@ -320,29 +320,86 @@ No new assets, saves of 48, the same worlds: after 2,500 steps of a full world o
 - `Scripts/dev.sh look 49-lights`: traffic lights at a crossing, `49-lights-1` before and `49-lights-2` after a street is built onto it with its tool (the lighter clicks of d764caa23 only look again at the lights of roads that changed). Three lights must become four, all at the edge of the asphalt, and those of the crossing behind it stay where they are.
 - Look at, with and without `-RvLooseLit`, at Medium: below a bus and a train by day on light ground, a street at night, a tunnel mouth, people at a stop. If something looks as if it floats, leave this out again: that one line in `RvShowScreen`.
 
-## Version 49: a test person who is soft
+## Version 49: a building is seen before it is placed
 
-Not built in Unreal yet. 1995 pieces. What it is: [near.md](near.md), "Soft people". New are `T_People`, `M_ArtSoft` and `SM_Soft_Gent`; only these need making:
+What it is: [tools.md](tools.md), "What one sees before the click". Written without Unreal. **Materials again** (`M_ArtGlass` has the new number "Ghost" in custom primitive data 1; without that the building is drawn solid). New files `RvGhost.cpp`, `UiFound.cpp`.
+
+- `Scripts/dev.sh look 49-place`: harbour (also one that is too shallow for some ships, and one that is dug deeper), headquarters, industry, large airport, railway station and a place that is refused. Nothing is built in them, the mouse is not used. Each must show the building about half clear, a line around its ground, a white arrow and the two buttons at the bottom; the harbour also the colours and numbers on the water.
+- **Speed with a large airport that follows the pointer**: `Scripts/dev.sh look 49-place-airport -RvHold=20 -RvHoldMoves -ResX=3440 -ResY=1440`, and once more with `-RvNoGhost`. Limits as always: 95% at most 18 ms, 99% at most 25 ms, none over 50. The building is made on the worker that already thinks about the tool; only giving its pieces to the engine is on the thread of the game (`UpdateGhost`).
+- If it is too noisy or too pale: `GHOST_LEFT` in `RvGhost.cpp`, no new assets.
+- If the points of it crawl with the upscaler: in `M_ArtGlass` the noise of "Ghost" moves each picture, as that of the glass houses; take `View.StateFrameIndexMod8` out of that one line.
+
+## Version 49: everybody is soft
+
+2043 pieces in all. The first body was measured on the PC on 2 January 2027 (3440 x 1440, 400 people): 0.9 ms at Medium, where stiff ones cost 0.27, and about 2.6 ms at Ultra, where stiff ones cost the same. Now all 19 are made, in 34 pieces. Not built in Unreal since. What it is: [near.md](near.md), "Soft people". To make, as all people got a smile, and ties and buttons that lie on their clothes:
 
 ```
 Scripts/dev.sh build
-Scripts/dev.sh assets "-RvOnly=T_People+M_ArtSoft+SM_Soft_Gent"
+Scripts/dev.sh assets "-RvOnly=T_People+M_ArtSoft+SM_Body_Gent_Chest+SM_Body_Gent_Head+SM_Body_Lady_Chest+SM_Body_Lady_Head+SM_Body_Elder_Chest+SM_Body_Elder_Head+SM_Body_Granny_Chest+SM_Body_Granny_Head+SM_Body_Worker_Chest+SM_Body_Worker_Head+SM_Body_Casual_Chest+SM_Body_Casual_Head+SM_Body_Pack_Chest+SM_Body_Pack_Head+SM_Body_Coat_Chest+SM_Body_Coat_Head+SM_Body_Boy_Chest+SM_Body_Boy_Head+SM_Body_Girl_Chest+SM_Body_Girl_Head+SM_Body_Suit_A_Chest+SM_Body_Suit_A_Head+SM_Body_Suit_B_Chest+SM_Body_Suit_B_Head+SM_Body_Smart_Chest+SM_Body_Smart_Head+SM_Body_Straw_Chest+SM_Body_Straw_Head+SM_Body_Long_Chest+SM_Body_Long_Head+SM_Body_Tee_Chest+SM_Body_Tee_Head+SM_Body_Summer_Chest+SM_Body_Summer_Head+SM_Body_Puffer_Chest+SM_Body_Puffer_Head+SM_Body_Scarf_Chest+SM_Body_Scarf_Head+SM_Soft_Gent+SM_Soft_Lady+SM_Soft_Elder+SM_Soft_Granny+SM_Soft_Worker+SM_Soft_Casual+SM_Soft_Pack+SM_Soft_Coat+SM_Soft_Boy+SM_Soft_Girl+SM_Soft_Suit_A+SM_Soft_Suit_B+SM_Soft_Smart+SM_Soft_Straw+SM_Soft_Long+SM_Soft_Tee+SM_Soft_Summer+SM_Soft_Puffer+SM_Soft_Scarf+SM_Soft_Worker_Bare+SM_Soft_Straw_Bare+SM_Soft_Boy_Bare+SM_Soft_Girl_Bare+SM_Soft_Gent_1+SM_Soft_Gent_2+SM_Soft_Lady_3+SM_Soft_Lady_4+SM_Soft_Long_5+SM_Soft_Casual_6+SM_Soft_Casual_7+SM_Soft_Coat_8+SM_Soft_Suit_A_9+SM_Soft_Smart_10+SM_Soft_Scarf_11"
 Scripts/dev.sh package Development
 Scripts/dev.sh cheap crowd-medium -RvCrowd=400 -RvOnly=stiff+nobody -RvQuality=1
-Scripts/dev.sh cheap crowd-ultra -RvCrowd=400 -RvOnly=stiff+nobody -RvQuality=3
 ```
 
-Each of the last two takes about five minutes, without the mouse. 400 people walk over a meadow, all with the body that is soft, and the camera is 22 m from their middle. "As usual" they are soft, in the row `stiff` they are made as in 48, and in the row `nobody` they are gone. So the cost of 400 soft people is what `nobody` saves, and what `stiff` saves says whether the old ones are cheaper (then it is above 0). Of each row there is a picture in `Saved/Tests`.
+The 400 people are now all 19 bodies in turns, so this also says what 34 kinds cost in place of one.
 
-- Look at the pictures: coats bend, no leg comes through, legs are dark and coats have all colours, and the light lies right on their backs (the direction of the cloth comes through a VertexInterpolator). No smears behind legs and arms.
-- All stand stiffly and in one pose: `T_People` is not read, or the numbers 4 to 6 of the instance don't arrive. Everybody gone or torn apart: the bones in UV 1 to 3 of `SM_Soft_Gent` did not survive Nanite (then `Nanite.bEnabled = false` for that one piece tells).
-- The names of Epic that are new here, should the compiler stop: `UMaterialExpressionLocalPosition::IncludedOffsets`, `UMaterialExpressionPreviousFrameSwitch`, `UMaterialExpressionVertexInterpolator`, `UMaterial::MaxWorldPositionOffsetDisplacement`, `TRANSFORMSOURCE_Instance`, `TSF_RGBA16F`.
+- Look at the pictures of `soft-near` again: arms and shoulders swing more, the stride is longer, only a small tie is seen on the chest, and hats, hair and faces differ. Skirts give way for the legs and don't tear.
+- In a street in winter, in summer and of offices: everybody is there, those with short sleeves have bare arms of the colour of their face.
+- All stand stiffly in one pose, or somebody walks with the legs of another: `T_People` is still the one of a single body (it is 69 x 9728 now).
+
+## Version 49: everybody who waits
+
+Code only, no new assets, not built in Unreal yet; strict check clean. What it is: [near.md](near.md), "Everybody who waits". Switch `-RvNoCrowds`.
+
+- Look at: a harbour and an airport with some 70 people waiting, a bus stop with 40, all three from about 30 m. The pictures they should be like: project files, `riverfold-plan-49/people/made/`.
+- Look at a stop where only mail or goods wait: nobody. And at a truck stop where only people wait: no boxes.
+- Planters on platforms now stand along the platform; they stood across it.
+- Speed: a large station with 150 people at Medium and Ultra, beside the same with `-RvNoCrowds`. At most five (one at Medium) of each place have arms and legs, as before.
+
+## Version 49: who is on board
+
+Not built in Unreal yet; strict check clean. No materials. What it is: [near.md](near.md), "Who is on board". Switch `-RvNoAboard`: nobody on board and empty seats. Only these need making:
+
+```
+Scripts/dev.sh assets "-RvOnly=SM_Cricket+SM_Duckling+SM_Puffin+SM_Gannet+SM_Albatross+SM_Petrel+SM_Paper_Boat+SM_Teacup_Ferry+SM_Hood_Cricket+SM_Hood_Duckling+SM_Hood_Puffin+SM_Hood_Gannet+SM_Hood_Albatross+SM_Hood_Petrel+SM_Hood_Paper_Boat+SM_Hood_Teacup_Ferry+SM_Dock_Shelter+SM_Sitter_Hat+SM_Sitter_Cap+SM_Window_Folk+SM_Window_Folk_Cap"
+```
+
+- Look at: a Cricket, a ferry with an open deck, a coach of a train, a modern bus and an aircraft, each empty, half full and full. What they should be like: project files, `riverfold-plan-49/people/made/board-*.png`. A bus with nobody on board has only its driver, and a ferry that carries mail shows nobody.
+- The shapes lie 12 mm before the glass. From 100 m and more they must not flicker.
+- From the driver's place nobody may sit in the way, with a full Cricket and a full Duckling.
+- Speed: a main station with five long full trains at Medium and Ultra, beside the same with `-RvNoAboard`.
+
+## Version 49: coach houses and garages
+
+Not built in Unreal yet; strict check clean. 2010 pieces in all, no materials. Where they stand comes from the rules (`CoachYardOf`, [roads.md](roads.md)). Switch `-RvNoCoachHouses`. Only these need making:
+
+```
+Scripts/dev.sh assets "-RvOnly=SM_Coach_House+SM_Coach_House_Log+SM_Coach_House_Clay+SM_Coach_House_Hut+SM_Coach_House_Toy+SM_Garage+SM_Garage_Log+SM_Garage_Clay+SM_Garage_Hut+SM_Garage_Toy+SM_Coach_Way"
+```
+
+- Look at a village street in each world, in 1900 and in 1960: about one house in seven has one beside it, with its gate to the street and a way of gravel. What they should be like: project files, `riverfold-plan-49/traffic/coach-houses-and-garages.png`.
+- No lamp, tree or bench may stand on the pavement before such a way, no garden fence across it, and no grass may come through the floor.
+- When the vehicles drive in: the floor lies 3 cm above the line that they follow, and up to 35 cm where the land rises more. Wheels that sink deeper than a few centimetres are a fault.
+
+## Version 49: hedges on a large airport
+
+What lies more than 480 m from one end of an airport counted as open land (`OnSlab`, `PavedIn` in layout.cpp measured with the longest platform). So hedges, a tree and wild strips grew on its apron, and houses, roads, industries and marks could be put there too. Platforms, docks and yards are never that long. Now each part is as long as it is (`LongOf`); test `air_places`. Nothing that stands already is taken away.
+
+- Look again at the place of `riverfold-plan-49-real-06-airport-hedges-on-apron.png` in the project files. Also gone must be the thin green wedges across the taxiway in front: if they stay, they are something else.
 
 ## Version 49, so far
 
 On top of 1.0 (8ff1d657b). Joris chose eight points and the hedges on airports, all in one update. Saves are version 19 and games of 1.0 (version 18) open: `save_rich` plays on in one.
 
 What only tests ask stands in `Sim/include/rv/test` and is left out of the name of the rules, which players compare before they play together (`Riverfold.Build.cs`, `Sim/tools/rules_name.cpp`).
+
+### First compile
+
+Since the last compile of 1.0 these came in: animals, the driver's view, placing, waiting people, people on board, coach houses, the traffic and 19 soft people. Still to come: hubs and the joining of stations. That changes rules, windows and a little of Unreal, but no assets.
+
+1. New files of code (`RvGhost.cpp`, `ArtBoard.cpp`, `ArtBoardData.cpp`, `ArtBoardFind.cpp`, `ArtSoft.cpp` and others), so the project files have to be made again.
+2. `Scripts/dev.sh animals`: 90 of 90 files, and git sees 0 of them.
+3. The materials and **all assets again**: `Scripts/dev.sh assets`. 2043 pieces; the last line must say "SAVED all 2174 files" (calculated, never run). The short lists with `-RvOnly` in the parts above are for one part alone.
+4. Then what the parts above ask to look at. Tests of the rules whose name ends with `_same` fail until the hubs are in: their numbers are renewed once.
 
 ### Farm animals and deer
 

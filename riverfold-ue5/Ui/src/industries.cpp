@@ -263,6 +263,12 @@ Sheet MakeChain(const World &w, const Ask &ask)
 	return s;
 }
 
+std::string FoundingNo(const World &w, Works kind)
+{
+	const int way = w.Money()->settings[Setting::Founding];
+	return Known(kind) && !LivesIn(kind, Climate(w.Money()->settings[Setting::Climate])) ? "This industry does not exist in this climate." : way == FOUNDING_OFF ? "Companies cannot build industries in this game." : way == FOUNDING_SEARCH && FoundBySearch(kind) ? "Mines and wells can only be found with a search." : "";
+}
+
 Sheet MakeNewIndustry(const World &w, const Ask &ask)
 {
 	const Economy &e = *w.Money();
@@ -299,14 +305,11 @@ Sheet MakeNewIndustry(const World &w, const Ask &ask)
 		if (!needs.empty()) in.icon = IconOf(needs[0]);
 		if (!SlotsOf(kind).out.empty()) out.icon = IconOf(SlotsOf(kind).out[0]);
 		r.cells = {Say(Capital(SpecOf(kind).name)), in, out, Number(double(price), Measure::Money)};
-		Input q;
-		q.need = Need::Place; q.question = "Click where the " + std::string(SpecOf(kind).name) + " should stand";
-		Button build = Press(1, "Place", "Build", "Choose a place for it", q, [ask, kind](const Given &g) {
-			Act a = Send(ask, {By(ask, EconomyCommand{FoundIndustry{kind, Millimetres(g.place.x), Millimetres(g.place.y)}})}, "It is being built.");
-			a.go = OpenAt(ask, Window::Industry); a.about_new = true;
-			return a;
-		});
-		Grey(build, way == FOUNDING_OFF ? "Companies cannot build industries in this game." : way == FOUNDING_SEARCH && hidden ? "Mines and wells can only be found with a search." : MoneyNo(w, ask.company, price));
+		Ask tool = OpenAt(ask, Window::PlaceIndustry);
+		tool.about = uint32_t(kind);
+		Button build = Press(1, "Place", "Build", "Choose a place for it", Go(tool));
+		const std::string no = FoundingNo(w, kind);
+		Grey(build, no.empty() ? MoneyNo(w, ask.company, price) : no);
 		r.buttons.push_back(build);
 		if (hidden && (way == FOUNDING_SEARCH || way == FOUNDING_BOTH)) r.buttons.push_back(Grey(*std::make_unique<Button>(Press(2, "Search", "Search", "Look for a place somewhere on the map, for " + Cash(search), Send(ask, {By(ask, EconomyCommand{SearchIndustry{kind}})}))), MoneyNo(w, ask.company, search)));
 		list.rows.push_back(std::move(r));

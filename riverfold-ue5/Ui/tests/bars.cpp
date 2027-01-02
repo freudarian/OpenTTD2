@@ -35,7 +35,6 @@ static void TestLook()
 		for (const Part &p : bar.parts) for (const Button &b : p.buttons) if (b.enabled && b.act.go && b.id < 90) {
 			Bench own = bench;
 			const bool took = own.Click(*w, b.act, true);
-			if (b.id == int32_t(BarItem::Head)) { if (took) wrong["the headquarters are a window"]++; continue; }
 			if (!took || !own.hand) { wrong[b.text + " takes no tool"]++; continue; }
 			if (const Button *now = Find(Make(*w, own.bar), BarItem(b.id)); !now || !now->pressed) wrong[b.text + " is not pressed"]++;
 			std::set<uint64_t> seen;

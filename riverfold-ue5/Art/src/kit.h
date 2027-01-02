@@ -87,6 +87,8 @@ void ToyButton(Shape &s, const Frame &at, double radius, const Paint &p, int sid
 void MakeCityWall(Shape &s, int index);  ///< Walls and roofs of larger town buildings.
 void MakeCityModern(Shape &s, int index); ///< Modern flats, glass towers and the supermarket.
 void MakeCart(Shape &s, int index);      ///< Horses and carts.
+void MakeCoach(Shape &s, int index);     ///< Coach houses and garages beside houses: port_worlds.cpp.
+void MakeBoard(Shape &s, int index);     ///< Who sits on board, see board.h.
 void MakeRoadCar(Shape &s, int index);   ///< Private cars.
 void MakeRoadTram(Shape &s, int index);
 void MakeRoadNew(Shape &s, int index);   ///< Those from the Stag beetle on.

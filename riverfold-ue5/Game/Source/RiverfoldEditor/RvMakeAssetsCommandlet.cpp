@@ -224,8 +224,8 @@ static UTexture2D* PeopleMap()
 	Package->FullyLoad();
 	Made = NewObject<UTexture2D>(Package, TEXT("T_People"), RF_Public | RF_Standalone);
 	TArray<FFloat16> Half;
-	for (int32 k = 0; k < rv::art::piece::SOFT_KINDS; k++) for (const float V : rv::art::SoftTable(rv::art::MakeSoft(rv::art::piece::SOFT_GENT + k).coat)) Half.Add(FFloat16(V));
-	Made->Source.Init(rv::art::SOFT_BONES * 3, rv::art::SOFT_ROWS * rv::art::piece::SOFT_KINDS, 1, 1, TSF_RGBA16F, reinterpret_cast<const uint8*>(Half.GetData()));
+	for (int32 k = 0; k < rv::art::piece::BODY_KINDS; k++) for (const float V : rv::art::SoftTable(rv::art::piece::SOFT_GENT + k)) Half.Add(FFloat16(V));
+	Made->Source.Init(rv::art::SOFT_BONES * 3, rv::art::SOFT_ROWS * rv::art::piece::BODY_KINDS, 1, 1, TSF_RGBA16F, reinterpret_cast<const uint8*>(Half.GetData()));
 	Made->SRGB = false;
 	Made->CompressionSettings = TC_HDR; // Half numbers, without loss.
 	Made->MipGenSettings = TMGS_NoMipmaps;
@@ -1149,12 +1149,17 @@ return col;
 			/* What is left of a kind of things, and less around the mouse. Points are left out in a pattern that changes in each frame, so that the smoothing over time makes an even veil of it. */
 			K.M->BlendMode = BLEND_Masked;
 			K.M->OpacityMaskClipValue = 0.0f;
+			auto* Ghost = K.Add<UMaterialExpressionScalarParameter>(); // What is left of a building that is not there yet: RvGhost.cpp. 0: it is there.
+			Ghost->ParameterName = TEXT("Ghost");
+			Ghost->bUseCustomPrimitiveData = true;
+			Ghost->PrimitiveDataIndex = 1;
 			auto* Mask = K.Code(TEXT(R"(
+if (Ghost > 0) return Ghost - InterleavedGradientNoise(Parameters.SvPosition.xy, View.StateFrameIndexMod8) - 0.001;
 int kind = int(Kind + 0.5) % 8;
 float left = kind < 4 ? A[kind] : kind == 4 ? B.x : kind == 5 ? B.y : 1;
 float close = Mouse.w > 0 && kind < 3 ? lerp(B.z, 1, saturate(length(RvD(WP).xy - Mouse.xy) / Mouse.w)) : 1;
 return min(left, close) - InterleavedGradientNoise(Parameters.SvPosition.xy, View.StateFrameIndexMod8) - 0.001 + step(0.999, min(left, close));
-)"), CMOT_Float1, {{"Kind", Kind}, {"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"A", K.Glass(TEXT("ShownA"))}, {"B", K.Glass(TEXT("ShownB"))}, {"Mouse", K.Glass(TEXT("Mouse"))}});
+)"), CMOT_Float1, {{"Kind", Kind}, {"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"A", K.Glass(TEXT("ShownA"))}, {"B", K.Glass(TEXT("ShownB"))}, {"Mouse", K.Glass(TEXT("Mouse"))}, {"Ghost", Ghost}});
 			Connect(E->OpacityMask, Mask);
 		}
 		K.M->SetUsageByFlag(MATUSAGE_Voxels, true); // For crowns from far away.

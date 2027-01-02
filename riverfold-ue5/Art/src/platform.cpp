@@ -66,7 +66,7 @@ std::vector<Placement> BuildPlatform(const PlatformSite &site)
 		switch (r.Below(5)) { // Between the posts.
 			case 0: put(piece::TIMETABLE, s, 0, Pi / 2, site.accent); break;
 			case 1: put(piece::LUGGAGE, s, 0, r.Around(.3) + (slim ? 0 : Pi / 2), wood); break;
-			case 2: put(green, s - .9, 0, green == piece::PLANTER ? Pi / 2 : 0, white); put(piece::BIN, s + .8, 0, 0, site.accent); break;
+			case 2: put(green, s - .9, 0, 0, white); put(piece::BIN, s + .8, 0, 0, site.accent); break;
 			default: put(piece::PLATFORM_BENCH, s, 0, 0, wood); break;
 		}
 	}
@@ -103,7 +103,7 @@ std::vector<Placement> BuildPlatform(const PlatformSite &site)
 			if (special == 3 && !slim) { put(toy ? piece::LOLLY : hot ? piece::PALM : piece::ROUND_BENCH, s, 0, r.In(0, 2 * Pi), white); if (toy || hot) out.back().scale = .5; continue; }
 		}
 		if (what < 3) put(stand, s, 0, 0, wood);
-		else put(what < 5 ? green : piece::BIN, s, 0, what < 5 && green == piece::PLANTER ? Pi / 2 : 0, what < 5 ? white : site.accent);
+		else put(what < 5 ? green : piece::BIN, s, 0, 0, what < 5 ? white : site.accent);
 	}
 	/* Where the ramps begin: flowers at both sides, so that the end doesn't look unfinished. */
 	for (double s : {6.9, site.length - 6.9}) {

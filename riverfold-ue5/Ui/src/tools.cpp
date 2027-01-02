@@ -1,5 +1,8 @@
 // Riverfold: how every tool works: the mouse, the panel, the preview and the click. The tools themselves are in ways, land, beside and stops.
 #include "toolkit.h"
+#include "places.h"
+#include "rvui/bars.h"
+#include "rvui/wash.h"
 #include "rvui/style.h"
 #include "rvui/measure.h"
 #include "rv/tuning.h"
@@ -46,17 +49,35 @@ static std::shared_ptr<const Ground> Moment(const World &w, const Hand &h, const
 	g->year = e.Today().year;
 	g->costs = e.settings[Setting::BuildingCosts]; g->index = e.costs_index;
 	g->creative = e.settings[Setting::Creative]; g->purse = PurseOf(w, h.ask.company);
-	g->day = e.clock.day; g->walking = e.settings[Setting::Walking]; g->flooding = e.settings[Setting::Flooding] != 0;
+	g->climate = e.settings[Setting::Climate]; g->day = e.clock.day; g->walking = e.settings[Setting::Walking]; g->flooding = e.settings[Setting::Flooding] != 0;
 	for (auto &[id, c] : e.companies) if (c.head.built) g->heads[id] = {Metres(c.head.x), Metres(c.head.y)};
 	for (auto &[id, s] : w.Stops()->all) if (s.only) g->only[id] = s.only;
 	g->longest = w.Rail()->LongestOf(h.ask.company);
 	if (h.ask.window == Window::Draw && h.ask.tab != 3) g->ride = RidingOn(w, h.ask.company, h.ask.tab == 0 ? rv::Kind::Track : rv::Kind::Road, Rail(std::clamp(Or(h.ask, 0, 0), 0, int(Rail::COUNT) - 1))); // The first choice of that window: L_SORT.
 	if (h.ask.window == Window::ChangeTrack) for (auto &[id, t] : w.Rail()->trains) for (const Stretch &s : w.Rail()->ClaimOf(t)) g->busy.insert(s.edge);
+	if (h.ask.window >= Window::PlaceStation && h.ask.window <= Window::PlaceAirport) for (auto &[id, s] : w.Stops()->all) if (s.company == h.ask.company) g->names[id] = s.name;
+	if (h.ask.window == Window::PlaceHead) {
+		const PlaceHead c = HeadOf(h.ask, h.at);
+		if (const auto me = e.companies.find(h.ask.company); me != e.companies.end()) g->head_size = me->second.head.size;
+		g->head = e.PlanHead(h.ask.company, c.x, c.y, w.AsOutside(), c.turn);
+	}
+	if (h.ask.window == Window::PlaceIndustry) {
+		const FoundIndustry c = SiteOf(h.ask, h.at);
+		g->no_site = FoundingNo(w, c.kind);
+		if (Known(c.kind)) g->site = e.Plan(c.kind, c.x, c.y, w.Here(), c.turn, true);
+	}
+	if (h.ask.window == Window::PlaceTown) {
+		/* As World::Found sees it: for no company, and with the towns as large as they are now. */
+		g->around = w.Around(0);
+		g->towns.clear();
+		for (auto &[id, t] : w.Cities()->list) g->towns.push_back({id, t.name, t.Centre(), t.Radius(), t.people});
+		g->town_rules = w.Cities()->rules; g->districts = w.Cities()->districts; g->next_town = w.Cities()->next_town;
+	}
 	if (h.ask.window == Window::Houses) g->house = w.Try(PutOf(h), g->no_house);
 	if (h.ask.window == Window::Draw) if (const rv::Kept *k = DrawingOf(w, h.ask)) g->drawing = *k;
 	if (h.ask.window == Window::Signs) for (auto &[id, s] : w.Signs()) if ((!s.own || s.company == h.ask.company) && (Vec2{Metres(s.x), Metres(s.y)} - h.at).Length() < 600 + h.far * 2) g->signs[id] = s;
 	if (h.ask.window == Window::PlaceDock || (h.ask.window == Window::PlaceDepot && h.ask.tab >= 3)) {
-		g->canals = w.Fleet()->Canals(); g->climate = e.settings[Setting::Climate];
+		g->canals = w.Fleet()->Canals();
 		/* A size that nobody has used yet takes some 25 ms on the largest map, so at most one at a time. */
 		bool one = false;
 		for (const rv::ShipModel &m : rv::ShipModels()) if (OnSale(m, g->year, g->climate) && !g->seas.contains(m.size) && (w.Fleet()->HasSea(m.size) || !one)) { one |= !w.Fleet()->HasSea(m.size); g->seas[m.size] = w.Fleet()->SeaFor(m.size); }
@@ -79,7 +100,7 @@ static const std::vector<Kit> &OwnKits()
 }
 const std::vector<const std::vector<Kit> *> &Kits()
 {
-	static const std::vector<const std::vector<Kit> *> ALL = {&OwnKits(), &WayKits(), &LandKits(), &StopKits(), &BesideKits(), &OrderKits(), &PlaceKits(), &DrawKits()};
+	static const std::vector<const std::vector<Kit> *> ALL = {&OwnKits(), &WayKits(), &LandKits(), &StopKits(), &BesideKits(), &OrderKits(), &PlaceKits(), &DrawKits(), &FoundKits()};
 	return ALL;
 }
 static Sheet MakePanel(const World &w, const Ask &ask); ///< The window of a tool, with the favourites of the player.
@@ -171,12 +192,34 @@ static Sheet MakePanel(const World &w, const Ask &ask)
 	const Kit &k = *KitOf(ask.window);
 	Sheet s = k.panel(w, ask);
 	if (CanKeep(ask.window)) AddFavourites(k, ask, s);
+	if (WashFor(ask) == Wash::Docks) { Part p = LegendOf(w, Wash::Docks); Part n; p.title = "Colours on the water"; n.rows = {Sentence("The numbers on the water are its depth in metres.", Tone::Dim)}; s.parts.push_back(std::move(p)); s.parts.push_back(std::move(n)); }
 	/* Nothing else on the screen says how the hand gets empty. */
 	if (k.grip != Kit::Grip::None && !s.gone) { Part p; p.rows = {Sentence("The right button puts the tool away.", Tone::Dim)}; s.parts.push_back(std::move(p)); }
 	return s;
 }
 
 bool IsTool(Window window) { const Kit *k = KitOf(window); return k && k->grip != Kit::Grip::None; }
+Wash WashFor(const Ask &tool)
+{
+	const bool water = tool.window == Window::PlaceDock || tool.window == Window::River || (tool.window == Window::PlaceDepot && tool.tab == 3) || (tool.window == Window::Mould && tool.tab == 1) || (tool.window == Window::Points && tool.about == uint32_t(BarItem::Buoy));
+	return water ? Wash::Docks : Wash::None;
+}
+/** Metres of water around the mouse, as numbers on it. They stand still while the mouse moves. */
+static void AddDepths(const Ground &g, const Hand &h, Preview &p)
+{
+	if (!g.chart || !p.shown) return;
+	double step = 2 * Chart::CELL;
+	while (step < h.far * 0.09) step *= 2;
+	for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+		const Vec2 q{(std::round(h.at.x / step) + x) * step, (std::round(h.at.y / step) + y) * step};
+		const double deep = g.chart->Depth(q);
+		if (deep <= 0) continue;
+		Mark m;
+		m.shape = Mark::Shape::Word; m.tone = Tone::Normal; m.points = {{q.x, q.y, 0}}; m.text = Tenths(deep) + " m";
+		p.marks.push_back(std::move(m));
+	}
+}
+bool Turns(Window window) { const Kit *k = KitOf(window); return k && k->turns; }
 
 /** All tools that are not on the bar of the game, in groups. */
 static Sheet MakeTools(const World &, const Ask &ask)
@@ -241,6 +284,7 @@ Thought Think(const World &w, const Hand &h)
 	t.work = [g = Moment(w, h, *k), h, k](const Terrain &land) {
 		Preview p = k->grip == Kit::Grip::Brush && g->map && !g->map->Inside(h.at.x, h.at.y) ? Fail(k->name, "This is beyond the edge of the map.") : h.ask.kind == 1 && k->window >= Window::Draw && k->window <= Window::PlaceAirport ? TakeAway(*g, land, h) : k->work(*g, land, h);
 		AddSizes(land, h, *k, p);
+		if (WashFor(h.ask) == Wash::Docks) AddDepths(*g, h, p);
 		if (p.lacks) for (Mark &m : p.marks) if (m.tone == Tone::Good) m.tone = Tone::Warning;
 		if (h.ask.taste) Dress(*h.ask.taste, p);
 		return p;
@@ -311,7 +355,10 @@ Reply Use(const World &w, const Hand &before, const Mouse &m)
 	if (!k || !k->work || !w.Money()) { h.down = m.down; return r; }
 	if (k->window == Window::Draw && h.ask.kind != 1) return UseLine(w, hand, m);
 	/* What lies along the nearest road shows in the panel which way that is, and turning by hand begins there. */
-	if (k->turns == 24 && m.over && !h.ask.Filter(size_t(k->turn))) if (const auto way = WayNear(*w.Net(), m.at)) h.ask.other = uint32_t(TurnOf(*way));
+	if (k->turns == 24 && m.over && !h.ask.Filter(size_t(k->turn))) {
+		if (h.ask.window == Window::PlaceHead) { if (const Hit road = w.Net()->Nearest(m.at, 120, rv::Kind::Road); road.edge && road.distance > 1) h.ask.other = uint32_t(TurnOf(w.Net()->GetEdge(road.edge)->path.At(road.s) - m.at)); }
+		else if (const auto way = WayNear(*w.Net(), m.at)) h.ask.other = uint32_t(TurnOf(*way));
+	}
 	if (pressed) { h.down = true; h.from = m.at; }
 	/* A slope first needs its two ends. */
 	if (h.ask.window == Window::ShapeLand && h.ask.tab == 0 && h.ends.size() < 2) {
@@ -417,6 +464,7 @@ std::string Long(double m)
 	const long tenths = std::lround(m / 100);
 	return std::to_string(tenths / 10) + (tenths % 10 ? "." + std::to_string(tenths % 10) : "") + " km";
 }
+std::string Tenths(double v) { const long t = std::lround(v * 10); return std::to_string(t / 10) + "." + std::to_string(t % 10); }
 std::string Many(int64_t n, const char *one, const char *many) { return Count(n) + " " + (n == 1 ? one : many); }
 
 Preview Fail(std::string what, std::string problem, std::optional<Vec3> where)
@@ -494,6 +542,31 @@ Mark LineOf(const Edge &e, Tone tone, double from, double to)
 	const int parts = std::max(1, int((to - from) / 4));
 	for (int i = 0; i <= parts; i++) m.points.push_back(e.At(from + (to - from) * i / parts));
 	return m;
+}
+Mark Edging(const Terrain &land, const std::vector<Vec3> &corners, Tone tone)
+{
+	Mark m;
+	m.shape = Mark::Shape::Area; m.tone = tone; m.hangs = true; m.edge = true;
+	/* It follows the land between the corners. */
+	for (size_t i = 0; i < corners.size(); i++) {
+		const Vec3 &a = corners[i], &b = corners[(i + 1) % corners.size()];
+		const int parts = std::clamp(int((b.XY() - a.XY()).Length() / 12), 1, 60);
+		for (int k = 0; k < parts; k++) { const Vec2 q = a.XY() + (b.XY() - a.XY()) * (double(k) / parts); m.points.push_back({q.x, q.y, std::max({Lerp(a.z, b.z, double(k) / parts), land.Height(q.x, q.y), land.Water(q.x, q.y)})}); }
+	}
+	return m;
+}
+void Frame(const Terrain &land, const Outline &o, Preview &p, bool warns)
+{
+	p.tone = p.ok ? warns ? Tone::Warning : Tone::Good : p.lacks ? Tone::Warning : Tone::Bad;
+	if (o.corners.size() < 3) return;
+	p.marks.push_back(Edging(land, o.corners, p.tone));
+	if (o.way.Length() < 0.5) return;
+	/* A little away from the building, so that it is seen beside it. */
+	const Vec2 from = o.front.XY() + o.way * 3, to = o.front.XY() + o.way * 17;
+	const double z = std::max({o.front.z, land.Height(from.x, from.y), land.Height(to.x, to.y)}) + 0.5;
+	Mark m;
+	m.shape = Mark::Shape::Arrow; m.tone = Tone::Normal; m.hangs = true; m.points = {{from.x, from.y, z}, {to.x, to.y, z}};
+	p.marks.push_back(std::move(m));
 }
 Mark Rect(Vec2 a, Vec2 b, Tone tone) { Mark m; m.shape = Mark::Shape::Area; m.tone = tone; m.points = {{a.x, a.y, 0}, {b.x, a.y, 0}, {b.x, b.y, 0}, {a.x, b.y, 0}}; return m; }
 Mark Round(Vec2 p, double radius, Tone tone) { Mark m; m.shape = Mark::Shape::Circle; m.tone = tone; m.wide = radius; m.points = {{p.x, p.y, 0}}; return m; }

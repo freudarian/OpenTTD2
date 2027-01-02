@@ -21,6 +21,7 @@ struct DockArt {
 	Clime clime = Clime::Mild;   ///< Its buildings are those of its world: see PortLook().
 	bool dry = true;             ///< Only for Hot: false where jungle grows.
 	bool life = false;           ///< People at work, and free sides of the stores with windows. They go into `ways` and `crew` of the look.
+	bool wait = false;           ///< Also the places of people who wait, in `people` of the look.
 	SafeFunction<double(double x, double y)> ground; ///< Height of the land, seen from the frame. With it stones and grass lie where the walls of the dock meet the shore.
 };
 /** Origin: the middle of the side where ships lie, at the height of the deck. x points to the water, and y along it. */

@@ -1,6 +1,8 @@
 // Pictures from any place of any world, for tests only: -RvShots -RvAt="view;view;..." (with -RvOpen=NAME for a saved game). No button and no key leads here.
 // A view is  what:distance:yaw:pitch:seconds:extra  and everything after `what` may be left out.
-//   what      x,y (metres) | town | town2 | farm | bus | truck | cart | car | train | ship | plane | stop | station | dock | airport.
+//   what      x,y (metres) | town | town2 | farm | bus | truck | cart | car | train | ship | plane | stop | station | dock | airport | newbus | person.
+//             newbus: buys a bus in the nearest own depot to the first town, gives it the two nearest own bus stops and starts it. Only on a copy of a game.
+//             Later views with newbus follow that same bus. person: somebody who walks near where the camera was, so a view of a town comes first.
 //             After a vehicle: #3 the third one, #empty the least loaded, #full the fullest. After a station: #3 the third one, otherwise the one where most waits.
 //   yaw       Degrees. Of a vehicle: from its own direction, so 90 looks at its side and 0 from behind.
 //   seconds   The world goes on for so long before the picture, so a row of the same view shows what happens.
@@ -16,7 +18,7 @@ using namespace rv;
 
 namespace {
 struct FAtView { FString What, Pick, Extra; double Far = 60, Yaw = 0, Pitch = -25, Wait = 3; };
-struct FAtFound { bool bIs = false; uint32 Id = 0; FVector P = FVector::ZeroVector; double Yaw = 0; uint32 Station = 0; };
+struct FAtFound { bool bIs = false, bWalks = false; uint32 Id = 0; FVector P = FVector::ZeroVector; double Yaw = 0; uint32 Station = 0; };
 
 TArray<FAtView> AtViews()
 {
@@ -82,6 +84,7 @@ void ARvPlayer::ShootAt(float Delta)
 	static const TArray<FAtView> Views = AtViews();
 	static FAtFound Found;
 	static bool bListed = false, bSits = false;
+	static uint32 NewBus = 0;
 	if (Views.IsEmpty()) { UE_LOG(LogTemp, Error, TEXT("Riverfold at: -RvAt= names no view")); RvQuit(TEXT("the test is done")); return; }
 	const FRvMoment& Now = World->Now();
 	const FAtView& V = Views[FMath::Min(Shot, Views.Num() - 1)];
@@ -101,6 +104,32 @@ void ARvPlayer::ShootAt(float Delta)
 		if (FString X, Y; V.What.Split(TEXT(","), &X, &Y)) { Found.bIs = true; Found.P = FVector(FCString::Atod(*X), FCString::Atod(*Y), 0); }
 		else if (V.What == TEXT("town")) { Found.bIs = true; Found.P = FVector(H.x, H.y, 0); }
 		else if (V.What == TEXT("town2")) { if (Now.Map && !Now.Map->Towns().empty()) { Found.bIs = true; Found.P = FVector(Now.Map->Towns()[0].p.x, Now.Map->Towns()[0].p.y, 0); } }
+		else if (V.What == TEXT("newbus"))
+		{
+			if (!NewBus && Now.Lanes && Now.Lanes->streets && Now.Layout)
+			{
+				const Yard* Shed = nullptr;
+				for (const auto& [Id, Y] : Now.Lanes->streets->yards) if (Y.company == RvMe() && !Y.tram && (!Shed || (Y.p.XY() - H).Length() < (Shed->p.XY() - H).Length())) Shed = &Y;
+				TArray<TPair<double, uint32>> Stops;
+				if (Shed) for (const auto& [Id, B] : Now.Layout->berths) if (B.kind == StopKind::Bus && !B.line.empty() && !Stops.ContainsByPredicate([&](const TPair<double, uint32>& S) { return S.Value == B.station; }))
+					if (const auto Owner = Now.Layout->owners.find(B.station); Owner != Now.Layout->owners.end() && Owner->second == RvMe()) Stops.Add({(B.line[0] - Shed->p.XY()).Length(), B.station});
+				Stops.Sort([](const TPair<double, uint32>& A, const TPair<double, uint32>& B) { return A.Key < B.Key; });
+				int32 Model = -1;
+				for (int32 i = 0; i < int32(RoadModels().size()) && Model < 0; i++) if (!RoadModels()[i].tram && RoadModels()[i].load == Cargo::People && OnSale(RoadModels()[i], Now.Date.year, int(RvClimeOf(Now.Map.get())))) Model = i;
+				if (Shed && Model >= 0 && Stops.Num() >= 2)
+				{
+					const Result Bought = World->Do(TrafficCommand{BuyRoad{Shed->id, uint16(Model), NOTHING}});
+					std::vector<Order> List(2);
+					List[0].target = Stops[0].Value; List[1].target = Stops[1].Value;
+					const Result Ordered = World->Do(TrafficCommand{SetOrders{Bought.id, List}}), Started = World->Do(TrafficCommand{RunTrain{Bought.id, true}});
+					UE_LOG(LogTemp, Display, TEXT("Riverfold at: a new bus %u from depot %u to stations %u and %u: bought %d, orders %d, started %d"), Bought.id, Shed->id, Stops[0].Value, Stops[1].Value, int32(Bought.ok), int32(Ordered.ok), int32(Started.ok));
+					if (Bought.ok) { NewBus = Bought.id; Found.P = FVector(Shed->p.x, Shed->p.y, Shed->p.z); Found.Yaw = FMath::RadiansToDegrees(FMath::Atan2(-Shed->in.y, -Shed->in.x)); }
+				}
+				else UE_LOG(LogTemp, Display, TEXT("Riverfold at: no new bus: depot %d, model %d, %d own bus stops"), int32(Shed != nullptr), Model, Stops.Num());
+			}
+			if (NewBus) { Found.bIs = true; Found.Id = NewBus; }
+		}
+		else if (V.What == TEXT("person")) { Found.bIs = Found.bWalks = true; Found.P = FVector(Focus.X, Focus.Y, 1e9); World->bWantWalkers = true; }
 		else if (V.What == TEXT("farm")) { double Far = 1e12; if (Now.Sites) for (const SitePtr& S : *Now.Sites) if (S->kind == Works::Farm && (S->Middle() - H).Length() < Far) { Far = (S->Middle() - H).Length(); Found.bIs = true; Found.P = FVector(S->Middle().x, S->Middle().y, 0); } }
 		else
 		{
@@ -118,6 +147,21 @@ void ARvPlayer::ShootAt(float Delta)
 		if (Found.bIs && bWindow && Found.Id) ShowUi(rvui::Window::Vehicle, Found.Id, uint8(RvFleetOf(Found.Id) + 1));
 	}
 	bool bGone = !Found.bIs;
+	if (Found.bWalks)
+	{
+		/* Nobody has a number, so the pieces nearest to where this one was are this one: the middle of them is the body. Z at 1e9: not chosen yet. */
+		const bool bNew = Found.P.Z > 1e8;
+		const FVector4* Near = nullptr;
+		for (const FVector4& W : World->WalkersSeen) if (!Near || FVector2D::DistSquared(FVector2D(W), FVector2D(Found.P)) < FVector2D::DistSquared(FVector2D(*Near), FVector2D(Found.P))) Near = &W;
+		if (Near && (bNew || FVector2D::Distance(FVector2D(*Near), FVector2D(Found.P)) < 1.5))
+		{
+			FVector Sum = FVector::ZeroVector; int32 Count = 0; double Low = 1e9;
+			for (const FVector4& W : World->WalkersSeen) if (FVector2D::Distance(FVector2D(W), FVector2D(*Near)) < 0.6) { Sum += FVector(W); Count++; Low = FMath::Min(Low, W.Z); }
+			Found.P = FVector(Sum.X / Count, Sum.Y / Count, Low);
+			if (bNew) Found.Yaw = Near->W; // The side that is seen stays, also when the person turns.
+		}
+		else if (bNew) { if (TestWait > 6) bGone = true; else { TestWait += FMath::Max(Delta, 1e-4f); PlaceCamera(0); TakeEvening(); return; } } // They come after a moment.
+	}
 	if (Found.Id)
 	{
 		FVector F(1, 0, 0);
@@ -138,7 +182,7 @@ void ARvPlayer::ShootAt(float Delta)
 		Focus = WantedFocus = FVector(Found.P.X, Found.P.Y, 0); Distance = WantedDistance = V.Far; Yaw = WantedYaw = Found.Yaw + V.Yaw; Pitch = WantedPitch = V.Pitch;
 		/* On a bridge or a deck the thing is above the ground: PlaceCamera() adds Aloft to the ground. */
 		const double Ground = World->Surface(Found.P.X, Found.P.Y);
-		Aloft = Found.Id || Found.Station ? FMath::Max(0.0, Found.P.Z - Ground) : 0;
+		Aloft = Found.Id || Found.Station || Found.bWalks ? FMath::Max(0.0, Found.P.Z - Ground) : 0;
 		FocusHeight = Ground + Aloft;
 		PlaceCamera(0);
 		TakeEvening();

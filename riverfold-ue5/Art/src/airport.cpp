@@ -5,6 +5,7 @@
 #include "rvart/harbour.h"
 #include "rvart/build.h"
 #include "plane_plan.h"
+#include "rvart/wait.h"
 #include <algorithm>
 
 namespace rv::art {
@@ -367,6 +368,35 @@ WorksLook BuildAirport(const AirportArt &a)
 	}
 	/* Lamps on masts along the terminals, between the stands. */
 	for (size_t i = 0; i < a.stands.size() && !grass; i++) { const StandSize z = SizeOfStand(a.stands[i].size); const Frame f = At(a.stands[i].at, a.stands[i].turn).Moved({STAND_STOP - 1.2, z.wide / 2, 0}); Add(s, piece::RAMP_MAST, f.Turned(Pi), PLAIN, {1, 1, 1}, a.stands[i].size == 0 ? .7 : 1); mark(f, {-1, 0, 14.0 * (a.stands[i].size == 0 ? .7 : 1)}, 45); }
+	if (a.wait) {
+		/* Along the wall on the side of the aircraft, at each stand, before the way of who works there. At a field of grass in its garden, and at a pad for helicopters in the corners beyond the blades. */
+		std::vector<std::vector<Placement>> all;
+		const auto free = [&](V3 p, double q) {
+			for (const Placement &t : s) if (const double wide = RoomOf(t.piece); wide > 0) { const V3 v = t.frame.o - p; if (std::hypot(v.x, v.y) < wide + q) return false; }
+			return std::ranges::none_of(out.crew, [&](const Crew &c) { const V3 v = c.at.o - p; return std::hypot(v.x, v.y) < .8 + q; });
+		};
+		for (const AirportArt::Hall &t : a.terminals) {
+			const Frame f = At(t.at, t.turn);
+			std::vector<V3> middles;
+			for (const Spot &p : a.stands) middles.push_back({1.4, Dot(p.at - f.o, f.y), 0});
+			if (grass || middles.empty()) middles = {{2.5, 0, 0}};
+			/* Columns and doors stand before the larger halls, in the middle of their bays and halfway to their ends. */
+			const int look = static_cast<int>(a.field) - 1, n = std::max(1, static_cast<int>(std::lround(t.length / TERMINAL_BAY))); const double wide = t.length / n;
+			const auto door = [&, look, n, wide, half = t.length / 2, region = local && (look == 1 || look == 2)](double y, double q) { if (look < 1) return false; const int i = std::clamp(static_cast<int>((y + half) / wide), 0, n - 1); const double off = std::abs(y + half - (i + .5) * wide); return off < (region ? 1.7 : .6) + q || std::abs(off - wide / 4) < .5 + q || (region && off > wide / 2 - .6 - q) || (region && (n < 3 ? i == 0 : i % 3 == 1)); };
+			const double half = t.length / 2, out_ = grass ? 6.5 : 2.4;
+			all.push_back(CrowdOn(f, middles, grass ? 16 : 60, [&](double x, double y, double q) { return x > .4 + q && x < out_ - q + (q > .3 ? .3 : 0) && std::abs(y) < half - q && !door(y, q) && free(f.At({x, y, 0}), q); }, a.seed * 2 + 511));
+			if (look < 1 || all.back().size() == CROWD_MOST) continue;
+			/* Who finds no room there waits before the doors on the side of the road. */
+			const Frame back = f.Moved({-TERMINAL_DEEP, 0, 0}).Turned(Pi);
+			const V3 doors[] = {{5, 0, 0}};
+			for (const Placement &p : CrowdOn(back, doors, 60, [&](double x, double y, double q) { const int i = std::clamp(static_cast<int>((half - y) / wide), 0, n - 1); return x > 2.4 + q && x < 7.5 - q && std::abs(y) < half - q && (n < 3 ? i != 0 : i % 3 != 1) && free(back.At({x, y, 0}), q); }, a.seed * 2 + 512)) if (all.back().size() < CROWD_MOST) all.back().push_back(p);
+		}
+		for (size_t i = 0; i < a.pads.size() && a.terminals.empty(); i++) {
+			const Frame f = At(a.pads[i].at, a.pads[i].turn); const V3 middles[] = {{11.5, 11.0, 0}, {12.5, -11.0, 0}, {-12.0, -11.0, 0}};
+			all.push_back(CrowdOn(f, middles, 14, [&](double x, double y, double q) { return std::max(std::abs(x), std::abs(y)) < 14.7 - q && std::hypot(x, y) > 12.3 + q && free(f.At({x, y, 0}), q); }, a.seed * 2 + 513 + i));
+		}
+		out.people = InTurn(all);
+	}
 	return out;
 }
 

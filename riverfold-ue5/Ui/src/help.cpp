@@ -402,6 +402,8 @@ Topic TopicOf(const Ask &a)
 		case TramBar: return Topic::Tram;
 		case WaterBar: case PlaceDock: case River: return Topic::Ships;
 		case AirBar: case PlaceAirport: case Airfield: return Topic::Aircraft;
+		case PlaceIndustry: return Topic::Cargo;
+		case PlaceHead: case PlaceTown: return Topic::Land;
 		case LandBar: case Mould: case ShapeLand: case ClearArea: case Demolish: case ChangeBridge: return Topic::Land;
 		case PlaceStop: return item == BarItem::TruckStop ? Topic::Truck : item == BarItem::TramStop ? Topic::Tram : Topic::Bus;
 		case PlaceDepot: return item == BarItem::Shipyard ? Topic::Ships : Topic::Depots;

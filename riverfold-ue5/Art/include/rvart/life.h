@@ -47,7 +47,7 @@ struct Pavement {
 /** People at work who go up and down a way of an industry. */
 Pavement WalkOn(const WorksWay &way, uint64_t seed);
 void PoseWalkers(const Pavement &pavement, const LifeView &view, std::vector<Placement> &out);
-/** So many people in rows who walk over a field, and every fifth stands: only to measure them. All have a body that is soft already. */
+/** So many people in rows who walk over a field, and every fifth stands: only to measure them. One after the other of all bodies. */
 void PoseCrowd(V3 middle, int people, const SafeFunction<double(double x, double y)> &ground, const LifeView &view, std::vector<Placement> &out);
 /** On a cycle path. `from` and `to` as in Pavement, for example -1 and 1. */
 void PoseCyclists(const Pavement &path, const LifeView &view, std::vector<Placement> &out);
@@ -63,7 +63,7 @@ struct Gathering {
 /** On a square, in a park, before a church: some talk, some stroll, and children play. */
 void PoseGathering(const Gathering &square, const LifeView &view, std::vector<Placement> &out);
 /** Somebody on a bench. The seat is at the origin of `seat`, .45 m above the ground, and x is where they look. Some read a newspaper, but nobody who `drives`. */
-void PoseSitter(const Frame &seat, uint64_t seed, const LifeView &view, std::vector<Placement> &out, bool drives = false);
+void PoseSitter(const Frame &seat, uint64_t seed, const LifeView &view, std::vector<Placement> &out, bool drives = false, bool far = false); ///< `far`: beyond the view one still piece.
 
 /* ---- People who do something once: they get on or off, or carry goods. ---- */
 
