@@ -301,7 +301,9 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 ## Version 48, so far
 
-Open since 2027-01-01 on top of 47, not built in Unreal. Saves are version 18 (towns in groups); games of 47 still open.
+This is 1.0. On top of 47, compiled on the PC in steps. Saves are version 18 (towns in groups); games of 46 and 47 still open.
+
+Tested without Unreal: 343 rules with Clang and with GCC, 7 of the server, 148 of 149 of the windows. The last one, `ui_vehicles_large`, measures time: a depot with 4,000 vehicles takes 4.1 ms in the cloud and 4.4 on the PC, with a limit of 4. No player has such a depot, and the window is made beside the game, so it is left.
 
 **First on the PC:**
 
