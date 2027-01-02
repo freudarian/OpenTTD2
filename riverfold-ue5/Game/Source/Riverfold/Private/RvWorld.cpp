@@ -498,6 +498,9 @@ rvui::Landing ARvWorld::OverUi(const rvui::Load& Load, const rvui::Ask& On, cons
 
 static std::atomic<float> GViewX{0}, GViewY{0}; ///< Where the camera is, for the thread of the rules.
 
+/** From 0 to 1, exactly: a single traveller is seen too. */
+static float FillOf(const std::vector<Hold>& Holds) { int64 Room = 0, In = 0; for (const Hold& H : Holds) { Room += H.room; In += H.load.Amount(); } return Room > 0 ? float(double(In) / double(Room)) : 0; }
+
 /** Everything on the roads, and the level crossings. */
 static void TakeRoads(const World& W, const FRvMoment* Before, FRvMoment& M)
 {
@@ -533,7 +536,7 @@ static void TakeRoads(const World& W, const FRvMoment* Before, FRvMoment& M)
 		V.Id = Id; V.Model = R.model; V.Company = R.company; V.Cargo = uint8(R.kind != NOTHING ? R.kind : Models[R.model].load);
 		V.bTurned = R.flips & 1; V.bDoors = R.state == TrainState::AtStation; V.bBroken = R.state == TrainState::Broken;
 		V.Speed = float(static_cast<const Mover&>(R).speed); V.Travelled = static_cast<const Mover&>(R).travelled;
-		if (!R.holds.empty() && R.holds[0].room > 0) V.Fill = float(R.holds[0].load.Amount()) / R.holds[0].room;
+		V.Fill = FillOf(R.holds);
 		M.Wheels.Add(MoveTemp(V));
 	}
 	const FVector2D View(GViewX, GViewY);
@@ -625,6 +628,7 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(URvEvening& Evening
 			if (!Air->Out(S) || S.model >= PlaneModels().size()) continue;
 			FRvPlaneView& V = M->Planes.AddDefaulted_GetRef();
 			V.Id = Id; V.Field = S.field; V.Model = S.model; V.Company = S.company; V.Phase = uint8(S.phase); V.Place = S.place;
+			if (!S.holds.empty() && S.holds[0].kind == Cargo::People) V.Fill = FillOf(S.holds);
 			V.Speed = float(S.speed); V.Bank = float(Air->BankOf(S)); V.Pitch = float(Air->PitchOf(S)); V.Served = float(Air->Served(S, int64(W.tick)));
 			V.Z = S.z; V.P = FVector2D(S.p.x, S.p.y); V.Dir = FVector2D(S.dir.x, S.dir.y);
 		}
@@ -640,7 +644,7 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(URvEvening& Evening
 			FRvShipView& V = M->Ships.AddDefaulted_GetRef();
 			V.Id = Id; V.Model = S.model; V.Company = S.company; V.Cargo = uint8(S.kind != NOTHING ? S.kind : S.Model().load);
 			V.bMoored = S.phase == Ship::Phase::Moored; V.bBroken = S.state == TrainState::Broken;
-			V.Fill = Stations::FullOf(S.holds) / 100.f; V.Speed = float(S.speed); V.Travelled = S.travelled;
+			V.Fill = FillOf(S.holds); V.Speed = float(S.speed); V.Travelled = S.travelled;
 			V.P = FVector2D(S.p.x, S.p.y); V.Dir = FVector2D(S.dir.x, S.dir.y);
 			const double Ground = W.land.Height(S.p.x, S.p.y), Water = W.land.Water(S.p.x, S.p.y, Ground);
 			V.Z = Water == Terrain::NO_WATER ? Ground : Water;

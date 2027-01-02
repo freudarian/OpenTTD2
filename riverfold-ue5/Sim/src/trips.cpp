@@ -1000,8 +1000,8 @@ bool Traffic::Healthy() const
 			if (s.type == Strip::Type::Lane && !lane(s.lane)) return false;
 			if (s.type == Strip::Type::Turn && !(lane(s.lane) && lane(s.to) && l.Find(s.lane, s.to))) return false;
 			if ((s.type == Strip::Type::In && !lane(s.lane)) || (s.type == Strip::Type::Out && !lane(s.to))) return false;
-			if ((s.court != 0) != !s.line.empty() || (s.court && (s.line.size() < 2 || s.end > 1000 || s.yard)) || !(s.across >= 0 && s.across < 40)) return false;
-			if ((s.yard != 0 || s.court != 0) != (s.type == Strip::Type::In || s.type == Strip::Type::Out) || (s.yard && !l.streets->yards.contains(s.yard))) return false;
+			if ((s.court && s.line.empty()) || (!s.line.empty() && (s.line.size() < 2 || s.end > 1000 || s.yard)) || !(s.across >= 0 && s.across < 40)) return false;
+			if ((s.yard != 0 || !s.line.empty()) != (s.type == Strip::Type::In || s.type == Strip::Type::Out) || (s.yard && !l.streets->yards.contains(s.yard))) return false;
 		}
 		if (m.old_lane >= 0 && (m.way.empty() || m.way.back().type != Strip::Type::Lane || m.old_lane >= l.LanesOf(m.way.back().lane))) return false;
 		return m.way.empty() || m.way.back().type == Strip::Type::Lane || m.way.back().type == Strip::Type::In || m.way.back().court;
@@ -1014,7 +1014,7 @@ bool Traffic::Healthy() const
 		for (uint32_t o : {v.passes, v.passed_by}) if (o && o != NOBODY && !(o & CAR ? this->cars.contains(o & ~CAR) : this->vehicles.contains(o))) return false;
 	}
 	for (auto &[id, c] : this->cars) {
-		if (c.key != (id | CAR) || c.way.empty() || !fine(c) || c.way.back().type != Strip::Type::Lane) return false;
+		if (c.key != (id | CAR) || c.way.empty() || !fine(c) || c.way.back().type == Strip::Type::Turn) return false;
 		for (uint32_t o : {c.passes, c.passed_by}) if (o && o != NOBODY && !(o & CAR ? this->cars.contains(o & ~CAR) : this->vehicles.contains(o))) return false;
 	}
 	return true;

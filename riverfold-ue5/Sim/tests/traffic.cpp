@@ -1,6 +1,7 @@
 // Riverfold: checks of roads, traffic, buses, trucks and trams.
 // rv_traffic PART runs one part. The parts are in main().
 #include "rv/ring.h"
+#include "rv/save.h"
 #include "rv/traffic.h"
 #include "rv/train.h"
 #include "rv/tuning.h"
@@ -8,6 +9,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <set>
 #include <utility>
 
@@ -25,6 +27,8 @@ struct Test : Outside {
 	std::shared_ptr<Network> net = std::make_shared<Network>();
 	std::vector<House> houses;
 	std::vector<TownSpot> towns;
+	Buildings homes;
+	std::shared_ptr<Terrain> flat; ///< Land at the height of the streets, when they have houses.
 	Economy e;
 	Stations st;
 	Traffic tr;
@@ -37,7 +41,7 @@ struct Test : Outside {
 		e.Do(1, StartCompany{}, *this); e.Do(2, StartCompany{}, *this);
 		for (auto &[id, c] : e.companies) c.Post(Row::Other, 100000000000);
 	}
-	Place Here() const override { return {&Region().land, *net, houses, towns}; }
+	Place Here() const override { return {flat ? flat.get() : &Region().land, *net, houses, towns, nullptr, &homes}; }
 	void Claims(const Party &p, Cargo c, std::vector<Claim> &out) const override { st.Claims(p, c, out); }
 	void Arrive(uint32_t s, Packet p) override { st.Arrive(s, std::move(p), e); }
 
@@ -133,6 +137,9 @@ struct Test : Outside {
 		st.Step(e, p);
 		st.heard.clear();
 		Traffic::Scene s{e, st, p};
+		Surroundings around;
+		around.buildings = {std::shared_ptr<void>(), &homes}; around.sites = e.Sites(); around.layout = st.Plan(); around.streets = tr.Plan();
+		s.around = &around;
 		double t = Now();
 		tr.Step(s, trains);
 		t = Now() - t;
@@ -158,7 +165,7 @@ struct Test : Outside {
 			for (double b = 0.4; b < m.body; b += 1.2) { Vec3 p; if (tr.Point(m, b, p)) { all.push_back({p.x, p.y, p.z, &m}); dots[{int(std::floor(p.x / 4)), int(std::floor(p.y / 4))}].push_back(all.back()); } }
 		};
 		for (auto &[id, v] : tr.vehicles) add(v);
-		for (auto &[id, c] : tr.cars) if (std::abs(c.shift) < 0.5 || c.passes) add(c);
+		for (auto &[id, c] : tr.cars) add(c);
 		for (const Dot &a : all) for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) {
 			auto l = dots.find({int(std::floor(a.x / 4)) + dx, int(std::floor(a.y / 4)) + dy});
 			if (l == dots.end()) continue;
@@ -196,7 +203,19 @@ struct City : Test {
 			if (y < ny) along[{x, y}] = Road({x * block, y * block}, {x * block, (y + 1) * block});
 		}
 		Ready();
-		if (people) towns.push_back({1, "Testing", {nx * block / 2, ny * block / 2}, std::min(nx, ny) * block / 2, people});
+		if (!people) return;
+		towns.push_back({1, "Testing", {nx * block / 2, ny * block / 2}, std::min(nx, ny) * block / 2, people});
+		flat = std::make_shared<Terrain>(7);
+		std::vector<LandChange> log;
+		flat->Level({{towns[0].centre, 0, ny * block / 2 + 60, nx * block / 2 + 60, 50}}, false, {}, log);
+		/* Houses on both sides of every street in one direction, with room for a yard beside them. */
+		for (auto &[from, id] : across) for (double s : {block / 2 - 9, block / 2 + 9}) for (int side : {1, -1}) {
+			const Edge &e2 = *net->GetEdge(id);
+			const Vec2 in = e2.path.Direction(s).Left() * side, p = e2.path.At(s) + in * 14;
+			Building b;
+			b.id = uint32_t(homes.Count()) + 1; b.town = 1; b.p = {p.x, p.y, 50}; b.turn = std::atan2(-in.y, -in.x); b.width = 9; b.depth = 8; b.seed = b.id * 7919;
+			homes.Add(std::make_shared<const Building>(b));
+		}
 	}
 };
 
@@ -238,6 +257,22 @@ static void TestDrive()
 	Check(t.Do(SellRoad{id}).ok && t.tr.vehicles.empty(), "and it is sold");
 }
 
+/** Seconds until somebody who is on the other side of the road would meet the first one who comes there. */
+static double Nearest(const Traffic &tr)
+{
+	double least = 1e9;
+	std::map<std::pair<uint32_t, bool>, std::vector<std::pair<double, double>>> on; // Place and speed of all who are on their own side.
+	auto each = [&](auto &&f) { for (auto &[id, v] : tr.vehicles) f(static_cast<const Mover &>(v)); for (auto &[id, c] : tr.cars) f(static_cast<const Mover &>(c)); };
+	auto place = [&](const Mover &m) { double at = 0; for (size_t i = 0; i + 1 < m.way.size(); i++) at += m.way[i].Length(); return m.head - at + m.way.back().from; };
+	each([&](const Mover &m) { if (!m.way.empty() && m.way.back().type == Strip::Type::Lane && !m.passes) on[{m.way.back().lane.edge, m.way.back().lane.forward}].push_back({place(m), m.speed}); });
+	each([&](const Mover &m) {
+		if (!m.passes || std::abs(m.shift) < 4 - tune::PASS_CLEAR) return;
+		const Lane &l = m.way.back().lane;
+		const double length = tr.Map()->Of(l.edge)->length;
+		for (auto &[at, speed] : on[{l.edge, !l.forward}]) if (const double gap = length - at - place(m); gap > -m.body) least = std::min(least, gap / std::max(1.0, m.speed + speed));
+	});
+	return least;
+}
 static void TestCity()
 {
 	/* Cars and buses in a town of 12 x 12 streets. */
@@ -272,13 +307,15 @@ static void TestCarts()
 		const uint32_t yard = t.Shed(t.across.at({5, 11}), 35), rails = t.Shed(t.across.at({5, 3}), 35, 1, true), west = t.Stop(t.across.at({0, 3}), 35), east = t.Stop(t.across.at({11, 3}), 35);
 		for (int i = 0; i < 20; i++) buses.push_back(t.Buy(yard, "Cricket", {t.To(stops[i % 6]), t.To(stops[(i + 2) % 6])}));
 		for (int i = 0; i < 4; i++) trams.push_back(t.Buy(rails, "Hazel", {t.To(west), t.To(east)}));
-		size_t most = 0, drive = 0, count = 0; // The year 1905 begins on the way, with two cars.
-		double fastest = 0;
-		Check(t.Run(24000, [&] { size_t carts = 0; for (auto &[id, c] : t.tr.cars) if (c.Cart()) { carts++; drive += c.waiting < 0; fastest = std::max(fastest, c.speed); } count += carts; most = std::max(most, carts); }), without ? "the same without them" : "twenty minutes among horse carts, and nobody touches");
+		size_t most = 0, drive = 0, count = 0, passes = 0; // The year 1905 begins on the way, with two cars.
+		double fastest = 0, nearest = 1e9;
+		std::map<uint32_t, bool> passing;
+		Check(t.Run(24000, [&] { nearest = std::min(nearest, Nearest(t.tr)); size_t carts = 0; for (auto &[id, v] : t.tr.vehicles) { bool &was = passing[id]; passes += v.passes && !was; was = v.passes != 0; } for (auto &[id, c] : t.tr.cars) if (c.Cart()) { carts++; drive += c.waiting < 0; fastest = std::max(fastest, c.speed); } count += carts; most = std::max(most, carts); }), without ? "the same without them" : "twenty minutes among horse carts, and nobody touches");
 		for (uint32_t id : buses) way[without][0] += t.V(id).Mover::travelled / 20 / 1200;
 		for (uint32_t id : trams) way[without][1] += t.V(id).Mover::travelled / 4 / 1200;
 		if (without) { Check(most == 0, "without private cars there are no carts either"); continue; }
 		Check(most == 100, "one for 90 people", double(most));
+		Check(passes > 0 && nearest > 1, "buses pass them where a street is long enough, and never with somebody closer than a second on the other side", nearest);
 		Check(fastest < 3.8, "all of them trot, in metres a second", fastest);
 		Check(double(drive) / double(count) > 0.6, "and most of them drive", double(drive) / double(count));
 		Traffic copy(1);
@@ -466,12 +503,104 @@ static void TestPass()
 	Check(t.Run(30000, [&] { for (uint32_t id : ids) { const uint32_t now = t.V(id).passes; passes += now && !was[id]; was[id] = now; } }), "overtaking with traffic from the other side");
 	Check(passes > 10, "fast buses overtake slow ones", passes);
 	/* A broken one does not block the road. */
+	for (int i = 0; i < 12000 && !(t.V(ids[0]).way.size() == 1 && t.V(ids[0]).way.back().end > 2000 && t.V(ids[0]).head > 500 && t.V(ids[0]).head < 2000); i++) t.Step(); // Not close behind a crossing, where nobody has room to begin.
 	t.V(ids[0]).state = TrainState::Broken; t.V(ids[0]).timer = 100000;
 	const int before = passes;
 	Check(t.Run(12000, [&] { for (uint32_t id : ids) { const uint32_t now = t.V(id).passes; passes += now && !was[id]; was[id] = now; } }), "one stands still");
 	Check(passes > before, "and others drive around it", passes - before);
 }
 
+/** Somebody in an own car, or in a carriage, somewhere on a road. */
+static uint32_t Put(Test &t, uint32_t edge, bool forward, double at, bool cart)
+{
+	const uint32_t id = uint32_t(t.tr.cars.size()) + 1;
+	Car c;
+	if (cart) c.body = tune::CART_LONG;
+	c.key = id | CAR; c.look = 3; c.left = 1 << 30; c.entered = -1;
+	const Way w{edge, forward};
+	Strip lane;
+	lane.lane = Lane(w, 0); lane.from = t.tr.Map()->Begin(w); lane.end = t.tr.Map()->End(w);
+	c.way.push_back(lane);
+	c.head = at - lane.from;
+	c.Made();
+	c.speed = c.top;
+	t.tr.cars[id] = c;
+	t.tr.SetStreets(t.tr.Map()->net, t.Copy());
+	return id;
+}
+static void TestOncoming()
+{
+	/* A car comes up behind a carriage. It passes at once only where it sees that nobody comes. */
+	enum What { Straight, Comes, Hill, Bend, Corner };
+	for (What what : {Straight, Comes, Hill, Bend, Corner}) {
+		Test t;
+		uint32_t road = 0, side = 0;
+		if (what == Bend) { Path p = Path::Straight({0, 0}, {250, 0}); p.Append(Path::Bend({250, 0}, {1, 0}, {330, 80})); p.Append(Path::Straight({330, 80}, {330, 500})); road = t.Lay(p, {0, 0}, {330, 500}, 50, 50, Kind::Road); } else road = t.Road({0, 0}, {what == Corner ? 330.0 : 900.0, 0}, RoadKind::Country);
+		if (what == Hill) {
+			auto x = std::make_shared<Edge>(*t.net->GetEdge(road));
+			for (size_t i = 0; i < x->z.size(); i++) x->z[i] += 8 * std::exp(-std::pow((double(i) * x->Length() / double(x->z.size() - 1) - 300) / 40, 2));
+			t.net->Replace(x);
+		}
+		if (what == Corner) { t.Road({330, 0}, {600, 0}, RoadKind::Country); side = t.Road({330, 0}, {330, 300}, RoadKind::Country); }
+		t.Ready();
+		Put(t, road, true, 200, true);
+		const uint32_t car = Put(t, road, true, 140, false);
+		uint32_t other = 0;
+		if (what == Comes) other = Put(t, road, false, 560, false);
+		if (what == Corner) { other = Put(t, side, false, 260, false); t.tr.cars.at(other).route.push_back({road, false}); }
+		double begins = -1, least = 1e9, slowest = 1e9, apart = -1;
+		const bool fine = t.Run(3000, [&] {
+			const Mover &m = t.tr.cars.at(car);
+			least = std::min(least, Nearest(t.tr));
+			if (m.passes && begins < 0) { begins = m.head; if (other) { Vec3 a, b; if (t.tr.Point(m, 0, a) && t.tr.Point(t.tr.cars.at(other), 0, b)) apart = b.x - a.x; } }
+			if (begins < 0) slowest = std::min(slowest, m.speed);
+		});
+		Check(fine && begins > 0, "it gets by", begins);
+		Check(least > 3, "and is back on its side long before anybody meets it, in seconds", least);
+		if (what == Straight) Check(begins < 180 && slowest > 10, "at once where nobody comes", begins);
+		if (what == Comes) Check(apart < 0 && slowest < 5, "when somebody comes, it slows down and waits until they have met", apart);
+		if (what == Hill) Check(begins > 280 && slowest < 5, "not before a hilltop that hides the road", begins);
+		if (what == Bend) Check(begins > 330 && slowest < 5, "nor before a bend", begins);
+		if (what == Corner) Check(apart < 0 && slowest < 5, "nor toward somebody who turns in at the next crossing", apart);
+	}
+}
+
+static void TestHomes()
+{
+	/* A game of 1.0, where trips ended and began beside the street, also inside a wall. Now everybody drives into a yard and out of it. */
+	std::ifstream in(DATA "/version18_rich.save", std::ios::binary);
+	std::string why;
+	const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), {});
+	const std::shared_ptr<World> w = Unpack(bytes, Serial, why);
+	Check(w != nullptr, "the game opens " + why);
+	if (!w) return;
+	const Parallel par = Serial;
+	std::set<uint32_t> old;
+	for (auto &[id, c] : w->Roads()->cars) old.insert(id);
+	std::map<uint32_t, bool> last; // Whether it is on its way into a yard.
+	int home = 0, street = 0, fresh = 0, walls = 0, jumps = 0, passes = 0;
+	double nearest = 1e9;
+	std::set<uint32_t> passing;
+	for (int i = 0; i < 6000; i++) {
+		w->Step(&par); w->changed.clear();
+		std::map<uint32_t, bool> now;
+		nearest = std::min(nearest, Nearest(*w->Roads()));
+		for (auto &[id, c] : w->Roads()->cars) {
+			if (c.passes) passes += passing.insert(id).second; else passing.erase(id);
+			now[id] = c.way.back().type == Strip::Type::In;
+			if (!last.contains(id) && i) { fresh++; jumps += c.way.front().type != Strip::Type::Out; }
+			if (old.contains(id) && !now[id] && std::abs(c.shift) > 0.01) continue; // It still comes back from where 1.0 had put it.
+			for (double b = 0; b <= c.body; b += 0.5) if (Vec3 p; w->Roads()->Point(c, b, p) && w->Homes()->At(p.XY(), 0.5)) { walls++; break; }
+		}
+		for (auto &[id, in_yard] : last) if (!now.contains(id)) (in_yard ? home : street)++;
+		last.swap(now);
+	}
+	Check(home > 20 && fresh > 20 && !jumps, "trips begin and end in yards", home);
+	Check(walls == 0, "never inside a wall", walls);
+	Check(passes > 20, "many pass a slower one", passes);
+	Check(nearest > 1, "and never while somebody comes toward them, in seconds", nearest);
+	Check(street * 10 <= home, "hardly anybody gives up in a jam", street);
+}
 static void TestGates()
 {
 	Test t(7, Quiet(1985));
@@ -1256,7 +1385,7 @@ static void TestAcross()
 
 int main(int argc, char **argv)
 {
-	const std::map<std::string, void (*)()> parts{{"drive", TestDrive}, {"city", TestCity}, {"carts", TestCarts}, {"stops", TestStops}, {"clear", TestClear}, {"lanes", TestLanes}, {"pass", TestPass}, {"gates", TestGates}, {"trams", TestTrams}, {"ring", TestRing}, {"yard", TestYard}, {"tramyard", TestTramYard}, {"layby", TestLayby}, {"gate", TestGate}, {"keeper", TestKeeper}, {"across", TestAcross}, {"build", TestBuild}, {"change", TestChange}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
+	const std::map<std::string, void (*)()> parts{{"drive", TestDrive}, {"city", TestCity}, {"carts", TestCarts}, {"stops", TestStops}, {"clear", TestClear}, {"lanes", TestLanes}, {"pass", TestPass}, {"oncoming", TestOncoming}, {"homes", TestHomes}, {"gates", TestGates}, {"trams", TestTrams}, {"ring", TestRing}, {"yard", TestYard}, {"tramyard", TestTramYard}, {"layby", TestLayby}, {"gate", TestGate}, {"keeper", TestKeeper}, {"across", TestAcross}, {"build", TestBuild}, {"change", TestChange}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
 	for (auto &[name, test] : parts) if (argc < 2 || name == argv[1]) test();
 	std::printf(failures ? "%d FAILED\n" : "All good.\n", failures);
 	return failures != 0;

@@ -59,7 +59,7 @@ static CoachYard Free(const Place &place, const Surroundings &around, const std:
 		}
 		return false;
 	};
-	if (spots([&](Vec2 p, double) { for (const BuildingPtr &o : near) if (o->id != b.id && o->Closer(p, GAP)) return true; return false; })) return {};
+	if (spots([&](Vec2 p, double) { for (const BuildingPtr &o : near) if (o->Closer(p, o->id == b.id ? 0.1 : GAP)) return true; return false; })) return {};
 	const Edge &e = *place.net.GetEdge(y.edge);
 	/* The road: on the ground, without anything that stops there. */
 	for (double d : {-FREE_ROAD, 0.0, FREE_ROAD}) if (e.On(y.s + d) != Bed::Ground) return {};
@@ -73,7 +73,7 @@ static CoachYard Free(const Place &place, const Surroundings &around, const std:
 	std::vector<uint32_t> ways = place.net.Near(middle.x - 50, middle.y - 50, middle.x + 50, middle.y + 50);
 	if (spots([&](Vec2 p, double far) {
 		const double z = place.Height(p);
-		if (std::abs(z - y.At(far).z) > UNEVEN || place.Wet(p) || around.InTheWay({p.x, p.y, z}, 0)) return true; // The house itself is at least GAP away, so this finds it only when it stands askew.
+		if (std::abs(z - y.At(far).z) > UNEVEN || place.Wet(p) || around.InTheWay({p.x, p.y, z}, 0)) return true;
 		if (around.layout && OnPlatform(*around.layout, p, 0.5)) return true;
 		for (uint32_t id : ways) if (id != y.edge) {
 			const Edge &o = *place.net.GetEdge(id);

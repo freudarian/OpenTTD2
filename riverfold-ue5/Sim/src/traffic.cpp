@@ -3,6 +3,7 @@
 // Nobody can drive through somebody else, because of two rules. On a lane everybody keeps a distance from which braking is
 // enough. A crossing is only entered by who has a turn that no other one with a turn comes near, and room behind it.
 #include "rv/bays.h"
+#include "rv/coach.h"
 #include "rv/leaf.h"
 #include "rv/ring.h"
 #include "rv/traffic.h"
@@ -134,6 +135,54 @@ bool Traffic::MayJoin(const Mover &m, const Lane &lane, double at) const
 		if (at - m.body - this->PlaceIn(*u, q) < RoomFor(*u, passer) + u->speed * REACTION + std::max(0.0, u->speed * u->speed / (2 * ROAD_BRAKE) - stop)) return false;
 	}
 	if (auto b = this->borrowed.find(lane); b != this->borrowed.end()) for (auto &[who, x] : b->second) if (who != m.key && x.to > at - m.body - 1 && x.from < at + stop + 3) return false;
+	return !this->Meets(lane, at);
+}
+
+/** Whether somebody who passes another one comes toward who begins here on this lane. It waits a moment, as it would in a real street. */
+bool Traffic::Meets(const Lane &lane, double at) const
+{
+	if (auto b = this->borrowed.find(lane); b != this->borrowed.end()) for (auto &[who, x] : b->second) if (x.to > at && x.from < at + PASS_MOST) if (const Mover *m = const_cast<Traffic *>(this)->Get(who, true); m && m->passes && m->way.back().lane.edge == lane.edge && m->way.back().lane.forward != lane.forward) return true;
+	return false;
+}
+
+/** Whether a driver who is on this lane against its direction, up to `from`, would meet nobody in so many seconds. What it can't see is not free. */
+bool Traffic::Free(const Lane &lane, double from, double to, double seconds) const
+{
+	const double speed = this->lanes->Of(lane.edge)->speed, begin = this->lanes->Begin(lane);
+	auto comes = [&](const Mover &m, double place) { return place - m.body < to && place + std::max(m.speed, std::min(m.top, speed)) * seconds + ROAD_GAP > from; };
+	for (const Mover *u : this->queues[size_t(this->QueueOf(lane))]) {
+		const int q = u->way.back().queue;
+		if (comes(*u, this->PlaceIn(*u, this->QueueOf(lane)))) return false;
+		/* Who passes another one is in no list, and comes back in front of it. */
+		if (const Mover *w = u->passed_by ? const_cast<Traffic *>(this)->Get(u->passed_by, true) : nullptr; w && w->way.back().queue == q && comes(*w, this->PlaceIn(*w, q))) return false;
+	}
+	if (from - speed * seconds > begin) return this->Sees(lane, to, from - speed * seconds);
+	if (!this->Sees(lane, to, begin)) return false;
+	/* Over the crossing it sees who comes, but not where they go. */
+	for (const Turn &t : this->lanes->At(this->lanes->EndOf({lane.edge, !lane.forward}))->turns) if (t.to == lane) {
+		const int q = this->QueueOf(t.from);
+		for (const Mover *u : this->queues[size_t(q)]) if (u->speed > 1 && (u->route.empty() || u->route.front() == lane) && comes(*u, begin - t.length - this->lanes->End(t.from) + this->PlaceIn(*u, q))) return false;
+	}
+	return true;
+}
+
+/** Whether a driver sees the road between two places of a lane, looking against its direction: houses and trees hide it behind a bend, and the road itself behind a hilltop. */
+bool Traffic::Sees(const Lane &lane, double from, double to) const
+{
+	constexpr double EYES = 1.2, STEP = 5;
+	const Edge &e = this->lanes->Get(lane.edge);
+	const double wide = RulesOf(e).side + 2;
+	const Vec3 eye = this->lanes->Point(lane, from);
+	const Vec2 on = this->lanes->Direction(lane, from) * -1, side = on.Left();
+	double left = 1e9, right = -1e9, high = -1e9;
+	for (double s = from - STEP; s > to - STEP; s -= STEP) {
+		const Vec3 p = this->lanes->Point(lane, std::max(s, to));
+		const Vec2 d = p.XY() - eye.XY();
+		const double ahead = d.Dot(on), aside = d.Dot(side);
+		if (ahead < 1) return false;
+		if (aside / ahead > left || aside / ahead < right || (p.z - eye.z) / ahead < high) return false;
+		left = std::min(left, (aside + wide) / ahead); right = std::max(right, (aside - wide) / ahead); high = std::max(high, (p.z - eye.z - EYES) / ahead);
+	}
 	return true;
 }
 
@@ -204,6 +253,15 @@ bool Traffic::MayUse(const Mover &m, uint32_t edge) const
 	return v && v->Model().tram ? s.tram : s.cars;
 }
 
+/** The bus, truck or tram of a company that comes up behind a carriage, or null. */
+const RoadVehicle *Traffic::Chased(const Mover &m) const
+{
+	const int q = m.way.back().queue;
+	const double place = this->PlaceIn(m, q);
+	const Mover *u = this->Behind(q, place, &m);
+	return u && place - m.body - this->PlaceIn(*u, q) < CART_LOOKS ? this->Company(*u) : nullptr;
+}
+
 /** The turn that somebody wants to take now. False: none leads there from its lane. */
 bool Traffic::Choose(Mover &m, uint16_t &turn)
 {
@@ -218,8 +276,10 @@ bool Traffic::Choose(Mover &m, uint16_t &turn)
 		const Crossing &c = *this->lanes->At(this->lanes->EndOf(lane));
 		std::erase_if(can, [&](uint16_t i) { return !this->MayUse(m, c.turns[i].to.edge) || this->lanes->streets->works.contains(c.turns[i].to.edge); });
 		if (std::vector<uint16_t> on = can; std::erase_if(on, [&](uint16_t i) { return c.turns[i].back; }), !on.empty()) can = on;
-		/* Carts stay in the town: on a country road they would hold up every truck. */
-		if (static_cast<Car &>(m).Cart()) if (std::vector<uint16_t> on = can; std::erase_if(on, [&](uint16_t i) { const RoadKind k = this->lanes->Get(c.turns[i].to.edge).road; return k == RoadKind::Country || k == RoadKind::Highway; }), !on.empty()) can = on;
+		/* Carts stay in the town: on a country road they would hold up every truck. And off the rails, where a tram can't pass them. */
+		if (static_cast<Car &>(m).Cart()) if (std::vector<uint16_t> on = can; std::erase_if(on, [&](uint16_t i) { const Edge &e = this->lanes->Get(c.turns[i].to.edge); return e.road == RoadKind::Country || e.road == RoadKind::Highway || e.tram; }), !on.empty()) can = on;
+		/* Who has a bus behind it takes another road than the bus. */
+		if (static_cast<Car &>(m).Cart()) if (const RoadVehicle *bus = this->Chased(m); bus && !bus->route.empty()) if (std::vector<uint16_t> on = can; std::erase_if(on, [&](uint16_t i) { return static_cast<const Way &>(c.turns[i].to) == bus->route.front(); }), !on.empty()) can = on;
 		if (can.empty()) return false;
 		const uint32_t luck = this->random.Below(uint32_t(can.size()));
 		const Way way = c.turns[can[luck]].to;
@@ -289,7 +349,7 @@ bool Traffic::Grant(Mover &m, bool force, bool &conflict, uint16_t &turn)
 			const int q = this->lanes->TurnBase(node) + meet.other;
 			for (const Mover *u : this->queues[size_t(q)]) if (u != &m && this->PlaceIn(*u, q) - u->body < c.turns[meet.other].Meets(i)->clear) { conflict = k == 0; m.blocker = u->key; return false; }
 		}
-		if (k == 0 && !force && !this->RingFree(m, from, t.to)) return false;
+		if (k == 0 && !force && (!this->RingFree(m, from, t.to) || this->Meets(t.to, this->lanes->Begin(t.to)))) return false;
 		/* How much of the next lane is free. Those who have a turn on to it, but are not there yet, need room as well. */
 		const double begin = this->lanes->Begin(t.to), end = this->lanes->End(t.to);
 		const int q = this->QueueOf(t.to);
@@ -593,12 +653,14 @@ double Traffic::Allowed(Mover &m, double stop_at, double &rest) const
 		const std::vector<Mover *> &q = this->queues[size_t(queue)];
 		auto i = std::find(q.begin(), q.end(), last && passed ? passed : me);
 		if (i == q.end() || i == q.begin()) return false;
-		const Mover &u = **(i - 1);
-		const double gap = this->PlaceIn(u, queue) - u.body - this->PlaceIn(m, queue);
 		const Mover *passer = m.passed_by ? const_cast<Traffic *>(this)->Get(m.passed_by, true) : nullptr;
-		const double safe = SafeSpeed(gap - RoomFor(m, passer), u.speed);
-		allowed = std::min(allowed, safe < 0.1 ? 0 : safe); // Or it would creep on for ever.
-		rest = std::min(rest, std::max(0.0, gap - 0.5));
+		do {
+			const Mover &u = **--i;
+			const double gap = this->PlaceIn(u, queue) - u.body - this->PlaceIn(m, queue);
+			const double safe = SafeSpeed(gap - RoomFor(m, passer), u.speed);
+			allowed = std::min(allowed, safe < 0.1 ? 0 : safe); // Or it would creep on for ever.
+			rest = std::min(rest, std::max(0.0, gap - 0.5));
+		} while (i != q.begin() && (*i)->way.back().type == Strip::Type::In); // That one leaves the lane, and somebody may stand just behind the gate.
 		return true;
 	};
 	if (m.ghost >= 0) follow(m.ghost, false);
@@ -617,6 +679,7 @@ double Traffic::Allowed(Mover &m, double stop_at, double &rest) const
 		if (ahead && !found && s.queue >= 0) found = follow(s.queue, last);
 		if (s.type != Strip::Type::Lane) {
 			if (last) rest = std::min(rest, at - m.head);
+			if (last && !s.yard && !s.court) line(at - m.head); // It stops before the back wall.
 			/* Behind the next one in a yard. */
 			if (last && s.court) { if (s.type == Strip::Type::In) line(std::max(0.0, start + s.across + this->CourtOf(s.court, me, -start - s.across).in - ROAD_GAP)); else line(std::max(0.0, at - m.head - this->CourtOf(s.court, me, m.head - at).out - ROAD_GAP)); }
 			continue;
@@ -673,7 +736,7 @@ void Traffic::Trim(Mover &m, int64_t tick)
 		const double first = m.way.front().Length();
 		/* Into a depot: its tail is beside the lane until it is around the bend. */
 		const Strip &next = m.way[1];
-		if (m.Tail() < first + (next.type != Strip::Type::In ? gap : next.court ? this->BendOf(m) * 1.5 : std::min(next.Length() - m.body, OFF_LANE))) return; // Who comes behind it must see its tail while it stands on the crossing.
+		if (m.Tail() < first + (next.type != Strip::Type::In ? gap : next.court ? this->BendOf(m) * 1.5 : !next.yard ? HOUSE_BEND * 1.5 : std::min(next.Length() - m.body, OFF_LANE))) return; // Who comes behind it must see its tail while it stands on the crossing.
 		this->Leave(m, m.way.front().queue);
 		if (m.way.front().yard) { this->gate_of.erase(m.way.front().yard); if (!m.passes) this->GiveBack(m); }
 		else if (m.way.front().across > 0 && m.way.front().type == Strip::Type::Out && !m.passes) this->GiveBack(m);
@@ -733,12 +796,19 @@ void Traffic::Overtake(Mover &m, double, const Mover &)
 	if ((m.speed - u.speed) * AsideIn(m) > gap - 0.5) return; // It would touch the one in front before it is beside it.
 	/* Not somebody who waits for a crossing or a gate, or is about to leave its stop. */
 	const RoadVehicle *v = this->Company(u);
-	const bool stands = v && (v->state == TrainState::Broken || v->state == TrainState::AtStation || v->stopped);
-	if (!stands && (u.speed < 2 || u.speed > u.top * 1.05)) return;
+	const bool stands = v && (v->state == TrainState::Broken || v->state == TrainState::AtStation || v->stopped), cart = !v && static_cast<const Car &>(u).Cart();
+	if (!stands && (u.speed < (cart ? CART_WALK * 0.9 : 2) || u.speed > u.top * 1.05)) return;
 	if (v && v->state == TrainState::AtStation && v->caller.phase == Caller::Phase::Done && !v->stopped) return;
-	const double way = gap + u.body + m.body + 2 * ROAD_GAP + 4, start = m.speed < fast * 0.7 ? 15 : 0; // Getting going takes some metres.
-	const double length = start + fast * way / (fast - u.speed) + 8;
-	if (length > PASS_MOST || place + length > s.end - 14) return;
+	const double slow = stands ? 0 : cart ? std::min(u.speed, CART_WALK) : u.speed;
+	double length = 0, seconds = 0, speed = m.speed;
+	for (const double way = gap + u.body + m.body + ROAD_GAP; length - slow * seconds < way; seconds += 0.25) { // Getting going takes time.
+		if (length > PASS_MOST) return;
+		speed = std::min(fast, speed + (std::min(ROAD_QUICKEST, m.pull / std::max(speed, 1.0)) - 9.81 * ROAD_ROLLING) * 0.25);
+		length += speed * 0.25;
+	}
+	const double back = std::abs(2 * this->lanes->OffsetOf(s.lane)) / (SIDEWAYS * 1.6);
+	length += speed * back; seconds += back;
+	if (length > PASS_MOST || place + length > s.end - 2) return;
 	if (m.route.empty() && !(m.key & CAR) && static_cast<RoadVehicle &>(m).goal_s < place + length + 5) return;
 	for (const Street::Slow &x : street.slow) { const double a = s.lane.forward ? x.from : street.length - x.to; if (a < place + length && a + x.to - x.from > place) return; }
 	for (const Gate &g : street.gates) { const double a = s.lane.forward ? g.from : street.length - g.to; if (a - 5 < place + length && a + g.to - g.from + 5 > place - m.body) return; }
@@ -747,7 +817,8 @@ void Traffic::Overtake(Mover &m, double, const Mover &)
 	/* Nobody from the other side may need this lane: both would wait for the other for ever. */
 	if (auto b = this->borrowed.find(s.lane); b != this->borrowed.end()) for (auto &[who, x] : b->second) if (x.to > place - m.body - 5 && x.from < place + length + 5) return;
 	const Lane other(Way{s.lane.edge, !s.lane.forward}, 0);
-	if (!this->Borrow(m, other, street.length - (place + length), street.length - (place - m.body - 1))) return;
+	const double from = street.length - (place + length), to = street.length - (place - m.body - 1);
+	if (!this->Free(other, from, to, seconds + 1) || !this->Borrow(m, other, from, to)) return;
 	this->Leave(m, s.queue);
 	m.passes = u.key; u.passed_by = m.key; u.pass_speed = stands ? 0 : u.speed;
 }
@@ -760,6 +831,8 @@ void Traffic::Passing(Mover &m)
 		const double place = this->PlaceIn(m, s.queue);
 		Mover *u = this->Get(m.passes, true);
 		if (u) {
+			/* Who drives a carriage lets others by at a walk. */
+			if (u->key & CAR && static_cast<const Car *>(u)->Cart() && u->pass_speed > CART_WALK) u->pass_speed = std::max(CART_WALK, u->pass_speed - ROAD_EASE * DT);
 			double end = -1;
 			for (const Borrowed &b : m.borrowed) end = this->lanes->Of(b.lane.edge)->length - b.from;
 			if (end >= 0 && end - place < m.speed * m.speed / (2 * ROAD_EASE) + 25) {
@@ -937,35 +1010,44 @@ void Car::Made()
 void Traffic::StepCars(Scene &scene)
 {
 	const int64_t tick = scene.economy.clock.tick;
-	std::vector<uint32_t> gone;
+	std::vector<uint32_t> gone, used; // Used: houses where somebody drives in or out.
 	int64_t carts = 0;
+	for (auto &[id, c] : this->cars) for (const Strip &s : c.way) if (!s.line.empty()) used.push_back(s.bay);
 	for (auto &[id, c] : this->cars) {
 		carts += c.Cart();
 		const double was = c.head;
-		const bool lane = c.way.size() == 1 && c.way.back().type == Strip::Type::Lane;
 		const Strip &s = c.way.back();
+		const bool lane = c.way.size() == 1 && s.type == Strip::Type::Lane;
 		/* Also those behind others: when nothing moves for more than a minute, people give up. */
 		if (c.speed > 1) c.waiting = -1; else if (c.speed < 0.05 && c.waiting < 0) c.waiting = tick;
-		const bool stuck = c.waiting >= 0 && tick - c.waiting > (lane && s.end - this->PlaceIn(c, s.queue) < 8 ? ROAD_PATIENCE : ROAD_LOST);
-		if (c.Cart() && (tick + id) % CART_YIELDS == 0 && lane && c.speed > 1) {
-			const std::vector<Mover *> &q = this->queues[size_t(s.queue)];
-			const auto i = std::find(q.begin(), q.end(), &c);
-			if (i != q.end() && i + 1 != q.end()) if (const Mover &u = **(i + 1); u.top > 5 && this->PlaceIn(c, s.queue) - c.body - this->PlaceIn(u, s.queue) < CART_LOOKS) c.left = 0;
-		}
-		/* Into a driveway: not on a crossing, not from the middle lane, and not beside a depot or on rails. */
-		if ((c.left <= 0 || stuck) && lane && s.lane.index == 0 && !c.passes && !c.passed_by && c.old_lane < 0 && c.borrowed.empty() && c.Tail() > 1 && (this->lanes->Of(s.lane.edge)->rank <= 3 || stuck) && this->lanes->Of(s.lane.edge)->gates.empty()) {
-			c.speed = std::max(std::min(c.speed, 1.5), c.speed - ROAD_EASE * DT);
-			if (c.speed <= 3) {
-				c.shift += this->lanes->Kerb() * (s.lane.forward ? 1 : 1) * SIDEWAYS * DT;
-				if (std::abs(c.shift) >= DRIVEWAY_CAR) { gone.push_back(id); continue; }
-				double rest;
-				const double allowed = std::min(this->Allowed(c, -1, rest), 1.5), move = std::min(allowed * DT, std::max(0.0, rest));
-				c.speed = std::min(c.speed, allowed); c.head += move; c.travelled += move;
-				continue;
-			}
+		if (c.waiting >= 0 && tick - c.waiting > CAR_GIVES_UP) { gone.push_back(id); continue; }
+		/* A tram can't pass it, and in short streets a bus seldom can, so its driver goes home. */
+		if (c.Cart() && c.left > 0 && (tick + id) % HOUSE_LOOKS == 0 && lane && this->Chased(c)) c.left = 0;
+		/* Home into the next free yard beside its lane. */
+		if (c.left <= 0 && (tick + id) % HOUSE_LOOKS == 0 && lane && s.lane.index == 0 && !c.passes && !c.passed_by && c.old_lane < 0 && c.borrowed.empty() && scene.around) {
+			const double place = this->PlaceIn(c, s.queue), least = place + std::max(0.0, c.speed * c.speed - DRIVEWAY_SPEED * DRIVEWAY_SPEED) / (2 * ROAD_EASE) + 1, most = least + std::max(c.speed, 2.0) * HOUSE_LOOKS * DT + 1; // As far as it comes until it looks again.
+			const Vec2 p = this->lanes->Point(s.lane, (least + most) / 2 + HOUSE_BEND).XY(), on = this->lanes->Direction(s.lane, place);
+			const double reach = HOUSE_FAR + (most - least) / 2;
+			const Mover *ahead = this->Before(s.queue, place, &c);
+			const double tail = ahead ? this->PlaceIn(*ahead, s.queue) - ahead->body : 1e9; // Who stands just behind the gate must be gone, or its corner touches them in the bend.
+			scene.around->buildings->Any(p - Vec2{reach, reach}, p + Vec2{reach, reach}, [&](const Building &b) {
+				const Vec2 d = b.p.XY() - p;
+				if (std::abs(std::abs(d.Dot(on)) - (b.width + CoachYard::WIDE) / 2) > (most - least) / 2 + 2 || // Its yard is right beside it.
+					 d.Dot(on.Left()) * this->lanes->Kerb() < 0 || std::find(used.begin(), used.end(), b.id) != used.end()) return false;
+				const CoachYard yard = CoachYardOf(scene.place, *scene.around, b);
+				if (!yard || yard.edge != s.lane.edge) return false;
+				Strip in = this->HouseWay(yard, false);
+				const double from = this->lanes->OnEdge(s.lane, yard.s) - HOUSE_BEND;
+				if (!(in.lane == s.lane) || from < least || from > most || tail < from + HOUSE_BEND + 1) return false;
+				used.push_back(b.id);
+				c.way.back().end = from;
+				c.way.push_back(in);
+				return true;
+			});
 		}
 		this->Drive(c, -1, false, tick);
 		if (c.passes == NOBODY && c.speed < 0.05) { gone.push_back(id); continue; } // It stands on the wrong side, and nobody lets it in.
+		if (c.way.size() == 1 && c.way.back().type == Strip::Type::In && c.head > c.way.back().end - 0.1) { gone.push_back(id); continue; }
 		c.left -= c.head > was ? int32_t((c.head - was) * 1000) : 0;
 	}
 	for (uint32_t id : gone) { this->Unregister(rv::ItemOf(this->cars, id)); this->cars.erase(id); }
@@ -987,24 +1069,27 @@ void Traffic::StepCars(Scene &scene)
 		if (whose >= sum) continue;
 		const double r = t.radius * std::sqrt(far / 1000.0), a = turn / 10000.0;
 		const Vec2 p = t.centre + Vec2{Cos(a), Sin(a)} * r;
-		const Hit h = this->lanes->net->Nearest(p, 60, Kind::Road);
-		if (!h.edge) return;
-		const Street &s = *this->lanes->Of(h.edge);
-		const Edge &e = this->lanes->Get(h.edge);
-		if (!s.cars || s.rank > (cart ? 2 : 3) || !s.gates.empty() || e.On(h.s) != Bed::Ground || this->lanes->streets->works.contains(h.edge)) return;
+		if (!scene.around) return;
+		/* From the yard of a house there. Most have none: then another town and place has its turn in the next step. */
+		const std::vector<BuildingPtr> near = scene.around->buildings->Near(p - Vec2{HOUSE_FAR, HOUSE_FAR}, p + Vec2{HOUSE_FAR, HOUSE_FAR});
+		if (near.empty()) return;
+		const Building &house = *near[look % near.size()];
+		if (std::find(used.begin(), used.end(), house.id) != used.end()) return;
+		const CoachYard yard = CoachYardOf(scene.place, *scene.around, house);
+		if (!yard) return;
+		const Street &s = *this->lanes->Of(yard.edge);
+		if (!s.cars || s.rank > (cart ? 2 : 3) || this->lanes->streets->works.contains(yard.edge)) return;
 		Car c;
 		if (cart) c.body = CART_LONG;
-		Way w{h.edge, (e.path.Direction(h.s).Cross(p - e.path.At(h.s)) >= 0) == (this->lanes->Kerb() > 0)};
-		if (!this->lanes->LanesOf(w)) return;
-		const double at = this->lanes->OnEdge(w, h.s), begin = this->lanes->Begin(w), end = this->lanes->End(w);
-		if (at - c.body < begin + 1 || at > end - 6) return;
-		if (!this->MayJoin(c, Lane(w, 0), at)) return;
+		const Strip out = this->HouseWay(yard, true);
+		const double join = this->lanes->OnEdge(out.to, yard.s) + HOUSE_BEND;
+		if (!this->lanes->LanesOf(out.to) || !this->MayJoin(c, out.to, join - (out.end - c.body))) return;
 		const uint32_t id = this->next_car++ & ~CAR;
 		c.key = id | CAR; c.look = uint8_t(look); c.left = int32_t(300 + (cart ? trip / 2 : trip)) * 1000;
-		Strip lane;
-		lane.lane = Lane(w, 0); lane.from = begin; lane.end = end;
-		c.way.push_back(lane);
-		c.head = at - begin; c.shift = this->lanes->Kerb() * DRIVEWAY_CAR; c.entered = -1;
+		Strip on;
+		on.lane = out.to; on.from = join; on.end = this->lanes->End(out.to);
+		c.way.assign({out, on});
+		c.head = c.body; c.entered = -1;
 		c.Made();
 		this->Register(this->cars[id] = c);
 		return;
@@ -1152,7 +1237,7 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 				for (const Way &w : list) {
 					if (y != next_lanes->streets->yards.end() && y->second.edge != w.edge) continue;
 					double d = 0;
-					if (s.court) { const Path &path = next_lanes->Get(w.edge).path; const Vec2 p = s.type == Strip::Type::Out ? s.line.back().XY() : s.line.front().XY(); d = 1e18; for (double q = 0; q <= path.length; q += 4) d = std::min(d, (path.At(q) - p).Length()); }
+					if (!s.line.empty()) { const Path &path = next_lanes->Get(w.edge).path; const Vec2 p = s.type == Strip::Type::Out ? s.line.back().XY() : s.line.front().XY(); d = 1e18; for (double q = 0; q <= path.length; q += 4) d = std::min(d, (path.At(q) - p).Length()); }
 					if (d < best) { best = d; static_cast<Way &>(l) = w; }
 				}
 				put(here_now); if (s.type == Strip::Type::Out) before.reset();
@@ -1423,6 +1508,32 @@ Strip Traffic::Driveway(const Yard &yard, const Lane &lane, bool out) const
 	return s;
 }
 
+/** The way between the lane beside a yard and the back wall of its coach house, one bend and then straight. Always forwards: the next one that comes out faces the street. */
+Strip Traffic::HouseWay(const CoachYard &yard, bool out) const
+{
+	const Way w{yard.edge, (yard.side == 1) == (this->lanes->Kerb() == 1)};
+	const Lane lane(w, 0);
+	const double gate = this->lanes->OnEdge(w, yard.s), bend = HOUSE_BEND * PI / 2, aside = std::abs(this->lanes->OffsetOf(lane));
+	const double length = bend + yard.back - aside - HOUSE_BEND;
+	const Vec3 on = this->lanes->Point(lane, out ? gate + HOUSE_BEND : gate - HOUSE_BEND);
+	const Vec2 along = this->lanes->Direction(lane, gate) * (out ? -1 : 1);
+	Strip s;
+	s.type = out ? Strip::Type::Out : Strip::Type::In;
+	(out ? s.to : s.lane) = lane;
+	s.bay = yard.building;
+	std::vector<Vec3> line;
+	for (int i = 0, n = int(std::ceil(length)); i <= n; i++) {
+		const double at = length * i / n, turn = std::min(at / HOUSE_BEND, PI / 2);
+		const double far = HOUSE_BEND * (1 - Cos(turn)) + std::max(0.0, at - bend);
+		const Vec2 p = on.XY() + along * (HOUSE_BEND * Sin(turn)) + yard.in * far;
+		line.push_back({p.x, p.y, yard.At(aside + far).z});
+	}
+	if (out) std::reverse(line.begin(), line.end());
+	s.end = LengthOf(line);
+	for (const Vec3 &p : line) s.line.push_back({p});
+	return s;
+}
+
 bool Traffic::Point(const Mover &m, double behind, Vec3 &p) const
 {
 	if (m.way.empty()) return false;
@@ -1434,11 +1545,11 @@ bool Traffic::Point(const Mover &m, double behind, Vec3 &p) const
 	const std::vector<Vec3> *line = nullptr;
 	if (s->type == Strip::Type::Turn) line = s->turn ? &s->turn->line : nullptr;
 	else {
-		if (s->court) drive.assign(s->line.begin(), s->line.end()); else drive = this->DrivewayLine(*s);
+		if (!s->line.empty()) drive.assign(s->line.begin(), s->line.end()); else drive = this->DrivewayLine(*s);
 		line = &drive;
 		/* The part inside comes before the bend, or after it. */
 		const double bend = LengthOf(drive);
-		if (s->type == Strip::Type::Out && !s->court) at -= s->Length() - bend;
+		if (s->type == Strip::Type::Out && s->yard) at -= s->Length() - bend;
 		if (at < 0 || at > bend) return false;
 	}
 	if (!line || line->size() < 2) return false;
