@@ -7,7 +7,6 @@
 #include "Async/Async.h"
 #include "Async/ParallelFor.h"
 #include "Engine/Engine.h"
-#include "Engine/GameViewportClient.h"
 #include "Engine/StreamableManager.h"
 #include "ImageUtils.h"
 #include "Kismet/GameplayStatics.h"
@@ -17,7 +16,6 @@
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
 #include "GameFramework/Actor.h"
-#include "UnrealClient.h"
 
 using namespace rv;
 
@@ -134,7 +132,6 @@ void URvEvening::Shutdown()
 {
 	if (Packing.IsValid()) Packing.Wait();
 	RvEndMark("the evening ends");
-	if (Shot.IsValid()) UGameViewportClient::OnScreenshotCaptured().Remove(Shot);
 	KeepPlayer(true);
 	Leaving = nullptr;
 	Early.Reset(); Reader.Reset();
@@ -207,66 +204,26 @@ void URvEvening::KeepPlayer(bool bNow)
 
 /* ---------------------------------------------------------------- Pictures for the list of saved games */
 
-void URvEvening::Pose(TFunction<void()> Then)
+void URvEvening::Pack(TArray<FColor>&& Points, int32 Wide, int32 High)
 {
-	if (AfterPose) { TFunction<void()> First = MoveTemp(AfterPose); AfterPose = nullptr; First(); }
-	AfterPose = MoveTemp(Then);
-	if (bPosing) return;
-	if (!GEngine || !GEngine->GameViewport || FScreenshotRequest::IsScreenshotRequested()) { TFunction<void()> Now2 = MoveTemp(AfterPose); AfterPose = nullptr; if (Now2) Now2(); return; }
-	bPosing = true;
-	PosedAt = FPlatformTime::Seconds();
-	/* With somebody who listens, the engine writes no file. Only for this one picture: the tests want their files. */
-	Shot = UGameViewportClient::OnScreenshotCaptured().AddUObject(this, &URvEvening::Posed);
-	FScreenshotRequest::RequestScreenshot(false);
+	/* Some milliseconds, so another thread does it. */
+	FModuleManager::Get().LoadModule(TEXT("ImageWrapper")); // Only this thread may load it.
+	Packing = Async(EAsyncExecution::ThreadPool, [Points = MoveTemp(Points), Wide, High]() -> std::vector<uint8_t> {
+		TArray64<uint8> Png;
+		if (!FImageUtils::CompressImage(Png, TEXT("png"), FImageView(Points.GetData(), Wide, High), 0) || Png.Num() >= 1000000) return {};
+		return std::vector<uint8_t>(Png.GetData(), Png.GetData() + Png.Num());
+	});
 }
 
-void URvEvening::Posed(int32 Wide, int32 High, const TArray<FColor>& Pixels)
+bool URvEvening::IsPacking()
 {
-	if (Wide > 0 && High > 0 && Pixels.Num() >= Wide * High)
-	{
-		/* The middle of the screen, 16 to 9, and each small pixel the mean of 16 places. */
-		constexpr int32 W = 384, H = 216, Fine = 4;
-		const double Step = FMath::Min(double(Wide) / W, double(High) / H), Left = (Wide - Step * W) / 2, Top = (High - Step * H) / 2;
-		TArray<FColor> Small;
-		Small.SetNumUninitialized(W * H);
-		for (int32 y = 0; y < H; y++) for (int32 x = 0; x < W; x++)
-		{
-			int32 R = 0, G = 0, B = 0;
-			for (int32 j = 0; j < Fine; j++) for (int32 i = 0; i < Fine; i++)
-			{
-				const FColor& C = Pixels[FMath::Clamp(int32(Top + (y + (j + 0.5) / Fine) * Step), 0, High - 1) * Wide + FMath::Clamp(int32(Left + (x + (i + 0.5) / Fine) * Step), 0, Wide - 1)];
-				R += C.R; G += C.G; B += C.B;
-			}
-			constexpr int32 N = Fine * Fine;
-			Small[y * W + x] = FColor(uint8(R / N), uint8(G / N), uint8(B / N), 255);
-		}
-		/* Packing it takes longer than the rest, so another thread does that. */
-		FModuleManager::Get().LoadModule(TEXT("ImageWrapper")); // Only this thread may load it.
-		Packing = Async(EAsyncExecution::ThreadPool, [Small = MoveTemp(Small)]() -> std::vector<uint8_t> {
-			TArray64<uint8> Png;
-			if (!FImageUtils::CompressImage(Png, TEXT("png"), FImageView(Small.GetData(), W, H), 0) || Png.Num() >= 1000000) return {};
-			return std::vector<uint8_t>(Png.GetData(), Png.GetData() + Png.Num());
-		});
-	}
-	PosedAt = 0; // The next Tick goes on: not in the middle of drawing.
-}
-
-void URvEvening::Tick(double Seconds)
-{
-	if (!bPosing || (PosedAt > 0 && FPlatformTime::Seconds() - PosedAt < 0.5)) return;
-	if (Shot.IsValid()) { UGameViewportClient::OnScreenshotCaptured().Remove(Shot); Shot.Reset(); }
-	if (Packing.IsValid())
-	{
-		if (!Packing.IsReady()) return; // What comes now may save the game, with this picture.
-		std::vector<uint8_t> Png = Packing.Get();
-		Packing = {};
-		FScopeLock Hold(&PictureLock);
-		if (!Png.empty()) Picture = std::move(Png);
-	}
-	bPosing = false;
-	TFunction<void()> Then = MoveTemp(AfterPose);
-	AfterPose = nullptr;
-	if (Then) Then();
+	if (!Packing.IsValid()) return false;
+	if (!Packing.IsReady()) return true;
+	std::vector<uint8_t> Png = Packing.Get();
+	Packing = {};
+	FScopeLock Hold(&PictureLock);
+	if (!Png.empty()) Picture = std::move(Png);
+	return false;
 }
 
 void URvEvening::KeepPictures(const rvui::Sheet& Sheet)
