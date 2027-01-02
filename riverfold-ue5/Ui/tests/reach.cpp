@@ -108,6 +108,16 @@ static void TestReach()
 	}
 	Check(missing.empty(), "every window can be reached with buttons, not:" + missing, double(way.size()));
 	Check(far <= 5, "with so many clicks at most", far);
+	/* Who only watches, and whose company is gone: the button at the top opens all companies, and no page leads to nothing. */
+	for (const uint8_t nobody : {uint8_t(0), uint8_t(99)}) {
+		Ask a;
+		a.window = Window::League; a.company = nobody; a.taste = taste;
+		std::set<Window> pages;
+		bool there = true;
+		const Sheet league = Make(*w, a);
+		for (const Button &b : league.pages) if (b.act.go) { pages.insert(b.act.go->window); there &= !Make(*w, *b.act.go).gone; }
+		Check(!league.gone && there && pages.contains(Window::Graphs) && pages.contains(Window::Subsidies) && !pages.contains(Window::Company), "without a company the graphs and subsidies are one page away", double(pages.size()));
+	}
 	/* A key is a shorter way, never the only one. */
 	std::string only;
 	Ask from; from.taste = taste;

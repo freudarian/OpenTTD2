@@ -882,7 +882,7 @@ void Writer::Pages(double pitch)
 	for (const Button &b : this->sheet.pages) {
 		const double x = 8 + (PAGE - side) / 2;
 		Hit &hit = this->pen.Listen(W::Page, x, y, side, side);
-		hit.button = &b; hit.id = b.id; hit.enabled = b.enabled; hit.tip = this->Say(b.tip);
+		hit.button = &b; hit.id = b.id; hit.enabled = b.enabled; hit.tip = this->Say(b.tip) + (b.key.empty() ? "" : " (" + b.key + ")"); // First the words, then the key: nobody translates both.
 		this->pen.Skin(b.pressed ? Skin::ButtonOn : Felt(Skin::Button, this->pen.Hovers(), this->look.down), x, y, side, side);
 		this->pen.Icon(b.icon, x + side * .12, y + side * .1, side * .76);
 		y += pitch;

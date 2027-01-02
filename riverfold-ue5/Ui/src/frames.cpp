@@ -39,6 +39,25 @@ Box Cling(Box b, const Screen &s, const std::vector<Box> &open, double near)
 	b.x += best(b.x, b.wide, across); b.y += best(b.y, b.high, down);
 	return b;
 }
+static bool Free(const Box &t, const std::vector<Box> &open) { return std::none_of(open.begin(), open.end(), [&](const Box &o) { return t.x < o.x + o.wide && o.x < t.x + t.wide && t.y < o.y + o.high && o.y < t.y + t.high; }); }
+std::optional<Box> Beside(const Box &best, const Screen &s, const std::vector<Box> &open, double apart)
+{
+	if (Free(best, open)) return best;
+	std::vector<double> across{best.x}, down{best.y};
+	for (const Box &o : open) for (const double side : {-1.0, 1.0}) {
+		across.push_back(side < 0 ? o.x - best.wide - apart : o.x + o.wide + apart);
+		down.push_back(side < 0 ? o.y - best.high - apart : o.y + o.high + apart);
+	}
+	std::optional<Box> found;
+	double near = 0;
+	for (const double x : across) for (const double y : down) {
+		const Box t{x, y, best.wide, best.high};
+		const double far = std::hypot(x - best.x, y - best.y);
+		if (x < 0 || x + t.wide > s.wide || y < s.top || y + t.high > s.high - s.bottom || (found && far >= near) || !Free(t, open)) continue;
+		found = t; near = far;
+	}
+	return found;
+}
 Size Fitting(Size w, double usual, const Screen &s)
 {
 	const double wide = std::max(1.0, s.wide), high = std::max(1.0, s.high - s.top - s.bottom);
@@ -73,14 +92,13 @@ Box Frames::Where(const Ask &ask, Size usual, const Screen &s, const std::vector
 	} else { b.x = 24; b.y = low + 24; }
 	b = Inside(b, s);
 	/* Beside the others, where there is room: from the left to the right, in rows. Also when one that is pinned has the place of the window that follows. */
-	auto free = [&](const Box &t) { return std::none_of(open.begin(), open.end(), [&](const Box &o) { return t.x < o.x + o.wide && o.x < t.x + t.wide && t.y < o.y + o.high && o.y < t.y + t.high; }); };
-	if ((!own || follows) && !free(b)) {
+	if ((!own || follows) && !Free(b, open)) {
 		std::vector<double> across{b.x}, down{b.y};
 		for (const Box &o : open) { across.push_back(o.x + o.wide + 8); down.push_back(o.y + o.high + 8); }
 		std::sort(across.begin(), across.end()); std::sort(down.begin(), down.end());
 		for (double y : down) for (double x : across) {
 			const Box t{x, y, b.wide, b.high};
-			if (x + b.wide <= s.wide && y + b.high <= bottom && y >= low && free(t)) return t;
+			if (x + b.wide <= s.wide && y + b.high <= bottom && y >= low && Free(t, open)) return t;
 		}
 	}
 	/* A second window of the same sort may not lie exactly on the first one. */

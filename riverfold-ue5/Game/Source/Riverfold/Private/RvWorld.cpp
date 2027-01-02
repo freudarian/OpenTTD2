@@ -755,7 +755,7 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(URvEvening& Evening
 	M->Date = E->Today();
 	M->bUnlimited = E->settings[Setting::Unlimited] != 0;
 	const auto C = E->companies.find(RvMe()); // Nothing for somebody who only watches.
-	if (C != E->companies.end()) { M->Cash = C->second.cash; M->Loan = C->second.loan; M->Company = C->second.name; }
+	if (C != E->companies.end()) { M->Cash = C->second.cash; M->Loan = C->second.loan; M->Company = C->second.name; M->bFirm = true; }
 	M->Purse = rvui::PurseOf(W, RvMe());
 	for (auto N = E->news.rbegin(); N != E->news.rend(); ++N) if (N->weight > 0 && (N->company == 0 || N->company == RvMe())) { M->News = *N; break; }
 	return M;

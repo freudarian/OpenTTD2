@@ -393,6 +393,7 @@ static void TestPages()
 	const auto rival = pages(W::Books, 2, 2), own = pages(W::Books);
 	Check(own.size() == 7 && rival.size() == 5 && rival[0].act.go->about == 2 && lit(rival) == "Income and costs", "the pages of a rival stay with the rival");
 	Check(pages(W::Settings, 0, 0, true).size() == 8 && pages(W::Settings).size() == 6, "other pages in the main menu than in a game");
+	Check(places[1].key == "F4" && places[2].key == "F6" && one[1].key.empty() && pages(W::Settings, 0, 0, true)[0].key.empty(), "the keys of the pages, but not in the main menu");
 	for (const W x : {W::Times, W::Groups, W::Shop}) Check(TopOf(x) == W::Fleet, "vehicles");
 	for (const W x : {W::Station, W::Chain, W::Districts}) Check(TopOf(x) == W::Towns, "places");
 	Check(TopOf(W::Medals) == W::Company && TopOf(W::Saves) == W::Game && TopOf(W::News) == W::News, "and the other buttons at the top");
@@ -419,6 +420,10 @@ static void TestFrames()
 	rails.window = Window::RailBar; roads.window = Window::RoadBar;
 	f.Put(rails, {300, 200, 1200, 110}, small, false);
 	Check(f.Knows(roads) && std::abs(f.Where(roads, {1000, 110}, small, {}).y - 200) < 1, "all build bars have one place");
+	const Box page{1500, 400, 400, 500};
+	const Screen full{1920, 1080, 60, 130};
+	const auto left = Beside(page, full, {{1200, 60, 700, 700}}), under = Beside({1500, 400, 400, 200}, full, {{0, 60, 1900, 600}});
+	Check(Beside(page, full, {{20, 60, 700, 800}})->x == 1500 && left && left->x == 792 && left->y == 400 && under && under->y == 668 && !Beside(page, full, {{100, 60, 1700, 800}}), "the newspaper goes beside the windows, or says that there is no room");
 	const Box one = f.Where(a, {400, 300}, small, {}), two = f.Where(a, {400, 300}, small, {one});
 	Check(std::abs(one.x - two.x) > 10, "a second one of the same sort does not cover the first");
 	Taste no;

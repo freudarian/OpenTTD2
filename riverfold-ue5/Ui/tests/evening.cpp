@@ -248,7 +248,7 @@ static void TestTogether()
 	Check(Idle(a) && Idle(b), "two games");
 	Play(a, 100); Play(b, 60);
 	const uint64_t bobs = b.g.Now()->Map()->Digest();
-	Check(a.Press("Only to change when another program uses this number", "28481").empty() && a.Press("Only who knows the password can come in. Empty: none", "sesame").empty(), "a port and a password");
+	Check(a.Press("Only to change when another program uses this number", "28485").empty() && a.Press("Only who knows the password can come in. Empty: none", "sesame").empty(), "a port and a password");
 	a.g.Host();
 	a.Frame();
 	Check(a.g.together.Is() == Together::Role::Open && a.opened.size() == 1 && a.opened[0] == Window::Players, "open to others" + a.All());
@@ -261,7 +261,7 @@ static void TestTogether()
 	b.g.ToMenu();
 	b.g.Join("nonsense::");
 	Check(Until({&a, &b}, [&] { return b.Heard("no address either"); }, 5) && b.g.Now(), "a wrong address" + b.All());
-	b.g.Join("127.0.0.1:28481");
+	b.g.Join("127.0.0.1:28485");
 	Check(b.g.Is().busy == GameLoop::Busy::Joining, "joining: " + b.g.Is().text);
 	Check(Until({&a, &b}, [&] { return !b.opened.empty(); }) && b.opened[0] == Window::Play && b.opened.size() == 1, "the window for the password opens");
 	Check(b.g.InMenu() && b.g.Now() && b.g.Now()->Map()->Digest() == bobs, "the own world is still there");
@@ -290,7 +290,7 @@ static void TestTogether()
 
 	/* He comes back with his ticket, and anna closes her game. */
 	b.opened.clear();
-	b.g.Join("127.0.0.1:28481");
+	b.g.Join("127.0.0.1:28485");
 	Check(Until({&a, &b}, [&] { return b.g.together.Is() == Together::Role::Guest || !b.opened.empty(); }), "bob comes back");
 	if (b.g.together.Is() != Together::Role::Guest) { b.Press("Give the password of this game", "sesame"); Until({&a, &b}, [&] { return b.g.together.Is() == Together::Role::Guest; }); }
 	b.opened.clear();

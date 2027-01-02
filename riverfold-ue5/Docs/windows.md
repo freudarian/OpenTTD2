@@ -210,6 +210,7 @@ What a click asks for takes the place of the window that is there, so that the l
 - Beside each other stand the list of vehicles and the groups, and a depot and its shop, because vehicles are pulled from one into the other (`Partners`). Cameras, the chat, help, advice and the music player stand on their own (`Stands`). A new window that is used together with others needs a line there.
 - What opens by itself, such as the books at New Year, never takes the place of what the player reads: `OpenUi(ask, -3)`.
 - In the main menu there is one window for everything, in the middle.
+- The newspaper stands at the right, or as near to it as no window is (`Beside` in `frames.h`). Without room it lies behind the windows.
 - The window that follows has one place of its own, whatever it shows, and each sort of window its own size: `Frames`.
 
 ## Pages in one window
@@ -217,7 +218,8 @@ What a click asks for takes the place of the window that is there, so that the l
 What belongs together is one window with a strip of icons at its left side (`Sheet::pages`, filled by `PagesOf` in `follow.cpp`): places (towns, industries, stations, waypoints), the company (books, graphs, subsidies, all companies, history book, achievements), one vehicle (its orders and timetable), the game (settings, keys, language, high scores, credits), and the windows of the main menu.
 
 - A click on a page opens it in the same place, also when the window is pinned (`Hit::What::Page`), and is no step for the arrow.
-- One town or industry lights the page with the list of its kind. A rival has only the pages that are open to others, and no pages for its vehicles.
+- One town or industry lights the page with the list of its kind. A rival has only the pages that are open to others, and no pages for its vehicles. Who has no company, and only watches, has all companies, graphs and subsidies: the button at the top opens "All companies" then.
+- The tip of a page also names its key.
 - **A new window** that belongs to one of them gets a line in `PagesOf`, and one in `TopOf`, which says what button at the top of the screen is lit.
 - At the top of the screen are eight buttons: map, vehicles, places, company, news, what is here, game, help. Everything else opens from these, and the keys stay as they were. `ui_reach` proves that each window can still be reached with buttons.
 - The window `Game` (227) took the place of the last panel that the game drew itself. Its buttons for saving, a new game and the main menu are an `Act::start_at`: a `Start`, done by `ARvPlayer::PressSheet`.
