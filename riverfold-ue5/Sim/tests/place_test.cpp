@@ -188,6 +188,59 @@ static void TestYards()
 	Check(took / homes < 0.5, "milliseconds for each house", took / homes);
 }
 
+/** A road that is drawn to a harbour comes to its back, at its height, and a stop there is part of it. */
+static void TestHubs()
+{
+	const auto own = Country(5, 1950);
+	World &w = *own;
+	const Area all{-4000, -4000, 4000, 4000};
+	auto dock = [](Vec2 p, int size) { StationDraft d; d.kind = StopKind::Dock; d.bays = uint8_t(size); d.ax = d.bx = Mm(p.x); d.ay = d.by = Mm(p.y); return Command{1, BuildStation{d}}; };
+	Random r{11};
+	int docks = 0, land = 0, high = 0, joined = 0, kept = 0, first = 0, apart = 0;
+	for (int n = 0; n < 4000 && docks < 24; n++) {
+		Vec2 p;
+		p.x = int32_t(r.Below(7000)) - 3500.0; p.y = int32_t(r.Below(7000)) - 3500.0;
+		const int size = 1 + n % 3;
+		if (!w.Do(dock(p, size), Threads).ok) continue;
+		docks++;
+		const Slab s = w.Stops()->Plan()->slabs.rbegin()->second;
+		const Vec2 along = (s.line.back() - s.line.front()).Unit(), mid = s.At(s.Length() / 2).XY(), back = mid - along.Left() * (s.width / 2);
+		const Vec2 from = back - along.Left() * 220.0 + along * 40.0;
+		/* Clicked in the middle of it. */
+		const Command line = Line(Kind::Road, from, mid);
+		if (!w.Here().Wet(from) && w.Do(line, Threads).ok) {
+			const Edge *e = nullptr;
+			for (size_t i = w.Net()->edges.size(); i-- > 0 && !e;) e = w.Net()->edges[i].get();
+			const Vec3 one = e->At(0), two = e->At(e->Length()), end = (two.XY() - mid).Length() < (one.XY() - mid).Length() ? two : one;
+			land++;
+			high += std::abs(end.z - s.z) > 0.6 || e->bridge.back() || e->bridge.front();
+			StationDraft stop;
+			stop.kind = StopKind::Bus; stop.both_sides = true; stop.ax = stop.bx = Mm(end.x); stop.ay = stop.by = Mm(end.y);
+			const auto around = w.Around(1);
+			const StationPlan plan = PlanStation(w.Here(), w.Stops()->Plan(), 1, stop, all, around.get());
+			joined += plan.ok && !plan.fresh_station && plan.station == s.station;
+			stop.join = JOIN_NONE;
+			const Result alone = w.Do({1, BuildStation{stop}}, Threads);
+			if (alone.ok) {
+				kept += w.Stops()->Plan()->owners.contains(alone.id) && alone.id != s.station;
+				apart++;
+				/* And the other way round: the dock comes to a stop that is there. */
+				w.Do({1, StationCommand{JoinStations{s.station, alone.id}}}, Threads);
+				first += !w.Stops()->Plan()->owners.contains(alone.id);
+				w.Do({1, Undo{}, 1}, Threads);
+			}
+			w.Do({1, Undo{}, 1}, Threads);
+		}
+		w.Do({1, Undo{}, 1}, Threads);
+	}
+	Check(docks >= 20 && land * 10 >= docks * 7, "most harbours can have a road to their back", 100.0 * land / docks);
+	Check(high == 0, "it ends on the land at the height of the quay", high);
+	Check(joined * 10 >= land * 9, "a bus stop there belongs to the harbour", 100.0 * joined / std::max(1, land));
+	Check(apart > 0 && kept == apart, "unless it has to stay apart", apart);
+	Check(first == apart, "and it can be joined afterwards", first);
+	Check(w.Stops()->Plan()->owners.size() <= 1, "undo takes everything back", double(w.Stops()->Plan()->owners.size()));
+}
+
 int main(int count, char **names)
 {
 	const std::string part = count > 1 ? names[1] : "";
@@ -196,5 +249,6 @@ int main(int count, char **names)
 	if (part.empty() || part == "ships") TestShips();
 	if (part.empty() || part == "deepen") TestDeepen();
 	if (part.empty() || part == "yards") TestYards();
+	if (part.empty() || part == "hubs") TestHubs();
 	return failures ? 1 : 0;
 }

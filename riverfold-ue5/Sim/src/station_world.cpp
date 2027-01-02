@@ -300,10 +300,47 @@ Result World::RemovePlatform(uint8_t player, uint32_t part, Vec2 at)
 	return r;
 }
 
+std::string World::CannotJoin(uint8_t company, uint32_t into, uint32_t from) const
+{
+	if (!this->stations) return "There are no stations here.";
+	if (std::string why = rv::CannotJoin(*this->stations->Plan(), company, into, from); !why.empty()) return why;
+	const Dispatch *all[] = {this->railway.get(), this->traffic.get(), this->ships.get(), this->planes.get()};
+	for (const Dispatch *d : all) if (d) for (auto &[id, l] : d->lists) {
+		bool a = false, b = false;
+		for (const Order &o : l.orders) if (o.kind == OrderKind::Station) { a |= o.target == into; b |= o.target == from; }
+		if (a && b) return "A line goes from one of them to the other. Take one of both out of its orders first.";
+	}
+	return "";
+}
+Result World::Join(const JoinStations &c)
+{
+	Result r;
+	if (r.message = this->CannotJoin(this->payer, c.into, c.from); !r.message.empty()) return r;
+	auto now = std::make_shared<Layout>(*this->stations->Plan());
+	for (auto &[id, b] : now->berths) if (b.station == c.from) b.station = c.into;
+	for (auto &[id, s] : now->slabs) if (s.station == c.from) s.station = c.into;
+	now->owners.erase(c.from);
+	const std::map<uint32_t, uint32_t> moved = this->stations->Join(c.into, c.from, *this->economy);
+	Dispatch *all[] = {this->railway.get(), this->traffic.get(), this->ships.get(), this->planes.get()};
+	for (Dispatch *d : all) if (d) d->StationsJoined(moved);
+	for (auto &[company, x] : this->rivals.all) {
+		auto follow = [&](RivalLine &l) { for (uint32_t &stop : l.stops) if (stop == c.from) stop = c.into; };
+		follow(x.plan);
+		for (RivalLine &l : x.lines) follow(l);
+	}
+	this->towns->StopsJoined(c.into, c.from);
+	this->Platforms(now);
+	const Station &s = rv::ItemOf(this->stations->all, c.into);
+	r.end = {s.x / 1000.0, s.y / 1000.0, 0};
+	r.id = c.into; r.ok = true;
+	return r;
+}
+
 Result World::Run(uint8_t, const StationCommand &c, const Parallel &)
 {
 	Result r;
 	if (!this->stations) { r.message = "There are no stations here."; return r; }
+	if (const auto *join = std::get_if<JoinStations>(&c)) return this->Join(*join);
 	Answer a = this->stations->Do(this->payer, c, *this->economy);
 	if (const auto *share = std::get_if<ShareStations>(&c); share && a.ok) this->economy->TellOther(this->payer, share->company, share->on ? " lets your vehicles stop at its stations." : " closes its stations to your vehicles.");
 	r.ok = a.ok; r.message = a.message; r.cost = a.cost; r.id = a.id;

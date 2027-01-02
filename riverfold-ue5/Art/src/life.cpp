@@ -229,6 +229,14 @@ void Carry(List &out, const Someone &p, const Frame &feet, const Mood &m, V3 han
 	if (p.hold == Cane && !m.pull) { const double z = Dot(other - feet.o, feet.z); Add(out, piece::CANE, Upright(feet, other), PLAIN, 1, {1, 1, std::max(.3, z)}); }
 }
 
+int PieceOf(const Someone &p) { return SoftOf(p.body, p.bare, p.seed / 7); }
+void AddSoft(List &out, const Someone &p, const Frame &feet, const SoftMotion &s)
+{
+	const int piece = PieceOf(p);
+	const V3 legs = p.skirt && Len(p.legs - BareLegs(p.skin)) < 1e-6 ? BareLegs(LookOf(piece).tone) : p.legs; // Of the same skin as the face.
+	Add(out, piece, feet, BothPaints(p.coat, legs), p.size, SoftNumbers(piece, s));
+}
+
 /** Somebody of one soft piece. Gives the place of the right hand, where that matters. */
 V3 StandSoft(List &out, const Someone &p, const Frame &feet, const Mood &m, const LifeView &v)
 {
@@ -239,13 +247,13 @@ V3 StandSoft(List &out, const Someone &p, const Frame &feet, const Mood &m, cons
 	s.first = p.hold == Pram ? Push : m.pull ? (up ? PullUmbrella : Pull) : up ? Umbrella : grip ? Grip : p.hold == Hold::Cane ? Cane : p.seed % 2 ? Brisk : Easy;
 	s.second = p.hold == Pram ? StandsPush : m.pull ? StandsPull : up ? StandsUmbrella : p.hold != Nothing ? Stands : m.wait && p.year < 2010 && p.seed % 3 == 0 ? Reads : p.year >= 2005 && own < .35 ? Phones : own > .8 ? HandAtSide : Stands; // shortcut: each has one habit; as stiff pieces they change it every 9 seconds. Mix three clips when somebody misses that.
 	/* shortcut: in a bend, and in the half second in which they start or stop, their feet slide a little. As stiff pieces they don't: Steps. */
-	const int piece = SoftOf(p.body, p.bare, p.seed / 7);
+	const int piece = PieceOf(p);
 	const double step = SoftStep(piece, s.first) * p.size;
 	s.at = m.done / (2 * step); s.then = circle; s.much = Soft(m.pace * 2); s.passed = v.passed * 1.25 * m.pace / (2 * step);
 	if (m.pace <= 0 && m.talk > 0 && !up && !m.pull) { s.first = Talks; s.at = circle; s.much = m.talk; s.passed = v.passed / SOFT_SECONDS; }
 	else if (m.pace <= 0 && m.spin != 0 && m.spun > 0 && m.spun < 1) { s.at = m.spun * std::abs(m.spin) / 1.8; s.much = .5 * std::sin(Pi * m.spun); } // Small steps on the spot.
-	const V3 legs = p.skirt && Len(p.legs - BareLegs(p.skin)) < 1e-6 ? BareLegs(LookOf(piece).tone) : p.legs; // Of the same skin as the face.
-	Add(out, piece, feet, BothPaints(p.coat, legs), p.size, SoftNumbers(piece, s));
+	if (m.kick > 0) { s.first = Easy; s.at = .15; s.second = Stands; s.then = circle; s.much = .9 * m.kick; s.passed = 0; } // With the right foot in front, as at the end of a step.
+	AddSoft(out, p, feet, s);
 	const bool reads = s.second == Reads && m.pace <= 0 && s.much <= 0, phones = s.second == Phones && m.pace <= 0 && s.much <= 0;
 	if (p.hold == Nothing && !m.umbrella && !m.pull && !reads && !phones) return feet.o;
 	const Frame g = Sized(feet, p.size);
@@ -565,6 +573,7 @@ void PoseCyclists(const Pavement &a, const LifeView &v, List &out)
 		/* They pedal, and sometimes let it roll. */
 		const double turn = w.done / .34 / 2.6;
 		Add(out, piece::CYCLE_CRANK, f.Moved({-.04, 0, .30}).Tipped(turn));
+		if (v.soft) { SoftMotion s; s.first = SoftClip::Cycles; s.at = turn / (2 * Pi); s.passed = v.passed * 4.6 / .34 / 2.6 / (2 * Pi); AddSoft(out, p, f, s); continue; }
 		Doll doll(out, p, v, f.o);
 		const Frame hip = f.Moved({-.24, 0, .95});
 		for (double k : {-1.0, 1.0}) {
@@ -643,12 +652,21 @@ void PoseSitter(const Frame &seat, uint64_t seed, const LifeView &v, List &out, 
 	if (!near && !far) return;
 	Someone p = SomeoneOf(seed * 389 + 3, v, 1);
 	Dress(p, v, NOON);
-	if (p.skirt) { p.body = v.year < 1965 ? piece::BODY_GENT : piece::BODY_CASUAL; p.legs = Rgb(0x47525C); Fit(p); Season(p, v); }
+	/* Soft skirts lie over the knees. Those to the shoes, and all stiff ones, can't. */
+	if (p.skirt && (!v.soft || p.body == piece::BODY_LONG || p.body == piece::BODY_GRANNY)) { p.body = v.year < 1965 ? piece::BODY_GENT : piece::BODY_CASUAL; p.legs = Rgb(0x47525C); Fit(p); Season(p, v); }
 	if (!near) { out.push_back({p.body == piece::BODY_WORKER || p.body == piece::BODY_CASUAL ? piece::SITTER_CAP : piece::SITTER_HAT, seat, 1, p.coat, PLAIN}); return; }
 	p.size = 1;
 	Random r = Dice(seed, 21);
-	Doll doll(out, p, v, seat.o);
 	const double t = v.seconds + r.In(0, 60);
+	if (v.soft) {
+		const bool reads = r.Chance(.35) && !drives;
+		const Frame feet = seat.Moved({0, 0, -.45});
+		SoftMotion s; s.first = reads ? SoftClip::SitsReads : drives ? SoftClip::SitsDrives : SoftClip::Sits; s.at = t / SOFT_SECONDS; s.passed = v.passed / SOFT_SECONDS;
+		AddSoft(out, p, feet, s);
+		if (reads) { const std::array<V3, 2> hands = SoftHands(PieceOf(p), s); Add(out, piece::NEWSPAPER, Upright(seat, feet.At(Mix(hands[0], hands[1], .5))).Tipped(-.35)); }
+		return;
+	}
+	Doll doll(out, p, v, seat.o);
 	const Frame hip = seat.Moved({0, 0, .055}), body = hip.Tipped(-.08 + .02 * std::sin(t * .5)).Turned(.12 * std::sin(t * .23));
 	const bool reads = r.Chance(.35) && !drives;
 	doll.Body(body, reads ? .08 * std::sin(t * .4) : (drives ? .15 : .45) * std::sin(t * .31) * std::sin(t * .13), reads ? .28 : .03);
@@ -851,25 +869,34 @@ void PoseCrew(std::span<const Crew> crew, bool coats, uint64_t seed, const LifeV
 		/* How far the body bends, and both arms forward. */
 		double bend = 0, left = .1, right = .1, hop = 0, turn = 0;
 		const double beat = std::sin(t * 5.2);
+		SoftMotion s; double pace = 1 / SOFT_SECONDS; // Once around in so many seconds: see WorkOf.
 		switch (c.doing) {
-			case Doing::Hammer: { const double u = t * 1.15 - std::floor(t * 1.15); right = u < .7 ? 1.0 + 1.1 * Soft(u / .7) : 2.1 - 1.1 * Soft((u - .7) / .14); left = .95; bend = .10; break; }
-			case Doing::Shovel: { const double u = t / 3.2 - std::floor(t / 3.2), up = Soft(u / .35) - Soft((u - .6) / .3); bend = .42 - .30 * up; left = 1.05 + .15 * up; right = .55 + .35 * up; turn = .5 * up; break; }
-			case Doing::Sweep: left = .80 + .12 * beat; right = .45 - .12 * beat; bend = .16; turn = .16 * beat; break;
-			case Doing::Point: { const double u = Soft(std::sin(t * .6) * 3); right = .1 + 1.45 * u; left = .15; turn = .25 * std::sin(t * .3); break; }
-			case Doing::Look: left = right = .75; turn = .35 * std::sin(t * .4); break; // With a drawing.
-			case Doing::Cheer: { const double joy = .5 + .5 * std::sin(t * .8); left = 2.5 + .30 * std::sin(t * 7); right = 2.5 + .30 * std::sin(t * 7 + 1); hop = joy > .55 ? .10 * std::abs(std::sin(t * 6)) : 0; break; }
-			case Doing::Wave: right = 2.55 + .22 * std::sin(t * 6.5); break;
+			case Doing::Hammer: s.first = SoftClip::Hammers; pace = 1.15; break;
+			case Doing::Shovel: s.first = SoftClip::Shovels; pace = 1 / 3.2; break;
+			case Doing::Sweep: s.first = SoftClip::Sweeps; pace = 5.2 / (2 * Pi); break;
+			case Doing::Point: s.first = SoftClip::Points; pace = .3 / (2 * Pi); break;
+			case Doing::Cheer: s.first = SoftClip::Cheers; pace = 7 / (6 * Pi); break;
+			case Doing::Wave: s.first = SoftClip::Waves; pace = 6.5 / (2 * Pi); break;
+			case Doing::Look: s.first = SoftClip::Reads; left = right = .75; turn = .35 * std::sin(t * .4); break; // With a drawing.
 			case Doing::Drum: left = .75 + .18 * std::sin(t * 9); right = .75 - .18 * std::sin(t * 9); break;
 			case Doing::Blow: right = 1.75 + .03 * beat; left = .15; bend = -.10; break;
-			default: break;
+			default: s.first = SoftClip::Stands; break;
 		}
+		s.at = t * pace; s.passed = v.passed * pace;
+		if (s.first >= SoftClip::Hammers) { const SoftWork w = WorkOf(s.first, s.at); bend = w.bend; left = w.left; right = w.right; hop = w.hop; turn = w.turn; }
 		const Frame g = Sized(c.at.Moved({0, 0, hop}).Turned(turn), p.size);
-		Doll doll(out, p, v, c.at.o);
-		/* The feet stay: the hips go back and down when somebody bends. */
-		const Frame legs = g.Moved({-.10 * bend, 0, .855 - .05 * std::abs(bend)}), hip = legs.Tipped(bend);
-		doll.Body(hip, 0, -.4 * bend);
-		for (double k : {1.0, -1.0}) { const Frame foot = c.at.Moved({.07 * k * p.size * (c.doing <= Doing::Sweep), .095 * k * p.size, hop}).Turned(k * .12); doll.Leg(legs.At({0, k * .085, 0}), foot.At({0, 0, ANKLE * p.size}), foot, 0, legs.x); }
-		const V3 a = doll.Reach(hip, 1, left), b = doll.Reach(hip, -1, right);
+		V3 a, b; ///< Both hands.
+		if (v.soft && c.doing != Doing::Drum && c.doing != Doing::Blow) { // shortcut: who drums or blows is still made of stiff pieces. Make clips of them when somebody misses it, and then a wider table.
+			AddSoft(out, p, c.at, s);
+			const std::array<V3, 2> hands = SoftHands(PieceOf(p), s); const Frame feet = Sized(c.at, p.size); a = feet.At(hands[0]); b = feet.At(hands[1]);
+		} else {
+			Doll doll(out, p, v, c.at.o);
+			/* The feet stay: the hips go back and down when somebody bends. */
+			const Frame legs = g.Moved({-.10 * bend, 0, .855 - .05 * std::abs(bend)}), hip = legs.Tipped(bend);
+			doll.Body(hip, 0, -.4 * bend);
+			for (double k : {1.0, -1.0}) { const Frame foot = c.at.Moved({.07 * k * p.size * (c.doing <= Doing::Sweep), .095 * k * p.size, hop}).Turned(k * .12); doll.Leg(legs.At({0, k * .085, 0}), foot.At({0, 0, ANKLE * p.size}), foot, 0, legs.x); }
+			a = doll.Reach(hip, 1, left); b = doll.Reach(hip, -1, right);
+		}
 		/** A tool whose x points along `way`. */
 		auto tool = [&](int what, V3 at, V3 way, V3 tint = PLAIN) { Frame f; f.o = at; f.x = Norm(way); f.y = Norm(Cross(g.z, f.x)); if (Len(Cross(Norm(g.z), f.x)) < .05) f.y = Norm(g.y); f.z = Cross(f.x, f.y); Add(out, what, f, tint); };
 		const V3 x = Norm(g.x), z = Norm(g.z), y = Norm(g.y);

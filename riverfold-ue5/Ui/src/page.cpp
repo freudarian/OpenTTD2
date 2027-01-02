@@ -426,9 +426,9 @@ private:
 			const std::string text = this->Say(c);
 			double room = right - from - (name.empty() ? 0 : std::min(named, w * .6) + 14) - least;
 			std::vector<std::string> lines = this->pen.Wrap(text, std::max(room, 60.0), 17, true);
-			this->pen.Text(this->pen.Cut(name, w * .6, 16), from, y + 14, 16, Ink::Soft);
 			double wide = 0;
 			for (const std::string &l : lines) wide = std::max(wide, this->pen.Wide(l, 17, true));
+			this->pen.Text(this->pen.Cut(name, std::min(w * .6, right - from - least - wide - 8), 16), from, y + 14, 16, Ink::Soft); // Beside a face the answer needs its room first.
 			double before = name.empty() && lines.size() > 1 ? from : right - wide;
 			if (name.empty()) before = from + least;
 			if (Is(c.icon)) this->pen.Icon(c.icon, before - 32, y + 1, 26);

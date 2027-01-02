@@ -2708,6 +2708,8 @@ en {1} has platforms of at most {2} m.
 # to
 en A depot stands at the end of this track. Choose another place.
 # to
+en Choose another station to join with.
+# to
 en There is no platform or stop here.
 # to
 en This belongs to the oil rig.
@@ -6215,6 +6217,8 @@ en There are no stations here.
 en a new station
 # to
 en A vehicle stands here. Try again when it has left.
+# to
+en A line goes from one of them to the other. Take one of both out of its orders first.
 # to
 en {1} lets your vehicles stop at its stations.
 # to
