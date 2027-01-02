@@ -535,7 +535,7 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 		double score = scored();
 		if ((ship || air) && (nature != r.nature || r.lines.size() < 3)) score /= 1 + 2 * failed[size_t(line.kind)];
 		else if (ship || air) score /= 1 + 1.5 * failed[size_t(line.kind)]; // Who loves them goes on looking, but between that it builds something else.
-		else if (rail && nature == r.nature) score /= 1 + failed[size_t(line.kind)] / 8.0; // Otherwise it looks at nothing else for years, and stays small.
+		else if (rail && nature == r.nature) score /= 1 + failed[size_t(line.kind)] / 20.0;
 		else if (rail && least < 0.14) score /= 1 + failed[size_t(line.kind)] / 2.0; // In a land full of roads and towns hardly any railway finds a way.
 		if ((ship || air) && r.lines.empty() && failed[size_t(line.kind)]) score /= 10; // After one failure anything else comes first.
 		const uint32_t mood = r.skill == 0 ? 900 : r.skill == 1 ? 500 : 200;
@@ -1906,9 +1906,9 @@ void World::Think(Rival &r)
 	const bool whole = rail || ship || air; // Its places were planned to the metre.
 	RivalLine &l = r.plan;
 	r.next = int64_t(this->tick) + PACE[r.skill];
-	/* To find the way for a railway can take a year. Its lines are looked after every month all the same, or its trains would stand in the depot for that long. Not while it plans a tram: a new depot for buses would get rails. */
+	/* To find the way for a railway can take a year. Its lines are looked after every month all the same, or its trains would stand in the depot for that long. Not while it plans a tram: a new depot for buses would get rails. After the last one 28 days are for the plan, or a company with many lines would never build again. */
 	if ((r.stage == Stage::Looks || r.stage == Stage::Checks || r.stage == Stage::Saves) && l.kind != RivalLine::Kind::Tram) {
-		if (r.turn < r.lines.size()) { RivalLine &line = r.lines[r.turn++]; this->LookAfter(r, line); return; }
+		if (r.turn < r.lines.size()) { RivalLine &line = r.lines[r.turn++]; if (r.turn == r.lines.size()) r.looked = day; this->LookAfter(r, line); return; }
 		if (day - r.looked >= 28) { r.looked = day; r.turn = 0; this->KeepHouse(r); return; }
 	}
 	switch (r.stage) {
@@ -2305,7 +2305,7 @@ void World::StepRivals()
 	auto searches = [](const Rival &r) { return r.stage == Rival::Stage::Looks && r.part > 0 && (r.plan.kind == RivalLine::Kind::Train || r.plan.kind == RivalLine::Kind::Ship); };
 	/* To look after a line is little work, so that has steps of its own too. With many rivals, or many lines, there would be no time left to build. */
 	auto waits = [&](const Rival &r) { const auto c = this->economy->companies.find(r.company); return c != this->economy->companies.end() && c->second.by_hand; };
-	auto cares = [](const Rival &r) { return r.stage == Rival::Stage::Rests && r.turn < r.lines.size(); };
+	auto cares = [](const Rival &r) { return (r.stage == Rival::Stage::Rests || (r.stage >= Rival::Stage::Looks && r.stage <= Rival::Stage::Saves && r.plan.kind != RivalLine::Kind::Tram)) && r.turn < r.lines.size(); };
 	auto next = [&](bool search) {
 		Rival *one = nullptr;
 		for (auto &[id, r] : all.all) if (searches(r) == search && !cares(r) && !waits(r) && r.next <= int64_t(this->tick) && (!one || r.next < one->next)) one = &r;
