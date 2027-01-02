@@ -2,6 +2,8 @@
 #include "rvui/follow.h"
 #include "garage.h"
 #include "firm.h"
+#include "toolkit.h"
+#include "rvui/keys.h"
 #include "rvui/tools.h"
 #include <algorithm>
 #include <iterator>
@@ -45,7 +47,7 @@ Window TopOf(Window w)
 namespace {
 struct Leaf { Window window; const char *icon, *name; };
 }
-std::vector<Button> PagesOf(const Ask &ask, const Sheet &sheet, bool menu)
+std::vector<Button> PagesOf(const Ask &ask, const Sheet &sheet, bool menu, const rv::World *world)
 {
 	using W = Window;
 	static const std::vector<Leaf> VEHICLE = {{W::Fleet, "List", "All vehicles"}, {W::Vehicle, "Info", "This vehicle"}, {W::Orders, "Orders", "Orders"}, {W::Times, "Timetable", "Timetable"}},
@@ -71,13 +73,17 @@ std::vector<Button> PagesOf(const Ask &ask, const Sheet &sheet, bool menu)
 	/* The list of all vehicles has buttons of its own, and a rival keeps its orders to itself. */
 	if (vehicle && (ask.window == W::Fleet || !ask.about || sheet.company != ask.company)) return {};
 	const uint32_t rival = leaves == &COMPANY && books && ask.about < 256 && ask.about != ask.company ? ask.about : 0;
+	/* Who only watches has no books, and after a bad end only the history is left. */
+	const bool none = leaves == &COMPANY && !rival && world && !Firm(*world, ask.company), past = none && world->Money()->history.contains(ask.company);
 	std::vector<Button> out;
 	for (const Leaf &l : *leaves) {
+		if (none && (l.window == W::Company || l.window == W::Books || (l.window == W::History && !past))) continue;
 		if (rival && (l.window == W::Subsidies || l.window == W::Medals)) continue;
 		Ask to = vehicle ? About(ask, l.window, Kind(ask.kind), l.window == W::Fleet ? 0 : ask.about) : Open(ask, l.window, l.window == W::League ? 0 : rival);
 		const bool here = home == l.window;
 		Button b = Press(9800 + int32_t(out.size()), l.icon, "", l.name, here && ask.window == l.window && ask.about == to.about ? Act() : Go(std::move(to)));
 		b.pressed = here;
+		for (int d = 0; d < int(Deed::COUNT) && !vehicle && !menu; d++) if (const auto opens = WindowOf(Deed(d), ask); opens && opens->window == l.window) { KeyOn(b, ask, Deed(d)); break; }
 		out.push_back(std::move(b));
 	}
 	return out;

@@ -136,6 +136,7 @@ bool ARvPlayer::BackUi(int32 Index)
 void ARvPlayer::OpenUi(const rvui::Ask& Wanted, int32 From, bool bInPlace, bool bShelf)
 {
 	rvui::Ask Ask = Wanted;
+	if ((Ask.window == rvui::Window::Company || Ask.window == rvui::Window::Books) && !Ask.about && !World->Now().bFirm) Ask.window = rvui::Window::League; // There is no company to show, but all others, the graphs and the subsidies.
 	/* The languages, the credits and what is on the web always come from the shelf, and a window of the shelf stays one. */
 	const bool bSame = Panes.IsValidIndex(From) && Panes[From].bShelf && Panes[From].Ask.window == Ask.window;
 	bShelf |= Ask.window == rvui::Window::Languages || Ask.window == rvui::Window::Credits || Ask.window == rvui::Window::Reports || Ask.window == rvui::Window::Scores || Ask.window == rvui::Window::Finds || (Panes.IsValidIndex(From) && Panes[From].bShelf && (!bInPlace || World->Evening->Now.bMenu)); // In a game the pages beside the credits are its own.

@@ -318,7 +318,8 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 		{art::Scene::Land, art::Icon::Map, RvWithKey(TEXT("Map"), rvui::Deed::Map), ERvAct::Sheet, 1001, P.bChart},
 		Top(art::Scene::Rails, art::Icon::Train, TEXT("All vehicles"), rvui::Deed::Vehicles, Fleet),
 		Top(art::Scene::Town, art::Icon::Towns, TEXT("Places: towns, industries, stations and waypoints"), rvui::Deed::Towns, Towns),
-		Top(art::Scene::Town, art::Icon::Headquarters, TEXT("Your company: money, graphs, subsidies, all companies, history book and achievements"), rvui::Deed::Company, Company),
+		P.World->Now().bFirm ? Top(art::Scene::Town, art::Icon::Headquarters, TEXT("Your company: money, graphs, subsidies, all companies, history book and achievements"), rvui::Deed::Company, Company)
+			: FTop{art::Scene::Town, art::Icon::League, RvWithKey(TEXT("All companies"), rvui::Deed::League), ERvAct::Show, int32(League), Lit(Company)}, // Who only watches has no company.
 		Top(art::Scene::Desk, art::Icon::News, TEXT("News"), rvui::Deed::News, News),
 		{art::Scene::Land, art::Icon::Info, RvWithKey(TEXT("What is here?"), rvui::Deed::Here), ERvAct::Show, int32(Here), P.bUiAsked && P.UiAskedSlot < 0},
 		{art::Scene::Desk, art::Icon::Game, TEXT("Game: saved games, settings, goals and playing together"), ERvAct::Menu, 2, Lit(rvui::Window::Game)},

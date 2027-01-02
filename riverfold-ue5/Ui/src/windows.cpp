@@ -50,7 +50,7 @@ Sheet Make(const rv::World &world, const Ask &ask)
 		part.buttons.push_back(Press(INSPECT, "Search", "Inspect", "All that the game knows about this, for makers", Go(*to)));
 		s.parts.push_back(std::move(part));
 	}
-	s.pages = PagesOf(ask, s);
+	s.pages = PagesOf(ask, s, false, &world);
 	return Finish(std::move(s), ask);
 }
 Sheet Finish(Sheet s, const Ask &ask)
