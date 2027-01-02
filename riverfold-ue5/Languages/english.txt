@@ -16960,6 +16960,8 @@ en This invitation only works with a new kind of internet address (IPv6), and yo
 # to
 en Your friend's computer cannot be reached. Ask whether the game is still open there, and what it says about the router. If it lets nobody in, open a game yourself, and let your friend join you. In one home together? Then the game stands under "Games at home".
 # to
+en Your friend could not be reached, also not through Epic's relay. Ask whether the game is still open there, and whether Epic's relay is switched on. Otherwise open a game yourself, and let your friend join you.
+# to
 en Guests do not get a file of an add-on. {1}
 # to
 en Epic's relay does not answer. Try again later.
@@ -16989,6 +16991,8 @@ en This is only for a game on a server of your own, when you play on it.
 en Looking for who goes on with the game.
 # to
 en The connection is broken. Coming back by itself.
+# to
+en Trying to reach your friend through Epic's relay. This can take a minute.
 # to
 
 # Ui tools

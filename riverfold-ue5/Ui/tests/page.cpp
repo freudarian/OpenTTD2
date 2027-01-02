@@ -202,10 +202,11 @@ static void TestCredits()
 	std::vector<rv::Language::Problem> problems;
 	dutch.Read(all.str(), problems);
 	std::string seen, links;
+	const Shelf none;
 	for (int n = 0; n < 8; n++) {
 		Ask ask;
 		ask.window = Window::Credits; ask.tab = n / 2;
-		const Sheet s = Make(Shelf{}, ask);
+		const Sheet s = Make(none, ask);
 		PageLook look;
 		look.wide = WideOf(Window::Credits); look.tall = 540; // With twice as large letters.
 		if (n & 1) look.say = [&](const std::string &text) { return dutch.Say(text); };
@@ -221,7 +222,7 @@ static void TestCredits()
 	/* The wheel goes through the recordings when not all of them fit. */
 	Ask few;
 	few.window = Window::Credits; few.tab = 2; few.count = 9; few.from = 99;
-	const Sheet end = Make(Shelf{}, few);
+	const Sheet end = Make(none, few);
 	for (const Part &p : end.parts) if (p.kind == Part::Kind::Table) Check(p.rows.size() == 9 && p.from == p.total - 9 && end.from == p.from && p.total > 9, "the last recordings", p.from);
 	std::ifstream in(CREDITS, std::ios::binary);
 	int works = 0, lost = 0;

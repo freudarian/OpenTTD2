@@ -100,7 +100,8 @@ Where no router lets anybody in:
 - **For Epic that is `RvEpic.cpp`**, with the library that comes with the engine (modules `EOSSDK` and `EOSShared`, the plugin stands in `Riverfold.uproject`). It gets a name for this computer ("Device ID") and signs in with it, so nobody needs an account. Epic is told the name "Player" and "PC", never the name in the game. The sign-in is good for an hour and renews itself. After a fault it tries again every 30 seconds.
 - A host lets somebody in only while the game is open. Who asks at another moment hears nothing. Epic advises a secret word for each game on top of that. We have none: who once had an invitation can see the address of that home while a game is open, as with the direct way.
 - The name of the host stands in the invitation as one more address, `relay:` and the name. The guest tries the other addresses first, and the relay when nobody answers there. Coming back after a break goes the way that worked.
-- Nothing goes to Epic before the player has said yes once, in the window "Play together" (`Wishes::relay`). That sentence is not yet the agreement that Epic asks for.
+- Two homes may need longer through Epic than the 10 seconds after which `Wire` gives up. That number is in `Sim`, so it stays, and `Together` calls again a second later, for up to 60 seconds (`SEEKING`). `Bridge` forgets a player only 5 seconds after their last line, so Epic goes on looking meanwhile. The window says "Trying to reach your friend through Epic's relay. This can take a minute.", with "Stop" below it. A host that answers "no" (wrong password, full) ends it at once.
+- Nothing goes to Epic before the player has said yes once, in the window "Play together" (`Wishes::relay`). The agreement that Epic asks for is the sheet "Before you play" at the first start.
 - Each player has an own address that begins with 127, so a ban and the wait after wrong passwords hold for one player. On a Mac all share 127.0.0.1.
 - Left out: the next host ("Go on as the host") is not found through the relay, and an invitation has to be sent again.
 
@@ -130,8 +131,10 @@ find Packaged -name 'epic-relay*'
 
 - `router_test` plays routers of eleven kinds. `play_windows far` uses the window with one. A real router program (miniupnpd 2.3.4) between two pretended homes, in network namespaces of Linux: a friend outside came into a game with the copied message after a second, by PCP and by UPnP alone, and nothing stayed open afterwards.
 - A provider that shares addresses: measured in 2017, 1 of 280 lines of Ziggo had it ([arXiv 1704.01296](https://arxiv.org/abs/1704.01296)); mobile internet nearly always ([arXiv 1605.05606](https://arxiv.org/abs/1605.05606)). UPnP worked in about 40% of homes there, in 2016.
-- `RvEpic.cpp` has been read strictly against the names in Epic's own pages, not built. **Nobody has signed in yet**, and no two players have met through the relay. One computer can't try that alone: both programs would have the same name at Epic.
+- `RvEpic.cpp` is built on Joris's PC, and Epic signed in at the first try (2027-01-02). **No two players have met through the relay yet.** One computer can't try that alone: both programs would have the same name at Epic.
 - **Not checked:** a real router at home, `GetBestRoute` and the firewall on Windows, IPv6 with a real router, and a router that closes the way by itself.
+- `play_windows slow`: a service that needs 17 seconds before the two find each other lets the friend in. How long Epic really needs is not measured.
+- For 49: somebody with an invitation can slow the host with many new lines, and what happens when a player switches the relay off while a friend plays through it.
 - On a Mac the game guesses that the router has the first address of the home network.
 - From Epic's own pages: [P2P needs only the Connect login](https://dev.epicgames.com/docs/epic-online-services/multiplayer/nat-p2p-interface/p2p-intro), [no Epic account](https://dev.epicgames.com/docs/epic-online-services/eos-get-started/connect-reference), direct first and the relay after it, [no fee](https://onlineservices.epicgames.com/licensing).
 
