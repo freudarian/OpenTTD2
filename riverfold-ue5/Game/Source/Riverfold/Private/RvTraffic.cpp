@@ -1579,7 +1579,10 @@ void ARvWorld::AddLife()
 		}
 		if (Out > 0.3 && Sky.rain < 0.3) for (size_t i = 0; i < GLife.Seats.size(); i++) { View.folk = FolkAt(GLife.Seats[i].o.x, GLife.Seats[i].o.y); art::PoseSitter(GLife.Seats[i], uint64(FMath::Abs(GLife.Seats[i].o.x * 10)) * 31 + uint64(FMath::Abs(GLife.Seats[i].o.y * 10)), View, Parts); }
 		for (const art::Gathering& Sq : GLife.Squares) { View.folk = FolkAt(Sq.middle.x, Sq.middle.y); art::PoseGathering(Sq, View, Parts); }
+		const size_t BeforeWalkers = Parts.size();
 		for (const auto& [Far, i] : Order) { View.folk = FolkAt(GLife.WalkAt[i].X, GLife.WalkAt[i].Y); art::PoseWalkers(GLife.Walks[i], View, Parts); }
+		WalkersSeen.Reset();
+		if (bWantWalkers) for (size_t k = BeforeWalkers; k < Parts.size(); k++) { const art::Frame& F = Parts[k].frame; WalkersSeen.Add(FVector4(F.o.x, F.o.y, F.o.z, FMath::RadiansToDegrees(FMath::Atan2(F.x.y, F.x.x)))); }
 		for (size_t i = 0; i < GLife.Rides.size(); i++) { View.folk = FolkAt(GLife.RideAt[i].X, GLife.RideAt[i].Y); art::PoseCyclists(GLife.Rides[i], View, Parts); }
 		/* At work in the industries that are awake. */
 		if (!bNight && Moment->Life) for (auto& [Key, C] : HomeCells) if (C.Level >= 2 && !C.In().Hands.IsEmpty() && FVector::Dist2D(C.In().Origin / 100, ViewPoint) < 500) for (const FRvHands& H : C.In().Hands)
