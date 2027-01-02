@@ -253,7 +253,7 @@ endforeach()
 # What is shown before something is built, and the yards of houses: see Docs/stations.md and Docs/roads.md.
 add_executable(place_test tests/place_test.cpp)
 target_link_libraries(place_test PRIVATE rv Threads::Threads)
-foreach(part shown turned ships deepen yards hubs)
+foreach(part shown turned ships deepen yards hubs red)
     add_test(NAME place_${part} COMMAND place_test ${part})
 endforeach()
 

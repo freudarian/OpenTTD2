@@ -2178,11 +2178,11 @@ en Another part of a station is in the way.
 # to
 en {1} is in the way. Choose another place.
 # to
+en The water stays too shallow further out. Make a way to deep water first.
+# to
 en There is no water here.
 # to
 en Water can be made {1} to {2} m deep.
-# to
-en The water stays too shallow further out. Make a way to deep water first.
 # to
 en There is land where the ship must lie. Choose a place with wider water.
 # to

@@ -1,6 +1,7 @@
 // Riverfold: what a player sees before something is built, and the yards of houses.
 #include "rv/coach.h"
 #include "rv/ships.h"
+#include <array>
 #include "common.h"
 
 /** The world in which everything here happens: land with sea, and some towns. */
@@ -242,6 +243,92 @@ static void TestHubs()
 	Check(w.Stops()->Plan()->owners.size() <= 1, "undo takes everything back", double(w.Stops()->Plan()->owners.size()));
 }
 
+/** What is in the way of a plan: something for each refusal that has a place, nothing that the rules would accept, and the plan itself is the same. */
+static void TestRed()
+{
+	const auto own = Country(5, 1990);
+	World &w = *own;
+	const Area all{-4000, -4000, 4000, 4000};
+	w.Do({0, EconomyCommand{StartCompany{}}, 0}, Threads);
+	const auto around = w.Around(1);
+	Random r{21};
+	std::map<std::string, std::array<int, 4>> seen; // Plans, refused, without an area, wrong.
+	std::map<int, int> whys;
+	size_t most = 0;
+	double more = 0; // All airports together: one plan alone can be slow because of other programs.
+	std::map<std::string, std::pair<double, double>> slow;
+	auto look = [&](const std::string &name, Vec2 mouse, const auto &plan, const auto &shown, const Outline &o, Vec2 where) {
+		auto &n = seen[name];
+		n[0]++;
+		n[3] += plan.ok != shown.ok || plan.problem != shown.problem || (shown.ok && !o.blocked.empty());
+		if (shown.ok) return;
+		n[1]++;
+		if (o.blocked.empty() && (where - mouse).Length() > 0.5) { n[2]++; std::printf("  %s: nothing for: %s\n", name.c_str(), shown.problem.c_str()); }
+		most = std::max(most, o.blocked.size());
+		for (const Hindrance &h : o.blocked) {
+			whys[int(h.why)]++;
+			Vec2 m;
+			for (const Vec3 &c : h.corners) m = m + c.XY() * (1.0 / double(h.corners.size()));
+			bool good = h.corners.size() >= 3;
+			if (h.why == Hindrance::Why::Foreign) good &= around->ForeignLand(m, 5);
+			if (h.why == Hindrance::Why::House) good &= around->buildings->Any(m - Vec2{1, 1}, m + Vec2{1, 1}, [](const Building &) { return true; });
+			if (h.why == Hindrance::Why::Water) { bool wet = false; for (double x = -6; x <= 6; x += 2) for (double y = -6; y <= 6; y += 2) wet |= w.Here().Wet(m + Vec2{x, y}) || w.Here().Height(m + Vec2{x, y}) < 1.3; good &= wet; }
+			if (h.why == Hindrance::Why::Way) good &= w.Net()->Nearest(m, 15, Kind::Road).edge || w.Net()->Nearest(m, 15, Kind::Track).edge || w.Net()->Nearest(m, 15, Kind::Canal).edge;
+			if (!good) { n[3]++; if (n[3] < 4) std::printf("  %s: %d is wrong at %.0f, %.0f: %s\n", name.c_str(), int(h.why), m.x, m.y, shown.problem.c_str()); }
+		}
+	};
+	std::vector<Vec2> centres;
+	for (auto &[id, t] : w.Cities()->list) centres.push_back(t.Centre());
+	for (int n = 0; n < 260; n++) {
+		/* Half of them in and around towns. */
+		Vec2 p;
+		p.x = int32_t(r.Below(7600)) - 3800.0; p.y = int32_t(r.Below(7600)) - 3800.0;
+		if (n % 2) { const Vec2 c = centres[size_t(n) % centres.size()]; p.x = c.x + int32_t(r.Below(900)) - 450.0; p.y = c.y + int32_t(r.Below(900)) - 450.0; }
+		auto station = [&](const char *name, StationDraft d) {
+			d.ax = Mm(p.x); d.ay = Mm(p.y);
+			if (d.kind != StopKind::Rail) { d.bx = d.ax; d.by = d.ay; } else { d.bx = Mm(p.x + 160); d.by = Mm(p.y + 40); }
+			const double t0 = Now();
+			const StationPlan plan = PlanStation(w.Here(), w.Stops()->Plan(), 1, d, all, around.get());
+			const double t1 = Now();
+			const StationPlan shown = PlanStation(w.Here(), w.Stops()->Plan(), 1, d, all, around.get(), true);
+			if (d.kind == StopKind::Air) more += (Now() - t1) - (t1 - t0);
+			if (!shown.ok && Now() - t1 > slow[name].second) slow[name] = {t1 - t0, Now() - t1};
+			look(name, p, plan, shown, shown.outline, shown.where.XY());
+		};
+		StationDraft d;
+		d.tracks = 4; station("railway station", d);
+		d = {}; d.kind = StopKind::Bus; station("bus stop", d);
+		d.bays = 4; station("bus station", d);
+		d = {}; d.kind = StopKind::Dock; d.bays = uint8_t(1 + n % 3); station("harbour", d);
+		d.deepen = 60; station("deepened harbour", d); d.deepen = 0;
+		d.kind = StopKind::Air; d.bays = uint8_t(n % 3 ? 4 : 3); station("airport", d);
+		HarbourDraft y; y.tool = HarbourTool::Shipyard; y.x = Mm(p.x); y.y = Mm(p.y);
+		const HarbourPlan yard = PlanHarbours(w.Here(), w.Fleet()->Harbour(), 1, y, around.get()), yards = PlanHarbours(w.Here(), w.Fleet()->Harbour(), 1, y, around.get(), true);
+		look("shipyard", p, yard, yards, yards.outline, yards.where.XY());
+		y.deepen = 60;
+		const HarbourPlan dig = PlanHarbours(w.Here(), w.Fleet()->Harbour(), 1, y, around.get()), digs = PlanHarbours(w.Here(), w.Fleet()->Harbour(), 1, y, around.get(), true);
+		look("deepened shipyard", p, dig, digs, digs.outline, digs.where.XY());
+		RoadDraft depot; depot.tool = RoadTool::Yard; depot.x = Mm(p.x); depot.y = Mm(p.y);
+		const RoadPlan road = PlanStreets(w.Here(), w.Roads()->Map(), w.Stops()->Plan(), 1, depot, around.get()), roads = PlanStreets(w.Here(), w.Roads()->Map(), w.Stops()->Plan(), 1, depot, around.get(), true);
+		look("road depot", p, road, roads, roads.outline, roads.where.XY());
+		const HeadPlan head = w.Money()->PlanHead(1, Mm(p.x), Mm(p.y), w.AsOutside()), heads = w.Money()->PlanHead(1, Mm(p.x), Mm(p.y), w.AsOutside(), -1, true);
+		look("headquarters", p, head, heads, heads.outline, p);
+		n % 2 || heads.ok || heads.problem.find("edge") != std::string::npos || !heads.outline.blocked.empty() ? void() : Check(false, "nothing red for " + heads.problem);
+		const PutMark mark{LandmarkKind::Lighthouse, Mm(p.x), Mm(p.y), 0};
+		const MarkPlan one = PlanMark(w.Here(), *around, mark, true), ones = PlanMark(w.Here(), *around, mark, true, true);
+		look("landmark", p, one, ones, ones.outline, p);
+		for (Works kind : {Works::CoalMine, Works::Farm, Works::PowerStation, Works::OilRig}) {
+			const SitePlan site = PlanSite(w.Here(), *w.Money()->Sites(), all, kind, Mm(p.x), Mm(p.y), 7), sites = PlanSite(w.Here(), *w.Money()->Sites(), all, kind, Mm(p.x), Mm(p.y), 7, -1, true);
+			look("industry", p, site, sites, sites.outline, sites.where.XY());
+		}
+	}
+	for (auto &[name, n] : seen) Check(n[1] > 0 && n[2] == 0 && n[3] == 0, name + ": " + std::to_string(n[0]) + " plans, refused", n[1]);
+	for (auto &[name, t] : slow) std::printf("  %s: %.2f ms refused, %.2f ms shown\n", name.c_str(), t.first, t.second);
+	for (auto &[why, n] : whys) std::printf("  kind %d: %d\n", why, n);
+	Check(most <= 200, "never too many areas", double(most));
+	Check(more / 260 < 30, "milliseconds more for an airport", more / 260);
+}
+
 int main(int count, char **names)
 {
 	const std::string part = count > 1 ? names[1] : "";
@@ -251,5 +338,6 @@ int main(int count, char **names)
 	if (part.empty() || part == "deepen") TestDeepen();
 	if (part.empty() || part == "yards") TestYards();
 	if (part.empty() || part == "hubs") TestHubs();
+	if (part.empty() || part == "red") TestRed();
 	return failures ? 1 : 0;
 }

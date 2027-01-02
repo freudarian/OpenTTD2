@@ -1,6 +1,7 @@
 // Riverfold: objects in the landscape: finding, placing and removing them. The map maker's part is in map_marks.cpp.
 #include "rv/addon.h"
 #include "rv/airfield.h"
+#include "rv/hinder.h"
 #include "rv/property.h"
 #include "rv/world.h"
 #include <algorithm>
@@ -46,8 +47,12 @@ std::vector<Corridor> PadsOf(const MapPlan &map, const Landmark &l)
 
 /* ---------------------------------------------------------------- Placing */
 
-std::string MarkProblem(const Place &place, const Surroundings &around, LandmarkKind kind, Vec2 p)
+std::string MarkProblem(const Place &place, const Surroundings &around, LandmarkKind kind, Vec2 p, Reds *reds)
 {
+	Reds none(false);
+	if (!reds) reds = &none;
+	std::string first; ///< The reason that is told. To show it everything else is asked too.
+	auto no = [&](const std::string &why) { if (first.empty()) first = why; };
 	const MarkSpec &spec = SpecOf(kind);
 	const double room = spec.room;
 	if (!place.map || !place.map->Inside(p.x, p.y, room + 10)) return "This is beyond the edge of the map.";
@@ -55,25 +60,30 @@ std::string MarkProblem(const Place &place, const Surroundings &around, Landmark
 	for (int k = 0; k < 17; k++) {
 		const Vec2 q = k == 16 ? p : p + Vec2{Cos(k * PI / 4), Sin(k * PI / 4)} * (k < 8 ? room : room / 2);
 		const double h = place.Height(q);
-		if (h < 1.2 || place.Wet(q)) return "It needs dry ground.";
-		if (const uint8_t owner = OwnerOf(place.lands, q); owner && owner != around.company) return "This land belongs to another company.";
+		const double big = k == 16 ? room / 2 : room * 0.7;
+		if (h < 1.2 || place.Wet(q)) { no("It needs dry ground."); if (!reds->Spot({q.x, q.y, h}, {1, 0}, big, big, Hindrance::Why::Water)) return first; continue; }
+		if (const uint8_t owner = OwnerOf(place.lands, q); owner && owner != around.company) if (no("This land belongs to another company."); !reds->Spot({q.x, q.y, h}, {1, 0}, big, big, Hindrance::Why::Foreign)) return first;
 		low = std::min(low, h); high = std::max(high, h);
 	}
-	if (high - low > 5) return "The land is too steep here.";
+	if (high - low > 5) if (no("The land is too steep here."); !reds->Box({p.x, p.y, place.Height(p)}, {1, 0}, room * 2, room * 2, 0, Hindrance::Why::Steep)) return first;
 	const double z = place.Height(p);
-	if (const char *what = around.InTheWay({p.x, p.y, z}, room + 1)) return std::string(what) + " is in the way.";
-	if (place.layout && z + spec.height > FreeAbove(*place.layout, p)) return "It is too high for a place so near an airport.";
-	for (const House &h : place.houses) if ((h.p.XY() - p).Length() < room + 9) return "A house is in the way.";
+	if (const char *what = around.InTheWay({p.x, p.y, z}, room + 1)) if (no(std::string(what) + " is in the way."); !reds->Thing(around, {p.x, p.y, z}, room + 1, {1, 0}, room * 2, room * 2)) return first;
+	if (place.layout && z + spec.height > FreeAbove(*place.layout, p)) if (no("It is too high for a place so near an airport."); !reds->Box({p.x, p.y, z}, {1, 0}, room * 2, room * 2, 0, Hindrance::Why::Other)) return first;
+	for (const House &h : place.houses) if ((h.p.XY() - p).Length() < room + 9) if (no("A house is in the way."); !reds->House(h)) return first;
 	for (uint32_t id : place.net.Near(p.x - room - 20, p.y - room - 20, p.x + room + 20, p.y + room + 20)) {
 		const Edge &e = *place.net.GetEdge(id);
-		if (NearestOf(e, p, false).distance < room + RulesOf(e).side + 1) return e.kind == Kind::Track ? "A track is in the way." : e.kind == Kind::Canal ? "A canal is in the way." : "A road is in the way.";
+		const double near = room + RulesOf(e).side + 1;
+		if (NearestOf(e, p, false).distance >= near) continue;
+		no(e.kind == Kind::Track ? "A track is in the way." : e.kind == Kind::Canal ? "A canal is in the way." : "A road is in the way.");
+		if (!reds->on) return first;
+		for (size_t i = 0; i < e.line.size(); i++) if ((e.line[i] - p).Length() < near + 1) reds->Line(e, i);
 	}
 	const Vec2 far{room + 40, room + 40};
-	for (const Paved &c : PavedIn(place.layout, place.rails, place.streets, p - far, p + far)) if ((c.p - p).Length() < room + c.radius) return "A station or a depot is in the way.";
-	return "";
+	for (const Paved &c : PavedIn(place.layout, place.rails, place.streets, p - far, p + far)) if ((c.p - p).Length() < room + c.radius) if (no("A station or a depot is in the way."); !reds->Spot({c.p.x, c.p.y, place.Height(c.p)}, {1, 0}, c.radius * 1.6, c.radius * 1.6, Hindrance::Why::Station)) return first;
+	return first;
 }
 
-MarkPlan PlanMark(const Place &place, const Surroundings &around, const PutMark &c, bool free)
+MarkPlan PlanMark(const Place &place, const Surroundings &around, const PutMark &c, bool free, bool show)
 {
 	MarkPlan plan;
 	auto no = [&](std::string why) { plan.problem = std::move(why); return plan; };
@@ -87,7 +97,10 @@ MarkPlan PlanMark(const Place &place, const Surroundings &around, const PutMark 
 	if (!free && !spec.build) return no("This can only be placed in Creative, to make a world by hand.");
 	if (!free && around.year < spec.from) return no("Nobody makes this yet.");
 	if (!free && around.year > spec.until) return no("Nobody makes this any more.");
-	if (plan.problem = MarkProblem(place, around, c.kind, l.p); !plan.problem.empty()) return plan;
+	const Vec3 ground{l.p.x, l.p.y, show ? place.Height(l.p) : 0};
+	plan.outline = Outline::Of(l.p, {Cos(l.turn), Sin(l.turn)}, spec.room * 2.0, spec.room * 2.0, ground.z);
+	Reds reds(show);
+	if (plan.problem = MarkProblem(place, around, c.kind, l.p, &reds); !plan.problem.empty()) { plan.outline.blocked = reds.Take(ground, l.p); return plan; }
 	if (place.lands && place.lands->marks.size() >= size_t(MARKS_MOST)) return no("There are 5,000 of these things already. Remove some first.");
 	double sum = 0;
 	for (int k = 0; k < 8; k++) { const Vec2 q = l.p + Vec2{Cos(k * PI / 4), Sin(k * PI / 4)} * (spec.room / 2.0); sum += place.Height(q); }

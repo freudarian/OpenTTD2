@@ -177,7 +177,7 @@ struct RoadPlan {
 	Outline outline;                       ///< Of a depot.
 };
 /** The preview and the building use the same plan. Safe on any thread. */
-RoadPlan PlanStreets(const Place &place, const LanesPtr &lanes, const LayoutPtr &stations, uint8_t company, const RoadDraft &draft, const Surroundings *around = nullptr);
+RoadPlan PlanStreets(const Place &place, const LanesPtr &lanes, const LayoutPtr &stations, uint8_t company, const RoadDraft &draft, const Surroundings *around = nullptr, bool show = false); ///< Show: as in PlanStation.
 /** After roads were divided: the same things on the new edges. Null when a new crossing lies in front of a gate, so the plan must be refused. */
 StreetsPtr FollowSplit(const StreetsPtr &streets, const Network &after, const std::map<uint32_t, std::vector<uint32_t>> &split);
 std::vector<Corridor> PadsOf(const Yard &yard);

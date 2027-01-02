@@ -277,7 +277,7 @@ public:
 	/* To look at. */
 	SitesPtr Sites() const { return this->sites; } ///< Take a copy of the pointer before using it on another thread.
 	SitePlan Plan(Works kind, int32_t x, int32_t y, const Place &place, int32_t turn = -1, bool show = false) const; ///< As PlanSite.
-	HeadPlan PlanHead(uint8_t company, int32_t x, int32_t y, const Outside &outside, int32_t turn = -1) const; ///< Turn: thousandths of a degree. -1: towards the nearest road.
+	HeadPlan PlanHead(uint8_t company, int32_t x, int32_t y, const Outside &outside, int32_t turn = -1, bool show = false) const; ///< Turn: thousandths of a degree. -1: towards the nearest road.
 	std::string StatusOf(const Industry &industry) const; ///< "Has iron ore, waits for coal."
 	int32_t RoomFor(const Industry &industry, int slot) const; ///< So much of this supply it takes now.
 	bool Crowded(const Industry &industry, int slot) const; ///< Vehicles hardly get rid of this kind here.
