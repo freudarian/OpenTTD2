@@ -344,7 +344,9 @@ The 400 people are now all 19 bodies in turns, so this also says what 34 kinds c
 
 - Look at the pictures of `soft-near` again: arms and shoulders swing more, the stride is longer, only a small tie is seen on the chest, and hats, hair and faces differ. Skirts give way for the legs and don't tear.
 - In a street in winter, in summer and of offices: everybody is there, those with short sleeves have bare arms of the colour of their face.
-- All stand stiffly in one pose, or somebody walks with the legs of another: `T_People` is still the one of a single body (it is 69 x 9728 now).
+- Who sits (benches, open decks of a ferry), rides a bicycle, and works at a building site: hands on the handlebars, tools in their hands, feet on the pedals, nobody sunk into a seat. Until now these were stiff.
+- `M_ArtSoft` now lets corners go 1.3 m in place of 0.9 (raised arms). Should people cost clearly more than in the last measurement, this is the first suspect: `SOFT_REACH`.
+- All stand stiffly in one pose, or somebody walks with the legs of another: `T_People` is still the one of a single body (it is 69 x 15808 now).
 
 ## Version 49: everybody who waits
 
