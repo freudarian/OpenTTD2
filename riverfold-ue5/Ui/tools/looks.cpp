@@ -1362,9 +1362,9 @@ static void Places()
 			if (std::abs(h.at.x) > reach.x || std::abs(h.at.y) > reach.y) continue;
 			const rvui::Preview seen = rvui::See(w, h);
 			if (!seen.shown || !seen.ghost || !good(seen)) continue;
-			ask.filter.resize(4);
-			char first[200];
-			std::snprintf(first, sizeof first, "hold %d %u %d %d %d %d %.2f %.2f %s", int(ask.window), ask.about, ask.filter[0], ask.filter[1], ask.filter[2], ask.filter[3], h.at.x, h.at.y, seen.ok ? "fits" : "refused");
+			ask.filter.resize(5);
+			char first[220];
+			std::snprintf(first, sizeof first, "hold %d %u %d %d %d %d %d %.2f %.2f %s", int(ask.window), ask.about, ask.filter[0], ask.filter[1], ask.filter[2], ask.filter[3], ask.filter[4], h.at.x, h.at.y, seen.ok ? "fits" : "refused");
 			Shot(save, name, h.at, 30, far, slope, first, shows);
 			return;
 		}
@@ -1380,12 +1380,15 @@ static void Places()
 	const auto fits = [](const rvui::Preview &p) { return p.ok && p.tone == rvui::Tone::Good; };
 	const auto refused = [](const rvui::Preview &p) { return !p.ok && !p.lacks && !p.problem.empty(); };
 	const std::string CLEAR = "half clear on the land, in its own colours, with a green line around its ground and a white arrow at its front. Nothing is built yet. At the bottom of the picture Turn and Turn back, with their keys";
-	hold("49-place-dock", ask(Window::PlaceDock, {3}), 260, -38, shore, fits, "a harbour " + CLEAR + ". The water around it is coloured by its depth, with numbers in metres, and the panel says what the colours mean");
+	hold("49-place-dock", ask(Window::PlaceDock, {4}), 260, -38, shore, fits, "a harbour " + CLEAR + ". The water around it is coloured by its depth, with numbers in metres, and the panel says what the colours mean");
+	const auto names = [](const rvui::Preview &p, const char *what) { return std::any_of(p.facts.begin(), p.facts.end(), [&](const rvui::Row &r) { return r.cells[0].text == what; }); };
+	hold("49-place-shallow", ask(Window::PlaceDock, {4}), 260, -38, shore, [&](const rvui::Preview &p) { return p.ok && p.tone == rvui::Tone::Warning && names(p, "Too shallow for"); }, "a harbour that is possible but too shallow for some ships: the line around it is amber, the panel names the ships with the depth that they need and says what deepening would cost more. White dashes on the water show where a ship lies and which water must be deep");
+	hold("49-place-deepened", ask(Window::PlaceDock, {4, 0, 0, 0, 2}), 260, -38, shore, [&](const rvui::Preview &p) { return fits(p) && std::any_of(p.marks.begin(), p.marks.end(), [](const rvui::Mark &m) { return m.shape == rvui::Mark::Shape::Word && m.tone == rvui::Tone::Good; }); }, "a harbour with \"Deepen the water\" pressed: the number in the dashed water is green, and the line around the harbour too");
 	hold("49-place-head", ask(Window::PlaceHead), 150, -36, same, fits, "the headquarters " + CLEAR);
 	hold("49-place-industry", ask(Window::PlaceIndustry, {}, uint32_t(Works::Sawmill)), 260, -38, same, fits, "a sawmill " + CLEAR);
-	hold("49-place-airport", ask(Window::PlaceAirport, {3}), 900, -40, same, fits, "a large airport " + CLEAR);
-	hold("49-place-station", ask(Window::PlaceStation, {4, 260}), 320, -38, same, fits, "a railway station with four tracks " + CLEAR);
-	hold("49-place-refused", ask(Window::PlaceAirport, {3}), 900, -40, same, refused, "the same airport where it can't stand: the line around it is red, and the reason stands beside the mouse in words");
+	hold("49-place-airport", ask(Window::PlaceAirport, {5}), 900, -40, same, fits, "a large airport " + CLEAR);
+	hold("49-place-station", ask(Window::PlaceStation, {5, 261}), 320, -38, same, fits, "a railway station with four tracks " + CLEAR);
+	hold("49-place-refused", ask(Window::PlaceAirport, {5}), 900, -40, same, refused, "the same airport where it can't stand: the line around it is red, and the reason stands beside the mouse in words");
 	Keep(save, w);
 }
 

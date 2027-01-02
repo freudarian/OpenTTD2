@@ -101,6 +101,7 @@ void ClickOrder(const rv::World &world, const Hand &hand, Preview &p); ///< For 
 
 inline int32_t Mm(double metres) { return int32_t(std::lround(metres * 1000)); }
 inline double Metres(int32_t mm) { return mm / 1000.0; }
+int32_t DeepFor(int32_t year, int32_t climate, double quay = 1e9); ///< In place.cpp: decimetres of water that all ships on sale need that are not longer than this quay. At most what can be dug.
 std::string Long(double metres);           ///< "340 m", "2.4 km"
 std::string Tenths(double value);          ///< "2.1"
 std::string Many(int64_t count, const char *one, const char *many); ///< "3 houses"

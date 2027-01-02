@@ -103,6 +103,7 @@ std::string TextOf(const Command &command)
 				[](const auto &) { return "changes something about trains"; },
 			}, c);
 		},
+		[](const Deepen &) { return "makes the water deeper"; },
 		[](const BuildHarbour &c) { return c.draft.tool == HarbourTool::Shipyard ? "builds a shipyard" : c.draft.tool == HarbourTool::Buoy ? "places a buoy" : "removes a shipyard or a buoy"; },
 		[](const ShipCommand &c) {
 			return std::visit(Each{

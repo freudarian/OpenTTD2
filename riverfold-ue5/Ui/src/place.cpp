@@ -2,6 +2,7 @@
 // Every tool has a small window with a picture for each choice. See Docs/bars.md.
 #include "toolkit.h"
 #include "garage.h"
+#include "places.h"
 #include "rvui/bars.h"
 #include "rvui/measure.h"
 #include "rv/airfield.h"
@@ -68,7 +69,7 @@ static Vec2 Mirrored(const Network &net, rv::Kind kind, Vec2 p, double reach)
 	if (off.Length() < 0.05) return on - net.GetEdge(h.edge)->path.Direction(h.s).Left();
 	return on - off;
 }
-static StationPlan Planned(const Ground &g, const Terrain &land, const StationDraft &d) { const Vec2 half = land.Reach(); return PlanStation(g.At(land), g.around->layout, g.company, d, {-half.x, -half.y, half.x, half.y}, g.around.get()); }
+static StationPlan Planned(const Ground &g, const Terrain &land, const StationDraft &d) { const Vec2 half = land.Reach(); return PlanStation(g.At(land), g.around->layout, g.company, d, {-half.x, -half.y, half.x, half.y}, g.around.get(), true); }
 
 /** What could not be built, with the line around the place where it would stand. */
 static Preview Refused(const Terrain &land, std::string what, std::string problem, Vec3 where, const Outline &outline, std::shared_ptr<Ghost> ghost = nullptr)
@@ -180,6 +181,13 @@ static Button Apart(const Ask &ask, size_t filter)
 	b.handy = true;
 	return b;
 }
+static Button Digging(const Ask &ask, size_t filter)
+{
+	Button b = Toggle(92, ask, filter, false, "River", "Deepen the water", "Digs the water before it so deep that every ship on sale that fits can come. The panel beside the mouse has the price");
+	KeyOn(b, ask, Deed::DeepWater);
+	b.handy = true;
+	return b;
+}
 static Button Area(const Ask &ask, size_t filter) { return Toggle(91, ask, filter, true, "Catchment", "Show the area", "The place from where people and cargo come"); }
 static Button NumberButton(int32_t id, const Ask &ask, size_t filter, int value, bool now, std::string text, std::string tip)
 {
@@ -190,27 +198,92 @@ static Button NumberButton(int32_t id, const Ask &ask, size_t filter, int value,
 
 /* ---------------------------------------------------------------- Depots */
 
-/** Which ships can never come to this dock, or leave this shipyard for a dock, before somebody pays for it and for them. Station: the dock, or 0. Gate: of the shipyard. */
-static void AddShips(const Ground &g, const Layout &layout, uint32_t station, Vec2 gate, Preview &p)
+static const char *NameOfShip(const DockShip &s) { return ShipModels()[s.model].name; }
+/** Which ships can never come to this dock, or leave this shipyard for a dock, before somebody pays for it and for them. Plan: the dock, or null. Gate: of the shipyard. @param deep Decimetres of water after digging, or 0.
+ *  @return whether the water is too shallow for some that are not too long. */
+static bool AddShips(const Ground &g, const StationPlan *plan, Vec2 gate, int32_t deep, Preview &p)
 {
-	std::string small, cut;
+	const Layout &layout = plan ? *plan->layout : *g.around->layout;
+	const uint32_t station = plan ? plan->station : 0;
+	std::vector<DockShip> ships;
+	double quay = 1e9;
+	if (plan) { ships = ShipsAt(g.seas, layout, station, g.year, g.climate); quay = 0; for (auto &[id, b] : layout.berths) if (b.station == station && b.kind == StopKind::Dock) quay = std::max(quay, DockLength(b)); }
+	else for (const ShipModel &m : ShipModels()) if (const auto sea = g.seas.find(m.size); sea != g.seas.end() && sea->second && OnSale(m, g.year, g.climate)) ships.push_back({uint16_t(&m - ShipModels().data()), NeedOf(m.size), 0, sea->second->Nearest(gate, 60) >= 0});
+	std::string shallow, small, cut;
 	bool some = false, other = false;
-	for (const ShipModel &m : ShipModels()) {
-		const auto sea = g.seas.find(m.size);
-		if (sea == g.seas.end() || !sea->second || !OnSale(m, g.year, g.climate)) continue;
+	auto add = [](std::string &to, const std::string &name) { to += (to.empty() ? "" : ", ") + name; };
+	for (const DockShip &s : ships) {
+		const ShipModel &m = ShipModels()[s.model];
 		const double body = m.length / 10.0;
-		std::vector<int> here;
-		if (station) here = PortsOf(*sea->second, layout, station, body); else if (const int at = sea->second->Nearest(gate, 60); at >= 0) here.push_back(sea->second->part[size_t(at)]);
-		if (here.empty()) { small += (small.empty() ? "" : ", ") + std::string(m.name); continue; }
+		if (body > quay) { add(small, m.name); continue; }
+		if (!s.fits && deep >= s.needs) continue; // After the digging. Its way is only known then.
+		if (!s.fits && (!plan || s.has < s.needs)) { add(shallow, std::string(m.name) + " (" + Tenths(s.needs / 10.0) + " m)"); continue; }
+		if (!s.fits) { add(small, m.name); continue; }
+		const Sea &sea = *g.seas.at(m.size);
+		const std::vector<int> here = plan ? PortsOf(sea, layout, station, body) : std::vector<int>{sea.part[size_t(sea.Nearest(gate, 60))]};
 		bool any = false, way = false;
-		for (auto &[id, owner] : layout.owners) if (owner == g.company && id != station && !way) if (const std::vector<int> there = PortsOf(*sea->second, layout, id, body); !there.empty()) { any = true; way = Joined(*sea->second, g.canals.get(), here, there); }
+		for (auto &[id, owner] : layout.owners) if (owner == g.company && id != station && !way) if (const std::vector<int> there = PortsOf(sea, layout, id, body); !there.empty()) { any = true; way = Joined(sea, g.canals.get(), here, there); }
 		other |= any; some |= way;
-		if (any && !way) cut += (cut.empty() ? "" : ", ") + std::string(m.name);
+		if (any && !way) add(cut, m.name);
 	}
-	if (!small.empty()) p.facts.push_back(Fact("Too small or shallow for", Say(small, Tone::Warning)));
-	if (other && !some) p.facts.push_back(Fact(station ? "To your other docks" : "To your docks", Say("There is no way by water", Tone::Bad)));
-	else if (!cut.empty()) p.facts.push_back(Fact(station ? "No way to your other docks for" : "No way to your docks for", Say(cut, Tone::Warning)));
+	if (!shallow.empty()) p.facts.push_back(Fact("Too shallow for", Say(shallow, Tone::Warning)));
+	if (!small.empty()) p.facts.push_back(Fact("Too small for", Say(small)));
+	if (other && !some) p.facts.push_back(Fact(plan ? "To your other docks" : "To your docks", Say("There is no way by water", Tone::Bad)));
+	else if (!cut.empty()) p.facts.push_back(Fact(plan ? "No way to your other docks for" : "No way to your docks for", Say(cut, Tone::Warning)));
+	return !shallow.empty();
 }
+/** White dashes around the water that must be deep, with its depth in metres in the middle, and where a ship lies. */
+static void ShowWater(const Terrain &land, const Outline &outline, int32_t depth, bool dug, const Berth *dock, double body, Preview &p)
+{
+	if (outline.water.size() != 4) return;
+	const std::vector<Vec2> &w = outline.water;
+	const Vec2 middle = (w[0] + w[1] + w[2] + w[3]) * 0.25;
+	const double level = land.Water(middle.x, middle.y), z = level == Terrain::NO_WATER ? outline.front.z : level;
+	auto ring = [&](const std::vector<Vec2> &line, Tone tone) {
+		std::vector<Vec3> up;
+		for (const Vec2 q : line) up.push_back({q.x, q.y, z});
+		Mark m = Edging(land, up, tone);
+		m.dashed = true;
+		p.marks.push_back(std::move(m));
+	};
+	ring(w, Tone::Normal);
+	if (dock && body > 0) {
+		const double beam = body / 5;
+		const Mooring m = MooringAt(*dock, DockLength(*dock) / 2, beam);
+		const Vec2 half = m.along * (body / 2), side = m.along.Left() * (beam / 2);
+		ring({m.at - half - side, m.at + half * 0.6 - side, m.at + half, m.at + half * 0.6 + side, m.at - half + side}, Tone::Normal);
+	}
+	Mark m;
+	m.shape = Mark::Shape::Word; m.tone = dug ? Tone::Good : Tone::Normal; m.hangs = true; m.points = {{middle.x, middle.y, z}}; m.text = Tenths(depth / 10.0) + " m";
+	p.marks.push_back(std::move(m));
+}
+int32_t DeepFor(int32_t year, int32_t climate, double quay)
+{
+	int32_t most = 0;
+	for (const ShipModel &m : ShipModels()) if (m.length / 10.0 <= quay && OnSale(m, year, climate)) most = std::max(most, NeedOf(m.size));
+	return std::min(most, int32_t(RIVER_DEEPEST));
+}
+std::optional<Button> DeepenFor(const World &w, const Ask &ask, Deepen what)
+{
+	if (!w.Money() || !w.Fleet() || !w.Fleet()->Water() || !w.Stops()) return {};
+	const int32_t year = w.Money()->Today().year, climate = w.Money()->settings[Setting::Climate];
+	const Layout &layout = *w.Stops()->Plan();
+	int32_t now = 255;
+	double quay = what.yard ? 1e9 : 0;
+	for (auto &[id, b] : layout.berths) if (!what.yard && b.station == what.station && b.kind == StopKind::Dock) {
+		quay = std::max(quay, DockLength(b));
+		for (const ShipModel &m : ShipModels()) if (m.length / 10.0 <= DockLength(b) && OnSale(m, year, climate)) now = std::min(now, DepthAt(*w.Fleet()->Water(), b, m.size.beam / 10.0));
+	}
+	if (const auto y = w.Fleet()->Harbour()->yards.find(what.yard); what.yard && y != w.Fleet()->Harbour()->yards.end()) now = int32_t(std::lround(w.Fleet()->Water()->Depth(y->second.Gate()) * 10));
+	what.depth = DeepFor(year, climate, quay);
+	if (now >= what.depth) return {};
+	const DeepenPlan plan = PlanDeepen(w.Here(), *w.Fleet()->Harbour(), ask.company, what, w.Around(ask.company).get());
+	const std::string deep = Tenths(now / 10.0), tip = plan.ok ? "The water before it is " + deep + " m deep now. After this every ship on sale that fits can come. It costs " + Cash(plan.cost) : "The water before it is " + deep + " m deep now. After this every ship on sale that fits can come.";
+	Button b = Press(7, "River", "Deepen to " + Tenths(what.depth / 10.0) + " m", tip, Send(ask, {By(ask, what)}, "The water is deeper now"));
+	return Grey(std::move(b), plan.ok ? MoneyNo(w, ask.company, plan.cost) : plan.problem);
+}
+/** The line that says what digging would add, for who has not chosen it. */
+static void OfferDigging(int32_t to, std::optional<int64_t> more, Preview &p) { if (more) p.facts.push_back(Fact("Deepened to " + Tenths(to / 10.0) + " m", Say(Cash(*more) + " more", Tone::Good))); }
 /** Where ships from this dock could go. Many bays and lakes of a map are not joined, and without this only the second dock told it, when the first one was paid. */
 static void AddShores(const Ground &g, const Layout &layout, uint32_t station, Vec2 from, const Catchment &served, Preview &p)
 {
@@ -249,7 +322,7 @@ static void AddShores(const Ground &g, const Layout &layout, uint32_t station, V
 	works("Works on this water that take it", served.brings, [&](Works kind) { return NeedsOf(kind, Climate(g.climate)); });
 	works("Works on this water that send what it takes", served.takes, [](Works kind) { return SlotsOf(kind).out; });
 }
-enum { D_TURN, D_RAIL, D_ROAD };
+enum { D_TURN, D_RAIL, D_ROAD, D_DEEPEN };
 static int NowRail(int32_t year) { const int32_t from = SpecOf(Rail::Electric).from; return from && from <= year ? int(Rail::Electric) : int(Rail::Plain); }
 static Sheet DepotPanel(const World &w, const Ask &ask)
 {
@@ -274,7 +347,9 @@ static Sheet DepotPanel(const World &w, const Ask &ask)
 	}
 	KeyNext(kinds, ask, Deed::NextSort);
 	static const char *const HELP[] = {"Click near your track. The game adds the piece that leads to the depot.", "Click beside a road. Away from roads, a short road comes with it.", "Click beside rails for trams. Away from them, a short piece comes with it.", "Click at the shore. Ships leave towards the water."};
-	Sheet s = Panel(ask, {}, {}, {HELP[tab], "Then click on the depot, with no tool in your hand, to buy vehicles.", "Aircraft need none: an airport with a hangar is their depot."});
+	std::vector<Button> options;
+	if (tab == 3) options.push_back(Digging(ask, D_DEEPEN));
+	Sheet s = Panel(ask, {}, std::move(options), {HELP[tab], "Then click on the depot, with no tool in your hand, to buy vehicles.", "Aircraft need none: an airport with a hangar is their depot."});
 	Before(s, {Choices("For which vehicles", std::move(kinds)), Turning(ask, false, tab != 3, "The shore decides which way it lies.")});
 	return s;
 }
@@ -441,15 +516,28 @@ static Preview DepotWork(const Ground &g, const Terrain &land, const Hand &h)
 	}
 	if (tab == 0) return TrainDepot(g, land, h);
 	if (tab < 3) return StreetDepot(g, land, h, tab == 2);
-	const HarbourDraft d{HarbourTool::Shipyard, Mm(h.at.x), Mm(h.at.y)};
-	const HarbourPlan plan = PlanHarbours(g.At(land), g.harbours, g.company, d, g.around.get());
-	if (!plan.ok) return Refused(land, "A shipyard", plan.problem, plan.where, plan.outline, GhostOf(g, plan));
+	HarbourDraft d{HarbourTool::Shipyard, Mm(h.at.x), Mm(h.at.y)};
+	const int32_t need = DeepFor(g.year, g.climate);
+	const bool digs = Yes(h.ask, D_DEEPEN, false);
+	auto planned = [&](bool deep) { d.deepen = deep ? need : 0; return PlanHarbours(g.At(land), g.harbours, g.company, d, g.around.get(), true); };
+	auto digging = [&](int64_t now) -> std::optional<int64_t> { const HarbourPlan dug = planned(true); return dug.ok ? std::optional(dug.cost - now) : std::nullopt; };
+	const HarbourPlan plan = planned(digs);
+	if (!plan.ok) {
+		Preview p = Refused(land, "A shipyard", plan.problem, plan.where, plan.outline, GhostOf(g, plan));
+		ShowWater(land, plan.outline, plan.depth, false, nullptr, 0, p);
+		if (!digs && plan.depth && plan.depth < need) OfferDigging(need, digging(0), p);
+		return p;
+	}
 	Preview p;
 	p.what = "A shipyard";
-	if (plan.depth) p.facts.push_back(Fact("Water", Say(std::to_string(plan.depth / 10) + "." + std::to_string(plan.depth % 10) + " m deep")));
-	if (auto y = plan.harbours->yards.find(plan.fresh); y != plan.harbours->yards.end() && g.around->layout) AddShips(g, *g.around->layout, 0, y->second.Gate(), p);
+	if (plan.depth) p.facts.push_back(Fact("Water", Say(Tenths(plan.depth / 10.0) + " m deep")));
+	const auto yard = plan.harbours->yards.find(plan.fresh);
+	const bool shallow = yard != plan.harbours->yards.end() && g.around->layout && AddShips(g, nullptr, yard->second.Gate(), digs ? plan.depth : 0, p);
+	if (shallow && !digs) OfferDigging(need, digging(plan.cost), p);
+	d.deepen = digs ? need : 0;
 	Finish(g, p, plan.cost, false);
-	Stand(land, GhostOf(g, plan), p);
+	Stand(land, GhostOf(g, plan), p, shallow);
+	ShowWater(land, plan.outline, plan.depth, !plan.dig.empty(), nullptr, 0, p);
 	p.commands = {By(h.ask, BuildHarbour{d})};
 	return p;
 }
@@ -498,7 +586,7 @@ static Preview StationWork(const Ground &g, const Terrain &land, const Hand &h)
 		d = StationAt(place, g.around->layout, g.company, h.down ? h.from : h.at, Or(h.ask, S_LONG, LONG_USUAL), way, base, g.around.get());
 	}
 	if (d.along && turn >= 0 && turn % 2) d.other_side = !d.other_side;
-	StationPlan plan = PlanStation(place, g.around->layout, g.company, d, all, g.around.get());
+	StationPlan plan = PlanStation(place, g.around->layout, g.company, d, all, g.around.get(), true);
 	double moved = 0;
 	if (!plan.ok && near.edge) if (StationSpot spot = NearestStation(place, g.around->layout, g.company, d, all, g.around.get()); spot.found) { d = spot.draft; plan = std::move(spot.plan); moved = spot.moved; }
 	Preview p = TipOf(plan);
@@ -650,7 +738,7 @@ static Preview SignalWork(const Ground &g, const Terrain &land, const Hand &h)
 
 /* ---------------------------------------------------------------- Docks */
 
-enum { K_SIZE, K_TURN, K_JOIN, K_AREA };
+enum { K_SIZE, K_TURN, K_JOIN, K_AREA, K_DEEPEN };
 static Sheet DockPanel(const World &w, const Ask &ask)
 {
 	const int32_t year = w.Money()->Today().year;
@@ -662,7 +750,7 @@ static Sheet DockPanel(const World &w, const Ask &ask)
 		sizes.push_back(Grey(Pictured(i, ask, K_SIZE, i, i == now, PICTURES[i - 1], "Dock", spec.name, Long(spec.length) + " for ships, in water of " + std::to_string(spec.depth / 10) + " m" + (spec.cranes ? ". Cranes load faster" : "")), From(spec.from, year)));
 	}
 	KeyNext(sizes, ask, Deed::NextSort);
-	Sheet s = Panel(ask, {}, {Apart(ask, K_JOIN), Area(ask, K_AREA)}, {"Click at the shore. The dock turns to the water by itself."});
+	Sheet s = Panel(ask, {}, {Digging(ask, K_DEEPEN), Apart(ask, K_JOIN), Area(ask, K_AREA)}, {"Click at the shore. The dock turns to the water by itself."});
 	Before(s, {Choices("How large", std::move(sizes)), Turning(ask, false)});
 	return s;
 }
@@ -674,15 +762,30 @@ static Preview DockWork(const Ground &g, const Terrain &land, const Hand &h)
 	d.ax = d.bx = Mm(h.at.x); d.ay = d.by = Mm(h.at.y);
 	if (turn >= 0) { const Vec2 to = h.at + WayOf(turn) * 1000; d.has_dir = true; d.dx = Mm(to.x); d.dy = Mm(to.y); }
 	d.join = Yes(h.ask, K_JOIN, false) ? JOIN_NONE : JOIN_NEAREST;
+	const int32_t need = DeepFor(g.year, g.climate, DockOf(size).length);
+	const bool digs = Yes(h.ask, K_DEEPEN, false);
+	d.deepen = digs ? need : 0;
+	auto digging = [&](int64_t now) -> std::optional<int64_t> { StationDraft more = d; more.deepen = need; const StationPlan dug = Planned(g, land, more); return dug.ok ? std::optional(dug.cost - now) : std::nullopt; };
 	const StationPlan plan = Planned(g, land, d);
-	if (!plan.ok) return Refused(land, DockOf(size).name, plan.problem, plan.where, plan.outline, GhostOf(g, plan));
+	const Berth *dock = nullptr;
+	double longest = 0; // Of the ships that lie there.
+	if (plan.layout) for (auto i = plan.layout->berths.lower_bound(g.around->layout->next); i != plan.layout->berths.end(); ++i) if (i->second.kind == StopKind::Dock) dock = &i->second;
+	if (dock) for (const ShipModel &m : ShipModels()) if (OnSale(m, g.year, g.climate) && m.length / 10.0 <= DockLength(*dock)) longest = std::max(longest, m.length / 10.0);
+	if (!plan.ok) {
+		Preview p = Refused(land, DockOf(size).name, plan.problem, plan.where, plan.outline, GhostOf(g, plan));
+		ShowWater(land, plan.outline, plan.depth, false, dock, longest, p);
+		if (!digs && plan.depth && plan.depth < need) OfferDigging(need, digging(0), p);
+		return p;
+	}
 	Preview p;
 	p.what = DockOf(size).name;
-	if (plan.depth) p.facts.push_back(Fact("Water", Say(std::to_string(plan.depth / 10) + "." + std::to_string(plan.depth % 10) + " m deep")));
-	AddShips(g, *plan.layout, plan.station, {}, p);
+	if (plan.depth) p.facts.push_back(Fact("Water", Say(Tenths(plan.depth / 10.0) + " m deep")));
+	const bool shallow = AddShips(g, &plan, {}, digs ? plan.depth : 0, p);
+	if (shallow && !digs) OfferDigging(need, digging(plan.cost), p);
 	AddShores(g, *plan.layout, plan.station, h.at, AddServed(g, land, plan, p, Yes(h.ask, K_AREA, true)), p);
 	Finish(g, p, plan.cost);
-	Stand(land, GhostOf(g, plan), p);
+	Stand(land, GhostOf(g, plan), p, shallow);
+	ShowWater(land, plan.outline, plan.depth, !plan.dig.empty(), dock, longest, p);
 	ShowJoin(g, plan, p);
 	p.commands = {By(h.ask, BuildStation{d})};
 	return p;
@@ -791,6 +894,28 @@ static Sheet MouldPanel(const World &, const Ask &ask)
 	for (size_t i = 0; i < 4; i++) KeyOn(tabs[i], ask, KEYS[i]);
 	return Panel(ask, std::move(tabs), {Slider(10, ask, 0, 45, "Look", "Size", "How wide the brush is. Ctrl and the wheel do the same", 8, 200, 1, " m"), Slider(11, ask, 1, 100, "Fast", "Strength", "How fast it works", 25, 400, 25, "%", Measure::Percent)}, {"Keep the button down and move.", "Moving earth costs more, the higher or deeper you go."});
 }
+/** For who digs by hand before a dock or shipyard: which water must be deep, how deep it is now and how much is still to dig. */
+static void NeedsDepth(const Ground &g, const Terrain &land, Vec2 at, double radius, Preview &p)
+{
+	if (!g.chart) return;
+	if (const double deep = g.chart->Depth(at); deep > 0) p.facts.push_back(Fact("Water here", Say(Tenths(deep) + " m deep")));
+	struct Near { double far = 1e18; std::vector<Vec2> water; double quay = 1e9; const char *what = ""; } near;
+	auto look = [&](const std::vector<Vec2> &water, double quay, const char *what) { if (const double far = ((water[0] + water[2]) * 0.5 - at).Length(); far < near.far) near = {far, water, quay, what}; };
+	if (g.around->layout) for (auto &[id, s] : g.around->layout->slabs) if (const auto o = g.around->layout->owners.find(s.station); s.dock && !s.rig && o != g.around->layout->owners.end() && o->second == g.company) look(WaterOf(s), DockOf(s.dock).length, "Before your dock");
+	if (g.around->harbours) for (auto &[id, y] : g.around->harbours->yards) if (y.company == g.company) look(WaterOf(y), 1e9, "Before your shipyard");
+	const int32_t need = DeepFor(g.year, g.climate, near.quay);
+	if (near.far > radius + 150 || !need) return;
+	/* The least, away from the quay: the chart gives the least around each point. */
+	double now = 1e9;
+	for (double a : {0.125, 0.375, 0.625, 0.875}) for (double b : {0.3, 0.6, 0.9}) now = std::min(now, g.chart->Depth(near.water[0] + (near.water[1] - near.water[0]) * a + (near.water[3] - near.water[0]) * b));
+	const double dig = need / 10.0 - now;
+	p.facts.push_back(Fact(near.what, Say(Tenths(now) + " m now")));
+	p.facts.push_back(Fact("Ships of today need", Say(Tenths(need / 10.0) + " m")));
+	p.facts.push_back(Fact("Still to dig", dig > 0.05 ? Say(Tenths(dig) + " m", Tone::Warning) : Say("nothing: it is deep enough", Tone::Good)));
+	Outline water;
+	water.water = near.water;
+	ShowWater(land, water, int32_t(std::lround(now * 10)), dig <= 0.05, nullptr, 0, p);
+}
 static Preview MouldWork(const Ground &g, const Terrain &land, const Hand &h)
 {
 	static const Brush BRUSHES[] = {Brush::Raise, Brush::Lower, Brush::Smooth, Brush::Flatten};
@@ -804,7 +929,7 @@ static Preview MouldWork(const Ground &g, const Terrain &land, const Hand &h)
 	c.microseconds = int32_t(std::clamp(h.level, 0.0, 0.1) * 1e6); c.stroke = h.stroke;
 	if (tab == 3) c.level = Mm(h.ends.empty() ? land.Height(h.at.x, h.at.y) : h.ends[0].z);
 	p.problem = g.council; p.ok = p.problem.empty();
-	if (tab == 1) WarnOfWater(g, land, h.at, radius, {}, p);
+	if (tab == 1) { NeedsDepth(g, land, h.at, radius, p); WarnOfWater(g, land, h.at, radius, {}, p); }
 	if (tab == 3) WarnOfWater(g, land, h.at, radius, c.level / 1000.0, p);
 	p.commands = {By(h.ask, c)};
 	return p;

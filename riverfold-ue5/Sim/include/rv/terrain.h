@@ -101,8 +101,6 @@ struct Ramp { Vec3 a, b; };
 struct Cover { float forest, farm, sand, town, rock, marsh, snow, desert, jungle; };
 
 /** A line on the ground that the land must follow. */
-/** STUB until the maps thread pushes its own. */
-struct Outline { std::vector<Vec3> corners; Vec3 front; Vec2 way; };
 struct Corridor {
 	std::vector<Vec3> line; ///< Points at most 2 m apart.
 	std::vector<uint8_t> bridge; ///< Leave the land alone at these points.

@@ -1111,14 +1111,14 @@ void ARvPlayer::PressChecks(float Delta)
 					Until(30, Refused);
 					return Refused;
 				}
-				/* Before the click: number of the tool's window, what it is about, four of its choices, the place of the mouse, and "fits" or "refused". Its building stands there half clear, and nothing is built. */
+				/* Before the click: number of the tool's window, what it is about, five of its choices, the place of the mouse, and "fits" or "refused". Its building stands there half clear, and nothing is built. */
 				else if (Act == TEXT("hold"))
 				{
 					rvui::Ask Tool = Who();
 					Tool.window = rvui::Window(int32(Number(10))); Tool.about = uint32(Number(11));
-					for (int32 i = 12; i < 16; i++) Tool.filter.push_back(int32(Number(i)));
-					Do([this, Tool, At = FVector2D(Number(16), Number(17))] { OpenUi(Tool); HeldAt = At; });
-					const bool bFits = Scene.IsValidIndex(18) && Scene[18] == TEXT("fits");
+					for (int32 i = 12; i < 17; i++) Tool.filter.push_back(int32(Number(i)));
+					Do([this, Tool, At = FVector2D(Number(17), Number(18))] { OpenUi(Tool); HeldAt = At; });
+					const bool bFits = Scene.IsValidIndex(19) && Scene[19] == TEXT("fits");
 					auto Ready = [this, bFits] { return Seen.shown && Seen.ok == bFits && World->HasGhost() && (!Bench.hand || rvui::WashFor(Bench.hand->ask) == rvui::Wash::None || World->WashReady(rvui::WashFor(Bench.hand->ask))); };
 					Until(20, Ready);
 					Do([Check, Ready, Name] { Check(Ready(), Name + TEXT(": the building is there before the click")); });

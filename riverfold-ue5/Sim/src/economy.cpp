@@ -284,10 +284,9 @@ int Economy::LifeOf(const Industry &i) const
 
 /* ---------------------------------------------------------------- Opening and closing */
 
-SitePlan Economy::Plan(Works kind, int32_t x, int32_t y, const Place &place, int32_t turn) const
+SitePlan Economy::Plan(Works kind, int32_t x, int32_t y, const Place &place, int32_t turn, bool show) const
 {
-	(void)turn;
-	SitePlan plan = PlanSite(place, *this->sites, this->area, kind, x, y, Hash(x, y, uint32_t(kind) * 77 + 5));
+	SitePlan plan = PlanSite(place, *this->sites, this->area, kind, x, y, Hash(x, y, uint32_t(kind) * 77 + 5), turn, show);
 	plan.cost = this->Cost(plan.cost);
 	const WorksSpec &spec = SpecOf(kind);
 	double round = Vec2{double(spec.half_width), double(spec.half_depth)}.Length();

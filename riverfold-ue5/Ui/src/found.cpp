@@ -21,9 +21,8 @@ static void Once(const Hand &h, Preview &p, Command command, std::string done, W
 /* ---------------------------------------------------------------- Headquarters */
 
 enum { H_TURN };
-/** Which of the 24 directions: chosen by hand, or what Use() found. */
-static int TurnNow(const Ask &ask, size_t filter) { const int v = ask.Filter(filter); return v > 0 ? (v - 1) % 24 : int(ask.other % 24); }
-PlaceHead HeadOf(const Ask &ask, Vec2 at) { return {Mm(at.x), Mm(at.y), TurnNow(ask, H_TURN) * 15000}; }
+/** -1: the rules turn it towards the nearest road. */
+PlaceHead HeadOf(const Ask &ask, Vec2 at) { const int turn = ask.Filter(H_TURN); return {Mm(at.x), Mm(at.y), turn > 0 ? (turn - 1) % 24 * 15000 : -1}; }
 static Sheet HeadPanel(const World &w, const Ask &ask)
 {
 	const auto me = w.Money()->companies.find(ask.company);
@@ -41,7 +40,7 @@ static Preview HeadWork(const Ground &g, const Terrain &land, const Hand &h)
 	if (plan.ok) Finish(g, p, plan.cost, false);
 	auto ghost = std::make_shared<Ghost>();
 	ghost->company = h.ask.company; ghost->outline = plan.outline;
-	ghost->head = Ghost::Head{{h.at.x, h.at.y, plan.outline.corners.empty() ? land.Height(h.at.x, h.at.y) : plan.z}, c.turn / 180000.0 * PI, g.head_size};
+	ghost->head = Ghost::Head{{h.at.x, h.at.y, plan.outline.corners.empty() ? land.Height(h.at.x, h.at.y) : plan.z}, plan.turn, g.head_size};
 	p.ghost = ghost;
 	Frame(land, plan.outline, p);
 	Once(h, p, By(h.ask, EconomyCommand{c}), "Your headquarters stand here now.", Window::None);

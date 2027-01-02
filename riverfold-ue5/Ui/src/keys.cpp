@@ -91,6 +91,7 @@ static constexpr DeedSpec DEEDS[] = {
 	D(Fewer, "fewer", Drawing, Placing, false, "Minus", "Fewer", "Fewer tracks or bays, or signals closer together", "F", "PageDown")
 	D(NextSort, "next-sort", Drawing, Placing, false, "Next", "Next kind", "Another kind of depot, stop or signal", "K", "")
 	D(KeepApart, "keep-apart", Drawing, Placing, false, "Join", "Keep apart", "What you place becomes a station of its own, and joins none beside it", "J", "")
+	D(DeepWater, "deep-water", Drawing, Placing, false, "River", "Deepen the water", "A dock or shipyard digs the water before it deep enough for the ships of today", "G", "")
 
 	D(Help, "help", Windows, Always, false, "Help", "Help", "About the tool in your hand, or the window in front", "F1", "")
 	D(KeyList, "keys", Windows, Always, false, "Keyboard", "Keys", "This list", "Shift+F1", "")

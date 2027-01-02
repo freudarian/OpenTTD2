@@ -168,7 +168,6 @@ Answer Economy::Run(uint8_t company, const SetFace &c, Outside &)
 
 HeadPlan Economy::PlanHead(uint8_t company, int32_t x, int32_t y, const Outside &outside, int32_t turn) const
 {
-	(void)turn;
 	HeadPlan plan;
 	auto found = this->companies.find(company);
 	if (found == this->companies.end()) return plan.problem = "This company does not exist.", plan;
@@ -179,10 +178,15 @@ HeadPlan Economy::PlanHead(uint8_t company, int32_t x, int32_t y, const Outside 
 	Vec2 p{x / 1000.0, y / 1000.0};
 	constexpr double ROUND = Headquarters::HALF * 1.42;
 	if (p.x < this->area.x0 + 30 || p.y < this->area.y0 + 30 || p.x > this->area.x1 - 30 || p.y > this->area.y1 - 30) return plan.problem = "This is too close to the edge of the map.", plan;
+	if (turn >= 0) plan.turn = (turn % 360000) / 180000.0 * PI;
+	else if (const Hit road = place.net.Nearest(p, 120, Kind::Road); road.edge) { const Vec2 to = place.net.GetEdge(road.edge)->path.At(road.s) - p; plan.turn = Atan2(to.y, to.x); }
+	const Vec2 way{Cos(plan.turn), Sin(plan.turn)};
+	auto at = [&](int i, int j) { return p + way * (i * Headquarters::HALF) + way.Left() * (j * Headquarters::HALF); };
 	double low = 1e9, high = -1e9, sum = 0;
-	for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { double h = place.Height({p.x + i * Headquarters::HALF, p.y + j * Headquarters::HALF}); low = std::min(low, h); high = std::max(high, h); sum += h; }
+	for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { double h = place.Height(at(i, j)); low = std::min(low, h); high = std::max(high, h); sum += h; }
 	plan.z = sum / 9;
-	for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (const uint8_t owner = OwnerOf(place.lands, {p.x + i * Headquarters::HALF, p.y + j * Headquarters::HALF}); owner && owner != company) return plan.problem = "This land belongs to another company.", plan;
+	plan.outline = Outline::Of(p, way, Headquarters::HALF * 2, Headquarters::HALF * 2, plan.z);
+	for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (const uint8_t owner = OwnerOf(place.lands, at(i, j)); owner && owner != company) return plan.problem = "This land belongs to another company.", plan;
 	if (const Landmark *l = MarkAt(place.map, place.lands, p, ROUND)) return plan.problem = std::string(WhatIs(l->kind)) + " is in the way.", plan;
 	if (low < 1.2 || place.Wet(p)) return plan.problem = "The headquarters needs dry ground.", plan;
 	if (high - low > 4) return plan.problem = "The land is too steep for the headquarters.", plan;
@@ -199,14 +203,14 @@ HeadPlan Economy::PlanHead(uint8_t company, int32_t x, int32_t y, const Outside 
 
 Answer Economy::Run(uint8_t company, const PlaceHead &c, Outside &outside)
 {
-	HeadPlan plan = this->PlanHead(company, c.x, c.y, outside);
+	HeadPlan plan = this->PlanHead(company, c.x, c.y, outside, c.turn);
 	if (!plan.ok) return {false, plan.problem};
 	if (std::string no = this->CannotPay(company, plan.cost); !no.empty()) return {false, no};
 	Company &me = rv::ItemOf(this->companies, company);
 	me.Post(Row::Headquarters, -plan.cost);
 	me.head.built = true;
 	me.head.x = c.x; me.head.y = c.y; me.head.z = plan.z;
-	me.head.turn = (c.turn % 360000) / 180000.0 * PI;
+	me.head.turn = plan.turn;
 	outside.SiteChanged({Party::Type::Head, company});
 	this->Reach(company, int32_t(Feat::Headquarters), 1, " builds its headquarters.", int32_t(Feat::LargestHead), {}, c.x, c.y);
 	return {true, "", plan.cost, 0};
@@ -285,7 +289,7 @@ Answer Economy::Run(uint8_t company, const FoundIndustry &c, Outside &outside)
 	if (!InTime(c.kind, this->Today().year)) return {false, "This industry is only built from " + std::to_string(YearsOf(c.kind).first) + (YearsOf(c.kind).second >= 9999 ? " on" : " to " + std::to_string(YearsOf(c.kind).second)) + "."};
 	if (way == FOUNDING_OFF) return {false, "Companies cannot build industries in this game."};
 	if (way == FOUNDING_SEARCH && FoundBySearch(c.kind)) return {false, "Mines and wells can only be found with a search."};
-	SitePlan plan = this->Plan(c.kind, c.x, c.y, outside.Here());
+	SitePlan plan = this->Plan(c.kind, c.x, c.y, outside.Here(), c.turn);
 	if (!plan.ok) return {false, plan.problem};
 	if (std::string no = this->CannotPay(company, plan.cost); !no.empty()) return {false, no};
 	uint32_t id = this->Open(plan, outside, tune::BUILD_DAYS);

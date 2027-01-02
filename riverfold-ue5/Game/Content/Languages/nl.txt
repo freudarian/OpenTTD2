@@ -42666,3 +42666,61 @@ en Only for some of them
 to Alleen voor sommige
 en Too shallow for all of them
 to Te ondiep voor alle schepen
+en The water is {1} m deep here, and ships need at least {2} m.
+to Het water is hier {1} m diep en schepen hebben minstens {2} m nodig.
+en There is no water here.
+to Hier is geen water.
+en Water can be made {1} to {2} m deep.
+to Je kunt water {1} tot {2} m diep maken.
+en The water stays too shallow further out. Make a way to deep water first.
+to Verderop blijft het water te ondiep. Maak eerst een vaargeul naar diep water.
+en This station has no dock.
+to Dit station heeft geen aanlegplaats.
+en The water is that deep already.
+to Zo diep is het water al.
+en makes the water deeper
+to maakt het water dieper
+en {1} has {2} m of water, and a {3} needs {4} m.
+to {1} heeft {2} m water, en een {3} heeft {4} m nodig.
+en The dock at {1}
+to De aanlegplaats van {1}
+en This ship has no room to turn before the dock at {1}.
+to Dit schip kan niet keren voor de aanlegplaats van {1}.
+en Deepen the water
+to Water uitdiepen
+en A dock or shipyard digs the water before it deep enough for the ships of today
+to Een aanlegplaats of scheepswerf maakt het water ervoor diep genoeg voor de schepen van nu
+en Digs the water before it so deep that every ship on sale that fits can come. The panel beside the mouse has the price
+to Maakt het water ervoor zo diep dat elk schip dat past en te koop is kan komen. De prijs staat naast de muis
+en Too shallow for
+to Te ondiep voor
+en Too small for
+to Te klein voor
+en Deepen to {1} m
+to Uitdiepen tot {1} m
+en The water before it is {1} m deep now. After this every ship on sale that fits can come.
+to Het water ervoor is nu {1} m diep. Hierna kan elk schip komen dat past en te koop is.
+en The water before it is {1} m deep now. After this every ship on sale that fits can come. It costs {2}
+to Het water ervoor is nu {1} m diep. Hierna kan elk schip komen dat past en te koop is. Het kost {2}
+en The water is deeper now
+to Het water is nu dieper
+en Deepened to {1} m
+to Uitgediept tot {1} m
+en {1} more
+to {1} meer
+en {1} m deep
+to {1} m diep
+en Water here
+to Water hier
+en Before your dock
+to Voor je aanlegplaats
+en Before your shipyard
+to Voor je scheepswerf
+en {1} m now
+to nu {1} m
+en Ships of today need
+to Schepen van nu hebben nodig
+en Still to dig
+to Nog te graven
+en nothing: it is deep enough
+to niets: het is diep genoeg

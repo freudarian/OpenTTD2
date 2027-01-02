@@ -49,7 +49,7 @@ static std::shared_ptr<const Ground> Moment(const World &w, const Hand &h, const
 	g->year = e.Today().year;
 	g->costs = e.settings[Setting::BuildingCosts]; g->index = e.costs_index;
 	g->creative = e.settings[Setting::Creative]; g->purse = PurseOf(w, h.ask.company);
-	g->day = e.clock.day; g->walking = e.settings[Setting::Walking]; g->flooding = e.settings[Setting::Flooding] != 0;
+	g->climate = e.settings[Setting::Climate]; g->day = e.clock.day; g->walking = e.settings[Setting::Walking]; g->flooding = e.settings[Setting::Flooding] != 0;
 	for (auto &[id, c] : e.companies) if (c.head.built) g->heads[id] = {Metres(c.head.x), Metres(c.head.y)};
 	for (auto &[id, s] : w.Stops()->all) if (s.only) g->only[id] = s.only;
 	g->longest = w.Rail()->LongestOf(h.ask.company);
@@ -64,14 +64,14 @@ static std::shared_ptr<const Ground> Moment(const World &w, const Hand &h, const
 	if (h.ask.window == Window::PlaceIndustry) {
 		const FoundIndustry c = SiteOf(h.ask, h.at);
 		g->no_site = FoundingNo(w, c.kind);
-		if (Known(c.kind)) g->site = e.Plan(c.kind, c.x, c.y, w.Here(), c.turn);
+		if (Known(c.kind)) g->site = e.Plan(c.kind, c.x, c.y, w.Here(), c.turn, true);
 	}
 	if (h.ask.window == Window::PlaceTown) { g->town_rules = w.Cities()->rules; g->districts = w.Cities()->districts; g->next_town = w.Cities()->next_town; }
 	if (h.ask.window == Window::Houses) g->house = w.Try(PutOf(h), g->no_house);
 	if (h.ask.window == Window::Draw) if (const rv::Kept *k = DrawingOf(w, h.ask)) g->drawing = *k;
 	if (h.ask.window == Window::Signs) for (auto &[id, s] : w.Signs()) if ((!s.own || s.company == h.ask.company) && (Vec2{Metres(s.x), Metres(s.y)} - h.at).Length() < 600 + h.far * 2) g->signs[id] = s;
 	if (h.ask.window == Window::PlaceDock || (h.ask.window == Window::PlaceDepot && h.ask.tab >= 3)) {
-		g->canals = w.Fleet()->Canals(); g->climate = e.settings[Setting::Climate];
+		g->canals = w.Fleet()->Canals();
 		/* A size that nobody has used yet takes some 25 ms on the largest map, so at most one at a time. */
 		bool one = false;
 		for (const rv::ShipModel &m : rv::ShipModels()) if (OnSale(m, g->year, g->climate) && !g->seas.contains(m.size) && (w.Fleet()->HasSea(m.size) || !one)) { one |= !w.Fleet()->HasSea(m.size); g->seas[m.size] = w.Fleet()->SeaFor(m.size); }
