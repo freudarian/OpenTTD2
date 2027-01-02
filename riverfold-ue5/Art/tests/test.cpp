@@ -218,14 +218,15 @@ static void Trees()
 /** A farm animal must never be a body alone: until 48 a cow on village greens was a white lump without a head. */
 static void Whole(const Mover &m)
 {
-	const int body = m.part.piece, head = body == piece::SHEEP ? piece::SHEEP_HEAD : body == piece::COW || body == piece::COW_LYING ? piece::COW_HEAD : -1;
+	const int body = m.part.piece, head = body == piece::SHEEP ? piece::SHEEP_HEAD : body == piece::COW ? piece::COW_HEAD : -1;
+	CHECK(body != piece::COW_LYING, "a cow lies there as if it had fallen");
 	for (double t : {0.0, 8.0, 1e6}) {
 		std::vector<Placement> out, none;
 		std::vector<Deer> pack;
 		PoseStock(m, t, out); PoseStock(m, t, none, &pack);
 		CHECK(out.size() == (head == piece::COW_HEAD ? 3u : head >= 0 ? 2u : 1u) && out[0].piece == body && (head < 0 || out[1].piece == head) && (head != piece::COW_HEAD || out[2].piece == piece::COW_TAIL), "%s without its head or tail", PieceAt(body).name.c_str());
 		for (const Placement &p : out) CHECK(Finite(p.frame.o) && Len(p.frame.o - m.part.frame.o) < 1.8 && p.tint.z < .999 && std::abs(Dot(p.frame.x, p.frame.z)) < 1e-9, "%s has lost a part, or has no coat", PieceAt(body).name.c_str());
-		CHECK(none.empty() && pack.size() == 1 && Len(pack[0].at.o - m.part.frame.o) < .15 && pack[0].beast >= Beast::Cow && pack[0].graze >= 0 && pack[0].graze <= 1 && pack[0].lies >= double(body == piece::COW_LYING) && pack[0].graze * pack[0].lies == 0, "%s of the pack stands wrong", PieceAt(body).name.c_str());
+		CHECK(none.empty() && pack.size() == 1 && Len(pack[0].at.o - m.part.frame.o) < .15 && pack[0].beast >= Beast::Cow && pack[0].graze >= 0 && pack[0].graze <= 1 && pack[0].lies == 0, "%s of the pack stands wrong", PieceAt(body).name.c_str());
 	}
 }
 
@@ -283,6 +284,10 @@ static void Industries()
 		CHECK(SumOf(a.still) == SumOf(b.still), "an industry is not the same the second time");
 		if (seed < 20 && c < 2) { (c == 0 ? plain : rich) += a.still.size() + a.moving.size(); if (c == 1) sums.insert(SumOf(a.still)); }
 		for (const Mover &m : a.moving) if (IsStock(m.part.piece)) { animals++; CHECK(m.least > 0, "an animal stands on a farm without transport"); Whole(m); }
+		for (const Placement &w : a.still) if (w.piece == piece::WIND_PUMP) for (const Placement &e : a.still) if (e.piece == piece::FENCE) {
+			const V3 d = w.frame.o - e.frame.o;
+			CHECK(Len(V3{d.x, d.y, 0} - e.frame.y * std::clamp(Dot(d, e.frame.y), -1.5, 1.5)) > 2.5, "a leg of a wind pump stands in the fence");
+		}
 		int smoke = 0;
 		size_t triangles = 0;
 		for (const Mark &m : a.marks) smoke += m.kind == Mark::Kind::Smoke;
