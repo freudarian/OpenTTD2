@@ -741,6 +741,19 @@ void FBuilder::AddBuilding(const Building& Given, int32 Day)
 			}
 		}
 		Art.yard = Yard.use != art::YardUse::None;
+		/* Its coach house, a garage since 1925, with the way there. -RvNoCoachHouses: what drives in there goes through grass. */
+		static const bool bCoaches = RvHas(TEXT("CoachHouses"));
+		if (const CoachYard& C = CoachFor(B); C && bCoaches && !B.empty)
+		{
+			art::CoachArt Coach;
+			const Vec3 Door = C.At(C.door), Mouth = C.At(C.kerb);
+			Coach.door = FrameAt({Door.x, Door.y, Door.z}, C.in * -1);
+			Coach.start = {Mouth.x, Mouth.y, Mouth.z};
+			if (const Edge* E = Net.GetEdge(C.edge)) Coach.start.z += SpecOf(E->road).kerb;
+			Coach.year = Art.year; Coach.clime = Clime; Coach.dry = Clime != art::Clime::Hot || RvDryAt(Land, B.p.XY()); Coach.seed = B.id;
+			Coach.ground = [this](double X, double Y) { return Land.Height(X, Y); };
+			for (const art::Placement& Q : art::BuildCoach(Coach)) Add(Q);
+		}
 		static const bool bGrass = RvHas(TEXT("WallGrass")), bVines = RvHas(TEXT("Vines"));
 		const bool bGrows = Art.clime != art::Clime::Hot || !Art.dry; // Not in the desert.
 		Art.grass = bGrows && bGrass ? Wear / 7.0 : 0; Art.vines = bGrows && bVines ? Wear / 7.0 : 0;
@@ -1079,6 +1092,14 @@ void FBuilder::AddKerbsides(const FRvMoment& Now, const FBox2D& Square)
 		std::vector<Vec2> Gates;
 		if (Now.Layout) for (const auto& [Number, B] : Now.Layout->berths) if (B.edge == Id && !B.line.empty()) Stops.push_back(B.line);
 		if (Now.Lanes && Now.Lanes->streets) for (const auto& [Number, Y] : Now.Lanes->streets->yards) if (FMath::Abs(Y.p.x - Mid.x) < E->Length() + 30 && FMath::Abs(Y.p.y - Mid.y) < E->Length() + 30) Gates.push_back(Y.p.XY());
+		std::vector<Vec2> Mouths; ///< Where somebody drives over the pavement to a coach house.
+		const auto& Ends = E->line;
+		if (!Ends.empty())
+		{
+			Vec2 Low = Ends[0], High = Low;
+			for (const auto& P : Ends) { Low = {FMath::Min(Low.x, P.x), FMath::Min(Low.y, P.y)}; High = {FMath::Max(High.x, P.x), FMath::Max(High.y, P.y)}; }
+			for (const BuildingPtr& H : Homes->Near({Low.x - 30, Low.y - 30}, {High.x + 30, High.y + 30})) if (const CoachYard& C = CoachFor(*H); C && C.edge == Id) Mouths.push_back(C.At((Spec.half + C.kerb) / 2).XY());
+		}
 		for (const double Side : {-1.0, 1.0})
 		{
 			art::PavementArt Art;
@@ -1101,6 +1122,7 @@ void FBuilder::AddKerbsides(const FRvMoment& Now, const FBox2D& Square)
 			};
 			Art.taken = [&](double X, double Y) {
 				for (const Vec2& G : Gates) if ((G - Vec2(X, Y)).Length() < 16) return true;
+				for (const Vec2& M : Mouths) if ((M - Vec2(X, Y)).Length() < 2.8) return true;
 				for (const auto& Line : Stops) for (const Vec2& P : Line) if ((P - Vec2(X, Y)).Length() < 13) return true;
 				for (const Kind Other : {Kind::Track, Kind::Canal}) if (const Hit H = Net.Nearest({X, Y}, 9, Other); Net.GetEdge(H.edge)) return true;
 				/* Another road that comes close, as at a sharp corner. */

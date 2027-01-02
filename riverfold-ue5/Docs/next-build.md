@@ -358,7 +358,7 @@ Code only, no new assets, not built in Unreal yet; strict check clean. What it i
 
 ## Version 49: who is on board
 
-Not built in Unreal yet; strict check clean. 1999 pieces, no materials. What it is: [near.md](near.md), "Who is on board". Switch `-RvNoAboard`: nobody on board and empty seats. Only these need making:
+Not built in Unreal yet; strict check clean. No materials. What it is: [near.md](near.md), "Who is on board". Switch `-RvNoAboard`: nobody on board and empty seats. Only these need making:
 
 ```
 Scripts/dev.sh assets "-RvOnly=SM_Cricket+SM_Duckling+SM_Puffin+SM_Gannet+SM_Albatross+SM_Petrel+SM_Paper_Boat+SM_Teacup_Ferry+SM_Hood_Cricket+SM_Hood_Duckling+SM_Hood_Puffin+SM_Hood_Gannet+SM_Hood_Albatross+SM_Hood_Petrel+SM_Hood_Paper_Boat+SM_Hood_Teacup_Ferry+SM_Dock_Shelter+SM_Sitter_Hat+SM_Sitter_Cap+SM_Window_Folk+SM_Window_Folk_Cap"
@@ -368,6 +368,18 @@ Scripts/dev.sh assets "-RvOnly=SM_Cricket+SM_Duckling+SM_Puffin+SM_Gannet+SM_Alb
 - The shapes lie 12 mm before the glass. From 100 m and more they must not flicker.
 - From the driver's place nobody may sit in the way, with a full Cricket and a full Duckling.
 - Speed: a main station with five long full trains at Medium and Ultra, beside the same with `-RvNoAboard`.
+
+## Version 49: coach houses and garages
+
+Not built in Unreal yet; strict check clean. 2010 pieces in all, no materials. Where they stand comes from the rules (`CoachYardOf`, [roads.md](roads.md)). Switch `-RvNoCoachHouses`. Only these need making:
+
+```
+Scripts/dev.sh assets "-RvOnly=SM_Coach_House+SM_Coach_House_Log+SM_Coach_House_Clay+SM_Coach_House_Hut+SM_Coach_House_Toy+SM_Garage+SM_Garage_Log+SM_Garage_Clay+SM_Garage_Hut+SM_Garage_Toy+SM_Coach_Way"
+```
+
+- Look at a village street in each world, in 1900 and in 1960: about one house in seven has one beside it, with its gate to the street and a way of gravel. What they should be like: project files, `riverfold-plan-49/traffic/coach-houses-and-garages.png`.
+- No lamp, tree or bench may stand on the pavement before such a way, no garden fence across it, and no grass may come through the floor.
+- When the vehicles drive in: the floor lies 3 cm above the line that they follow, and up to 35 cm where the land rises more. Wheels that sink deeper than a few centimetres are a fault.
 
 ## Version 49, so far
 

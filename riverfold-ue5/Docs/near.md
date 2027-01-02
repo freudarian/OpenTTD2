@@ -819,6 +819,12 @@ Until 48 a few people were part of the models of ferries, of the first bus and o
 - A vehicle shows at most as many people as it has places to see them: an airliner with 300 seats and 50 windows shows 50 when it is full.
 - Only with people as cargo, never with mail. Nobody in a vehicle with a model from an add-on, and nobody in a wreck.
 
+## Coach houses and garages (version 49)
+
+`BuildCoach` (rvart/yard.h; models in port_worlds.cpp): beside a house from before 1925 a coach house, later a garage, one of each for the mild world, the north, the desert, the rainforest and the toy world. 3.6 m wide and 8 m deep, the gate 2.9 x 2.8 m and always open, and free inside up to the back wall, where shelves, a wheel or a tyre hang. The test `Coaches` drives a box as large as the largest cart through all ten.
+
+The way is made of pieces of about 1.2 m (`COACH_WAY`) that go down 1.4 m, so that they close the ground on a slope. Measured in three regions with 697 of them: the land rises more than 11 cm above the line of the way at one in four and more than 39 cm at one in fifty. So the floor and the way rise with it, up to 35 cm.
+
 ## Sides of tracks (version 47)
 
 Joris chose it on 2027-01-01 from riverfold-art/unreal-life/track-sides-idea.png in the project files. Measured from the middle of the track: ditch at 4.15 m, grass from 3.3 to 6.4 m, poles at 5.75 m, fence at 6.6 m, shrubs from 7.6 to 11 m. No fence where a field of a farm has one already, none in the south. Nothing stands at a platform, on a road, in water, in a town (three buildings within 45 m) or where the land is more than 1.4 m above or below the track: `Full` and `Slopes` decide there.

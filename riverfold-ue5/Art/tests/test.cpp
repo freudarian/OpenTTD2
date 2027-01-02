@@ -3573,6 +3573,28 @@ static void Boards()
 	std::printf("%zu places for people on board\n", all);
 }
 
+/** A cart fits into each coach house and garage, nothing stands over the plot of the neighbour, and no grass comes through the floor. */
+static void Coaches()
+{
+	for (int i = piece::COACH_HOUSE; i < piece::COACH_WAY; i++) {
+		double wide = 0, back = 0, front = 0; int inside = 0;
+		for (const Triangle &t : MakePiece(i).triangles) {
+			V3 low = t.p[0], high = low;
+			for (const V3 &q : t.p) { wide = std::max(wide, std::abs(q.y)); back = std::min(back, q.x); front = std::max(front, q.x); low = {std::min(low.x, q.x), std::min(low.y, q.y), std::min(low.z, q.z)}; high = {std::max(high.x, q.x), std::max(high.y, q.y), std::max(high.z, q.z)}; }
+			inside += high.x > -7.4 && low.x < 3 && high.y > -1.4 && low.y < 1.4 && high.z > .02 && low.z < COACH_HIGH - .06;
+		}
+		CHECK(inside == 0, "%s: %d triangles are in the way of a cart", PieceAt(i).name.c_str(), inside);
+		CHECK(wide < COACH_WIDE / 2 + .52 && back > -COACH_DEEP - .5 && front < .75, "%s is %.2f m to a side, %.2f back and %.2f to the street", PieceAt(i).name.c_str(), wide, back, front);
+	}
+	for (double rise : {-.2, 0.0, .1, .25}) for (int year : {1880, 1960}) for (Clime clime : {Clime::Mild, Clime::Cold, Clime::Hot, Clime::Toy}) {
+		CoachArt a; a.door = Frame{}.Moved({0, 0, 5}); a.start = {6, 0, 5.1}; a.year = year; a.clime = clime; a.seed = year;
+		a.ground = [rise](double x, double) { return 5 + (x < 4 ? rise : rise / 2); };
+		const std::vector<Placement> all = BuildCoach(a);
+		CHECK(all.size() > 3 && all[0].piece >= (year < COACH_GARAGE ? piece::COACH_HOUSE : piece::GARAGE) && all[0].frame.o.z > 5 + rise, "a coach house of %d", year);
+		for (const Placement &p : all) CHECK(p.frame.o.z >= 5.02 && (rise < 0 || p.frame.o.z > 5 + rise / 2), "the floor and the way lie on the land");
+	}
+}
+
 /** The second colour of a company. */
 static void TwoColours()
 {
@@ -3596,7 +3618,7 @@ static void TwoColours()
 
 int main()
 {
-	Seats(); Boards();
+	Seats(); Boards(); Coaches();
 	TwoColours();
 	Lanes();
 	LocalHalls();
