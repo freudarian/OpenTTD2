@@ -91,6 +91,14 @@ void Towns::Got(uint32_t town, uint8_t, Cargo kind, int32_t amount, int32_t day)
 	if (amount) t->second.got_month[kind] += amount;
 }
 
+void Towns::StopsJoined(uint32_t into, uint32_t from)
+{
+	for (auto &[id, t] : this->list) if (const auto old = t.stops.find(from); old != t.stops.end()) {
+		const TownStop b = old->second;
+		t.stops.erase(old);
+		if (auto [it, fresh] = t.stops.try_emplace(into, b); !fresh) { TownStop &a = it->second; a.last = std::max(a.last, b.last); a.now += b.now; a.month += b.month; }
+	}
+}
 void Towns::Forget(uint32_t station) { for (auto &[id, t] : this->list) t.stops.erase(station); }
 
 void Towns::Merged(uint8_t from, uint8_t to)

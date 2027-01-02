@@ -157,6 +157,7 @@ Scalability.h: Scalability::FQualityLevels
 SceneInterface.h:
 SceneManagement.h:
 SceneTypes.h: EShadowCacheInvalidationBehavior
+ShaderCompiler.h: FShaderCompilingManager
 ShaderPipelineCache.h: FShaderPipelineCache
 ShowFlags.h: FEngineShowFlags
 Sound/SoundWave.h: ESoundGroup EVirtualizationMode USoundBase USoundWave

@@ -171,6 +171,7 @@ public:
 	const Economy *Money() const { return this->economy.get(); } ///< Industries, companies and the calendar. Null in the test region.
 	int64_t PriceOf(uint8_t company) const { return this->economy ? this->economy->PriceOf(company, *this) : 0; } ///< What it costs now to buy the company. The buyer also takes over its cash, debts and loan.
 	const Towns *Cities() const { return this->towns.get(); } ///< All towns. Null in the test region.
+	std::string CannotJoin(uint8_t company, uint32_t into, uint32_t from) const; ///< Why JoinStations would be refused. Empty: it would not.
 	const Stations *Stops() const { return this->stations.get(); } ///< Stations and lines. Null in the test region.
 	const Railway *Rail() const { return this->railway.get(); } ///< Trains, signals, depots and orders. Null in the test region.
 	const Traffic *Roads() const { return this->traffic.get(); } ///< Buses, trucks, trams, private cars and their depots. Null in the test region.
@@ -338,6 +339,7 @@ private:
 	uint8_t SquareFor(const Slab &slab, uint8_t most) const;
 	void SetSlab(const Slab &slab);
 	void MonthOfSquare(const Station &station);
+	Result Join(const JoinStations &c);
 	void SquaresNear(const std::vector<int> &tiles);
 	void FollowSettings();
 	bool Holds(const Layout &layout, const Network &net) const;

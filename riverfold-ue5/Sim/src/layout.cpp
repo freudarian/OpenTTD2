@@ -300,6 +300,19 @@ static Outline OutlineOf(const Slab &s)
 	return o;
 }
 
+/** Metres from a piece of ground. 0 inside. */
+static double OffGround(const std::vector<Vec3> &round, Vec2 p)
+{
+	double least = 1e18;
+	bool in = false;
+	for (size_t i = 0, k = round.size() - 1; i < round.size(); k = i++) {
+		const Vec2 a = round[k].XY(), way = round[i].XY() - a;
+		least = std::min(least, (p - a - way * std::clamp((p - a).Dot(way) / std::max(1e-9, way.Dot(way)), 0.0, 1.0)).Length());
+		if ((a.y > p.y) != (round[i].y > p.y) && p.x < way.x * (p.y - a.y) / way.y + a.x) in = !in;
+	}
+	return in ? 0 : least;
+}
+
 struct Builder {
 	const Place &place;
 	const Layout &old;
@@ -472,7 +485,14 @@ struct Builder {
 	/** Chooses the station for the new part, whose points are in plan.area. */
 	bool FindStation()
 	{
-		auto far = [&](const Berth &b) { double d = 1e18; for (const Vec3 &p : this->plan.area) d = std::min(d, b.Distance(p.XY())); return d; };
+		/* A dock and an airport count with all their ground: ships can lie more than 100 m from the land, and aircraft stand far from the end of a runway. */
+		auto far = [&](const Berth &b) {
+			double d = 1e18;
+			for (const Vec3 &p : this->plan.area) d = std::min(d, b.Distance(p.XY()));
+			if (this->draft.kind == StopKind::Dock || this->draft.kind == StopKind::Air) for (Vec2 q : b.line) d = std::min(d, OffGround(this->plan.outline.corners, q));
+			if (b.kind == StopKind::Dock || b.kind == StopKind::Air) if (const auto s = this->old.slabs.find(b.yard); s != this->old.slabs.end()) { const std::vector<Vec3> round = OutlineOf(s->second).corners; for (const Vec3 &p : this->plan.area) d = std::min(d, OffGround(round, p.XY())); }
+			return d;
+		};
 		auto fits = [&](uint32_t station) {
 			double wide = 0;
 			for (auto &[id, b] : this->old.berths) if (b.station == station) for (Vec2 q : {b.line.front(), b.line.back()}) for (const Vec3 &p : this->plan.area) wide = std::max(wide, (p.XY() - q).Length());
@@ -1076,6 +1096,64 @@ std::vector<std::vector<Vec3>> GroundOf(const Layout &layout, uint32_t station)
 	for (auto &[id, s] : layout.slabs) if (s.station == station) out.push_back(OutlineOf(s).corners);
 	for (auto &[id, b] : layout.berths) if (b.station == station && !b.yard && b.kind != StopKind::Rail) out.push_back(Strip(b.line, b.side > 0 ? 0 : -5.0, b.side > 0 ? 5.0 : 0, 0, true).corners);
 	return out;
+}
+
+std::string CannotJoin(const Layout &layout, uint8_t company, uint32_t into, uint32_t from)
+{
+	for (uint32_t id : {into, from}) {
+		const auto o = layout.owners.find(id);
+		if (o == layout.owners.end()) return "This station no longer exists.";
+		if (o->second != company) return "That station belongs to another company.";
+	}
+	if (into == from) return "Choose another station to join with.";
+	const auto a = GroundOf(layout, into), b = GroundOf(layout, from);
+	double apart = 1e18, wide = 0;
+	for (const auto &p : a) for (const auto &q : b) { for (const Vec3 &c : p) apart = std::min(apart, OffGround(q, c.XY())); for (const Vec3 &c : q) apart = std::min(apart, OffGround(p, c.XY())); }
+	std::vector<Vec2> ends;
+	for (auto &[id, o] : layout.berths) if (o.station == into || o.station == from) for (Vec2 p : {o.line.front(), o.line.back()}) ends.push_back(p);
+	for (Vec2 p : ends) for (Vec2 q : ends) wide = std::max(wide, (p - q).Length());
+	char text[120];
+	if (apart > JOIN_NEAR) { std::snprintf(text, sizeof text, "These stations are %.0f m apart. At most %.0f m is possible.", apart, JOIN_NEAR); return text; }
+	if (wide > STATION_SPREAD) { std::snprintf(text, sizeof text, "Together they would be %.0f m long, and at most %.0f m is possible.", wide, STATION_SPREAD); return text; }
+	return "";
+}
+
+Forecourt ForecourtAt(const Layout &layout, uint8_t company, Vec2 p, double side)
+{
+	constexpr double BESIDE = 10, BEFORE = 20, AWAY = 1.5; // Metres around a dock that still mean the dock, and between a road and the building.
+	Forecourt f;
+	for (auto &[id, s] : layout.slabs) {
+		if (s.rig || s.roof || (s.bays && !s.dock && !s.field.size) || rv::ItemOf(layout.owners, s.station) != company) continue;
+		const Vec2 along = (s.line.back() - s.line.front()).Unit(), a = s.line.front();
+		const double length = (s.line.back() - a).Length();
+		if (!s.dock && !s.field.size) {
+			const Slab *hall = s.hall >= 0 ? &s : nullptr;
+			const bool on = OnSlab(s, p, 1) || (hall && std::abs((p - s.HallAt().XY()).Dot(s.HallFront())) < HALL_DEPTH / 2 + 1 && std::abs((p - s.HallAt().XY()).Cross(s.HallFront())) < HALL_WIDTH / 2 + 1);
+			if (!on) continue;
+			if (!hall) for (auto &[other, o] : layout.slabs) if (!hall && o.station == s.station && o.hall >= 0) hall = &o;
+			if (!hall) continue;
+			/* The square before it stays free, and has room to grow a first time. */
+			f.out = hall->HallFront();
+			f.p = hall->HallAt().XY() + f.out * (SQUARES[std::max<int>(1, hall->square)].out + side + AWAY);
+			f.found = true;
+			return f;
+		}
+		f.out = along.Left() * (s.dock ? -1.0 : s.field.mirror ? 1.0 : -1.0);
+		const double to = (p - a).Dot(f.out), at = (p - a).Dot(along), in = s.width / 2 - to; // In: metres from the side on land.
+		if (at < -(s.dock ? BESIDE : 0) || at > length + (s.dock ? BESIDE : 0) || in < (s.dock ? -BEFORE : 0) || in > s.width + (s.dock ? 5 : 0)) continue;
+		double lo = 6, hi = length - 6;
+		if (s.field.size) {
+			/* Before the terminal, not behind the far end of the runway. */
+			lo = 1e9; hi = -1e9;
+			for (auto &[other, b] : layout.berths) if (b.yard == id) { const double q = (b.line.front() - a).Dot(along); lo = std::min(lo, q); hi = std::max(hi, q); }
+			if (lo > hi) continue;
+		}
+		f.p = a + along * std::clamp(at, std::min(lo, hi), std::max(lo, hi)) + f.out * (s.width / 2 + side + AWAY);
+		f.found = f.level = true;
+		f.z = s.z;
+		return f;
+	}
+	return f;
 }
 
 StationPlan PlanStation(const Place &place, const LayoutPtr &layout, uint8_t company, const StationDraft &draft, const Area &area, const Surroundings *around, bool show)

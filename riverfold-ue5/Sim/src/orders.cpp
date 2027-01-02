@@ -63,6 +63,18 @@ Dispatch::Roll Dispatch::Call(const Scene &scene) const
 	for (auto &[id, b] : scene.stations.Plan()->berths) out.kinds[b.station] |= uint8_t(1u << int(b.kind));
 	return out;
 }
+void Dispatch::StationsJoined(const std::map<uint32_t, uint32_t> &moved)
+{
+	auto follow = [&](uint32_t &id) { if (const auto m = moved.find(id); m != moved.end()) id = m->second; };
+	std::set<uint32_t> changed;
+	for (auto &[id, l] : this->lists) for (Order &o : l.orders) if (o.kind == OrderKind::Station && moved.contains(o.target)) { follow(o.target); changed.insert(id); }
+	this->Each([&](Unit &u) {
+		follow(u.calls_at); follow(u.visited); follow(u.caller.station); follow(u.caller.last_station);
+		for (Hold &h : u.holds) for (Packet &p : h.load.packets) { follow(p.goal); follow(p.station); }
+		if (changed.contains(u.list)) this->Forget(u);
+	});
+}
+
 void Dispatch::SyncAll(Scene &scene)
 {
 	const Roll roll = this->Call(scene);

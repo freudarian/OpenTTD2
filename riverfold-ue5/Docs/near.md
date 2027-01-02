@@ -863,8 +863,9 @@ Joris, 2027-01-02, after playing: "there is this white lump of meat", "maybe you
 - **Who lists a farm animal only lists its body**: `COW`, `COW_LYING`, `SHEEP`, `PIG` or `HEN`. `PoseStock` (industry.h) gives it a head, a tail and a coat, so nobody can forget those again. Farms, village greens and gardens all go through it. Test: `Whole`.
 - The game moves them in `ARvWorld::UpdateMovers`. Hens and cows of gardens and greens are no longer still pieces, so they peck and look around too.
 - Up to 130 m from the camera (times Detail, at most 1.2) the animals of the pack are shown, the nearest first: 12 at Low, 20 at Medium, 30 at High and 40 at Ultra. Further away, for more than these, without the files, as cargo and in the toy world ours are shown. Each keeps its place and its colour when it changes: the coat of ours chooses the one of the pack.
-- The pack has more than we do: about a third of the sheep are goats, and nearly a third of the pigs lie down. From far away those are sheep, and pigs on their feet.
-- In the clips in which cows and sheep graze, their front sinks 25 cm into the ground. `PlantHooves` keeps the hooves where they are, and the knees bend. Lying cows and pigs are lifted 10 and 7 cm.
+- The pack has more than we do: about a third of the sheep are goats. From far away those are sheep.
+- In the clips in which cows and sheep graze, their front sinks 25 cm into the ground. `PlantHooves` keeps the hooves where they are, and the knees bend.
+- **None lies down.** In the first pictures from the game a lying cow looked from behind like the lump again, and a pig on its side as if it had fallen. `COW_LYING`, `Deer::lies` and the clips "Lying" are still there for a better pose, but nobody lists such an animal (test: `Whole`).
 - A green of a village that is too small for a cow, or in the north, has two sheep.
 
 `-RvNoPackFarm` always shows ours. When one of these files is missing, the deer and the horses of the pack are still shown, and the log names the file.

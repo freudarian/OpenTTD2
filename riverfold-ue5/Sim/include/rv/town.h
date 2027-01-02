@@ -284,6 +284,7 @@ public:
 	void Left(uint32_t town, uint8_t company, Cargo kind, int32_t amount);  ///< People or mail left with a vehicle.
 	void Got(uint32_t town, uint8_t company, Cargo kind, int32_t amount, int32_t day); ///< Cargo came for the town.
 	void Forget(uint32_t station);   ///< The station is gone.
+	void StopsJoined(uint32_t into, uint32_t from); ///< Two stations became one.
 	void Merged(uint8_t from, uint8_t to); ///< Everything of one company now belongs to another. To 0: it is gone.
 
 	/* What they ask. */

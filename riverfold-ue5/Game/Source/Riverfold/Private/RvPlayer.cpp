@@ -31,6 +31,9 @@
 #include "PipelineStateCache.h"
 #include "HAL/PlatformProcess.h"
 #include "ShaderPipelineCache.h"
+#if WITH_EDITOR
+#include "ShaderCompiler.h"
+#endif
 
 using namespace rv;
 
@@ -1160,12 +1163,19 @@ static FShot InStreet(const FRvMoment& Now, const FShot& S)
  */
 bool ARvPlayer::WaitForPrograms(float Delta)
 {
-	constexpr double STILL = 6, LONGEST = 300;
-	const int32 Left = int32(FShaderPipelineCache::NumPrecompilesRemaining());
+	constexpr double LONGEST = 300;
+	double Still = 6;
+	int32 Left = int32(FShaderPipelineCache::NumPrecompilesRemaining());
+#if WITH_EDITOR
+	/* A game that runs from the editor still makes shaders, and shows a flat grey until they are there. The last one alone can take longer than six seconds. */
+	const int32 Jobs = GShaderCompilingManager ? GShaderCompilingManager->GetNumRemainingJobs() : 0;
+	Left += Jobs;
+	if (Jobs) Still = 60;
+#endif
 	ProgramsStill = Left != ProgramsLeft ? 0 : ProgramsStill + Delta;
 	ProgramsLeft = Left;
 	ProgramsMost = FMath::Max(ProgramsMost, Left);
-	if (!Left || ProgramsStill > STILL || ProgramsWait > LONGEST) return false;
+	if (!Left || ProgramsStill > Still || ProgramsWait > LONGEST) return false;
 	ProgramsWait += Delta;
 	return true;
 }
@@ -1211,6 +1221,7 @@ void ARvPlayer::Load(float Delta)
 	PlaceCamera(0);
 	if (!bShortLoad && LoadStep == 4 && LoadWait == 0) { Draft = {}; Draft.ax = Mm(T.x); Draft.ay = Mm(T.y - 300); Draft.bx = Mm(T.x + 200); Draft.by = Mm(T.y - 330); }
 	World->WantPlan(!bShortLoad && LoadStep >= 4 && LoadStep <= 7 ? &Draft : nullptr);
+	if (!bShortLoad && LoadStep >= 5 && LoadStep <= 7) World->TryGhost(FVector2D(T.x, T.y)); else World->WantFresh(nullptr);
 	LoadWait += Delta;
 	Settled = World->IsComplete() ? Settled + 1 : 0;
 	for (int32 i = 0; i < 4; i++) if (World->WaitsFor() >> i & 1) LoadLacks[i] += Delta;
@@ -2066,6 +2077,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 		if (P->World->Surface(Eye.X, Eye.Y) < Eye.Z + 4) { DrawNames(*P, S); DrawFloats(*P, S); }
 		if (!P->HasHand() && (P->Tool == RvDrawRoad || P->Tool == RvDrawTrack)) for (const rvui::Mark& M : P->Tip.marks) DrawMark(*P, M, S);
 		DrawPointed(*P, S);
+		if (P->HasHand() && (P->bUi || P->bUiAsked)) DrawSeen(*P, S);
 		if (P->Tool >= RvRaise && P->Tool <= RvFlatten && P->bHasPoint) Ring(*P, P->Point, P->Radius, Warm, 2 * S, true);
 		if (P->Tool == RvDrawRoad || P->Tool == RvDrawTrack) DrawLine(*P, S);
 		if (P->Tool == RvStation || P->Tool == RvDepot || P->Tool == RvSignal) DrawRails(*P, S);

@@ -58,6 +58,53 @@ std::optional<Box> Beside(const Box &best, const Screen &s, const std::vector<Bo
 	}
 	return found;
 }
+/** How much of a box an area covers: the area is cut off at its four sides. */
+static double Covered(const Box &b, std::vector<rv::Vec2> area)
+{
+	for (int side = 0; side < 4; side++) {
+		const auto in = [&](rv::Vec2 p) { return side == 0 ? p.x - b.x : side == 1 ? b.x + b.wide - p.x : side == 2 ? p.y - b.y : b.y + b.high - p.y; };
+		std::vector<rv::Vec2> left;
+		for (size_t i = 0; i < area.size(); i++) {
+			const rv::Vec2 p = area[i], q = area[(i + 1) % area.size()];
+			const double a = in(p), c = in(q);
+			if (a >= 0) left.push_back(p);
+			if ((a >= 0) != (c >= 0)) left.push_back(p + (q - p) * (a / (a - c)));
+		}
+		area = std::move(left);
+		if (area.size() < 3) return 0;
+	}
+	double twice = 0;
+	for (size_t i = 0; i < area.size(); i++) twice += area[i].Cross(area[(i + 1) % area.size()]);
+	return std::abs(twice) / 2;
+}
+Box BesideGround(Size words, rv::Vec2 mouse, const Screen &s, const std::vector<std::vector<rv::Vec2>> &grounds, const std::vector<Box> &taken, double apart)
+{
+	const double w = words.wide, h = words.high, low = s.high - s.bottom;
+	if (!std::isfinite(mouse.x) || !std::isfinite(mouse.y)) mouse = {s.wide / 2, s.high / 2};
+	/* Places that move along with the mouse, as the building does. Else the words would jump from place to place. */
+	std::vector<double> across{mouse.x + apart * 2, mouse.x - w - apart * 2, apart, s.wide - w - apart}, down{mouse.y + apart * 2, mouse.y - h - apart * 2, s.top + apart, low - h - apart};
+	for (int i = -6; i <= 6; i++) { across.push_back(mouse.x - w / 2 + i * s.wide / 12); down.push_back(mouse.y - h / 2 + i * s.high / 12); }
+	for (const auto &g : grounds) {
+		if (g.empty()) continue;
+		const auto [left, right] = std::minmax_element(g.begin(), g.end(), [](rv::Vec2 a, rv::Vec2 b) { return a.x < b.x; });
+		const auto [up, under] = std::minmax_element(g.begin(), g.end(), [](rv::Vec2 a, rv::Vec2 b) { return a.y < b.y; });
+		across.insert(across.end(), {left->x - w - apart, right->x + apart}); down.insert(down.end(), {up->y - h - apart, under->y + apart});
+	}
+	for (const Box &o : taken) { across.insert(across.end(), {o.x - w - apart, o.x + o.wide + apart}); down.insert(down.end(), {o.y - h - apart, o.y + o.high + apart}); }
+	const double diagonal = std::max(1.0, std::hypot(s.wide, s.high)), area = std::max(1.0, w * h);
+	Box best{std::clamp(mouse.x + apart * 2, 0.0, std::max(0.0, s.wide - w)), std::clamp(mouse.y + apart * 2, s.top, std::max(s.top, low - h)), w, h};
+	double least = 1e18;
+	for (const double x : across) for (const double y : down) {
+		const Box t{x, y, w, h};
+		if (!(x >= 0 && x + w <= s.wide && y >= s.top && y + h <= low)) continue;
+		double bad = std::hypot(mouse.x - std::clamp(mouse.x, x, x + w), mouse.y - std::clamp(mouse.y, y, y + h)) / diagonal;
+		if (mouse.x > x - apart && mouse.x < x + w + apart && mouse.y > y - apart && mouse.y < y + h + apart) bad += 1; // Not under the mouse itself.
+		if (bad >= least || !Free(t, taken)) continue;
+		for (const auto &g : grounds) bad += 10 * Covered(t, g) / area;
+		if (bad < least) { least = bad; best = t; }
+	}
+	return best;
+}
 Size Fitting(Size w, double usual, const Screen &s)
 {
 	const double wide = std::max(1.0, s.wide), high = std::max(1.0, s.high - s.top - s.bottom);

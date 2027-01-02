@@ -613,7 +613,7 @@ void ARvHud::DrawWordsAtMouse(const rvui::Page& Page, float Dx, float Dy)
 	{
 		/* What a window says about itself lies over it, as the mouse does. */
 		const bool bWithin = P->Panes.ContainsByPredicate([&](const ARvPlayer::FPane& Pane) { return Pane.Box.bIsValid && Pane.Box.IsInside(FVector2D(Mx, My)); });
-		auto Free = [&](float Ax, float Ay) { return bWithin || !P->Panes.ContainsByPredicate([&](const ARvPlayer::FPane& Pane) { return Pane.Box.bIsValid && Pane.Box.Intersect(FBox2D(FVector2D(Ax, Ay), FVector2D(Ax + W, Ay + H))); }); };
+		auto Free = [&](float Ax, float Ay) { return bWithin || (!(HandyBox.bIsValid && HandyBox.Intersect(FBox2D(FVector2D(Ax, Ay), FVector2D(Ax + W, Ay + H)))) && !P->Panes.ContainsByPredicate([&](const ARvPlayer::FPane& Pane) { return Pane.Box.bIsValid && Pane.Box.Intersect(FBox2D(FVector2D(Ax, Ay), FVector2D(Ax + W, Ay + H))); })); };
 		for (const FVector2f& Side : {FVector2f(X, Y), FVector2f(Left, Y), FVector2f(X, Up), FVector2f(Left, Up)}) if (Free(Side.X, Side.Y)) { X = Side.X; Y = Side.Y; break; }
 	}
 	DrawSmall(Page, X, Y);
