@@ -143,9 +143,29 @@ Known limits:
 - On a Mac all players from the relay share one address, so a ban there keeps out everybody from the relay.
 - After "Epic's relay when needed" is switched off, the sign-in at Epic ends with the program, not before.
 
-**In Epic's Developer Portal** the policy of the client must allow "Matchmaking" with findSessions, createSession and readSession. "Peer2Peer" should have that; nobody has looked yet.
+**In Epic's Developer Portal** the policy of the client must allow "Matchmaking" with findSessions, createSession and readSession. Epic's page calls it so; in the portal the policy lists it as "Sessions", and "Peer2Peer" has it (seen by Joris, 2 January 2027).
 
-**Not tried with Epic itself.** `play_windows public` plays three homes with a pretended list. Before 1.0 goes out: one computer opens a game to everybody, a second one searches and joins. One computer alone can only see that Epic takes its game ("Your game is on the public list"), because two programs on it have the same name at Epic.
+#### One try with Epic
+
+`Scripts/dev.sh public`, on the PC, without the mouse. **Each time only after a yes of Joris:** it signs in, and a game called "Riverfold test" stands on the list for a minute or two. No port is opened, nobody is let in, and its version is "test", so nobody can join it. Meanwhile nobody else may run the game with the same Windows user: both would have one name at Epic.
+
+It checks six things: signed in with the address hidden; Epic took the game; the search finds it, with our word "relay" where Epic would otherwise write the address of the host; the texts and numbers are as written; a change arrives; and after taking it off, the search finds it no more. The last steps come whatever failed before, and closing the program takes the game off too. Only after a crash, or when the internet is gone, it is left to Epic to forget it.
+
+Good is "6 of 6 checks are ok", these lines of the log, and 0 behind each code and behind the addresses:
+
+```
+Riverfold: Epic's relay: signed in, and the name has 32 letters
+Riverfold: Epic's list of games: the own game is on it
+Riverfold: Epic's list of games: 1 found, 0 of them without our word for the address
+Riverfold: Epic's list of games: the own game is taken off: EOS_Success
+Riverfold: Epic's list of games: 0 found, 0 of them without our word for the address
+```
+
+What is printed has long codes and addresses replaced. When a number is not 0, look at the log on the PC itself, and copy nothing out of it: a version such as 1.18.1.2 also counts as an address.
+
+When Epic says no: EOS_ClientPolicyMissingAction, EOS_MissingPermissions or EOS_AccessDenied means that the policy lacks something; EOS_InvalidParameters that the game asks wrongly.
+
+**Two players have not tried it yet.** `play_windows public` plays three homes with a pretended list. Before 1.0 goes out: one computer opens a game to everybody, a second one searches and joins. One computer alone can only see that Epic takes its game ("Your game is on the public list"), because two programs on it have the same name at Epic.
 
 ### The codes for Epic
 
