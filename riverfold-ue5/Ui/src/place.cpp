@@ -288,7 +288,7 @@ std::optional<Button> DeepenFor(const World &w, const Ask &ask, Deepen what)
 	return Grey(std::move(b), plan.ok ? MoneyNo(w, ask.company, plan.cost) : plan.problem);
 }
 /** The line that says what digging would add, for who has not chosen it. */
-static void OfferDigging(const std::vector<int32_t> &depths, int32_t now, int64_t cost, const std::function<std::optional<int64_t>(int32_t)> &digging, Preview &p)
+static void OfferDigging(const std::vector<int32_t> &depths, int32_t now, int64_t cost, const rv::SafeFunction<std::optional<int64_t>(int32_t)> &digging, Preview &p)
 {
 	for (const int32_t to : depths) if (to > now) if (const std::optional<int64_t> all = digging(to)) { p.facts.push_back(Fact("Deepened to " + Tenths(to / 10.0) + " m", Say(Cash(*all - cost) + " more", Tone::Good))); return; }
 }

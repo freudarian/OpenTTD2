@@ -826,7 +826,7 @@ void ARvHud::DrawMark(const ARvPlayer& P, const rvui::Mark& M, float S, bool bLi
 			FBox2D Box(ForceInit);
 			Box += From; Box += From + Way * Long;
 			Box = Box.ExpandBy(Long * 0.3);
-			if (Free.IsInside(Box) && !(HandyBox.bIsValid && HandyBox.Intersect(Box)) && !P.Panes.ContainsByPredicate([&](const ARvPlayer::FPane& Pane) { return Pane.Box.bIsValid && Pane.Box.Intersect(Box); })) ArrowBox = Box;
+			if (Free.IsInside(Box.Min) && Free.IsInside(Box.Max) && !(HandyBox.bIsValid && HandyBox.Intersect(Box)) && !P.Panes.ContainsByPredicate([&](const ARvPlayer::FPane& Pane) { return Pane.Box.bIsValid && Pane.Box.Intersect(Box); })) ArrowBox = Box;
 		}
 		if (!ArrowBox.bIsValid) return;
 		const FVector2D Side(-Way.Y, Way.X);

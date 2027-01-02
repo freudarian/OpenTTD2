@@ -59,7 +59,7 @@ void ARvWorld::UpdateGhost()
 	{
 		const FLinearColor Is = RvToneColour(Ghost->Tone);
 		const double Away = FVector::Dist(ViewPoint * 100, Ghost->Origin) / 100;
-		const FLinearColor Now(0.5f + Is.R / 2, 0.5f + Is.G / 2, 0.5f + Is.B / 2, float(100 * FMath::Exp2(FMath::Clamp(FMath::RoundToDouble(FMath::Log2(FMath::Max(Away, 1.0) * 0.03)), 0.0, 6.0))));
+		const FLinearColor Now(0.5f + Is.R / 2, 0.5f + Is.G / 2, 0.5f + Is.B / 2, float(100 * FMath::Pow(2.0, FMath::Clamp(FMath::RoundToDouble(FMath::Log2(FMath::Max(Away, 1.0) * 0.03)), 0.0, 6.0))));
 		if (!(Now == GhostLook)) { GhostLook = Now; for (const auto& [Piece, Part] : GhostParts) PaintGhost(Part); if (GhostBody) PaintGhost(GhostBody); }
 	}
 	if (GhostShown == Ghost) return;

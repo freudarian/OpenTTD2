@@ -119,15 +119,15 @@ static void TestDeepen()
 	Random r{11};
 	int shallow = 0, made = 0, refused = 0, later = 0, bad = 0;
 	std::map<std::string, int> why;
-	for (int n = 0; n < 20000 && made < 8; n++) {
+	for (int n = 0; n < 20000 && made < 12; n++) {
 		BuildStation c;
 		StationDraft &d = c.draft;
 		d.kind = StopKind::Dock; d.bays = uint8_t(1 + n % 2); d.ax = int32_t(r.Below(7000000)) - 3500000; d.ay = int32_t(r.Below(7000000)) - 3500000;
 		const auto around = w.Around(1);
 		const StationPlan before = PlanStation(w.Here(), w.Stops()->Plan(), 1, d, all, around.get());
-		if (before.ok || before.outline.corners.empty() || before.problem.find("ships need at least") == std::string::npos) continue;
+		if (before.ok ? before.depth >= (made < 4 ? 35 : 50) : before.outline.corners.empty() || before.problem.find("ships need at least") == std::string::npos) continue;
 		shallow++;
-		d.deepen = 35;
+		d.deepen = std::max(35, before.depth + 3);
 		const StationPlan plan = PlanStation(w.Here(), w.Stops()->Plan(), 1, d, all, around.get());
 		if (!plan.ok) { refused++; why[plan.problem]++; continue; }
 		bad += plan.dig.empty() || PlanStation(w.Here(), w.Stops()->Plan(), 1, d, all).cost <= DockOf(d.bays).price; // Without the surroundings: building costs nothing here.
@@ -137,9 +137,9 @@ static void TestDeepen()
 		if (!a.ok) { bad++; std::printf("%s\n", a.message.c_str()); continue; }
 		const Berth &b = w.Stops()->Plan()->berths.rbegin()->second;
 		const int32_t deep = DepthAt(*w.Here().chart, b, 7);
-		if (deep < 35) { bad++; std::printf("only %d before %d\n", deep, before.depth); }
+		if (deep < d.deepen) { bad++; std::printf("only %d before %d\n", deep, before.depth); }
 		/* A ship of this depth can really come from far away: once a harbour across a brook was sold as deep enough. */
-		const auto sea = Sea::Make(w.Fleet()->SeaFor(ShipModels().front().size)->chart, {35 - tune::KEEL_ROOM, 50, 50});
+		const auto sea = Sea::Make(w.Fleet()->SeaFor(ShipModels().front().size)->chart, {d.deepen - tune::KEEL_ROOM, 50, 50});
 		double far = 0;
 		const int at = sea->Nearest(MooringAt(b, DockLength(b) / 2, 5).at, 60), part = at < 0 ? -1 : sea->part[size_t(at)];
 		if (part >= 0) for (size_t i = 0; i < sea->part.size(); i++) if (sea->part[i] == part) far = std::max(far, (sea->chart->PointOf(int(i)) - b.line.front()).Length());
@@ -150,8 +150,9 @@ static void TestDeepen()
 		DeepenPlan p;
 		for (const int32_t depth : {60, 50, 42}) if (!p.ok) { more.depth = depth; p = PlanDeepen(w.Here(), *w.Fleet()->Harbour(), 1, more, w.Around(1).get()); }
 		Check(!PlanDeepen(w.Here(), *w.Fleet()->Harbour(), 2, more).ok && !PlanDeepen(w.Here(), *w.Fleet()->Harbour(), 1, {a.id, 0, 30}).ok, "not for others, and not what is deep already");
+		const int64_t paid = PlanDeepen(w.Here(), *w.Fleet()->Harbour(), 1, more).cost; // Without the surroundings: building costs nothing here.
 		const auto done = w.Do({1, more}, Threads);
-		bad += done.ok != p.ok || (p.ok && (p.cost <= 0 || p.dug.empty() || DepthAt(*w.Here().chart, w.Stops()->Plan()->berths.rbegin()->second, 7) < more.depth));
+		bad += done.ok != p.ok || (p.ok && (paid <= 0 || p.dug.empty() || DepthAt(*w.Here().chart, w.Stops()->Plan()->berths.rbegin()->second, 7) < more.depth));
 		later += done.ok;
 		if (!done.ok) why[done.message]++; else if (const int32_t now = DepthAt(*w.Here().chart, w.Stops()->Plan()->berths.rbegin()->second, 7); now < more.depth) std::printf("only %d of %d\n", now, more.depth);
 	}
