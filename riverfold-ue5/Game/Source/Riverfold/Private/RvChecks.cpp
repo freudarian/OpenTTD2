@@ -1204,6 +1204,7 @@ void ARvPlayer::PressChecks(float Delta)
 					Check(World->Loop().Shows(), TEXT("the world goes on behind the menu"));
 					Check(World->Loop().From() == TCHAR_TO_UTF8(*Name), TEXT("the game behind the menu is ") + Name);
 					Begin();
+					RvSlowSay(TEXT("the click on Continue"));
 					PressSheet({FBox2D(), ERvAct::Menu, 0});
 				});
 				Until(6, Watch);
