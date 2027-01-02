@@ -113,16 +113,21 @@ look) n=$2; shift; shift; d=Packaged/Development/Windows/Riverfold; f=$d/Saved/T
 	while IFS= read -r l; do x=${l%%:*}; w=$(sed -n "s/^FAILED scenes: $x: //p" "$f/look.txt" 2>/dev/null | paste -sd ';'); [ -e "$o/look-$x.png" ] || w="there is no picture"
 		echo "look-$x:${w:+ DO NOT JUDGE THIS ONE, failed: $w. It should show:}${l#*:}"; done < "$f/SaveGames/list.txt" | tr -d '\r' > "$o/list.txt"
 	grep "DO NOT JUDGE" "$o/list.txt" | cut -c1-200; echo "Pictures: $(ls "$o"/look-*.png 2>/dev/null | wc -l) of $(wc -l < "$o/list.txt") in $o, and $(grep -c "DO NOT JUDGE" "$o/list.txt") failed" ;;
-# What a player sees before the game, in English and Dutch: the loading picture, the main menu and its windows, then Continue into a saved game with the longest frame, and the first lesson. No mouse. NAME is a saved game of the test folder, such as full-2020.
+# What a player sees before the game, in English and Dutch: the loading picture, the main menu and its windows, then Continue into a saved game with the longest frame, the first lesson, and the achievements and the history book of an old company. No mouse. NAME is a saved game of the test folder, such as full-2020.
 # In the editor when there is no package of the code that dev.sh build made last.
 screens) n=${2:-full-2020}; shift; shift 2>/dev/null; d=Packaged/Development/Windows/Riverfold; e=$d/Binaries/Win64/Riverfold.exe; p=
 	[ "$e" -nt Game/Binaries/Win64/built.txt ] || { d=Game; e="$UE/Binaries/Win64/UnrealEditor-Cmd.exe"; p="$P -game"; }
 	f=$d/Saved/Tests; o=Packaged/Look
 	[ -f "$f/SaveGames/$n.riverfold" ] || { echo "FAILED screens: there is no $f/SaveGames/$n.riverfold"; exit 1; }
+	# The game for the history book and the achievements. In a folder of its own, so that the list of "look" stays.
+	rm -rf "$f/book"; mkdir -p "$f/book"; rm -f "$f/SaveGames/look-book.riverfold"
+	cmake -S Ui -B Ui/build > /dev/null && cmake --build Ui/build --config Release --parallel --target rv_looks 2>&1 | grep -E "error|FAILED"
+	s=$(ls Ui/build/Release/rv_looks.exe Ui/build/rv_looks.exe Ui/build/rv_looks 2>/dev/null | head -n 1); [ -n "$s" ] && "$s" "$f/book" 48-book | grep FAIL
+	cp "$f/book/look-book.riverfold" "$f/SaveGames/" || { echo "FAILED screens: the game look-book could not be made"; exit 1; }
 	touch "$f/SaveGames/$n.riverfold" # The newest lies behind the menu.
 	rm -f "$f"/screens-*.png "$f/screens.txt" "$o"/screens-*.png; mkdir -p "$o"
 	run 900 "$e" $p "$@" -RenderOffscreen -ResX=1920 -ResY=1080 -ForceRes -nosound -unattended -RvKeys -RvOnlyBars -RvChecks=screens -RvTest=screens -RvMenu=$n
-	cat "$f/screens.txt"; cp "$f"/screens-*.png "$o/" 2>/dev/null; echo "Pictures: $(ls "$o"/screens-*.png 2>/dev/null | wc -l) of 29 in $o" ;;
+	cat "$f/screens.txt"; cp "$f"/screens-*.png "$o/" 2>/dev/null; echo "Pictures: $(ls "$o"/screens-*.png 2>/dev/null | wc -l) of 41 in $o" ;;
 # A new player who only does what the line of help says, with the money of a new company: a whole bus line. See Docs/first-minutes.md.
 newcomer) shift; f=Packaged/Development/Windows/Riverfold/Saved/Tests; rm -f "$f/newcomer.txt"
 	run 900 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvKeys -RvLines=bus -RvByHelp -RvLimit -RvTest=newcomer -RvMap=5 -RvSize=8 -RvRivals=0 -RvYear=1960 "$@"
