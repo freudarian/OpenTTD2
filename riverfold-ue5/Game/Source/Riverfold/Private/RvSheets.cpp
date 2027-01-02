@@ -63,7 +63,6 @@ void ARvPlayer::OpenBar(int32 Which)
 	if (Which < 0 || Which >= int32(rvui::Bars().size())) return;
 	ChooseTool(RvLook);
 	if (bHand) DropHand();
-	Sheet = RvNoSheet;
 	Bench.Remember(GRvTaste);
 	World->WithWorld([&](const rv::World& W) { Bench.Open(W, Who(), rvui::Bars()[Which].bar); });
 	SyncBench();
@@ -101,7 +100,7 @@ void ARvPlayer::SendUi(int32 Index)
 	Ask.company = RvMe(); Ask.player = RvSeat();
 	Ask.eye = {Focus.X, Focus.Y};
 	Ask.taste = std::make_shared<const rvui::Taste>(GRvTaste);
-	if (Panes[Index].bShelf) { World->WantSheet(nullptr, Panes[Index].Slot); Panes[Index].Own = RvShelfSheet(Ask); return; } // It changes only by a click.
+	if (Panes[Index].bShelf) { RvShelf().menu = World->Evening->Now.bMenu; World->WantSheet(nullptr, Panes[Index].Slot); Panes[Index].Own = RvShelfSheet(Ask); return; } // It changes only by a click.
 	Panes[Index].Own.Reset();
 	World->WantSheet(&Ask, Panes[Index].Slot);
 }
@@ -129,7 +128,7 @@ bool ARvPlayer::BackUi(int32 Index)
 	const TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> Is = Panes[Index].bShelf ? Panes[Index].Own : World->UiSheet(bFresh, Panes[Index].Slot);
 	if (!Is || !Is->back || Panes[Index].bTool) return false;
 	const rvui::Ask Home = *Is->back;
-	OpenUi(Home, Index, true);
+	OpenUi(Home, Index, true, Panes[Index].bShelf);
 	return true;
 }
 
@@ -139,12 +138,12 @@ void ARvPlayer::OpenUi(const rvui::Ask& Wanted, int32 From, bool bInPlace, bool 
 	rvui::Ask Ask = Wanted;
 	/* The languages, the credits and what is on the web always come from the shelf, and a window of the shelf stays one. */
 	const bool bSame = Panes.IsValidIndex(From) && Panes[From].bShelf && Panes[From].Ask.window == Ask.window;
-	bShelf |= Ask.window == rvui::Window::Languages || Ask.window == rvui::Window::Credits || Ask.window == rvui::Window::Reports || Ask.window == rvui::Window::Scores || Ask.window == rvui::Window::Finds || (Panes.IsValidIndex(From) && Panes[From].bShelf);
+	bShelf |= Ask.window == rvui::Window::Languages || Ask.window == rvui::Window::Credits || Ask.window == rvui::Window::Reports || Ask.window == rvui::Window::Scores || Ask.window == rvui::Window::Finds || (Panes.IsValidIndex(From) && Panes[From].bShelf && (!bInPlace || World->Evening->Now.bMenu)); // In a game the pages beside the credits are its own.
 	RvNote(FString::Printf(TEXT("Opens window %d, about %u"), int32(Ask.window), uint32(Ask.about)));
 	if (Ask.window == rvui::Window::Lessons || Ask.window == rvui::Window::Tales) bShelf = false; // The GameLoop makes these, also when a page of the help in the main menu opens them.
 	if (bShelf) ShelfChoice(Ask, bSame);
 	if (Ask.window == rvui::Window::News) KeepNews(&Ask, !Panes.IsValidIndex(From) || Panes[From].Ask.window != Ask.window);
-	if (From == -1) { ChooseTool(RvLook); Sheet = RvNoSheet; } // The map stays open beside it.
+	if (From == -1) ChooseTool(RvLook); // The map stays open beside it.
 	if (Ask.window == rvui::Window::Vehicle && Ask.about && Ask.about != Chosen) { Chosen = Ask.about; bFollow = false; } // The camera follows the one that was looked at last.
 	if (rvui::IsTool(Ask.window))
 	{
@@ -171,7 +170,8 @@ void ARvPlayer::OpenUi(const rvui::Ask& Wanted, int32 From, bool bInPlace, bool 
 	};
 	if (Panes.IsValidIndex(From) && !Panes[From].bTool && !Panes[From].bBar && (bInPlace || Panes[From].Ask.window == Ask.window)) 
 	{
-		if (!bInPlace && !(bShelf && bSame)) Panes[From].Trail.Leave({Panes[From].Ask, Panes[From].bShelf, Panes[From].Scroll}, Ask); // A choice in a window of the shelf is no step.
+		if (bInPlace) Panes[From].Trail.Turn(Ask);
+		else if (!(bShelf && bSame)) Panes[From].Trail.Leave({Panes[From].Ask, Panes[From].bShelf, Panes[From].Scroll}, Ask); // A choice in a window of the shelf is no step.
 		Show(From);
 		return;
 	}
@@ -496,6 +496,7 @@ void ARvPlayer::EndUi(const FUiWork& Work)
 		const bool bRestyle = !(GRvTaste.style == Act.taste->style);
 		GRvTaste = *Act.taste; GRvTaste.mine = Mine; GRvTaste.kept = Kept; GRvTaste.tongue = Tongue; GRvTaste.medals = Won;
 		if (bRestyle) RvRestyle();
+		GRvLoud[0] = GRvTaste.all_loud;
 		for (int32 i = 0; i < 5; i++) GRvLoud[i + 1] = GRvTaste.loud[i];
 		RvKeepLoud(true);
 		RvShowScreen();
@@ -510,6 +511,7 @@ void ARvPlayer::EndUi(const FUiWork& Work)
 	if (Act.map) RvShelf().map = *Act.map;
 	if (Act.reports != rvui::Act::Reports::No) { if (const FString Why = RvDoReports(Act); !Why.IsEmpty()) Tell(Why, false); }
 	if (Act.start) { StartNew(); return; }
+	if (Act.start_at) { PressSheet({FBox2D(ForceInit), ERvAct::Menu, int32(*Act.start_at)}); return; }
 	if (bOk && Act.put_away != rvui::Window::None && InHand() == Act.put_away)
 	{
 		if (Bench.hand) { Bench.PutAway(Act.put_away); SyncBench(); } else DropHand();

@@ -212,6 +212,16 @@ What a click asks for takes the place of the window that is there, so that the l
 - In the main menu there is one window for everything, in the middle.
 - The window that follows has one place of its own, whatever it shows, and each sort of window its own size: `Frames`.
 
+## Pages in one window
+
+What belongs together is one window with a strip of icons at its left side (`Sheet::pages`, filled by `PagesOf` in `follow.cpp`): places (towns, industries, stations, waypoints), the company (books, graphs, subsidies, all companies, history book, achievements), one vehicle (its orders and timetable), the game (settings, keys, language, high scores, credits), and the windows of the main menu.
+
+- A click on a page opens it in the same place, also when the window is pinned (`Hit::What::Page`), and is no step for the arrow.
+- One town or industry lights the page with the list of its kind. A rival has only the pages that are open to others, and no pages for its vehicles.
+- **A new window** that belongs to one of them gets a line in `PagesOf`, and one in `TopOf`, which says what button at the top of the screen is lit.
+- At the top of the screen are eight buttons: map, vehicles, places, company, news, what is here, game, help. Everything else opens from these, and the keys stay as they were. `ui_reach` proves that each window can still be reached with buttons.
+- The window `Game` (227) took the place of the last panel that the game drew itself. Its buttons for saving, a new game and the main menu are an `Act::start_at`: a `Start`, done by `ARvPlayer::PressSheet`.
+
 ## Windows that stay
 
 - Two clicks on a title roll a window up until only its title is left. Two more open it again. While it is rolled up nothing in it is worked out for the screen, and its corner does not change its size.

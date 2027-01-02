@@ -76,6 +76,7 @@ struct Hit {
 		Slide,     ///< `button`: a bar with a value. SlideTo() gives the number.
 		Act,       ///< `act`: of a row, a cell or the title of a column.
 		Give,      ///< The answer to the question that is open: `give`.
+		Page,      ///< `button`: another window of the same strip, in the same place. See Sheet::pages.
 		Pin,       ///< This window stays, or no longer.
 		Pan,       ///< The scroll bar of the whole window: PanTo().
 		COUNT
@@ -142,6 +143,7 @@ struct Page {
 };
 
 double WideOf(Window window);              ///< A good width.
+double WideOf(Window window, const Sheet &sheet); ///< With room for its pages. A build bar: as wide as the screen, and its page is as wide as it needs.
 Page Lay(const Sheet &sheet, const PageLook &look, Kit &kit);
 /** The words beside the mouse: what a button does (text only), or what a tool would do (the panel of a preview). Its place is x, y; keep it on the screen. */
 Page TipPage(const std::string &text, const PageLook &look, Kit &kit);

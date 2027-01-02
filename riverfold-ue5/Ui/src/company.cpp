@@ -163,9 +163,6 @@ static void Overview(const World &w, const Ask &ask, const Company &c, bool own,
 
 	Part more;
 	more.kind = Part::Kind::Buttons;
-	more.buttons.push_back(Press(50, "Report", "Books", "Income and costs by year", Go(Open(ask, Window::Books, c.id))));
-	more.buttons.push_back(Press(51, "Graph", "Graphs", "All companies through the years", Go(Open(ask, Window::Graphs, c.id))));
-	more.buttons.push_back(Press(52, "League", "League", "Who does best", Go(Open(ask, Window::League))));
 	if (!own && c.head.built) {
 		Act look;
 		look.look = Look{{c.head.x / 1000.0, c.head.y / 1000.0}, 220};
@@ -176,10 +173,7 @@ static void Overview(const World &w, const Ask &ask, const Company &c, bool own,
 		map.tab = int32_t(MapView::Profit);
 		more.buttons.push_back(Press(54, "Map", "Profit", "A map of your lines: which earn money and which lose it", Go(map)));
 	}
-	more.buttons.push_back(Press(55, "Story", "History book", own ? "What your company did, year after year" : "What this company did, year after year", Go(Open(ask, Window::History, c.id))));
-	if (own) more.buttons.push_back(Press(56, "Medal", "Achievements", "The medals that you have earned", Go(Open(ask, Window::Medals))));
-	if (own) more.buttons.push_back(Press(53, "Subsidy", "Subsidies", "Connections that pay extra", Go(Open(ask, Window::Subsidies))));
-	s.parts.push_back(more);
+	if (!more.buttons.empty()) s.parts.push_back(more);
 }
 
 /* ---------------------------------------------------------------- Performance */

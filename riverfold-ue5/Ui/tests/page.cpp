@@ -211,7 +211,7 @@ static void TestCredits()
 		ask.window = Window::Credits; ask.tab = n / 2;
 		const Sheet s = Make(none, ask);
 		PageLook look;
-		look.wide = WideOf(Window::Credits); look.tall = 540; // With twice as large letters.
+		look.wide = WideOf(Window::Credits, s); look.tall = 540; // With twice as large letters.
 		if (n & 1) look.say = [&](const std::string &text) { return dutch.Say(text); };
 		const Page page = Lay(s, look, atlas);
 		std::string bad = Crooked(page, &s);

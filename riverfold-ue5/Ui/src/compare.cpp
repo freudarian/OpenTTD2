@@ -191,7 +191,6 @@ Sheet MakeLeague(const World &w, const Ask &ask)
 	s.parts.push_back(Table(w, ask, w.Money()->League(OutsideOf(w))));
 	Part more;
 	more.kind = Part::Kind::Buttons;
-	more.buttons.push_back(Press(1, "Graph", "Graphs", "All companies through the years", Go(Open(ask, Window::Graphs))));
 	Ask own = Open(ask, Window::Company);
 	own.tab = int32_t(CompanyTab::Rating);
 	Button how = Press(2, "Help", "Your points", "What gives points, and what is missing", Go(own));

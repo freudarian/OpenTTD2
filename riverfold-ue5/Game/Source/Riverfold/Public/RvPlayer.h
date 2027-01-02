@@ -45,9 +45,7 @@ enum ERvTool { RvLook, RvRaise, RvLower, RvSmooth, RvFlatten, RvDrawRoad, RvDraw
 bool RvOldTools();
 
 /** What the buttons of the windows do. */
-enum class ERvAct : uint8 { Close, Sheet, Town, Station, ClosePage, PagePlace, Pace, Loud, SaveNew, Menu, Ui, UiGive, Music, StationSet, Show, Bar, NoHelp, News };
-/** The last windows of the game itself. All others come from the library Ui: see ShowUi. */
-enum ERvSheet { RvNoSheet, RvGame };
+enum class ERvAct : uint8 { Close, Sheet, Town, Station, ClosePage, PagePlace, Pace, Menu, Ui, UiGive, Music, StationSet, Show, Bar, NoHelp, News };
 enum ERvCamera { RvCamera = 1004, RvCameraPhoto, RvCameraSee, RvCameraView, RvCameraTravel, RvCameraFolder, RvCameraOwn, RvCameraHome, RvCameraAbove, RvCameraLand, RvCameraGo, RvCameraKeep = RvCameraGo + 4, RvCameraWays = RvCameraKeep + 4, RvCameraHorn = RvCameraWays + 9, RvCameraAhead, RvCameraInfo, RvCameraEnd }; ///< Buttons of the camera, for ERvAct::Sheet as well. From RvCameraWays: one for each rvui::Way. The last three: in the place of the driver.
 extern rvui::Taste GRvTaste; extern rvui::Frames GRvFrames; /* Where the player left the windows: kept with the settings. */ rv::Jukebox& RvJukebox(); extern FString GRvSong; namespace rvui { class OwnMusic; } std::shared_ptr<rvui::OwnMusic> RvOwnMusic(); ///< Music: volume from 0 to 10, the switch, a wish for the next song, and the song that has just begun.
 extern int32 GRvLoud[6]; ///< Volume from 0 to 10: all sounds, then vehicles, places, weather, events and building.
@@ -179,7 +177,7 @@ public:
 	uint32 Chosen = 0;                 ///< The vehicle that was looked at last: the camera follows this one.
 	TArray<FRvButton> Buttons;
 	/* The windows that the library Ui describes. See RvSheets.cpp. */
-	struct FPane { rvui::Ask Ask; int32 Slot = 0; FVector2D At = FVector2D::ZeroVector; float High = 300; FBox2D Box = FBox2D(ForceInit); bool bTool = false, bBar = false, bShelf = false, bRolled = false, bPinned = false; float Scroll = 0, Most = 0, TableTop = 0, TableEnd = 0; rvui::Size Size; rvui::Window SizeOf = rvui::Window::None; rvui::Screen Screen; TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> Own; rvui::Trail Trail; }; ///< Size: what the player made of it, in units. Wide 0: as it is by itself. ///< bShelf: from the shelf and not from a world, and then what it shows is in Own. Scroll and most: units, when it is higher than the screen. Table: where the long list is, on the screen.
+	struct FPane { rvui::Ask Ask; int32 Slot = 0; FVector2D At = FVector2D::ZeroVector; float High = 300, Row = 0; FBox2D Box = FBox2D(ForceInit); bool bTool = false, bBar = false, bShelf = false, bRolled = false, bPinned = false; float Scroll = 0, Most = 0, TableTop = 0, TableEnd = 0; rvui::Size Size; rvui::Window SizeOf = rvui::Window::None; rvui::Screen Screen; TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> Own; rvui::Trail Trail; }; ///< Size: what the player made of it, in units. Wide 0: as it is by itself. ///< bShelf: from the shelf and not from a world, and then what it shows is in Own. Scroll and most: units, when it is higher than the screen. Table: where the long list is, on the screen.
 	struct FUiAct { rvui::Act Act; int32 Slot = -1; bool bInPlace = false; rvui::Clicked On; };
 	TArray<FPane> Panes;                     ///< The open windows. The last one lies on top.
 	bool bUi = false, bUiAsked = false;      ///< A window is open. A button waits for an answer.
@@ -300,7 +298,6 @@ public:
 	bool TypeConsole(APlayerController* PC, const TArray<TCHAR>& Letters);
 	void EnterConsole(const std::string& Line);
 	bool OverConsole(const FVector2D& At, int32 Turned);
-	int32 Sheet = RvNoSheet;
 	bool bMusic = false; ///< The small music player is open.
 	FString SongShown; double SongUntil = 0; ///< The song that has just begun, for a small line in the corner.
 	bool bMenu = false; ///< The main menu lies over the world, and no window lies over the menu. Made new in each frame.
@@ -506,7 +503,6 @@ private:
 	void DrawCompany(const ARvPlayer& P, float S);
 	void DrawRails(ARvPlayer& P, float S);
 	void DrawNames(ARvPlayer& P, float S);
-	void DrawSheet(ARvPlayer& P, float S);
 	void DrawChart(ARvPlayer& P, float S);        ///< The map window.
 	UPROPERTY() TObjectPtr<class UTexture2D> MapTexture[2]; ///< The land, and what the view shows over it.
 	uint32 MapShown[2] = {0, 0};                  ///< The numbers of the pictures in them.
@@ -553,6 +549,7 @@ private:
 	void ClayButton(const FBox2D& Box, bool bOn, bool bCan, bool bOver, FLinearColor& Ink);
 	bool MouseAt(float& X, float& Y); ///< The mouse on the screen, or the place on the land where a check points: ARvPlayer::HeldAt.
 	void DrawWordsAtMouse(const rvui::Page& Page, float Dx, float Dy); ///< Beside the mouse, and always on the screen.
+	float RowHigh(const ARvPlayer& P, float S, double Left, double Right) const;
 	bool DrawPane(ARvPlayer& P, float S, int32 Index); ///< False: the list of windows changed, draw the rest in the next frame.
 	void DrawSeen(const ARvPlayer& P, float S);          ///< The preview of a tool of the library Ui.
 	UTexture2D* Choice(const char* Name, bool& bComes, int32 Wide = 0); ///< A picture of something to choose, from Content/Choices. Wide: so many pixels on the screen, for one that is far too large for it. Null: there is none, or bComes: it is still being read.

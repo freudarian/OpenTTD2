@@ -101,6 +101,7 @@ struct Canvas {
 	if (sheet) {
 		std::set<const Button *> known;
 		for (const Hit &h : page.hits) if (h.button) known.insert(h.button);
+		for (const Button &b : sheet->pages) if (!known.contains(&b)) return "a page that is not there: " + b.tip;
 		for (const Part &p : sheet->parts) { for (const Button &b : p.buttons) if (!known.contains(&b)) return "a button that is not there: " + b.text + b.icon; for (const Row &r : p.rows) if (!r.cells.empty()) for (const Button &b : r.buttons) if (!known.contains(&b)) return "a button of a row that is not there: " + b.text + b.icon; }
 	}
 	return "";

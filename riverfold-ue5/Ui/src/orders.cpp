@@ -588,7 +588,6 @@ Sheet MakeOrders(const World &w, const Ask &ask)
 	Button own = Press(12, "Unlocked", "Own list", "It gets a copy, and no longer shares its orders with the others", Send(ask, {Tell(ask, kind, UseOrders{u.id, 0, false})}, "It has a list of its own now"));
 	more.buttons.push_back(Grey(Grey(own, d.wreck), alone));
 	more.buttons.push_back(Grey(Rename(ask, 13, list.name, "Name of this list of orders", [ask, kind, id = u.id](const std::string &name) { return Tell(ask, kind, NameOrders{id, name}); }), d.wreck));
-	more.buttons.push_back(Press(14, "Timetable", "Timetable", "Times, and distances between the vehicles of a line", Go(About(ask, Window::Times, kind, u.id))));
 	more.buttons.push_back(Grey(Grey(Press(15, "SkipOrder", "Next order", "Skip the order of now", Send(ask, {Tell(ask, kind, SkipTo{u.id, -1})})), d.wreck), n ? "" : "It has no orders."));
 	Input sure;
 	sure.need = Need::Sure; sure.question = line.size() > 1 ? "Take away all orders of these " + Count(int64_t(line.size())) + " " + Word(kind, true) + "?" : "Take away all orders of " + u.name + "?";
