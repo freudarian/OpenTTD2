@@ -190,5 +190,6 @@ struct FRvMoment
 	rvui::Purse Purse;                                       ///< What the player can build with.
 	bool bUnlimited = false;                                 ///< The company may go below zero.
 	std::string Company;
+	bool bFirm = false;                                      ///< False: the player only watches, or the company is gone.
 	rv::News News;                                           ///< The newest line for the player. Its id is 0 when there is none.
 };

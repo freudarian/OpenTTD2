@@ -23,8 +23,8 @@ struct Opened {
 int Heir(const std::vector<Opened> &open, Window wanted, int from, bool menu = false);
 
 /** The pages of a window: itself and what belongs to it. Empty: it stands alone. Each one that opens another window is for the same place.
- *  @param sheet Made already: whose thing it shows counts. @param menu In the main menu, where there is no company. */
-std::vector<Button> PagesOf(const Ask &ask, const Sheet &sheet, bool menu = false);
+ *  @param sheet Made already: whose thing it shows counts. @param menu In the main menu, where there is no company. @param world So that nobody is led to books of a company that is not there. */
+std::vector<Button> PagesOf(const Ask &ask, const Sheet &sheet, bool menu = false, const rv::World *world = nullptr);
 
 Window TopOf(Window window);               ///< Under which button at the top of the screen it is: Fleet, Towns, Company, Game or itself.
 
