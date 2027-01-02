@@ -393,6 +393,7 @@ struct FBuilder
 
 	void Add(const art::Placement& P)
 	{
+		if (art::IsStock(P.piece)) { Out.Movers.Add({0, art::StockOf(P)}); return; } // Hens and cows of gardens and greens: they move, and get a head.
 		if (P.piece == art::piece::STREET_LAMP && Clime == art::Clime::Toy && RvStreetWorlds())
 		{
 			/* Squares, parks, yards and industries choose their lamps without knowing the world. Its light hangs beside the stick, so it moves to the middle. */

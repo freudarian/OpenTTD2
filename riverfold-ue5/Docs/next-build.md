@@ -320,11 +320,44 @@ No new assets, saves of 48, the same worlds: after 2,500 steps of a full world o
 - `Scripts/dev.sh look 49-lights`: traffic lights at a crossing, `49-lights-1` before and `49-lights-2` after a street is built onto it with its tool (the lighter clicks of d764caa23 only look again at the lights of roads that changed). Three lights must become four, all at the edge of the asphalt, and those of the crossing behind it stay where they are.
 - Look at, with and without `-RvLooseLit`, at Medium: below a bus and a train by day on light ground, a street at night, a tunnel mouth, people at a stop. If something looks as if it floats, leave this out again: that one line in `RvShowScreen`.
 
+## Version 49: a test person who is soft
+
+Not built in Unreal yet. 1995 pieces. What it is: [near.md](near.md), "Soft people". New are `T_People`, `M_ArtSoft` and `SM_Soft_Gent`; only these need making:
+
+```
+Scripts/dev.sh build
+Scripts/dev.sh assets "-RvOnly=T_People+M_ArtSoft+SM_Soft_Gent"
+Scripts/dev.sh package Development
+Scripts/dev.sh cheap crowd-medium -RvCrowd=400 -RvOnly=stiff+nobody -RvQuality=1
+Scripts/dev.sh cheap crowd-ultra -RvCrowd=400 -RvOnly=stiff+nobody -RvQuality=3
+```
+
+Each of the last two takes about five minutes, without the mouse. 400 people walk over a meadow, all with the body that is soft, and the camera is 22 m from their middle. "As usual" they are soft, in the row `stiff` they are made as in 48, and in the row `nobody` they are gone. So the cost of 400 soft people is what `nobody` saves, and what `stiff` saves says whether the old ones are cheaper (then it is above 0). Of each row there is a picture in `Saved/Tests`.
+
+- Look at the pictures: coats bend, no leg comes through, legs are dark and coats have all colours, and the light lies right on their backs (the direction of the cloth comes through a VertexInterpolator). No smears behind legs and arms.
+- All stand stiffly and in one pose: `T_People` is not read, or the numbers 4 to 6 of the instance don't arrive. Everybody gone or torn apart: the bones in UV 1 to 3 of `SM_Soft_Gent` did not survive Nanite (then `Nanite.bEnabled = false` for that one piece tells).
+- The names of Epic that are new here, should the compiler stop: `UMaterialExpressionLocalPosition::IncludedOffsets`, `UMaterialExpressionPreviousFrameSwitch`, `UMaterialExpressionVertexInterpolator`, `UMaterial::MaxWorldPositionOffsetDisplacement`, `TRANSFORMSOURCE_Instance`, `TSF_RGBA16F`.
+
 ## Version 49, so far
 
 On top of 1.0 (8ff1d657b). Joris chose eight points and the hedges on airports, all in one update. Saves are version 19 and games of 1.0 (version 18) open: `save_rich` plays on in one.
 
 What only tests ask stands in `Sim/include/rv/test` and is left out of the name of the rules, which players compare before they play together (`Riverfold.Build.cs`, `Sim/tools/rules_name.cpp`).
+
+### Farm animals and deer
+
+Joris, after playing 1.0: farms had "this white lump of meat", and no deer were seen. What was wrong, and how it works now: [near.md](near.md), "Deer from far away" and "Cows, pigs, sheep, goats and hens from the pack". No new pieces and no materials, and no rules or saves change. Not built in Unreal.
+
+1. **First `Scripts/dev.sh animals`, which must now end with "90 of 90 files"**, and git must see 0 of them. Without it the package stops.
+2. The log must say `Riverfold deer: those of the pack, and its horses, donkeys and oxen before carts, and its farm animals, read in … ms`, before "loading is done" (370 ms in 42 for the deer alone).
+3. `Scripts/dev.sh look 49-farm`: three meadows from close by, and one from 210 m. Look: every animal has a head, a tail and a coat, stands on the grass, and none is smeared or upside down. The same with `-RvNoPackFarm`: our own.
+4. `Scripts/dev.sh look 49-forest`: woods from 700 and 250 m, with deer.
+5. **To measure**, both in Shipping or both in the test build, in turns, at 3440 x 1440 at Low, Medium and Ultra (`-RvQuality=0`, `1`, `3`):
+   - farm: `look 49-farm-1-near -RvHold=20`, with and without `-RvNoPackFarm`;
+   - forest: `look 49-forest-700 -RvHold=20`, with and without `-RvNoDeer`; `-RvDeer` beside it writes how many of the pack are shown, and their milliseconds on the thread of the game.
+   If it costs too much: fewer animals in `UpdateMovers` (the numbers 12 to 40), or a smaller number for deer in `SeenTo`.
+
+**The driver no longer looks back into an unfinished vehicle**, and every cab has a floor. Ten pieces again: `CAB_BRASS` to `CAB_TOY` (`dev.sh assets`). Everything about it: [driver-view.md](driver-view.md). Look: `Scripts/dev.sh look 49-back`, 16 pictures without the mouse. With the mouse: the head slows down at the end of its turn and comes back at once.
 
 ## Version 48
 
@@ -334,7 +367,7 @@ Tested without Unreal: 343 rules with Clang and with GCC, 7 of the server, 148 o
 
 **First on the PC:**
 
-1. `Scripts/dev.sh animals`, which must now end with 47 of 47 files, or the package stops.
+1. `Scripts/dev.sh animals`, which must end with all of its files (47 of 47 in 48, 90 of 90 in 49), or the package stops.
 2. The materials and all assets again: `Scripts/dev.sh assets`. 1994 pieces; the last line must say "SAVED all 2123 files" (calculated, never run). Without the materials everything of a company is white.
 3. `RvMakeAssets -RvSounds`, 125 sounds.
 

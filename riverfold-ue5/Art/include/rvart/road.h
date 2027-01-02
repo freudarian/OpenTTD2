@@ -41,8 +41,8 @@ void PoseCar(uint8_t look, int year, std::span<const V3> holds, double travelled
 constexpr double CART_HOLDS[] = {0, 2.9, 5.6};
 struct LifeView;
 struct Deer;
-/** Animals of a pack before a cart, in the order of Beast: how much larger we show them than they are made, metres of one round of their legs at their own size, and how their back goes up and down, so that the harness stays on it: twice in a round of a walk, once in a round of a run. */
-constexpr struct PackBeast { double size, walk, run, walk_lift, walk_late, run_lift, run_late; } PACK_BEASTS[] = {{1, 1, 1, 0, 0, 0, 0}, {1.06, 1.25, 2.40, 0, 0, 0, 0}, {1.05, 1.35, 2.10, .034, -.64, .073, -2.44}, {.82, 2.20, 2.95, .023, -2.54, 0, 0}};
+/** Animals of a pack, in the order of Beast, of which those on farms only stand, graze and lie: how much larger we show them than they are made, metres of one round of their legs at their own size, and how their back goes up and down, so that the harness stays on it: twice in a round of a walk, once in a round of a run. */
+constexpr struct PackBeast { double size, walk, run, walk_lift, walk_late, run_lift, run_late; } PACK_BEASTS[] = {{1, 1, 1, 0, 0, 0, 0}, {1.06, 1.25, 2.40, 0, 0, 0, 0}, {1.05, 1.35, 2.10, .034, -.64, .073, -2.44}, {.82, 2.20, 2.95, .023, -2.54, 0, 0}, {1, 1, 1, 0, 0, 0, 0}, {.88, 1, 1, 0, 0, 0, 0}, {1.05, 1, 1, 0, 0, 0, 0}, {1, 1, 1, 0, 0, 0, 0}, {.95, 1, 1, 0, 0, 0, 0}};
 /**
  * @param look As in rv::Car. With the world it gives the kind, its load and its colours.
  * @param speed Metres a second. An animal stands, walks up to 1.7 and trots above that.

@@ -57,21 +57,23 @@ public:
 	struct Seat {
 		Vec3 eye, x{1, 0, 0}, y{0, 1, 0}, z{0, 0, 1}; ///< x ahead, y where a larger direction turns to, z up. Each of length 1.
 		double down = .08;                 ///< Radians that the driver looks down.
+		double side = 2.0944;              ///< Radians from ahead up to where the picture may show this vehicle. Behind that it has no walls on its inside.
 	};
-	void Turn(double turn, double rise);   ///< Turns the head, in radians. As far as a neck can.
+	void Turn(double turn, double rise);   ///< Turns the head, in radians. Softly slower at the end: no corner of the picture passes `side`.
 	void Zoom(double times);               ///< Above 1: nearer.
 	void LookAhead() { this->turn = this->rise = 0; }
-	/** @param seat None: the vehicle is in a depot, or behind its door. Then it gets dark, and `Inside` ends. */
-	void Step(double seconds, const std::optional<Seat> &seat);
+	/** @param seat None: the vehicle is in a depot, or behind its door. Then it gets dark, and `Inside` ends. @param shape Of the picture: width by height. */
+	void Step(double seconds, const std::optional<Seat> &seat, double shape = 16.0 / 9);
 	bool Inside() const { return this->inside; } ///< Otherwise look from outside.
 	bool Aside() const { return std::abs(this->turn) > .3 || std::abs(this->rise) > .3; }
 	double Dark() const { return this->dark; }
 	/** What the eyes see from there. `down` is 0 in it. Without a seat: as it was. */
 	Seat From(const std::optional<Seat> &seat) const;
-	double Lens(double shape) const;       ///< Degrees that the picture is wide. Shape: width by height.
+	double Lens(double shape) const;       ///< Degrees that the picture is wide.
 private:
+	double Most(double rise, double high) const; ///< How far the head may turn while it looks so far up, with a picture so many degrees high.
 	bool inside = false;
-	double turn = 0, rise = 0, now_turn = 0, now_rise = 0, high = 50, now_high = 50, dark = 0;
+	double turn = 0, rise = 0, now_turn = 0, now_rise = 0, high = 50, now_high = 50, dark = 0, shape = 16.0 / 9;
 	Seat last;
 };
 

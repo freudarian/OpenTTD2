@@ -174,12 +174,14 @@ Why hardly anybody saw the animals of version 41: most were shown up to 140 m on
 
 | Now | Seen up to (times Detail, at most 1.2) | Switch |
 |---|---|---|
-| Deer at the edge of woods run from trains (45 m), vehicles (26 m) and people (20 m), and stay where they ran to. | 240 m | `-RvNoDeer` |
+| Deer at the edge of woods run from trains (45 m), vehicles (26 m) and people (20 m), and stay where they ran to. | 800 m since 49, 240 m before | `-RvNoDeer` |
 | Gulls circle before each dock, over water at sea and along the coast | 420 m | `-RvNoGulls` |
 | Gulls follow every second ship | 420 m | `-RvNoShipGulls` |
 | Pigeons on each square; on chimneys above 13 degrees, when no fire burns there | 380 m | `-RvNoPigeons` |
 
-The distances are for Ultra. At Low half of it and at Medium 70%, but gulls and pigeons keep the 85% of High, so that they are also there from 300 m high. At most 16 animals at Low, 28 at Medium, 40 at High and 60 at Ultra, or `-RvAnimals=` with a number; `-RvAnimals=0` for none. When there are more, all distances shrink together until it fits, so none vanishes at once. Birds go to sleep softly at dusk. Swallows and butterflies are there from April to September, and geese in March, October and November.
+The distances are for Ultra. At Low half of it and at Medium 70%, but deer have their whole distance from High up, and gulls and pigeons keep the 85% of High, so that they are also there from 300 m high. At most 16 animals at Low, 28 at Medium, 40 at High and 60 at Ultra, or `-RvAnimals=` with a number; `-RvAnimals=0` for none. When there are more, all distances shrink together until it fits, so none vanishes at once. Birds go to sleep softly at dusk. Swallows and butterflies are there from April to September, and geese in March, October and November.
+
+**Deer from far away (version 49).** Joris, 2027-01-02, after playing: "I didn't see any deers or something in the forest." They were there, 10 to 11 herds on each square kilometre, but only up to 240 m, and a game begins with the camera at 700 m. Counted in eight new worlds, without roads and houses: of all views of a forest from 200 m 9% had a deer, and from 300 m up none. Now they are drawn up to 800 m at High and Ultra, 660 m at Medium and 470 m at Low, and there are half as many herds (`AnimalsIn`): a deer should be in 67 to 77% of these views from 450 m and in 58 to 66% from 700 m at High and Ultra, and up close there are fewer than before. Herds of deer outside the picture no longer count for the limit above, and nobody moves them. The squares around the camera (`RINGS`) now follow from that distance: 4 rings at Low, 6 at Medium and 7 at High and Ultra, instead of always 5. They are made beside the frames. Beyond 300 m a deer moves in every eighth frame, and beyond 400 m it has no shadow.
 
 Cost, measured on the cloud computer: 65 animals with 200 threats are 219 pieces and 0.05 ms a frame. What it costs to draw them is not measured, and neither is looking for the squares on the worker, which is more work than before where deer live.
 
@@ -187,13 +189,13 @@ Cost, measured on the cloud computer: 65 animals with 200 threats are 219 pieces
 
 Joris, 2026-12-31, after a clip of both: "use the pack it looks much better". So stag, doe and fawn come from "Animals - Low Poly Animated Pack" by ithappy, from Fab. Our own deer are only shown where the pack is missing, as in the cloud. **Its files may never be in git while the repository is public**: `Game/Content/Animals` is ignored.
 
-1. `Scripts/dev.sh animals ["/f/folder of the project with the pack"]` copies the 47 files that the game needs (19 for the deer, 28 for the animals before carts), 8 MB, and tells whether git ignores them. It must be done once for each folder of the game, before `package`; the package stops with a message without it. Nothing must be imported or converted: the files were saved by Unreal 5.0 and open in 5.9. They keep the folder `/Game/Animals`, because they name each other by it.
+1. `Scripts/dev.sh animals ["/f/folder of the project with the pack"]` copies the 90 files that the game needs (19 for the deer, 28 for the animals before carts, 43 for those on farms), about 15 MB, and tells whether git ignores them. It must be done once for each folder of the game, before `package`; the package stops with a message without it. Nothing must be imported or converted: the files were saved by Unreal 5.0 and open in 5.9. They keep the folder `/Game/Animals`, because they name each other by it.
 2. `build`, then `shots deer- -RvDeer`: 6 pictures from close by while the nearest deer graze and walk, 8 while they run from the camera, one from 90 m. The log must say `Riverfold deer: those of the pack, read in … ms`, and then every 60 frames how many are shown and what they cost. `Riverfold deer: our own, because …` names the file that is missing.
 3. `package` cooks the folder (`DirectoriesToAlwaysCook`). The same line stands in the log of the packaged game, but it only says that the files opened: make the pictures with the package too (`-RvShots -RvDeer`), and look whether legs move and colours are right.
 
 How: `ReadPack` reads all bones of all frames once. `PoseAnimals` tells what each deer does (`art::Deer`), and `ShowPack` mixes standing, grazing, walking and running, and sets the bones of a `UPoseableMeshComponent` itself. There is no animation blueprint. The files are read behind the loading picture (370 ms on Joris's PC), and one of each kind is drawn there, so that nothing stops when the first deer come: in the log the line of the pack must stand before "loading is done". Where they stand and what frightens them is the same for both. Far away the legs move in every second or fourth frame, and at Low in half as many; at Low they have no shadow. A deer is 1,300 to 1,900 triangles.
 
-`-RvNoPack` shows our own deer, to compare. Not built in Unreal yet, and what it costs there is not measured. Look at: colours beside our trees and houses at noon, at dusk and in snow; feet on slopes; deer that come and go at 240 m; frame time with `-RvNoDeer` and without.
+`-RvNoPack` shows our own deer, to compare. Not built in Unreal yet, and what it costs there is not measured. Look at: colours beside our trees and houses at noon, at dusk and in snow; feet on slopes; deer that come and go at 800 m; frame time with `-RvNoDeer` and without.
 
 The first pictures from Unreal (2026-12-31, version 42): size, colours and stance fit, and hooves stand on the grass. Two deer of a herd stood in each other in 13% of all moments, so now each has a round piece of the meadow of its own (`PoseAnimals`).
 
@@ -785,6 +787,17 @@ shortcut: whoever goes around the outside of a bend by somebody's hand drags a f
 
 Clip: project file riverfold-art/unreal-life/people-up-close.mp4.
 
+## Soft people (version 49)
+
+A person was 7 to 13 stiff pieces, so legs went through coats and everybody looked like a toy. Now a body is one piece that bends: `rvart/soft.h`.
+
+- **The body**: the chest and head of before, with trousers and sleeves without joints. Each corner follows one to three of 23 bones; eight of them are strips of the coat, which give way for a knee and fall back a moment later.
+- **The walk** is our own: hips against shoulders, weight from foot to foot, elbows that bend late. 16 clips of 32 frames (walking with a bag, an umbrella, a pram, a dog; standing, talking, reading) stand in the texture `T_People`, made by `RvMakeAssets`.
+- **The drawing**: an ordinary instance with Nanite. `M_ArtSoft` is `M_Art` and moves the corners with that texture. The instance carries six numbers: two colours in the first three, its motion in the last three (`SoftNumbers`).
+- Only the body with the long coat (`BODY_GENT`) is soft so far: the PC measures it before the others are made. `SoftOf` says which ones have one. `-RvNoSoft`: nobody.
+- `rvart_export` bends them too (`Bend`), with the same sum as the material.
+- Left out on purpose: feet slide a little in a bend and in the half second of starting and stopping, and somebody who waits has one habit (a telephone, a hand at the side) instead of several.
+
 ## Sides of tracks (version 47)
 
 Joris chose it on 2027-01-01 from riverfold-art/unreal-life/track-sides-idea.png in the project files. Measured from the middle of the track: ditch at 4.15 m, grass from 3.3 to 6.4 m, poles at 5.75 m, fence at 6.6 m, shrubs from 7.6 to 11 m. No fence where a field of a farm has one already, none in the south. Nothing stands at a platform, on a road, in water, in a town (three buildings within 45 m) or where the land is more than 1.4 m above or below the track: `Full` and `Slopes` decide there.
@@ -811,4 +824,23 @@ The pack has no trot, but the run of its horse is one: the legs go in pairs, 2.5
 
 shortcut: the pack's animals wear no bridle, and the reins end at the saddle. Hang a bridle on the bone `scull` when somebody misses it.
 
-Look at in Unreal: a town of 1930 from 15 m in the mild, desert and rainforest world, standing at a crossing, walking and trotting; the log line `Riverfold deer: those of the pack, and its horses, donkeys and oxen before carts`, and how much longer the reading takes (370 ms before, behind the loading picture); what a full street costs with and without `-RvNoPackCarts`.
+Look at in Unreal: a town of 1930 from 15 m in the mild, desert and rainforest world, standing at a crossing, walking and trotting; the log line `Riverfold deer: those of the pack, and its horses, donkeys and oxen before carts, and its farm animals`, and how much longer the reading takes (370 ms before, behind the loading picture); what a full street costs with and without `-RvNoPackCarts`.
+
+### Cows, pigs, sheep, goats and hens from the pack (version 49)
+
+Joris, 2027-01-02, after playing: "there is this white lump of meat", "maybe you should use an animal here from the pack". The lump was our own lying cow on a village green (`Green::Paddock`): only its body, without a head, a tail or a colour.
+
+- **Who lists a farm animal only lists its body**: `COW`, `COW_LYING`, `SHEEP`, `PIG` or `HEN`. `PoseStock` (industry.h) gives it a head, a tail and a coat, so nobody can forget those again. Farms, village greens and gardens all go through it. Test: `Whole`.
+- The game moves them in `ARvWorld::UpdateMovers`. Hens and cows of gardens and greens are no longer still pieces, so they peck and look around too.
+- Up to 130 m from the camera (times Detail, at most 1.2) the animals of the pack are shown, the nearest first: 12 at Low, 20 at Medium, 30 at High and 40 at Ultra. Further away, for more than these, without the files, as cargo and in the toy world ours are shown. Each keeps its place and its colour when it changes: the coat of ours chooses the one of the pack.
+- The pack has more than we do: about a third of the sheep are goats, and nearly a third of the pigs lie down. From far away those are sheep, and pigs on their feet.
+- In the clips in which cows and sheep graze, their front sinks 25 cm into the ground. `PlantHooves` keeps the hooves where they are, and the knees bend. Lying cows and pigs are lifted 10 and 7 cm.
+- A green of a village that is too small for a cow, or in the north, has two sheep.
+
+`-RvNoPackFarm` always shows ours. When one of these files is missing, the deer and the horses of the pack are still shown, and the log names the file.
+
+shortcut: they stand where they are, and don't walk. Give them a way on their meadow (`Roam` in life.cpp, and the pack's walk) when somebody misses it.
+
+Checked without Unreal: the movements were calculated from the files of the pack with the same sums, and drawn outside the game (project files `riverfold-plan-49/animals/`). Not measured: what they cost on a graphics card. One is 1,000 to 1,900 triangles, a cow of ours with head and tail more.
+
+Look at: `Scripts/dev.sh look 49-farm` and `look 49-forest`, then a village from 15 m.

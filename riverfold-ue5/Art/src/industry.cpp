@@ -1,6 +1,8 @@
 // Riverfold: rules that put industries together from pieces.
 #include "rvart/adobe.h"
 #include "rvart/build.h"
+#include "rvart/life.h"
+#include "rvart/road.h"
 #include "rvart/yard.h"
 #include <algorithm>
 #include <array>
@@ -23,6 +25,9 @@ enum class Walls : uint8_t { Brick, Wood, Log };
 struct Colours { V3 wall, second, steel; Cover cover; Walls hall, shed; };
 
 bool IsToy(Style style) { return style >= Style::Buttons; }
+
+/* Coats of farm animals. They choose the animal of a pack too, so that it has the same colour from close by: see PoseStock. */
+constexpr uint32_t COWS[] = {0x2E2926, 0x9A5B36, 0x6B4632, 0xB98458}, WOOL[] = {0xF3EAD8, 0xE6D8BE, 0x6B5546}, SKIN[] = {0xF0B8A8, 0xE8A898, 0x8A6A5C}, FEATHERS[] = {0xF5ECDC, 0xB0683A, 0x6E4632};
 
 /** Bright colours of the toy world. */
 V3 Bright(int i)
@@ -460,15 +465,13 @@ public:
 	/** Sheep or pigs. They are only outside when the farm works. */
 	void Flock(const WorksPart &p, const Frame &f, bool pigs)
 	{
-		constexpr uint32_t WOOL[] = {0xF3EAD8, 0xE6D8BE, 0x6B5546}, SKIN[] = {0xF0B8A8, 0xE8A898, 0x8A6A5C};
 		const int count = pigs ? 7 : 9;
 		for (int i = 0; i < count; i++) {
 			const double x = (-.34 + (i % 3) * .33) * p.width + this->r.Around(1.1), y = (i / 3 - 1) * p.depth * .24 + this->r.Around(.8), turn = this->r.In(0, 2 * Pi), size = this->r.In(.85, 1.1), phase = this->r.In(0, 50);
 			const V3 coat = Rgb((pigs ? SKIN : WOOL)[this->r.Chance(.12) ? 2 : this->r.Below(2)]);
 			const Frame at = f.Moved({x, y, 0}).Turned(turn);
 			const int least = 1 + i * 10;
-			this->out.moving.push_back({Mover::Way::Swing, {pigs ? piece::PIG : piece::SHEEP, at, size, coat, {1, 1, 1}}, .05, pigs ? .22 : .06, phase, least});
-			if (!pigs) this->out.moving.push_back({Mover::Way::Sway, {piece::SHEEP_HEAD, at.Moved(V3{.50, 0, .76} * size).Tipped(this->r.Chance(.6) ? .85 : 0), size, coat, {1, 1, 1}}, .10, .12, phase, least});
+			this->out.moving.push_back({Mover::Way::Swing, {pigs ? piece::PIG : piece::SHEEP, at, size, coat, {1, 1, 1}}, 0, 0, phase, least});
 		}
 	}
 
@@ -653,14 +656,12 @@ public:
 				const Frame side = f.Turned(turn + Pi / 2 + n * Pi / 2).Moved({3.4, 0, 0});
 				if (!this->Put(p, piece::TROUGH, side, 1.3, {1, 1, 1}, 1, {1, 1, 1}, true)) continue;
 				const Frame trough = this->out.still.back().frame;
-				constexpr uint32_t WOOL[] = {0xF3EAD8, 0xE6D8BE, 0x6B5546};
 				for (int i = 0; i < 3; i++, sheep++) {
 					const double phase = this->r.In(0, 50);
 					const V3 coat = Rgb(WOOL[this->r.Below(3)]);
 					const Frame at = trough.Moved({i == 1 ? -1.3 : 1.3, (i - 1) * .8, 0}).Turned(i == 1 ? this->r.Around(.2) : Pi + this->r.Around(.2));
 					if (!this->Free(at.o, .4)) continue;
-					this->out.moving.push_back({Mover::Way::Swing, {piece::SHEEP, at, 1, coat, {1, 1, 1}}, .05, .05, phase, 1 + sheep * 12});
-					this->out.moving.push_back({Mover::Way::Sway, {piece::SHEEP_HEAD, at.Moved({.50, 0, .76}).Tipped(.35), 1, coat, {1, 1, 1}}, .10, .12, phase, 1 + sheep * 12});
+					this->out.moving.push_back({Mover::Way::Swing, {piece::SHEEP, at, 1, coat, {1, 1, 1}}, 0, 0, phase, 1 + sheep * 12});
 				}
 				break;
 			}
@@ -1469,17 +1470,10 @@ public:
 	/** A cow that lies down, or grazes on its feet. Cows are only outside when the farm works. */
 	void Cow(const Frame &at, int least)
 	{
-		constexpr uint32_t COATS[] = {0x2E2926, 0x9A5B36, 0x6B4632, 0xB98458};
-		const V3 coat = Rgb(COATS[(this->works.seed / 3 + (this->r.Chance(.25) ? 1 : 0)) % 4]);
+		const V3 coat = Rgb(COWS[(this->works.seed / 3 + (this->r.Chance(.25) ? 1 : 0)) % 4]);
 		const bool lies = this->r.Chance(.28);
-		const double drop = lies ? -.62 : 0, phase = this->r.In(0, 50), size = this->r.In(.92, 1.06);
-		auto part = [&](int piece, V3 off, Mover::Way way, double speed, double range, double tip) {
-			this->out.moving.push_back({way, {piece, at.Moved(off * size).Tipped(tip), size, coat, {1, 1, 1}}, speed, range, phase, least});
-		};
-		part(lies ? piece::COW_LYING : piece::COW, {}, Mover::Way::Sway, 0, 0, 0);
-		if (lies) part(piece::COW_HEAD, {.86, 0, 1.22 + drop}, Mover::Way::Sway, .11, .10, -.05); else if (this->r.Chance(.6)) part(piece::COW_HEAD, {.84, 0, 1.06}, Mover::Way::Sway, .09, .09, 1.16); else part(piece::COW_HEAD, {.86, 0, 1.22}, Mover::Way::Sway, .06, .14, .05);
-		const Frame root = at.Moved(V3{-.99, 0, 1.30 + drop} * size).Turned(Pi / 2);
-		this->out.moving.push_back({Mover::Way::Sway, {piece::COW_TAIL, root, size, coat, {1, 1, 1}}, .35, lies ? 0 : .22, phase, least});
+		const double phase = this->r.In(0, 50), size = this->r.In(.92, 1.06);
+		this->out.moving.push_back({Mover::Way::Swing, {lies ? piece::COW_LYING : piece::COW, at, size, coat, {1, 1, 1}}, 0, 0, phase, least});
 	}
 
 	void Paddock(const WorksPart &p, const Frame &f)
@@ -1654,7 +1648,6 @@ public:
 
 	void Hens()
 	{
-		constexpr uint32_t FEATHERS[] = {0xF5ECDC, 0xB0683A, 0x6E4632};
 		for (const WorksPart &p : this->works.parts) {
 			if (p.kind != Part::Shed) continue;
 			const Frame f = FrameOf(p).Turned(this->FacesY(FrameOf(p)) ? Pi / 2 : -Pi / 2);
@@ -1663,7 +1656,7 @@ public:
 				const V3 tint = Rgb(FEATHERS[this->r.Below(3)]);
 				if (!this->Free(f.At({x, y, 0}), .4, &p)) continue;
 				/* They pick at the ground. */
-				this->out.moving.push_back({Mover::Way::Sway, {piece::HEN, f.Moved({x, y, 0}).Turned(turn), 1.15, tint, {1, 1, 1}}, .5, .30, phase, 1});
+				this->out.moving.push_back({Mover::Way::Sway, {piece::HEN, f.Moved({x, y, 0}).Turned(turn), 1.15, tint, {1, 1, 1}}, 0, 0, phase, 1});
 			}
 		}
 	}
@@ -1685,6 +1678,54 @@ Frame MovedAt(const Mover &m, double run)
 		case Mover::Way::Swing: return f.Turned(m.range * std::sin(2 * Pi * t));
 		default: return f.Tipped(m.range * std::sin(2 * Pi * t));
 	}
+}
+
+bool IsStock(int piece) { return piece == piece::COW || piece == piece::COW_LYING || piece == piece::SHEEP || piece == piece::PIG || piece == piece::HEN; }
+
+Mover StockOf(const Placement &body) { return {Mover::Way::Swing, body, 0, 0, std::fmod(std::abs(body.frame.o.x * 12.9898 + body.frame.o.y * 78.233), 50), 0}; }
+
+void PoseStock(const Mover &m, double seconds, std::vector<Placement> &out, std::vector<Deer> *pack)
+{
+	Random r(static_cast<uint64_t>(std::abs(m.phase) * 4096) * 0x9E3779B97F4A7C15ull + 57); r.Bits();
+	Placement p = m.part;
+	const int body = p.piece;
+	const bool cow = body == piece::COW || body == piece::COW_LYING, sheep = body == piece::SHEEP, pig = body == piece::PIG;
+	const double coat = r.Unit(), kind = r.Unit();
+	if (p.tint.x == 1 && p.tint.y == 1 && p.tint.z == 1) p.tint = Rgb(cow ? COWS[static_cast<int>(coat * 4)] : (sheep ? WOOL : pig ? SKIN : FEATHERS)[coat < .12 ? 2 : coat < .56]);
+	/* It grazes or pecks for a while and then looks up, each at its own time. */
+	auto soft = [](double u) { u = std::clamp(u, 0.0, 1.0); return u * u * (3 - 2 * u); };
+	auto beat = [&](double speed) { return std::sin(2 * Pi * (seconds * speed + m.phase)); };
+	const bool lies = body == piece::COW_LYING || (pack != nullptr && pig && kind < .3);
+	const double turn = r.In(18, 34), share = r.In(.5, .85), at = seconds / turn + r.Unit(), now = at - std::floor(at), down = lies ? 0 : soft(now / .06) * soft((share - now) / .06), size = p.scale;
+	const Frame f = p.frame;
+	if (pack) {
+		Deer d;
+		const double light = p.tint.x;
+		d.beast = cow ? Beast::Cow : pig ? Beast::Pig : !sheep ? Beast::Hen : kind < .35 ? Beast::Goat : Beast::Sheep;
+		/* The pack has a black and a brown cow; a brown, a salmon and a pink pig; a white, a grey and a brown sheep; a white and a brown goat; an orange, a white and a brown hen. */
+		d.coat = cow ? light > .08 : pig ? (light > .85 ? 1 : light > .5 ? 2 : 0) : !sheep ? (light > .7 ? 1 : light > .3 ? 0 : 2) : d.beast == Beast::Goat ? light < .5 : light > .85 ? 0 : light > .5 ? 1 : 2;
+		d.size = PACK_BEASTS[static_cast<int>(d.beast)].size * size; d.tint = p.tint;
+		d.at = f.Moved({0, 0, lies ? (cow ? .10 : .07) * size : 0}); // They lie that deep in the ground.
+		d.graze = down; d.lies = lies; d.seconds = seconds + m.phase * 7;
+		pack->push_back(d);
+		return;
+	}
+	auto add = [&](int piece, const Frame &g) { p.piece = piece; p.frame = g; out.push_back(p); };
+	if (body == piece::HEN) { add(body, f.Tipped(.30 * beat(.5) * (.3 + .7 * down))); return; }
+	const Frame own = f.Turned(cow ? 0 : (pig ? .22 : .06) * beat(.05));
+	add(body, own);
+	if (sheep) add(piece::SHEEP_HEAD, own.Moved(V3{.50, 0, .76} * size).Tipped(.85 * down + .12 * beat(.10)));
+	if (!cow) return;
+	const double drop = lies ? -.62 : 0;
+	add(piece::COW_HEAD, own.Moved((Mix(V3{.86, 0, 1.22}, V3{.84, 0, 1.06}, down) + V3{0, 0, drop}) * size).Tipped((lies ? -.05 : .05 + 1.11 * down) + .10 * beat(.09)));
+	add(piece::COW_TAIL, own.Moved(V3{-.99, 0, 1.30 + drop} * size).Turned(Pi / 2).Tipped(lies ? 0 : .22 * beat(.35)));
+}
+
+void PoseMover(const Mover &m, double run, std::vector<Placement> &out)
+{
+	if (IsStock(m.part.piece)) { PoseStock(m, run, out); return; }
+	out.push_back(m.part);
+	out.back().frame = MovedAt(m, run);
 }
 
 Style StyleOf(Trade trade)
@@ -2060,12 +2101,7 @@ std::vector<Placement> SampleWorks(int which, double run, bool varied, uint64_t 
 	const WorksLook look = BuildWorks(w);
 	out = look.still;
 	if (body) *body = look.body;
-	for (const Mover &m : look.moving) {
-		if (m.least > 0 && run < 0) continue;
-		Placement p = m.part;
-		p.frame = MovedAt(m, std::max(run, 0.0));
-		out.push_back(p);
-	}
+	for (const Mover &m : look.moving) if (m.least == 0 || run >= 0) PoseMover(m, std::max(run, 0.0), out);
 	if (which == 2 || which == 20 || which == 26) {
 		/* Fields behind the farm, one for each time of the year. */
 		constexpr Crop CROPS[] = {Crop::Ripe, Crop::Green, Crop::Harvested, Crop::Ploughed};
