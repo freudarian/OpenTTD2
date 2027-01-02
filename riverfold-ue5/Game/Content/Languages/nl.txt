@@ -15430,6 +15430,42 @@ to Speler
 
 # Ui addons
 
+en Named after your company and the day
+to Genoemd naar je bedrijf en de datum
+
+en Open one, or save under a name of your own
+to Open er een, of sla op onder een eigen naam
+
+en Stop playing. This game is saved first
+to Stop met spelen. Dit spel wordt eerst opgeslagen
+
+en What there is to reach, and the story
+to Wat er te bereiken is, en het verhaal
+
+en Companies that the computer leads
+to Bedrijven die de computer leidt
+
+en With friends: who is here, and the chat
+to Met vrienden: wie er is, en de chat
+
+en Make your own
+to Zelf maken
+
+en Build without limits
+to Bouw zonder grenzen
+
+en What this game was begun with
+to Waarmee dit spel is begonnen
+
+en For makers
+to Voor makers
+
+en Commands, and what the game says about itself
+to Opdrachten, en wat het spel over zichzelf zegt
+
+en All that the game knows about one thing
+to Alles wat het spel over één ding weet
+
 en set of names
 to set namen
 
@@ -18178,9 +18214,6 @@ to Geschiedenisboek
 en What your company did, year after year
 to Wat je bedrijf deed, jaar na jaar
 
-en What this company did, year after year
-to Wat dit bedrijf deed, jaar na jaar
-
 # to
 
 en Connections that pay extra
@@ -18627,9 +18660,6 @@ to Medaille
 
 en Achievements
 to Medailles
-
-en The medals that you have earned
-to De medailles die je hebt verdiend
 
 # to
 
@@ -21658,6 +21688,11 @@ to Selecteer alles in deze lijst, ook op de andere pagina's
 en They are chosen already.
 to Ze zijn al geselecteerd.
 
+# Ui follow
+
+en This vehicle
+to Dit voertuig
+
 # Ui garage
 
 en Helicopter
@@ -22421,6 +22456,9 @@ en {1} needs at least 20 people.
 to {1} heeft minstens 20 inwoners nodig.
 
 # Ui help
+
+en The icons at the left side of a window open what belongs together, such as towns, industries and stations.
+to De pictogrammen aan de linkerkant van een venster openen wat bij elkaar hoort, zoals steden, industrieën en stations.
 
 en Your first bus line
 to Je eerste buslijn
@@ -23442,6 +23480,9 @@ en Trees and houses can become glass, so that you see what lies behind them.
 to Je kunt bomen en huizen doorzichtig maken, zodat je ziet wat erachter ligt.
 
 # to
+
+en The next thing you open takes the place of that window. The arrow in its title goes back, and the pin keeps the window there.
+to Wat je daarna opent, komt op de plaats van dat venster. De pijl in de titel gaat terug, en met de punaise blijft het venster staan.
 
 en Click on anything to open its window: a town, a station, a vehicle.
 to Klik op iets om het venster ervan te openen: een stad, een station, een voertuig.
@@ -30468,9 +30509,6 @@ to Naam van deze opdrachtenlijst
 
 # to
 
-en Times, and distances between the vehicles of a line
-to Tijden, en de afstand tussen de voertuigen van een lijn
-
 # to
 
 en Next order
@@ -31164,13 +31202,13 @@ to Uitleg hierover
 
 # to
 
-en Let it go: closing all windows closes this one too
-to Losmaken: bij Alle vensters sluiten gaat dit venster ook dicht
+en Let it go: the next window takes its place
+to Losmaken: het volgende venster komt op deze plaats
 
 # to
 
-en Pin it: closing all windows leaves this one
-to Vastzetten: bij Alle vensters sluiten blijft dit venster open
+en Pin it: this window stays, and the next one opens beside it
+to Vastzetten: dit venster blijft staan, en het volgende opent ernaast
 
 # to
 
@@ -32358,8 +32396,8 @@ to Maak opnieuw verbinding. Je blijft dezelfde speler
 
 # to
 
-en Join the computer of whoever goes on? It sees your address, as the last host did. You are asked once for this game.
-to Verbinden met de computer van wie verdergaat? Die ziet je adres, net als de vorige host. Dit wordt één keer gevraagd voor dit spel.
+en Join the computer of whoever goes on? It sees your internet address. You are asked once for this game.
+to Verbinden met de computer van wie verdergaat? Die ziet je internetadres. Dit wordt één keer gevraagd voor dit spel.
 
 # to
 
@@ -33351,8 +33389,8 @@ to Nieuw wachtwoord van de beheerder
 
 # to
 
-en Addresses that may not come in
-to Geblokkeerde adressen
+en Who may not come in
+to Wie niet mag meedoen
 
 # to
 
@@ -33366,8 +33404,8 @@ to Deblokkeren
 
 # to
 
-en This address may come in again
-to Dit adres mag weer meedoen
+en This player may come in again
+to Deze speler mag weer meedoen
 
 # Ui plots
 
@@ -34926,6 +34964,9 @@ en Hangar of {1}
 to Hangaar van {1}
 
 # Ui settings
+
+en Volume of all sounds together
+to Volume van alle geluiden samen
 
 en The final result is shown after this year. You can go on after it.
 to Na dit jaar volgt de einduitslag. Doorspelen kan.
@@ -37642,9 +37683,6 @@ to slechtere waarderingen voor {1} dagen
 
 # to
 
-en Waypoints, buoys and points for aircraft
-to Routepunten, boeien en punten voor vliegtuigen
-
 # to
 
 en Your vehicles that stop here
@@ -38889,6 +38927,12 @@ to Gasten krijgen een bestand van een add-on niet. {1}
 
 en Epic's relay does not answer. Try again later.
 to Verbinden via Epic lukt nu niet. Probeer het later opnieuw.
+
+en Your friend could not be reached, also not through Epic's relay. Ask whether the game is still open there, and whether Epic's relay is switched on. Otherwise open a game yourself, and let your friend join you.
+to Je vriend is niet bereikbaar, ook niet via Epic. Vraag of het spel daar nog openstaat, en of verbinden via Epic daar aanstaat. Open anders zelf een spel en laat je vriend bij jou meedoen.
+
+en Trying to reach your friend through Epic's relay. This can take a minute.
+to Je vriend wordt gezocht via Epic. Dit kan een minuut duren.
 
 # to
 
@@ -42128,6 +42172,15 @@ to Er is in dit jaar geen locomotief of rijtuig te koop.
 
 # Game RvWindows
 
+en Places: towns, industries, stations and waypoints
+to Plekken: steden, industrieën, stations en routepunten
+
+en Your company: money, graphs, subsidies, all companies, history book and achievements
+to Je bedrijf: geld, grafieken, subsidies, alle bedrijven, geschiedenisboek en medailles
+
+en Game: saved games, settings, goals and playing together
+to Spel: opgeslagen spellen, instellingen, doelen en samen spelen
+
 en What is here? Click on the land
 to Wat is hier? Klik op het land
 
@@ -42188,19 +42241,7 @@ to Stop zonder opslaan
 
 # to
 
-en Your company: loan, colours, headquarters
-to Je bedrijf: lening, kleuren, hoofdkantoor
-
-en History book: what your company did, year after year
-to Geschiedenisboek: wat je bedrijf deed, jaar na jaar
-
-en Achievements: the medals that you have earned
-to Medailles: wat je hebt verdiend
-
 # to
-
-en Game: sound, music, settings and saved games
-to Spel: geluid, muziek, instellingen en opgeslagen spellen
 
 # to
 
@@ -42209,38 +42250,17 @@ to Help: korte uitleg over alles
 
 # to
 
-en Sound and music
-to Geluid en muziek
+# to
 
 # to
 
-en Works at once and is remembered.
-to Wijzigingen gelden meteen en blijven bewaard.
+# to
 
 # to
 
-en Stations and towns
-to Stations en steden
-
 # to
 
-en Weather and nature
-to Weer en natuur
-
 # to
-
-en News and warnings
-to Nieuws en waarschuwingen
-
-# to
-
-en As you like it
-to Voorkeuren
-
-# to
-
-en Mouse, money, units and rules
-to Muis, geld, maten en regels
 
 # to
 
@@ -42466,3 +42486,121 @@ to Rechten die de wet van je land je geeft, blijven van jou.
 
 en I agree
 to Ik ga akkoord
+
+# to
+
+en There is no such way to spread the towns.
+to Deze manier om de steden te verspreiden bestaat niet.
+
+# to
+
+en These names for towns are not here. An add-on may be missing.
+to Deze namen voor steden zijn er niet. Misschien ontbreekt er een add-on.
+
+en There is also a list of public games. Your own game is only on it when you choose Open to everybody.
+to Er is ook een lijst met openbare spellen. Je eigen spel staat er alleen op als je Openen voor iedereen kiest.
+
+en This game is open to everybody
+to Dit spel is open voor iedereen
+
+en Your game is not on the public list now. Who is here stays, and who has an invitation can come in.
+to Je spel staat nu niet op de openbare lijst. Wie er is blijft, en wie een uitnodiging heeft kan meedoen.
+
+en The game is asking Epic for a place on the public list. This takes a few seconds.
+to Het spel vraagt Epic om een plek op de openbare lijst. Dat duurt een paar seconden.
+
+en Your game is on the public list. Everybody can see its name, map, year and number of players, and join.
+to Je spel staat op de openbare lijst. Iedereen kan de naam, de kaart, het jaar en het aantal spelers zien, en meedoen.
+
+en The other players do not see your internet address. Under "Players" you can remove somebody, or ban them from this game.
+to De andere spelers zien je internetadres niet. Bij "Spelers" kun je iemand verwijderen of uit dit spel weren.
+
+en Public games
+to Openbare spellen
+
+en Shows games all over the world that everybody can join
+to Toont spellen over de hele wereld waar iedereen aan mee kan doen
+
+en Show the public list, and use Epic's relay to join? Both come from Epic Games. Nobody needs an account, but Epic sees your internet address and with whom you play.
+to De openbare lijst tonen, en via Epic meedoen? Beide komen van Epic Games. Niemand heeft een account nodig, maar Epic ziet je internetadres en met wie je speelt.
+
+en Show public games
+to Openbare spellen tonen
+
+en The game is asking Epic for the list. This takes a few seconds.
+to Het spel vraagt Epic om de lijst. Dat duurt een paar seconden.
+
+en There is no public game now. You can open one yourself.
+to Er is nu geen openbaar spel. Je kunt er zelf een openen.
+
+en This game asks for a password
+to Dit spel vraagt om een wachtwoord
+
+en Play in this game. The others see your name and what you write, but not your internet address
+to Doe mee aan dit spel. De anderen zien je naam en wat je schrijft, maar niet je internetadres
+
+en This was a public game. Go on alone, and then open it yourself.
+to Dit was een openbaar spel. Speel alleen verder en open het daarna zelf.
+
+en Not possible through Epic's relay: your address is not known there.
+to Dat kan niet via Epic: je adres is daar niet bekend.
+
+en Open your game to everybody? It comes on a public list, where all players of Riverfold see its name, map, year and number of players. Strangers can join, and talk with you. Who joins sees the names of everybody who has ever played in this world. Players come through Epic's relay, so they do not see your internet address. Epic does see it, and with whom you play. Nobody needs an account.
+to Je spel voor iedereen openen? Het komt op een openbare lijst, waar alle spelers van Riverfold de naam, de kaart, het jaar en het aantal spelers zien. Onbekenden kunnen meedoen en met je praten. Wie meedoet, ziet de namen van iedereen die ooit in deze wereld heeft gespeeld. Spelers komen via Epic, dus ze zien je internetadres niet. Epic ziet het wel, en ook met wie je speelt. Niemand heeft een account nodig.
+
+en Open your game to everybody who knows the password? It comes on a public list, where all players of Riverfold see its name, map, year and number of players. Who joins sees the names of everybody who has ever played in this world. Players come through Epic's relay, so they do not see your internet address. Epic does see it, and with whom you play. Nobody needs an account.
+to Je spel openen voor iedereen die het wachtwoord weet? Het komt op een openbare lijst, waar alle spelers van Riverfold de naam, de kaart, het jaar en het aantal spelers zien. Wie meedoet, ziet de namen van iedereen die ooit in deze wereld heeft gespeeld. Spelers komen via Epic, dus ze zien je internetadres niet. Epic ziet het wel, en ook met wie je speelt. Niemand heeft een account nodig.
+
+en Open to everybody
+to Openen voor iedereen
+
+en Your game comes on the public list, and players whom you do not know can join too
+to Je spel komt op de openbare lijst, en ook spelers die je niet kent kunnen meedoen
+
+en On the public list
+to Op de openbare lijst
+
+en Players whom you do not know can find your game. Press to take it off the list. Who is here stays
+to Spelers die je niet kent kunnen je spel vinden. Druk om het van de lijst te halen. Wie er is blijft
+
+en Put your game on the list again, so that everybody can find it
+to Zet je spel weer op de lijst, zodat iedereen het kan vinden
+
+en Switch off Epic's relay? Players who came in through it have to leave now.
+to Spelen via Epic uitzetten? Spelers die zo binnenkwamen moeten nu weg.
+
+en Wait for Epic's relay.
+to Wacht op Epic.
+
+en Epic's relay is switched off.
+to Spelen via Epic is uitgezet.
+
+en This game could not be reached. Perhaps it has just closed. Choose another one.
+to Dit spel was niet te bereiken. Misschien is het net gesloten. Kies een ander.
+
+en Trying to reach this game through Epic's relay. This can take a minute.
+to Het spel zoekt dit spel via Epic. Dat kan een minuut duren.
+
+en This version of the game has no public list.
+to Deze versie van het spel heeft geen openbare lijst.
+
+en Epic does not let this version of the game use the public list.
+to Epic laat deze versie van het spel de openbare lijst niet gebruiken.
+
+en The public list does not work at the moment. The game tries again by itself.
+to De openbare lijst werkt nu niet. Het spel probeert het vanzelf opnieuw.
+
+en Another version
+to Andere versie
+
+en No room
+to Geen plek
+
+en This was a public game. Following somebody would show them your internet address.
+to Dit was een openbaar spel. Als je iemand volgt, ziet die je internetadres.
+
+en This was a public game, so nobody is followed: that would show your internet address.
+to Dit was een openbaar spel, dus er wordt niemand gevolgd: dan zou je internetadres te zien zijn.
+
+en Epic cannot hide your internet address at the moment, so the game does not connect.
+to Epic kan je internetadres nu niet verbergen, dus het spel maakt geen verbinding.

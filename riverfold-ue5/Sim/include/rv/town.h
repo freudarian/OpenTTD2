@@ -62,6 +62,7 @@ constexpr int32_t GREAT_UNPAID = 2 * 365;  ///< Days without a payment, and then
 constexpr int32_t GREAT_GIVEN_UP = 4 * 365; ///< And after so many the town clears the plot.
 extern const GreatSpec GREAT[GREATS]; ///< The smallest first.
 const GreatSpec &GreatOf(BuildingKind kind);
+std::vector<int> OrderOfGreat(const std::array<int, GREATS> &has); ///< What a town would like that has so many of each: first a usual one that it lacks, then a larger one that it lacks (also when there is no room for the usual one), and then one more of the same. The largest first.
 const char *NameOf(const Building &b); ///< Of a great work too: some of those have the kind of an ordinary building.
 struct GreatWork {
 	enum class State : uint8_t { None, Wished, Building, COUNT } state = State::None;

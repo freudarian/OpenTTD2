@@ -138,7 +138,7 @@ void ARvPlayer::PressChecks(float Delta)
 	auto Until = [](double Most, std::function<bool()> Ready) { Run().Steps.push_back({Most, nullptr, std::move(Ready), nullptr}); };
 	auto Snap = [Base, Wait, Do](const TCHAR* Name) {
 		const FString File = Base + TEXT("-") + Name + TEXT(".png");
-		Do([File] { FScreenshotRequest::RequestScreenshot(File, true, false); });
+		Do([File] { RvSlowSay(TEXT("a picture of the test")); FScreenshotRequest::RequestScreenshot(File, true, false); });
 		Wait(0.6);
 	};
 	auto Hold = [Do, Wait, Key](const FKey& K, double Seconds) { Do([Key, K] { Key(K, true); }); Wait(Seconds); Do([Key, K] { Key(K, false); }); Wait(0.1); };
@@ -747,8 +747,8 @@ void ARvPlayer::PressChecks(float Delta)
 		{
 			const Vec2 H = World->Home();
 			Look(H.x, H.y, 500, -60, -34);
-			Click(Button(ERvAct::Sheet, RvGame), TEXT("Game on the bar"));
-			Click(Button(ERvAct::Menu, 10), TEXT("Language"));
+			Click(Button(ERvAct::Menu, 2), TEXT("Game on the bar"));
+			Click(Ui([](const rvui::Act& Act) { return Act.go && Act.go->window == rvui::Window::Languages; }), TEXT("Language"));
 			Until(3, [this] { return Shows(rvui::Window::Languages); });
 			Do([this, Check] { Check(Shows(rvui::Window::Languages), TEXT("the button opens the languages")); });
 			auto Tongue = [](uint32 Which) { return [Which](const rvui::Act& Act) { return Act.go && Act.go->window == rvui::Window::Languages && Act.go->about == Which; }; };
@@ -759,7 +759,7 @@ void ARvPlayer::PressChecks(float Delta)
 			Snap(TEXT("language"));
 			Click(Ui(Tongue(0)), TEXT("English"));
 			Until(3, [] { return RvTongue() == 0; });
-			Do([this, Check] { Check(RvTongue() == 0 && RvSay(TEXT("Covered bridge")) == TEXT("Covered bridge"), TEXT("and a click brings English back")); OpenSheet(RvNoSheet); CloseUi(); });
+			Do([this, Check] { Check(RvTongue() == 0 && RvSay(TEXT("Covered bridge")) == TEXT("Covered bridge"), TEXT("and a click brings English back")); CloseUi(); });
 		}
 		else if (Part == TEXT("loads"))
 		{
@@ -861,8 +861,8 @@ void ARvPlayer::PressChecks(float Delta)
 			const int32 Real = R.Loads == 0 ? 1 : 0;
 			const TCHAR* Name = Real ? TEXT("Real stocks") : TEXT("Take everything");
 			Do([this] { CloseUi(); ChooseTool(RvLook); });
-			Click(Button(ERvAct::Sheet, RvGame), TEXT("Game on the bar"));
-			Click(Button(ERvAct::Menu, 1), TEXT("New game"));
+			Click(Button(ERvAct::Menu, 2), TEXT("Game on the bar"));
+			Click(Ui([](const rvui::Act& Act) { return Act.start_at == rvui::Start::New; }), TEXT("New game"));
 			Until(5, [this] { return Shows(rvui::Window::NewGame); });
 			Do([this, Check] {
 				Check(Shows(rvui::Window::NewGame), TEXT("the button opens the window for a new game"));
@@ -906,6 +906,7 @@ void ARvPlayer::PressChecks(float Delta)
 					GRvTaste.wash = Usual.wash; GRvTaste.from = Usual.from; GRvTaste.display = Usual.display; GRvTaste.first_line = Usual.first_line;
 					if (bLevel) RvShowScreen();
 					HeldAt.Reset(); PoseInTest.Reset(); bHelpInTest = World->bTame = false;
+					World->SetPace(1); World->SetLooseUnlit(!World->Showing.bLooseLit); // After "mast".
 					bHidden = Act == TEXT("clean") || Act == TEXT("near") || Act == TEXT("quality") || Act == TEXT("follow") || Act == TEXT("mist") || Act == TEXT("hour") || Act == TEXT("birds"); // Only the land.
 				});
 				auto Open = [this](rvui::Window Which, uint32 About = 0, uint8 Sort = 0, int32 Tab = 0) {
@@ -918,6 +919,27 @@ void ARvPlayer::PressChecks(float Delta)
 					const rvui::Window Which = rvui::Window(int32(Number(10)));
 					Do([Open, Which, About = uint32(Number(11)), Sort = uint8(Number(12)), Tab = int32(Number(13))] { Open(Which, About, Sort, Tab); });
 					return [Stands, Which] { return Stands(Which); };
+				}
+				if (Act == TEXT("windows")) // How many must stand there at last, and then one step for each word: "open", "link" or "page" with the numbers of a window, "pin", "bar" with its number, and "track". Without a mouse, but through the same rules as a click.
+				{
+					auto Last = std::make_shared<rvui::Window>(rvui::Window::None);
+					for (int32 i = 11; Scene.IsValidIndex(i); i++)
+					{
+						TArray<FString> Step;
+						Scene[i].ParseIntoArray(Step, TEXT(":"));
+						const auto Value = [&](int32 k) { return Step.IsValidIndex(k) ? FCString::Atoi(*Step[k]) : 0; };
+						rvui::Ask Next = Who(); Next.window = rvui::Window(Value(1)); Next.about = uint32(Value(2)); Next.kind = uint8(Value(3)); Next.tab = Value(4);
+						Do([this, Last, Next, How = Step[0]] {
+							const int32 From = Panes.IndexOfByPredicate([&](const FPane& P) { return P.Ask.window == *Last; });
+							if (How == TEXT("pin")) { if (From >= 0) Panes[From].bPinned = true; return; }
+							if (How == TEXT("bar")) OpenBar(int32(Next.window)); // Here it is the number of a bar.
+							else if (How == TEXT("track")) BenchKey(rvui::Deed::Track);
+							else OpenUi(Next, How == TEXT("open") ? -2 : From, How == TEXT("page"));
+							*Last = Panes.Num() ? Panes.Last().Ask.window : rvui::Window::None;
+						});
+						Until(8, [Stands, Last] { return Stands(*Last); });
+					}
+					return [this, Stands, Last, Count = int32(Number(10))] { return Panes.Num() == Count && Stands(*Last); };
 				}
 				if (Act == TEXT("songs"))
 				{
@@ -996,11 +1018,11 @@ void ARvPlayer::PressChecks(float Delta)
 					});
 					LookAt([] { return Run().Mark; }, Far, Slope);
 				}
-				else if (Act == TEXT("follow") || Act == TEXT("drive"))
+				else if (Act == TEXT("follow") || Act == TEXT("drive") || Act == TEXT("mast"))
 				{
 					const bool bInside = Scene[1] == TEXT("inside"); // In its depot one looks from outside.
 					if (!bInside) Until(40, [this, Id = uint32(Number(10))] { FVector P, F; return World->TrainAt(Id, P, F); }); // It may still stand in its depot.
-					Do([this, Check, Name, Turn, bInside, bDrives = Act == TEXT("drive"), Id = uint32(Number(10)), Weather = int32(Number(11))] {
+					Do([this, Check, Name, Turn, bInside, bDrives = Act != TEXT("follow"), Id = uint32(Number(10)), Weather = int32(Number(11))] {
 						FVector P(0, 0, 0), F(1, 0, 0);
 						const bool bThere = World->TrainAt(Id, P, F) || bInside;
 						Check(bThere, Name + TEXT(": it is on its way"));
@@ -1011,6 +1033,26 @@ void ARvPlayer::PressChecks(float Delta)
 						if (const rvui::Way Ride = rvui::Way::Ride; bDrives) RideAlong(&Ride);
 					});
 					Until(12, [this] { return World->IsComplete(); });
+					/* Stops the world when a mast is so close that the shadow of its arm lies on the bonnet, and takes everything twice from exactly the same place: with what drives in the soft light, and without. First from the seat, then from outside. */
+					if (Act == TEXT("mast"))
+					{
+						Do([this] { rvui::Photo Photo; Photo.sky = rvui::Photo::Sky::Fine; PoseInTest = Photo; });
+						Until(60, [this] { const double Far = World->MastAhead(); if (Far < 6.8 || Far > 8.2) return false; World->SetPace(0); return true; });
+						Wait(1);
+						Do([this, Check, Note, Name] { const double Far = World->MastAhead(); Note(FString::Printf(TEXT("the mast is %.1f m ahead"), Far)); Check(Far > 6 && Far < 9, Name + TEXT(": it stands before a mast")); });
+						auto Both = [this, Do, Wait, Snap, Name](const TCHAR* From) {
+							for (const bool bLit : {true, false})
+							{
+								Do([this, bLit] { World->SetLooseUnlit(!bLit); });
+								Wait(4); // The light needs some frames.
+								Snap(*(Name + From + (bLit ? TEXT("-lit") : TEXT("-unlit"))));
+							}
+						};
+						Both(TEXT("-seat"));
+						LookAt([this, Id = uint32(Number(10)), Turn] { FVector P(0, 0, 0), F(1, 0, 0); World->TrainAt(Id, P, F); return FVector(P.X, P.Y, FMath::RadiansToDegrees(FMath::Atan2(F.Y, F.X)) + Turn); }, Far, Slope);
+						Both(TEXT("-outside"));
+						return [] { return true; };
+					}
 					/* The bars for building are away too. */
 					if (Act == TEXT("drive")) return [this, bInside] { return IsDriving() && World->Driven.Is.IsSet() != bInside && !Buttons.ContainsByPredicate([](const FRvButton& B) { return B.Act == ERvAct::Bar; }); };
 				}
@@ -1165,7 +1207,7 @@ void ARvPlayer::PressChecks(float Delta)
 				for (uint32 k = 0; k < 2; k++)
 				{
 					Says(k);
-					Do([this] { CloseUi(); OpenSheet(RvNoSheet); OpeningInTest = 0.6; });
+					Do([this] { CloseUi(); OpeningInTest = 0.6; });
 					Wait(4); // The train has to come so far.
 					Snap(*(FString(TEXT("loading")) + Of[k]));
 					Do([this, Begin] { OpeningInTest = -1; Begin(); });
@@ -1214,6 +1256,36 @@ void ARvPlayer::PressChecks(float Delta)
 					Note(FString::Printf(TEXT("from the menu into the game: the longest frame took %.0f ms, %.1f s after the click"), Run().High, Run().Solid));
 				});
 				Snap(TEXT("continued"));
+				/* The window with saved games takes a small picture of the land as well, and so does saving. */
+				Wait(1);
+				Do([this, Begin] { Begin(); RvSlowSay(TEXT("the click on Saved games")); PressSheet({FBox2D(), ERvAct::Menu, 6}); });
+				Until(2, Watch);
+				Do([this, Check, Note] {
+					Check(Shows(rvui::Window::Saves), TEXT("the window with saved games opens"));
+					Note(FString::Printf(TEXT("the small picture for a saved game: the longest frame took %.0f ms, %.1f s after the click"), Run().High, Run().Solid));
+					CloseUi();
+				});
+				/* A quick save, as with its key. In a test it goes to Saved/Tests/SaveGames, and it is taken away again. */
+				Wait(1);
+				Do([this, Begin] {
+					World->Loop().Remove(rvui::GameLoop::QUICK);
+					Begin(); RvSlowSay(TEXT("the quick save")); DoDeed(rvui::Deed::Save);
+				});
+				auto Quick = [this]() -> const rvui::SavedGame* { for (const rvui::SavedGame& Each : World->Loop().Saves()) if (Each.file == rvui::GameLoop::QUICK) return &Each; return nullptr; };
+				Until(20, [Watch, Quick] { Watch(); return Quick() != nullptr; });
+				Until(1, Watch);
+				Do([this, Check, Note, Quick] {
+					const rvui::SavedGame* Is = Quick();
+					Check(Is && Is->problem.empty(), TEXT("the quick save is in the list"));
+					Check(Is && Is->card.picture.size() > 10000, FString::Printf(TEXT("and it has a picture, of %d bytes"), Is ? int32(Is->card.picture.size()) : 0)); // One that is black or of one colour is much smaller.
+					Note(FString::Printf(TEXT("the quick save: the longest frame took %.0f ms, %.1f s after the key"), Run().High, Run().Solid));
+					rvui::Ask Next = Who(); Next.window = rvui::Window::Saves; Next.picked = {rvui::GameLoop::KeyOf(rvui::GameLoop::QUICK)};
+					OpenUi(Next, -2);
+				});
+				Until(10, [Stands] { return Stands(rvui::Window::Saves); });
+				Wait(1);
+				Snap(TEXT("quicksave"));
+				Do([this] { CloseUi(); World->Loop().Remove(rvui::GameLoop::QUICK); RvSlowSay(TEXT("the test begins the first lesson")); });
 				Do([this] { Run().bLoads = true; Run().Loads = 1; World->Loop().New(rvui::WorldFor(rvui::Lesson::Bus)); });
 				Until(120, [] { return false; }); // The level goes, and with it these steps.
 				Do([Check] { Run().bLoads = false; RvSpeak(Usual); Check(false, TEXT("the first lesson begins")); });
@@ -1325,10 +1397,10 @@ void ARvPlayer::PressChecks(float Delta)
 				Until(Most, [Which] { FVector What; return HasTurn(Which, What); });
 				Do([Which, Need] { FVector What; Need(HasTurn(Which, What), FString::Printf(TEXT("the other program gives turn %d"), Which)); });
 			};
-			auto OpenPlay = [this, Do, Until, Click, Button, Check] {
+			auto OpenPlay = [this, Do, Until, Click, Button, Ui, Check] {
 				Do([this] { CloseUi(); ChooseTool(RvLook); });
-				Click(Button(ERvAct::Sheet, RvGame), TEXT("Game on the bar"));
-				Click(Button(ERvAct::Menu, 7), TEXT("Play together"));
+				Click(Button(ERvAct::Menu, 2), TEXT("Game on the bar"));
+				Click(Ui([](const rvui::Act& Act) { return Act.go && Act.go->window == rvui::Window::Play; }), TEXT("Play together"));
 				Until(3, [this] { return Shows(rvui::Window::Play); });
 				Do([this, Check] { Check(Shows(rvui::Window::Play), TEXT("the button opens the window for playing together")); });
 			};
@@ -1587,6 +1659,42 @@ void ARvPlayer::PressChecks(float Delta)
 				Snap(TEXT("alone"));
 				Do([] { Run().bLoads = false; });
 			}
+		}
+		else if (Part == TEXT("list"))
+		{
+			/* A real try with Epic, for which Joris has to agree each time: Docs/connection.md, "One try with Epic". No port is opened and nobody is let in. */
+			rvui::Board* const Board = World->Loop().together.board.get(); // Not shared: when the program closes halfway, the end of the board takes the game off.
+			if (!Board) { Do([Check] { Check(false, TEXT("this game was built without the codes for Epic")); }); return; }
+			auto Turn = [Board] { Board->Update([](const std::string&, const uint8_t*, size_t) {}, [](const std::string&) {}); };
+			const online::Notice First{"Riverfold test", "test", "4 km, 1925", 3, 8, true, 0, ""};
+			auto Own = [Board]() -> const online::Notice* { for (const online::Notice& N : Board->Found()) if (!Board->Own().empty() && N.address == "relay:" + Board->Own()) return &N; return nullptr; };
+			/** Asks for the list every five seconds, until it is as it should be. */
+			auto Seek = [Do, Until, Turn, Board](std::function<bool()> Good) {
+				Do([] { Run().Solid = 0; });
+				Until(60, [Turn, Board, Good] { Turn(); if (FPlatformTime::Seconds() > Run().Solid) { Run().Solid = FPlatformTime::Seconds() + 5; Board->Look(); } return Board->Looked() && Good(); });
+			};
+			Do([Board] { Board->Cover(true); Board->Begin(); });
+			Until(60, [Turn, Board] { Turn(); return !Board->Own().empty(); });
+			Do([Check, Board] { Check(!Board->Own().empty(), TEXT("signed in, and the address of this home is hidden. ") + FString(UTF8_TO_TCHAR(Board->Problem().c_str()))); });
+			Do([Board, First] { if (!Board->Own().empty()) Board->Show(&First); });
+			Until(40, [Turn, Board] { Turn(); return Board->Shown(); });
+			Do([Check, Board] { Check(Board->Shown(), TEXT("Epic took the game. ") + FString(UTF8_TO_TCHAR(Board->Fault().c_str()))); });
+			Seek([Own] { return Own() != nullptr; });
+			Do([Check, Note, Board, Own, First] {
+				const online::Notice* N = Own();
+				Note(FString::Printf(TEXT("%d games on the list"), int32(Board->Found().size())));
+				Check(N != nullptr, TEXT("the search finds it, with our word in place of an address. ") + FString(UTF8_TO_TCHAR(Board->Fault().c_str())));
+				Check(N && N->name == First.name && N->version == First.version && N->map == First.map && N->players == First.players && N->most == First.most && N->password, TEXT("name, version, map, players and lock are as written"));
+			});
+			Do([Board, First] { online::Notice More = First; More.players = 4; if (!Board->Own().empty()) Board->Show(&More); });
+			Seek([Own] { return Own() && Own()->players == 4; });
+			Do([Check, Own] { Check(Own() && Own()->players == 4, TEXT("a change arrives")); });
+			/* These steps always come, whatever failed before. */
+			Do([Board] { Board->Show(nullptr); });
+			Until(5, [Turn] { Turn(); return false; }); // Epic needs a moment.
+			Do([Board, Own] { Run().Before = Own() != nullptr; });
+			Seek([Own] { return Own() == nullptr; });
+			Do([Check, Own] { Check(Run().Before && !Own(), TEXT("taken off: it was on the list, and the search does not find it any more")); });
 		}
 		else Do([Check] { Check(false, TEXT("there is no check with this name")); });
 	};

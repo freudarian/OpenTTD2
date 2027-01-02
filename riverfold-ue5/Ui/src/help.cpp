@@ -317,6 +317,8 @@ void Write(Writing &p, Topic topic)
 			p.Line("Map", "The map shows all the land. A click brings you there.");
 			p.Line("SeeThrough", "Trees and houses can become glass, so that you see what lies behind them.");
 			p.Line("Info", "Click on anything to open its window: a town, a station, a vehicle.");
+			p.Line("List", "The icons at the left side of a window open what belongs together, such as towns, industries and stations.");
+			p.Line("Pinned", "The next thing you open takes the place of that window. The arrow in its title goes back, and the pin keeps the window there.");
 			for (const Deed d : {Deed::Map, Deed::Names, Deed::NorthUp, Deed::Glass, Deed::HideAll, Deed::Here}) p.Key(d);
 			p.Opens(Window::SeeThrough, "SeeThrough", "See through", "What becomes glass, and colours on the land"); p.Opens(Window::Photo, "Camera", "Take a picture", "Of the land, large and without windows");
 			p.more = {Topic::Keys, Time};
@@ -335,6 +337,7 @@ void Write(Writing &p, Topic topic)
 		case Together:
 			p.Line("Host", "Click on Play together in the game menu, and then on Open. Now others can join your game.");
 			p.Line("Copy", "Send them the invitation that you copy there. Games at home are found without it.");
+			p.Line("Search", "There is also a list of public games. Your own game is only on it when you choose Open to everybody.");
 			p.Line("Companies", "Each player can have a company, or several build together in one.");
 			p.Line("Chat", "Write to everybody or to your company, and show a place on the map.");
 			p.Line("Pause", "Who opened the game decides about pause, speed and rules.");
@@ -391,7 +394,7 @@ Topic TopicOf(const Ask &a)
 		case Play: case Players: case Chat: case HouseRules: return Topic::Together;
 		case Company: case Books: case Subsidies: case League: case History: case Medals: return Topic::Money;
 		case Graphs: return a.tab == int32_t(GraphTab::Prices) ? Topic::Cargo : Topic::Money;
-		case Saves: return Topic::Time;
+		case Window::Game: case Saves: return Topic::Time;
 		case Keys: return Topic::Keys;
 		case PlaceSignals: case CloseTrack: return Topic::Signals;
 		case ChangeTrack: case RailBar: return Topic::Railway;

@@ -71,8 +71,8 @@ void ARvPlayer::MovePress(float Delta)
 	Shown.Taken++;
 }
 
-/** A page of the newspaper at the right. It goes away by itself. */
-void ARvHud::DrawPaper(ARvPlayer& P, float S)
+/** A page of the newspaper: at the right, or as near to it as no window stands. It goes away by itself. It is asked before the windows are drawn and after them, because it goes behind them when nothing is free. */
+void ARvHud::DrawPaper(ARvPlayer& P, float S, bool bBehind)
 {
 	const double Now = FPlatformTime::Seconds();
 	if (!P.Paper)
@@ -80,7 +80,7 @@ void ARvHud::DrawPaper(ARvPlayer& P, float S)
 		P.Paper = P.World->NextPage();
 		if (P.Paper) { P.PaperUntil = Now + FMath::Max(6.0, P.Paper->seconds); P.bPageNew = true; }
 	}
-	if (!P.Paper || P.bPageNew) return; // Its picture is looked up first, outside the drawing.
+	if (!P.Paper || P.bPageNew || (!bBehind && P.bPaperBehind)) return; // Its picture is looked up first, outside the drawing.
 	if (Now > P.PaperUntil) { P.Paper.reset(); return; }
 	UFont* Font = GEngine->GetMediumFont();
 	const PaperEra Era = P.Paper->era;
@@ -89,10 +89,24 @@ void ARvHud::DrawPaper(ARvPlayer& P, float S)
 	const FLinearColor Frame = FLinearColor(Sheet.R * 0.72f, Sheet.G * 0.72f, Sheet.B * 0.72f);
 	const rvui::PressPicture& Is = P.Shown.Is;
 	const bool bNews = Is.face || Is.land || !Is.name.empty(); // Without any of these the words are enough.
-	const float W = 460 * S, X = Canvas->ClipX - W - 14 * S, Pw = W - 40 * S, Ph = !bNews ? 0 : Is.land ? Pw * PRESS_HIGH / PRESS_WIDE : 150 * S;
+	const float W = 460 * S, Right = Canvas->ClipX - W - 14 * S, Pw = W - 40 * S, Ph = !bNews ? 0 : Is.land ? Pw * PRESS_HIGH / PRESS_WIDE : 150 * S;
 	const TArray<FString> Head = Wrap(RvOwn(PressText(P.Paper->headline)), W - 40 * S, Font, 1.6f * S), Lines = Wrap(RvOwn(PressText(P.Paper->text)), W - 40 * S, Font, 1.05f * S);
 	const float High = (128 + Head.Num() * 31 + Lines.Num() * 22) * S + (bNews ? Ph + (Is.name.empty() ? 12 : 32) * S : 0);
-	float Y = FMath::Max(60 * S, Canvas->ClipY - 130 * S - High);
+	if (bBehind)
+	{
+		if (P.UiDrag < 0) // While a window is pulled, the page does not jump away below it.
+		{
+			std::vector<rvui::Box> Open;
+			for (const ARvPlayer::FPane& Is : P.Panes) if (Is.Box.bIsValid) Open.push_back({Is.Box.Min.X, Is.Box.Min.Y, Is.Box.GetSize().X, Is.Box.GetSize().Y});
+			const rvui::Box Best{Right, FMath::Max(60.0 * S, Canvas->ClipY - 130.0 * S - High - RowHigh(P, S, Right, Right + W)), W, High};
+			const auto Place = rvui::Beside(Best, {Canvas->ClipX, Canvas->ClipY, 60.0 * S, 130.0 * S}, Open, 12.0 * S);
+			P.bPaperBehind = !Place;
+			P.PaperAt = Place ? FVector2D(Place->x, Place->y) : FVector2D(Best.x, Best.y);
+		}
+		if (!P.bPaperBehind) return;
+	}
+	const float X = P.PaperAt.X;
+	float Y = P.PaperAt.Y;
 	auto Middle = [&](const FString& T, float Size, const FLinearColor& Colour) { float Tw = 0, Th = 0; GetTextSize(T, Tw, Th, Font, Size * S); WriteText(T, Colour, X + (W - Tw) / 2, Y, Font, Size * S); };
 	DrawRect(FLinearColor(0, 0, 0, 0.4f), X + 5 * S, Y + 5 * S, W, High);
 	DrawRect(Sheet, X, Y, W, High);

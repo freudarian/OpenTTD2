@@ -2,6 +2,7 @@
 #include "look.h"
 #include "rvui/together.h"
 #include "rvui/first.h"
+#include "rvui/follow.h"
 #include "rvui/lessons.h"
 #include "rvui/trial.h"
 #include "rvui/vehicles.h"
@@ -21,7 +22,7 @@ struct Screen {
 	std::string said;
 	std::function<Together::Answer(const Command &)> order; ///< Of a guest: it only asks the host.
 	/** A click that is being carried out. As a guest it waits after each command, as ARvPlayer::GoOnUi does. */
-	struct Work { Act act; std::vector<Command> list; size_t next = 0; bool more = false, ok = true; uint32_t made = 0; };
+	struct Work { Act act; std::vector<Command> list; size_t next = 0; bool more = false, ok = true; uint32_t made = 0; int from = -1; };
 	std::map<uint32_t, Work> waits;
 	int answers = 0;
 	bool beside = false;                   ///< Look with another thread while the world goes on. With -fsanitize=thread this finds what is not safe.
@@ -36,16 +37,19 @@ struct Screen {
 		if (this->bench.bar.window != Window::None) v.open.push_back(this->bench.bar);
 		return v;
 	}
-	void Show(const Ask &a)
+	void Show(const Ask &a, int from = -1)
 	{
 		if (IsTool(a.window)) { this->hand = Take(this->w, a); return; }
 		for (Ask &o : this->open) if (o.window == a.window) { o = a; return; }
+		std::vector<Opened> all;
+		for (const Ask &o : this->open) all.push_back({o.window});
+		if (const int heir = Heir(all, a.window, from); heir >= 0) this->open.erase(this->open.begin() + heir); // In the game it is the same window, and comes to the front.
 		this->open.push_back(a);
 	}
-	bool Carry(const Act &act)
+	bool Carry(const Act &act, int from = -1)
 	{
 		Work k;
-		k.act = act; k.list = act.commands;
+		k.act = act; k.list = act.commands; k.from = from;
 		return this->GoOn(std::move(k));
 	}
 	void Hear(Work &k, const Result &r)
@@ -70,7 +74,7 @@ struct Screen {
 		}
 		if (!k.ok) return false;
 		if (k.act.put_away != Window::None) { if (this->hand && this->hand->ask.window == k.act.put_away) this->hand.reset(); this->bench.PutAway(k.act.put_away); }
-		if (!k.act.close && k.act.go) { Ask to = *k.act.go; if (k.act.about_new) to.about = k.made; this->Show(to); }
+		if (!k.act.close && k.act.go) { Ask to = *k.act.go; if (k.act.about_new) to.about = k.made; this->Show(to, k.from); }
 		return true;
 	}
 	/** The host has answered. */
@@ -102,7 +106,7 @@ struct Screen {
 	{
 		if (this->bench.bar.window != Window::None) for (const Act &a : All(Make(this->w, this->bench.bar))) if (is(a)) return this->bench.Click(this->w, a, true) || this->Carry(a);
 		if (this->bench.hand) for (const Act &a : All(Make(this->w, this->bench.hand->ask))) if (is(a)) return this->bench.Click(this->w, a, false) || this->Carry(a);
-		for (size_t i = this->open.size(); i-- > 0;) for (const Act &a : All(Make(this->w, this->open[i]))) if (is(a)) return this->Carry(a);
+		for (size_t i = this->open.size(); i-- > 0;) for (const Act &a : All(Make(this->w, this->open[i]))) if (is(a)) return this->Carry(a, int(i));
 		return false;
 	}
 	/** The button of the mouse goes down and up. */

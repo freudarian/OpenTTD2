@@ -877,6 +877,25 @@ static void TestFirst()
 	Check(came > 0 && came <= tune::FIRST_YEAR, "twenty new stops after each other bring no more than four", came);
 	std::vector<TestCar> none;
 	Check(Balanced(t, none), "and every one of them is counted");
+	/* Who finds no goal stays at home, and takes nobody's place in the year. */
+	Test u;
+	u.Town("Oakford", 0, 0, 120); u.Town("Millhaven", 3000, 0, 120);
+	const uint32_t field = u.Add(1500, 100), far = u.Add(3000, 100);
+	int nobody = 0;
+	auto open = [&](uint32_t line, uint32_t to) {
+		const uint32_t stop = u.Add(40, 100);
+		for (int i = 0; i < 20; i++) { u.e.Step(u); u.st.Step(u.e, u.Here()); }
+		u.st.SetLine(line, 1, {stop, to}, 1, 50);
+		u.st.Opens(line, all, 50, u.e);
+		const int n = u.st.all.at(stop).waiting.Amount(Cargo::People);
+		u.st.DropLine(line);
+		if (to == field) { auto l = std::make_shared<Layout>(*u.st.Plan()); l->berths.erase(u.BerthOf(stop)); l->owners.erase(stop); u.st.SetLayout(l, u.e, u.Here()); }
+		return n;
+	};
+	for (uint32_t line = 1; line <= 20; line++) nobody += open(line, field);
+	const int after = open(30, far), town = int(u.st.all.at(far).town), from = int(t.st.all.at(a).town);
+	Check(!nobody && after > 0, "twenty lines into a field bring nobody, and the first good one still brings people", after);
+	Check(u.st.early.at(uint32_t(from) * 256 + 1)[0] == after && u.st.early.at(uint32_t(town) * 256 + 1)[0] == u.st.all.at(far).waiting.Amount(Cargo::People), "as many count for the year as wait", u.st.early.at(uint32_t(from) * 256 + 1)[0]);
 }
 
 static void TestTravel()

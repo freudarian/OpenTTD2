@@ -366,6 +366,7 @@ static void TestCouncil()
 /** A town asks for a great work, a company pays for it, the goods come, it opens. A copy half way goes the same way. */
 static void TestGreat()
 {
+	Check(OrderOfGreat({}) == std::vector{3, 2, 1, 0, 6, 5, 4} && OrderOfGreat({1, 1, 1, 0, 0, 0, 1}) == std::vector{3, 5, 4, 6, 2, 1, 0}, "a second tower only after the museum and the garden");
 	World w(Game(21, 8), Threads);
 	const TownData *t = nullptr;
 	for (auto &[id, o] : w.Cities()->list) if (!t || o.people > t->people) t = &o;

@@ -91,14 +91,6 @@ struct FRvGate
 	uint8 Way = 0;                ///< An art::Way: rails, a beam that comes up out of the road, or a guideway.
 	FVector Place = FVector::ZeroVector;
 };
-/** One arm of a crossing that can get traffic lights. */
-struct FRvLampArm
-{
-	uint32 Node = 0, Edge = 0;
-	bool bForward = true, bWide = false;
-	double Kerb = 0;
-	FVector Place = FVector::ZeroVector, Back = FVector::ZeroVector; ///< Where the first one waits at the edge of the asphalt, and the direction to who waits.
-};
 /** A vehicle of the player, only for the tests: see TakeInfos. */
 struct FRvTrainInfo
 {
@@ -167,7 +159,7 @@ struct FRvMoment
 	rv::LanesPtr Lanes;                                      ///< Null in the test region.
 	TArray<FRvRoadView> Wheels;                              ///< Vehicles of companies in order of their numbers, then the cars near the camera in order of theirs.
 	TSharedPtr<const TArray<FRvGate>, ESPMode::ThreadSafe> Gates;
-	TSharedPtr<const TArray<FRvLampArm>, ESPMode::ThreadSafe> Arms;
+	std::shared_ptr<const std::vector<rv::LampArm>> Arms;
 	TArray<uint8> Lamps;                  ///< For each arm: 0 no lights or far away, 1 red, 2 green.
 	TSharedPtr<const FRvMore, ESPMode::ThreadSafe> More; ///< Headquarters, walls, statues, signs, disasters and what waits at the stations.
 	rv::HarboursPtr Harbours;             ///< Shipyards and buoys. Null in the test region.
@@ -190,5 +182,6 @@ struct FRvMoment
 	rvui::Purse Purse;                                       ///< What the player can build with.
 	bool bUnlimited = false;                                 ///< The company may go below zero.
 	std::string Company;
+	bool bFirm = false;                                      ///< False: the player only watches, or the company is gone.
 	rv::News News;                                           ///< The newest line for the player. Its id is 0 when there is none.
 };

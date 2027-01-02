@@ -164,7 +164,7 @@ static Sheet MakeBar(const World &w, const Ask &ask)
 	const int32_t year = YearOf(w);
 	Sheet s;
 	for (const BarLook &l : Bars()) if (l.bar == ask.window) { s.title = l.name; s.icon = l.icon; }
-	s.company = ask.company;
+	s.company = ask.company; s.row = true;
 	std::vector<Option> kinds;
 	auto not_yet = [&](int32_t from) { return !from ? std::string("Nobody makes this yet.") : from > year ? "Not before " + std::to_string(from) + "." : std::string(); };
 	auto add = [&](int value, const char *icon, const char *name, const std::string &no) { kinds.push_back({value, icon, name, no.empty(), no, false, -1}); };

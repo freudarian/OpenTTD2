@@ -1,5 +1,5 @@
 #!/bin/bash
-# For development: dev.sh build | animals [FOLDER] | assets [-RvArt] | shots NAME [game options] | package Development|Shipping | linux [check|Development|Shipping] | test NAME [game options] | costs NAME [game options] | cheap NAME [game options] | levels [game options] | draws [game options] | checks [NAME] [game options] | look [WORDS] [game options] | together [game options] | server [game options] | newcomer [game options] | first [game options] | firststart [Development|Shipping] [game options] | programs | film NAME | version [build] [long]
+# For development: dev.sh build | animals [FOLDER] | assets [-RvArt] | shots NAME [game options] | package Development|Shipping | linux [check|Development|Shipping] | test NAME [game options] | costs NAME [game options] | cheap NAME [game options] | levels [game options] | draws [game options] | checks [NAME] [game options] | look [WORDS] [game options] | together [game options] | server [game options] | newcomer [game options] | public [game options] | first [game options] | firststart [Development|Shipping] [game options] | programs | film NAME | version [build] [long]
 cd "$(dirname "$0")/.."
 # The pictures of what a player can choose, and the logo: the game reads them from its Content folder.
 mkdir -p Game/Content/Choices && cp -u Art/pictures/choices/*.png Art/pictures/opening/*.png Art/logo/riverfold-logo.png Game/Content/Choices/ 2>/dev/null
@@ -12,6 +12,11 @@ run() {
 	echo "It ended with exit code $c. The last part of the end that began: $(tail -n 1 "$d/Tests/end.txt" 2>/dev/null)"
 	[ "$c" = 777003 ] && echo "777003: the game broke, and then the crash reporter of the engine broke too (ECrashExitCodes)."
 	echo "The end of the log:"; tail -n 15 "$d/Logs/Riverfold.log" 2>/dev/null | cut -c1-240
+}
+# Where the pictures are made: in the package, or in the editor when there is no package of the code that dev.sh build made last. Gives $d, $e and $p: the folder, the program and its first options.
+Game() {
+	d=Packaged/Development/Windows/Riverfold; e=$d/Binaries/Win64/Riverfold.exe; p=
+	[ "$e" -nt Game/Binaries/Win64/built.txt ] || { d=Game; e="$UE/Binaries/Win64/UnrealEditor-Cmd.exe"; p="$P -game"; echo "In the editor: the package is older than the last build."; }
 }
 # Whether dev.sh build has made our editor from the code as it is now. The build itself writes *.gen.h.
 Built() { local b=Game/Binaries/Win64; [ -f "$b/UnrealEditor-Riverfold.dll" ] && [ -f "$b/UnrealEditor-RiverfoldEditor.dll" ] && [ -f "$b/built.txt" ] && [ -z "$(find Game/Source Game/Riverfold.uproject {Sim,Art,Ui}/{include,src} -newer "$b/built.txt" ! -name "*.gen.h" -print -quit)" ]; }
@@ -101,23 +106,20 @@ checks) n=${2:-all}; shift; shift; f=Packaged/Development/Windows/Riverfold/Save
 	case $n in all|keys) one checks-restart -RvChecks=restart "$@";; esac
 	[ "$n" = all ] && { bash Scripts/dev.sh checks tunnel "$@"; bash Scripts/dev.sh checks scenes "$@"; } ;;
 # Pictures of all that is new, without the mouse and without a window on the screen: rv_looks builds the situations (Ui/tools/looks.cpp), the game places the camera, draws or opens a window. In Packaged/Look, with list.txt: what each should show. "look 39" makes only those with 39 in the name; also a part of a name, as "look edge". With -RvHold=20 each scene then stands for 20 seconds while the world goes on, and the report says how fast that was: look 42-offices -RvHold=20 -ResX=3440 -ResY=1440. With -RvHoldMoves as well the mouse goes round in it, not the real one.
-look) n=$2; shift; shift; d=Packaged/Development/Windows/Riverfold; f=$d/Saved/Tests; o=Packaged/Look
+look) n=$2; shift; shift; Game; f=$d/Saved/Tests; o=Packaged/Look
 	rm -f "$f"/SaveGames/look-*.riverfold "$f"/SaveGames/scenes.txt "$f"/SaveGames/list.txt "$f"/look-*.png "$f/look.txt" "$o"/look-*.png "$o/list.txt"; mkdir -p "$f/SaveGames" "$o"
 	cmake -S Ui -B Ui/build > /dev/null && cmake --build Ui/build --config Release --parallel --target rv_looks 2>&1 | grep -E "error|FAILED"
 	s=$(ls Ui/build/Release/rv_looks.exe Ui/build/rv_looks.exe Ui/build/rv_looks 2>/dev/null | head -n 1); [ -n "$s" ] || { echo "FAILED look: rv_looks was not built"; exit 1; }
 	"$s" "$f/SaveGames" $n | grep FAIL && echo "FAILED look: not every situation could be made"
 	[ -s "$f/SaveGames/list.txt" ] || { echo "FAILED look: no picture has $n in its name"; exit 1; }
-	run 3000 $d/Binaries/Win64/Riverfold.exe "$@" -RenderOffscreen -ResX=1920 -ResY=1080 -ForceRes -nosound -unattended -RvKeys -RvOnlyBars -RvChecks=scenes -RvTest=look # Without the old tools, which only tests still have. What was asked for comes first, because the first of two sizes counts.
+	run 3000 "$e" $p "$@" -RenderOffscreen -ResX=1920 -ResY=1080 -ForceRes -nosound -unattended -RvKeys -RvOnlyBars -RvChecks=scenes -RvTest=look # Without the old tools, which only tests still have. What was asked for comes first, because the first of two sizes counts.
 	cat "$f/look.txt"; cp "$f"/look-*.png "$o/" 2>/dev/null
 	# What did not come stands in the list, so that nobody judges an empty picture.
 	while IFS= read -r l; do x=${l%%:*}; w=$(sed -n "s/^FAILED scenes: $x: //p" "$f/look.txt" 2>/dev/null | paste -sd ';'); [ -e "$o/look-$x.png" ] || w="there is no picture"
 		echo "look-$x:${w:+ DO NOT JUDGE THIS ONE, failed: $w. It should show:}${l#*:}"; done < "$f/SaveGames/list.txt" | tr -d '\r' > "$o/list.txt"
 	grep "DO NOT JUDGE" "$o/list.txt" | cut -c1-200; echo "Pictures: $(ls "$o"/look-*.png 2>/dev/null | wc -l) of $(wc -l < "$o/list.txt") in $o, and $(grep -c "DO NOT JUDGE" "$o/list.txt") failed" ;;
 # What a player sees before the game, in English and Dutch: the loading picture, the main menu and its windows, then Continue into a saved game with the longest frame, the first lesson, and the achievements and the history book of an old company. No mouse. NAME is a saved game of the test folder, such as full-2020. With -RvSlow after NAME it also tells what the long frames after Continue were waiting for.
-# In the editor when there is no package of the code that dev.sh build made last.
-screens) n=${2:-full-2020}; shift; shift 2>/dev/null; d=Packaged/Development/Windows/Riverfold; e=$d/Binaries/Win64/Riverfold.exe; p=
-	[ "$e" -nt Game/Binaries/Win64/built.txt ] || { d=Game; e="$UE/Binaries/Win64/UnrealEditor-Cmd.exe"; p="$P -game"; }
-	f=$d/Saved/Tests; o=Packaged/Look
+screens) n=${2:-full-2020}; shift; shift 2>/dev/null; Game; f=$d/Saved/Tests; o=Packaged/Look
 	[ -f "$f/SaveGames/$n.riverfold" ] || { echo "FAILED screens: there is no $f/SaveGames/$n.riverfold"; exit 1; }
 	# The game for the history book and the achievements. In a folder of its own, so that the list of "look" stays.
 	rm -rf "$f/book"; mkdir -p "$f/book"; rm -f "$f/SaveGames/look-book.riverfold"
@@ -127,8 +129,17 @@ screens) n=${2:-full-2020}; shift; shift 2>/dev/null; d=Packaged/Development/Win
 	touch "$f/SaveGames/$n.riverfold" # The newest lies behind the menu.
 	rm -f "$f"/screens-*.png "$f/screens.txt" "$o"/screens-*.png "$d/Saved/slow.txt"; mkdir -p "$o"
 	run 900 "$e" $p "$@" -RenderOffscreen -ResX=1920 -ResY=1080 -ForceRes -nosound -unattended -RvKeys -RvOnlyBars -RvChecks=screens -RvTest=screens -RvMenu=$n
-	cat "$f/screens.txt"; cp "$f"/screens-*.png "$o/" 2>/dev/null; echo "Pictures: $(ls "$o"/screens-*.png 2>/dev/null | wc -l) of 45 in $o"
-	[ ! -f "$d/Saved/slow.txt" ] || sed '1,/the click on Continue/d;/start: /,$d' "$d/Saved/slow.txt" | grep "long frame\|pause in\|reads at once\|waits for everything" | cut -c1-900 | head -60 ;;
+	cat "$f/screens.txt"; cp "$f"/screens-*.png "$o/" 2>/dev/null; echo "Pictures: $(ls "$o"/screens-*.png 2>/dev/null | wc -l) of 46 in $o"
+	[ ! -f "$d/Saved/slow.txt" ] || sed -n '/the click on Continue/,/start: /p' "$d/Saved/slow.txt" | grep "the click on\|the quick save\|a picture of the test\|the test begins\|long frame\|pause in\|reads at once\|waits for everything" | cut -c1-900 | head -60 ;;
+# One try with Epic's real list of games: signs in, puts a test game on it, finds it, takes it off. Only after a yes of Joris. Docs/connection.md, "One try with Epic". What is printed has no long codes and no addresses in it.
+public) shift; Game; f=$d/Saved/Tests; s=../Secrets/epic-relay.txt; l=$d/Saved/Logs/Riverfold.log
+	[ -s "$s" ] || { echo "FAILED public: there is no $s"; exit 1; }
+	rm -f "$f/public.txt"; hide() { sed -E 's/[0-9A-Za-z_+\/=-]{30,}/(long)/g; s/([0-9]{1,3}\.){3}[0-9]{1,3}/(address)/g'; }
+	run 420 "$e" $p "$@" -RenderOffscreen -ResX=1280 -ResY=720 -ForceRes -nosound -unattended -RvKeys -RvMap=5 -RvSize=5 -RvRivals=0 -RvYear=1960 -RvChecks=list -RvTest=public 2>&1 | hide
+	cat "$f/public.txt" | hide; grep "Riverfold: Epic" "$l" | hide
+	while IFS== read -r n v; do v=${v%$'\r'}; [ -z "$v" ] || echo "$n in the log: $(grep -cF -- "$v" "$l")"; done < "$s"
+	e=$(grep -iE "EOS|Epic|Riverfold" "$l"); echo "Names of 32 letters in the log: $(echo "$e" | grep -cE '(^|[^0-9a-f])[0-9a-f]{32}([^0-9a-f]|$)')"
+	echo "Addresses outside the home in the log: $(echo "$e" | grep -oE '(^|[^0-9.])([0-9]{1,3}\.){3}[0-9]{1,3}' | grep -oE '[0-9.]+$' | grep -cvE '^(0|10|127|169\.254|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\.')" ;;
 # A new player who only does what the line of help says, with the money of a new company: a whole bus line. See Docs/first-minutes.md.
 newcomer) shift; f=Packaged/Development/Windows/Riverfold/Saved/Tests; rm -f "$f/newcomer.txt"
 	run 900 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvKeys -RvLines=bus -RvByHelp -RvLimit -RvTest=newcomer -RvMap=5 -RvSize=8 -RvRivals=0 -RvYear=1960 "$@"
@@ -165,8 +176,8 @@ firststart) b=${2:-Development}; shift; shift; p="Packaged/$b/Windows/Riverfold"
 	[ "$b" = Shipping ] && { s="$(cygpath -u "$LOCALAPPDATA")/Riverfold/Saved"; e="$p/Binaries/Win64/Riverfold-Win64-Shipping.exe"; }
 	new=$(ls -t "$p"/Content/Paks/* 2>/dev/null | head -n 1); [ -n "$new" ] || { echo "FAILED firststart: there is no package in $p"; exit 1; }
 	old=$(find "$s" -type f -newer "$new" 2>/dev/null | head -n 1); [ -n "$old" ] && { echo "FAILED firststart: this package was started before, see $old. Package again, and run this first."; exit 1; }
-	one() { rm -f "$s/Tests/$1.txt" "$s/slow.txt"; run 600 "$e" -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvSlow -RvTest=$1 "${@:2}"
-		echo "== $1"; [ -e "$s/Tests/$1.txt" ] || echo "FAILED $1: the test did not come to its end"; grep "fast flight" "$s/Tests/$1.txt"; grep "start: \|loading is done" "$s/slow.txt"; sed '1,/loading is done/d' "$s/slow.txt" | grep "long frame" | head -20; }
+	one() { rm -f "$s/Tests/$1.txt" "$s/Tests/$1-slow.txt" "$s/slow.txt"; run 600 "$e" -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvSlow -RvTest=$1 "${@:2}"
+		echo "== $1"; [ -e "$s/Tests/$1.txt" ] || echo "FAILED $1: the test did not come to its end"; grep "fast flight" "$s/Tests/$1.txt"; grep "start: \|loading is done" "$s/slow.txt"; sed '1,/loading is done/d' "$s/slow.txt" | grep "long frame" | head -20; cp "$s/slow.txt" "$s/Tests/$1-slow.txt"; } # The next flight writes a new slow.txt.
 	one first-new "$@"; one first-again "$@" ;;
 # Records which programs of the graphics card the engine did not make early by itself, and makes the list that goes into the next package: Docs/next-build.md. Right after "package Development", because both must come from the same package. About 50 minutes, with the real mouse.
 programs) w=Packaged/Programs; d=Packaged/Development/Windows/Riverfold; k=Game/Saved/Cooked/Windows/Riverfold/Metadata/PipelineCaches; o=Game/Build/Windows/PipelineCaches

@@ -65,6 +65,15 @@ static Cargo NearestOf(const Economy &e, const Cargo (&kinds)[2], Vec2 p)
 	return best;
 }
 
+std::vector<int> OrderOfGreat(const std::array<int, GREATS> &has)
+{
+	std::vector<int> order;
+	for (int k = GREATS_USUAL - 1; k >= 0; k--) if (!has[size_t(k)]) order.push_back(k);
+	for (int k = GREATS - 1; k >= GREATS_USUAL; k--) if (!has[size_t(k)]) order.push_back(k);
+	for (int k = GREATS - 1; k >= 0; k--) if (has[size_t(k)]) order.push_back(k);
+	return order;
+}
+
 /** A new wish, when the time is right for it. */
 static bool Wishes(const Towns &all, const TownData &t, int32_t day)
 {
@@ -89,12 +98,7 @@ void World::MonthOfGreat(TownData &t)
 		const int climate = std::clamp(e.settings[Setting::Climate], 0, 3);
 		const std::array<Cargo, 2> kinds{NearestOf(e, RAW[climate], t.Centre()), NearestOf(e, MADE[climate], t.Centre())};
 		const auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()}, 0);
-		/* First a usual one that it doesn't have yet, then something larger (also when there is no room for that one), and then one more of the same. The largest first. */
-		std::vector<int> order;
-		for (int k = GREATS_USUAL - 1; k >= 0; k--) if (!has[size_t(k)]) order.push_back(k);
-		for (int k = GREATS - 1; k >= GREATS_USUAL; k--) order.push_back(k);
-		for (int k = GREATS_USUAL - 1; k >= 0; k--) if (has[size_t(k)]) order.push_back(k);
-		for (const int k : order) {
+		for (const int k : OrderOfGreat(has)) {
 			const GreatSpec &spec = GREAT[k];
 			if (k >= g.below || t.people < spec.people || has[size_t(k)] > (t.people - spec.people) / MORE_PEOPLE) continue;
 			if (kinds[0] == NOTHING && kinds[1] == NOTHING) break;

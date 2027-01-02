@@ -69,13 +69,15 @@ struct Hit {
 	enum class What : uint8_t {
 		Window,    ///< Nothing happens, but the click is not for the land either.
 		Title,     ///< Pull here to move the window.
-		Close, Back,
+		Close,
+		Back,      ///< To what the window showed before, otherwise to Sheet::back.
 		Help,      ///< The question mark: open Sheet::help.
 		Button,    ///< `button`. With `option` 0 or more: button->Do({number: button->input.options[option].value}). Otherwise, when it needs something: ask that first.
 		Slide,     ///< `button`: a bar with a value. SlideTo() gives the number.
 		Act,       ///< `act`: of a row, a cell or the title of a column.
 		Give,      ///< The answer to the question that is open: `give`.
-		Pin,       ///< Closing all windows leaves this one, or no longer.
+		Page,      ///< `button`: another window of the same strip, in the same place. See Sheet::pages.
+		Pin,       ///< This window stays, or no longer.
 		Pan,       ///< The scroll bar of the whole window: PanTo().
 		COUNT
 	} what = What::Window;
@@ -102,7 +104,8 @@ struct PageLook {
 	bool down = false;                     ///< The left button of the mouse.
 	double scroll = 0;                     ///< Units, of the body. Page::scroll is what it became.
 	bool rolled = false;                   ///< Only its title: the player rolled it up, with two clicks there.
-	bool pinned = false;                   ///< Closing all windows leaves it.
+	bool back = false;                     ///< It showed something else before (Trail in follow.h), so it has an arrow, also without Sheet::back.
+	bool pinned = false;                   ///< Closing all windows leaves it, and no other window takes its place.
 	bool pins = false;                     ///< It can be pinned: no tool, bar or question.
 	bool pulls = false;                    ///< Something is dragged: the places between things become wider.
 	/* The question of a button of this window (Button::input). */
@@ -140,6 +143,7 @@ struct Page {
 };
 
 double WideOf(Window window);              ///< A good width.
+double WideOf(Window window, const Sheet &sheet); ///< With room for its pages. A build bar: as wide as the screen, and its page is as wide as it needs.
 Page Lay(const Sheet &sheet, const PageLook &look, Kit &kit);
 /** The words beside the mouse: what a button does (text only), or what a tool would do (the panel of a preview). Its place is x, y; keep it on the screen. */
 Page TipPage(const std::string &text, const PageLook &look, Kit &kit);

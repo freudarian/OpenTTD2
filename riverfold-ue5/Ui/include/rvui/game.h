@@ -47,6 +47,7 @@ struct Shelf {
 	double memory = 0;                     ///< Gigabytes that this computer has. 0: not known.
 	std::vector<Best> best;                ///< Results of all games that ended on this computer, for Window::Scores.
 	Best last;                             ///< The one of now, when a game ended since the start.
+	bool menu = false;                     ///< No game is played behind it: its windows are pages of each other.
 	bool stopped = false;                  ///< The last time did not end well: open Window::Reports over the menu once.
 };
 /** Settings, AddOns and Languages. In a game too for Languages. */

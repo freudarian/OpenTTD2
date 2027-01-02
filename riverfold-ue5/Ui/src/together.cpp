@@ -4,6 +4,7 @@
 #include "rv/save.h"
 #include "rv/safe.h"
 #include <algorithm>
+#include <tuple>
 
 namespace rvui {
 
@@ -19,10 +20,23 @@ static std::string MadeWord()
 }
 /** Nobody answered there at all. Otherwise somebody did, and the sentence of the line says what was wrong. */
 static bool NobodyThere(const std::string &why) { return why != on::Wire::OTHER && !why.starts_with("What answers") && !why.starts_with("The line was disturbed"); }
+/** Through the relay a line that stays silent says nothing of the other side: perhaps they have not found each other yet. */
+static bool MaySeek(const std::string &why) { return NobodyThere(why) || why.starts_with("What answers there says nothing"); }
 
 /** The name of the host at the relay, when one of these addresses is that. */
 static std::string RelayIn(const std::string &addresses) { for (const std::string &a : on::Addresses(addresses)) if (std::string name = on::RelayOf(a); !name.empty()) return name; return ""; }
 
+/** Who comes in through the relay has an address of this computer itself (Bridge). */
+static bool ThroughRelay(const std::string &address)
+{
+#ifdef __APPLE__
+	return address == "127.0.0.1"; // shortcut: a second game on the same Mac looks the same.
+#else
+	return address.starts_with("127.") && address != "127.0.0.1";
+#endif
+}
+
+static constexpr double SEEKING = 60;      ///< Seconds that the relay gets for a first call. Two homes may find each other long after one line has given up, which is after 10 seconds.
 static constexpr double COMING_BACK = 300; ///< Seconds that a guest tries by itself. A host whose computer stopped can be back by then.
 
 Together::Together(std::string version, Parallel parallel) : version(std::move(version)), parallel(std::move(parallel)) {}
@@ -105,6 +119,7 @@ std::string Together::Look(const on::Manage &what)
 	if (this->inside) { this->guest->Look(what); return ""; }
 	std::string no;
 	if (!this->host) return "There is no game.";
+	if (const on::Person *p = this->host->Find(what.who); p && what.what == on::Manage::What::Ban) this->barred[this->host->AddressOf(what.who)] = p->name;
 	return this->host->Look(what, &no) ? "" : no;
 }
 void Together::Pause(bool on) { this->Look({on::Manage::What::Pause, 0, on ? 1 : 0, "", {}}); }
@@ -235,8 +250,8 @@ void Together::Update(double seconds)
 
 	this->wire.Poll({
 		[this](uint32_t l, std::string who) { if (l == this->echo) { this->echoed = true; this->wire.Close(l); return; }
-			if (this->open && l != this->trying && (!on::AtHome(who) || (this->Relays() && who.starts_with("127.") && who != "127.0.0.1")) && !this->router.Now().four.starts_with(who + ":")) this->came = true;
-			if (l == this->trying) { this->host->Tried(this->tried, true); this->wire.Close(l); this->trying = 0; } else if (l != this->line && this->host && this->open) this->host->Connected(l, std::move(who), this->wire.Bond(l)); else if (l != this->line) this->wire.Close(l);
+			if (this->open && l != this->trying && (!on::AtHome(who) || (this->Relays() && ThroughRelay(who))) && !this->router.Now().four.starts_with(who + ":")) this->came = true;
+			if (l == this->trying) { this->host->Tried(this->tried, true); this->wire.Close(l); this->trying = 0; } else if (l != this->line && this->host && this->open && (who == "127.0.0.1" || this->door.Lets(who))) this->host->Connected(l, std::move(who), this->wire.Bond(l)); else if (l != this->line) this->wire.Close(l);
 			else if (this->guest) { this->guest->Bond(this->wire.Bond(l)); this->mark = this->wire.MarkOf(l); } },
 		[this](uint32_t l, const uint8_t *b, size_t n) { if (l == this->line) { if (this->guest) this->guest->Received(b, n); } else if (this->host) this->host->Received(l, b, n); },
 		[this](uint32_t l, std::string why) {
@@ -244,9 +259,11 @@ void Together::Update(double seconds)
 			if (l == this->trying) { this->host->Tried(this->tried, false); this->trying = 0; return; }
 			if (l != this->line) { if (this->host) this->host->Gone(l); return; }
 			if (this->CallByRelay(why)) return;
+			const bool sought = this->ByRelay();
 			if (this->guest && !this->inside && this->guest->Stands() == on::Guest::State::Connecting) this->problem = why != on::Wire::OTHER || this->invited ? why : "Another computer answers there than the last time. If you trust it, forget this game under \"Where you have been\", and join again."; // It never began, so the line knows best.
 			if (this->guest && !this->inside && this->guest->Stands() == on::Guest::State::Connecting && !on::AtHome(this->address) && NobodyThere(why)) this->problem = std::count(this->address.begin(), this->address.end(), ':') > 1 && this->address.find(',') == std::string::npos && !on::IsPublic(on::OwnAddress(true)) ? "This invitation only works with a new kind of internet address (IPv6), and your home has none. Open a game yourself, and let your friend join you."
 				: "Your friend's computer cannot be reached. Ask whether the game is still open there, and what it says about the router. If it lets nobody in, open a game yourself, and let your friend join you. In one home together? Then the game stands under \"Games at home\".";
+			if (sought && MaySeek(why)) this->problem = this->strange ? "This game could not be reached. Perhaps it has just closed. Choose another one." : "Your friend could not be reached, also not through Epic's relay. Ask whether the game is still open there, and whether Epic's relay is switched on. Otherwise open a game yourself, and let your friend join you.";
 			if (this->guest) this->guest->Gone();
 		}});
 
@@ -266,17 +283,21 @@ void Together::Update(double seconds)
 			if (this->files) this->files(job->addon);
 		}
 	}
-	if (this->bridge && this->wishes.relay) this->bridge->Update();
-	if (this->relaying > 0 && this->guest) {
+	if (this->bridge && (this->wishes.relay || this->ending > 0)) this->bridge->Update();
+	this->ending = std::max(0.0, this->ending - seconds);
+	if (this->relayed && this->ByRelay()) this->sought += seconds;
+	if (this->relaying < 0) this->relaying = this->relaying + seconds < 0 ? this->relaying + seconds : 0.001;
+	else if (this->relaying > 0 && this->guest) {
 		const std::string name = RelayIn(this->address), no = this->bridge->Problem();
 		this->relaying += seconds;
 		if (!this->bridge->Own().empty()) { this->relaying = 0; this->relayed = true; this->line = this->wire.Dial(this->bridge->Reach(name), this->must); }
 		else if (!no.empty() || this->relaying > 20) { this->relaying = 0; this->problem = no.empty() ? "Epic's relay does not answer. Try again later." : no; this->guest->Gone(); }
 	}
 	this->Return();
-	auto agreed = [&] { return std::count(this->wishes.agreed.begin(), this->wishes.agreed.end(), this->guest->Game()) > 0; };
+	auto agreed = [&] { return !this->strange && std::count(this->wishes.agreed.begin(), this->wishes.agreed.end(), this->guest->Game()) > 0; };
 	if (this->guest) {
-		this->guest->Update(seconds);
+		/* Before the first line is there no host can be silent, and Wire says when nobody is found. Else the guest gives up after 15 seconds, also when it only waits for the relay or for the third address. */
+		if (this->inside || !this->mark.empty()) this->guest->Update(seconds);
 		/* Who goes on as the next host outside needs an open router too. Nobody hears where that is before the router has answered. */
 		const bool found = this->Found() && this->guest->Stands() != on::Guest::State::Ended;
 		if (found != this->hearing && !on::AtHome(this->address)) { if (found) this->router.Ask(uint16_t(this->wishes.port), this->pretended); else this->router.Stop(); }
@@ -332,22 +353,21 @@ void Together::Update(double seconds)
 		}
 	}
 	if (this->host && this->open) this->opened += seconds;
-	if (this->open && this->far && !this->echo) if (const on::Router::Answer way = this->router.Now(); way.state == on::Router::State::Open) this->echo = this->wire.Dial(way.four, this->wire.Mark());
+	if (this->open && this->far && !this->public_game && !this->echo) if (const on::Router::Answer way = this->router.Now(); way.state == on::Router::State::Open) this->echo = this->wire.Dial(way.four, this->wire.Mark());
 	/* One after the other. The mark says that it is this player, and not another computer behind the same router. */
 	if (this->host && this->open && !this->trying) for (const on::Heir &h : this->host->Leaves().list) if (!h.address.empty() && h.way == on::Heir::Way::Untried) { this->tried = h.player; this->trying = this->wire.Dial(h.address, std::string(h.mark.begin(), h.mark.end())); break; }
 	/* While somebody asks to come in elsewhere, the own world waits. */
 	if (this->host && !this->guest) this->host->Update(this->hold && !this->open ? 0 : seconds);
-	if (this->open && this->host && this->beacon) {
-		const World &w = this->host->Now();
-		std::string map = w.Map() ? std::to_string(w.Map()->Choices().width) + " km" : "";
-		if (w.Money()) map += (map.empty() ? "" : ", ") + std::to_string(w.Money()->Today().year);
-		this->beacon->Update({this->host->Room().rules.name, this->version, map, int32_t(this->host->People().size()), this->host->Room().rules.most_players, this->guarded || !this->password.empty(), this->wire.Port(), ""});
-	}
+	if (this->open && this->host && this->beacon) this->beacon->Update(this->Card());
+	/* Epic takes 30 changes in a minute. Now and then it is written again, in case the service has lost it. */
+	this->posted_at += seconds;
+	if (this->open && this->host && this->listed && !this->bridge->Own().empty()) if (const on::Notice now = this->Card(); this->posted_at > 300 || (this->posted_at > 5 && !(now == this->posted))) { this->posted = now; this->posted_at = 0; this->board->Show(&now); }
 	/* Looks around only while the window is open: Make says so. */
 	if (this->following) this->looking = 3;
 	if ((this->looking -= seconds) > 0) {
 		if ((this->asked += seconds) > 2) { this->asked = 0; this->finder.Look(); if (this->wishes.port != on::PORT) this->finder.Look(uint16_t(this->wishes.port)); }
 		this->finder.Update(seconds);
+		if (this->browsing && this->Relays() && !this->bridge->Own().empty() && (this->browse -= seconds) <= 0) { this->browse = 15; this->board->Look(); }
 	}
 }
 
@@ -368,6 +388,63 @@ void Together::MakeLock()
 	this->Aside()([job = this->locking, word = this->wishes.word] { job->lock = rv::secret::LockFor(word); job->over = true; });
 }
 
+on::Notice Together::Card() const
+{
+	const World &w = this->host->Now();
+	std::string map = w.Map() ? std::to_string(w.Map()->Choices().width) + " km" : "";
+	if (w.Money()) map += (map.empty() ? "" : ", ") + std::to_string(w.Money()->Today().year);
+	return {this->host->Room().rules.name, this->version, map, int32_t(this->host->People().size()), this->host->Room().rules.most_players, this->guarded || !this->password.empty(), this->wire.Port(), ""};
+}
+
+/** Strangers wrote this, so nothing in it is trusted. */
+std::vector<on::Notice> Together::Publics() const
+{
+	std::vector<on::Notice> all;
+	for (on::Notice n : this->board->Found()) {
+		if (on::RelayOf(n.address).empty() || n.address == this->bridge->Own()) continue;
+		n.name = ShortText(n.name, 60); n.map = ShortText(n.map, 40); n.version = ShortText(n.version, 60);
+		if (n.name.find_first_not_of(' ') == std::string::npos) n.name = "Riverfold";
+		n.most = std::clamp(n.most, 1, 250); n.players = std::clamp(n.players, 0, n.most);
+		all.push_back(std::move(n));
+	}
+	auto order = [this](const on::Notice &n) { return std::tuple(n.version != this->version, n.players >= n.most, -n.players); };
+	std::sort(all.begin(), all.end(), [&](const on::Notice &a, const on::Notice &b) { return std::tuple(order(a), a.name, a.address) < std::tuple(order(b), b.name, b.address); });
+	return all;
+}
+
+void Together::BeginRelay()
+{
+	if (this->board) this->board->Cover(this->wishes.met);
+	this->bridge->Begin();
+}
+
+std::string Together::OpenToAll()
+{
+	if (!this->board) return "This version of the game has no public list.";
+	if (this->open) return "Close the game for others first.";
+	const bool relay = this->wishes.relay, met = this->wishes.met;
+	this->wishes.relay = this->wishes.met = this->public_game = true;
+	if (std::string no = this->Open(true, false); !no.empty()) { this->wishes.relay = relay; this->wishes.met = met; this->public_game = false; return no; }
+	return this->List(true);
+}
+
+std::string Together::List(bool on)
+{
+	if (!this->board || (on && !this->public_game)) return "";
+	this->listed = on;
+	this->posted_at = 300; // At once.
+	this->posted = {};
+	if (!on) this->board->Show(nullptr);
+	return "";
+}
+
+std::string Together::Meet(const std::string &address)
+{
+	if (this->open) return "Your own game is open to others. Close it for them first.";
+	this->wishes.relay = true;
+	return this->Join(address + "," + address); // Twice: a public game.
+}
+
 std::string Together::Open(bool far, bool guarded)
 {
 	if (this->guest || !this->host) return "Start or load a game of your own first.";
@@ -378,8 +455,9 @@ std::string Together::Open(bool far, bool guarded)
 	this->guarded = far && guarded && this->password.empty();
 	this->came = this->echoed = false;
 	this->echo = 0;
-	if (far) this->router.Ask(this->wire.Port(), this->pretended);
-	if (far && this->Relays()) { this->bridge->Begin(); this->bridge->Host(this->wire.Port()); }
+	if (far && !this->public_game) this->router.Ask(this->wire.Port(), this->pretended);
+	if (far && this->Relays()) { this->BeginRelay(); this->bridge->Host(this->wire.Port()); }
+	this->host->introduces = !this->public_game;
 	if (this->guarded) this->MakeLock();
 	if (this->guarded && this->locking->over) this->host->Password(this->locking->lock);
 	else this->host->Password(this->guarded ? this->wishes.word : this->password);
@@ -398,7 +476,8 @@ std::string Together::Open(bool far, bool guarded)
 void Together::Shut()
 {
 	if (!this->open) return;
-	this->open = false;
+	if (this->listed) this->List(false);
+	this->open = this->public_game = false;
 	this->stocking = nullptr;
 	if (this->trying) this->wire.Close(this->trying);
 	this->trying = 0;
@@ -412,6 +491,7 @@ void Together::Shut()
 std::string Together::Invitation() const
 {
 	if (!this->open) return "";
+	if (this->public_game) { const std::string own = this->bridge->Own(); return own.empty() ? "" : on::Invitation(own + ", " + own, this->wire.Mark()); } // Twice: a public game. Join knows that.
 	std::string at = this->wishes.outside, host;
 	uint16_t port = 0;
 	if (at.empty() && this->far) {
@@ -436,14 +516,16 @@ void Together::Call(const std::string &must)
 	this->must = must;
 	this->line = 0;
 	this->relaying = 0;
-	if (this->Relays() && !RelayIn(this->address).empty() && (this->relayed || direct.empty())) { this->bridge->Begin(); this->relaying = 0.001; }
+	if (this->Relays() && !RelayIn(this->address).empty() && (this->relayed || direct.empty())) { this->BeginRelay(); this->relaying = 0.001; }
 	else this->line = this->wire.Dial(this->address, must);
 }
 
 bool Together::CallByRelay(const std::string &why)
 {
+	/* The service goes on looking for the other home while a new line follows an old one at once: Bridge forgets somebody only after 5 seconds without one. */
+	if (this->ByRelay() && this->relayed && this->sought < SEEKING && MaySeek(why)) { this->line = 0; this->relaying = -1; return true; }
 	if (!this->guest || this->guest->Stands() != on::Guest::State::Connecting || this->relayed || !this->Relays() || RelayIn(this->address).empty() || !NobodyThere(why)) return false;
-	this->bridge->Begin();
+	this->BeginRelay();
 	this->line = 0;
 	this->relaying = 0.001;
 	return true;
@@ -453,7 +535,12 @@ std::string Together::UseRelay(bool on)
 {
 	this->wishes.relay = on;
 	if (!this->bridge || !this->open || !this->far) return "";
-	if (on) this->bridge->Begin();
+	if (on) this->BeginRelay();
+	else {
+		const std::vector<on::Person> all = this->host->People();
+		for (const on::Person &p : all) if (ThroughRelay(this->host->AddressOf(p.id))) this->Look({on::Manage::What::Remove, p.id, 0, "Epic's relay is switched off.", {}});
+		this->ending = 5;
+	}
 	this->bridge->Host(on ? this->wire.Port() : uint16_t(0));
 	return "";
 }
@@ -465,6 +552,9 @@ std::string Together::Join(const std::string &text)
 	this->given.clear();
 	this->invited = on::ReadInvitation(text, where, must, &this->given);
 	if (!this->invited && on::Addresses(where).empty()) return "This is no invitation, and no address either. An invitation begins with RF. An address looks like 192.168.1.20 or name.example:28470.";
+	const std::vector<std::string> ways = on::Addresses(where);
+	const bool open = ways.size() == 2 && !on::RelayOf(ways[0]).empty() && on::RelayOf(ways[0]) == on::RelayOf(ways[1]);
+	if (open) { where = ways[0] + "," + ways[0]; this->wishes.met = true; } // Covered from the first packet on. The address stays double, so a second try and "Come back" know it too.
 	if (this->guest) { this->guest->Leave(); this->wire.Close(this->line); }
 	if (this->inside) { this->inside = false; this->guest = nullptr; if (this->fresh) this->fresh(); }
 	this->address = this->wishes.address = where;
@@ -474,9 +564,11 @@ std::string Together::Join(const std::string &text)
 	this->away = 0;
 	this->wire.Own(this->wishes.own);
 	/* At home an address often goes to another computer. Outside, somebody else there is a reason to stop. */
+	this->strange = open;
 	for (const Known &k : this->wishes.known) if (k.address == where && !this->invited) { this->given = k.word; if (!on::AtHome(where)) must = k.Mark(); }
 	this->mark.clear();
 	this->relayed = false;
+	this->sought = 0;
 	this->Call(must);
 	this->guest = std::make_unique<on::Guest>(this->version, this->wishes.name, [this](std::vector<uint8_t> b) { this->wire.Send(this->line, std::move(b)); }, this->parallel, this->Aside(), this->wishes.own);
 	this->guest->Password(this->given);
@@ -537,6 +629,7 @@ std::string Together::BeFound(bool on)
 std::string Together::Follow()
 {
 	if (!this->inside || this->following) return "";
+	if (this->strange) return "This was a public game, so nobody is followed: that would show your internet address."; // Whoever the host was, it may have sent any address.
 	KeepGame(this->wishes.agreed, this->guest->Game());
 	this->places = {{"", this->address, this->mark}};
 	/* An address of the home of the last host is somebody else here. */
@@ -618,11 +711,12 @@ void Together::Remember(const Known &one)
 	if (all.size() > 20) all.resize(20);
 }
 
+bool Together::ByRelay() const { return this->guest && !this->inside && this->mark.empty() && (this->relayed || this->relaying != 0) && this->guest->Stands() == on::Guest::State::Connecting; }
 std::string Together::Status() const
 {
 	if (!this->guest) return this->host ? this->host->Room().pause_text : "";
 	if (this->away > 0 && (this->guest->Stands() < on::Guest::State::Waiting || this->guest->Stands() == on::Guest::State::Ended)) return this->following ? "Looking for who goes on with the game." : "The connection is broken. Coming back by itself.";
-	return this->problem.empty() ? this->guest->Text() : this->problem;
+	return !this->problem.empty() ? this->problem : this->ByRelay() ? this->strange ? "Trying to reach this game through Epic's relay. This can take a minute." : "Trying to reach your friend through Epic's relay. This can take a minute." : this->guest->Text();
 }
 bool Together::Steady() const
 {
@@ -634,7 +728,7 @@ bool Together::Steady() const
 bool Together::NeedsPassword() const { return this->guest && this->guest->Stands() == on::Guest::State::NeedsPassword; }
 double Together::Progress() const { return this->guest && this->guest->Stands() == on::Guest::State::Loading ? this->guest->Progress() : -1; }
 
-std::vector<uint8_t> Together::Remember() const { Saver s; s.Number(uint32_t(7)); s(this->wishes); return Sealed(std::move(s)); }
+std::vector<uint8_t> Together::Remember() const { Saver s; s.Number(uint32_t(8)); s(this->wishes); return Sealed(std::move(s)); }
 bool Together::Recall(const std::vector<uint8_t> &bytes)
 {
 	std::vector<uint8_t> inside;
@@ -644,7 +738,7 @@ bool Together::Recall(const std::vector<uint8_t> &bytes)
 	uint32_t form = 0;
 	Wishes w;
 	l.Number(form);
-	if (form < 1 || form > 7) return false;
+	if (form < 1 || form > 8) return false;
 	l.version = form;
 	l(w);
 	if (!l.Good() || !l.AtEnd() || w.port < 1 || w.port > 65535 || w.most < 1 || w.most > 250 || w.known.size() > 20) return false;

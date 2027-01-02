@@ -105,6 +105,7 @@ static std::set<std::string> IconNames()
 	if (s.title.empty()) say("no title");
 	icon(s.icon, "title");
 	std::set<int32_t> ids;
+	for (const Button &b : s.pages) button(b, ids, "pages");
 	for (const Part &p : s.parts) {
 		const std::string where = "part " + std::to_string(&p - s.parts.data());
 		for (const Button &b : p.buttons) button(b, ids, where);

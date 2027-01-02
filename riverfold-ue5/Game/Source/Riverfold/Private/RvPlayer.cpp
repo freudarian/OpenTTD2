@@ -195,7 +195,7 @@ void ARvPlayer::Play(float Delta)
 	else if (Hit(EKeys::Escape) && IsDriving()) RideAlong(nullptr);
 	else if (Hit(EKeys::Escape) && DropLoad()) {}
 	else if (Hit(EKeys::Escape) && (bUiAsked || HasHand() || Bench.bar.window != rvui::Window::None) && EscapeUi()) {}
-	else if (Hit(EKeys::Escape)) { if (Panes.Num() && Panes.Last().bShelf) EscapeUi(); else if (Sheet && !bChain) OpenSheet(RvNoSheet); else if (bChain) EndChain(); else if (Tool != RvLook) ChooseTool(RvLook); else if (Panes.Num()) EscapeUi(); else if (bChart) ShowMap(false); else if (!bTest) PoseThen([](rvui::GameLoop& Game) { Game.ToMenu(); }); }
+	else if (Hit(EKeys::Escape)) { if (Panes.Num() && Panes.Last().bShelf) EscapeUi(); else if (bChain) EndChain(); else if (Tool != RvLook) ChooseTool(RvLook); else if (Panes.Num()) EscapeUi(); else if (bChart) ShowMap(false); else if (!bTest) PoseThen([](rvui::GameLoop& Game) { Game.ToMenu(); }); }
 
 	FVector Start, Sight;
 	double X = 0, Y = 0;
@@ -311,7 +311,7 @@ void ARvPlayer::TakeEvening()
 	Evening.Said.Reset();
 	std::vector<rvui::Ask> Windows;
 	Windows.swap(Evening.Windows);
-	for (const rvui::Ask& Ask : Windows) OpenUi(Ask, -2);
+	for (const rvui::Ask& Ask : Windows) OpenUi(Ask, -3);
 	/* Another game, or none any more: what still waited for the host of the old one is not meant for this one. */
 	if (WasVisit != Evening.Visit) { WasVisit = Evening.Visit; UiWaits.clear(); UiLater.clear(); HandLater.Reset(); }
 	std::vector<URvEvening::FAnswer> Answers;
@@ -319,12 +319,6 @@ void ARvPlayer::TakeEvening()
 	for (const URvEvening::FAnswer& A : Answers) if (!World->IsGone()) HearHost(A.Number, A.Result);
 	/* Another company, such as a new one of a guest: every window must know it. */
 	if (WasMe != RvMe()) { WasMe = RvMe(); for (int32 i = 0; i < Panes.Num(); i++) SendUi(i); if (bChart) ShowMap(true); }
-}
-
-/** Takes a small picture for the list of saved games first. That needs one frame without windows. */
-void ARvPlayer::PoseThen(TFunction<void(rvui::GameLoop&)> Then)
-{
-	World->Evening->Pose([World = TWeakObjectPtr<ARvWorld>(World.Get()), Then = MoveTemp(Then)] { if (World.IsValid() && !World->IsGone()) Then(World->Loop()); });
 }
 
 void ARvPlayer::EndChain() { bRow = bChain = bHasWay = bPulling = bPinned = bHasTurn = bBackwards = false; More.clear(); }
@@ -726,6 +720,7 @@ void ARvPlayer::PressKeys(float Delta)
 			}
 			return false;
 		};
+		auto Turns = [](rvui::Window Which) { return [Which](const rvui::Act& Act) { return Act.go && Act.go->window == Which && !Act.go->about; }; };
 		auto Goes = [](rvui::Window Which) { return [Which](const rvui::Act& Act) { return Act.go && Act.go->window == Which && Act.go->about; }; };
 		auto Slabs = [this] { return World->Now().Layout ? int32(World->Now().Layout->slabs.size()) : 0; };
 		Steps.Add({0.8, [this] { WantedFocus = FVector(Building.X + 160, Building.Y - 250, 0); WantedDistance = 760; WantedYaw = -90; WantedPitch = -55; }, [] {}});
@@ -877,7 +872,7 @@ void ARvPlayer::PressKeys(float Delta)
 		/* Two windows at once, and the order window of the library with its tool "Add stops". */
 		Steps.Add({1.5, [this] {
 			WantedFocus = FVector(Building.X + 265, Building.Y - 250, 0); WantedDistance = 900; WantedYaw = -90; WantedPitch = -55;
-			rvui::Ask Fleet; Fleet.window = rvui::Window::Fleet; OpenUi(Fleet);
+			rvui::Ask Fleet; Fleet.window = rvui::Window::Fleet; OpenUi(Fleet); Panes.Last().bPinned = true; // So the next one opens beside it.
 			rvui::Ask Orders; Orders.window = rvui::Window::Orders; Orders.kind = uint8(rvui::Kind::Train); Orders.about = World->Now().Fleet.Num() ? World->Now().Fleet[0].Id : 0;
 			OpenUi(Orders, -2);
 		}, [=, this] { bool bFresh = false; const auto Made = Panes.Num() == 2 ? World->UiSheet(bFresh, Panes[1].Slot) : nullptr; Check(Made && !Made->gone && !Made->parts.empty(), TEXT("two windows are open at once, and one is the order window")); const FRvTrainInfo* T = World->Now().Fleet.Num() ? Info(World->Now().Fleet[0].Id) : nullptr; OldCount = T ? int32(T->Orders.size()) : -1; }});
@@ -1033,14 +1028,16 @@ void ARvPlayer::PressKeys(float Delta)
 			Check(T && FVector2D::Distance(FVector2D(WantedFocus), T->Place) < 1, TEXT("a button moves the camera to the town"));
 			CloseUi();
 		}});
-		ClickButton(ERvAct::Show, int32(rvui::Window::Industries));
-		Steps.Add({0.1, [] {}, [=, this] { Check(Shows(rvui::Window::Industries), TEXT("a button opens the list of industries")); }});
+		ClickButton(ERvAct::Show, int32(rvui::Window::Towns));
+		ClickUi(Turns(rvui::Window::Industries), TEXT("the page with industries"));
+		Steps.Add({0.1, [] {}, [=, this] { Check(Shows(rvui::Window::Industries), TEXT("the next page is the list of industries")); }});
 		Steps.Add({0.3, [=, this] { OldCount = FrontUi() ? FrontUi()->from : 0; PC->SetMouseLocation(Window.GetCenter().X, Window.GetCenter().Y); }, [] {}});
 		Steps.Add(Tap(EKeys::MouseScrollDown));
 		Steps.Add({0.2, [] {}, [=, this] { const auto& Sites = World->Now().Sites; Check((FrontUi() && FrontUi()->from > OldCount) || !Sites || Sites->size() <= 40, TEXT("the wheel moves a long list")); }});
 		ClickUi(Goes(rvui::Window::Industry), TEXT("an industry"));
 		Steps.Add({0.1, [] {}, [=, this] { Check(Shows(rvui::Window::Industry), TEXT("a click on an industry opens its window")); CloseUi(); }});
-		ClickButton(ERvAct::Show, int32(rvui::Window::Stations));
+		ClickButton(ERvAct::Show, int32(rvui::Window::Towns));
+		ClickUi(Turns(rvui::Window::Stations), TEXT("the page with stations"));
 		ClickUi(Goes(rvui::Window::Station), TEXT("a station"));
 		Steps.Add({0.2, [] {}, [=, this] { Check(Shows(rvui::Window::Station) && Window.bIsValid, TEXT("the list of stations opens a station")); CloseUi(); }});
 		ClickButton(ERvAct::Show, int32(rvui::Window::News));
@@ -1048,14 +1045,13 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add(Tap(EKeys::Escape));
 		Steps.Add({0.2, [] {}, [=, this] { Check(!bUi && !Window.bIsValid, TEXT("Esc closes the window")); }});
 		/* The history book and the achievements. A test earns no medals. */
-		ClickButton(ERvAct::Show, int32(rvui::Window::History));
-		Steps.Add({0.3, [] {}, [=, this] { Check(Shows(rvui::Window::History) && FrontUi() && FrontUi()->tab == 0, TEXT("a button opens the history book")); }});
+		ClickButton(ERvAct::Show, int32(rvui::Window::Company));
+		ClickUi(Turns(rvui::Window::History), TEXT("the page with the history book"));
+		Steps.Add({0.3, [] {}, [=, this] { Check(Shows(rvui::Window::History) && FrontUi() && FrontUi()->tab == 0, TEXT("the company has a history book")); }});
 		ClickUi([](const rvui::Act& Act) { return Act.go && Act.go->window == rvui::Window::History && Act.go->tab == 1; }, TEXT("the next page of the book"));
 		Steps.Add({0.3, [] {}, [=, this] { Check(FrontUi() && FrontUi()->window == rvui::Window::History && FrontUi()->tab == 1, TEXT("an arrow turns the page")); }});
 		ClickUi([](const rvui::Act& Act) { return Act.go && Act.go->window == rvui::Window::Medals; }, TEXT("the achievements, below the book"));
-		Steps.Add({0.3, [] {}, [=, this] { Check(Shows(rvui::Window::Medals), TEXT("a button of the book opens the achievements")); CloseUi(); }});
-		ClickButton(ERvAct::Show, int32(rvui::Window::Medals));
-		Steps.Add({0.3, [] {}, [=, this] { Check(Shows(rvui::Window::Medals), TEXT("and so does the medal at the top")); CloseUi(); }});
+		Steps.Add({0.3, [] {}, [=, this] { Check(Shows(rvui::Window::Medals), TEXT("and the achievements")); CloseUi(); }});
 		/* What is here: a button, and then a click on the land. */
 		Steps.Add({1.2, [this] { WantedFocus = FVector(Building.X, Building.Y + 300, 0); WantedDistance = 500; WantedYaw = -90; WantedPitch = -55; }, [] {}}); // The place of the click must be in view, and free of windows.
 		ClickButton(ERvAct::Show, int32(rvui::Window::Here));
@@ -1079,7 +1075,7 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add({6, [this] { PressSheet({FBox2D(), ERvAct::Menu, 1}); }, [=, this] { Check(Shows(rvui::Window::NewGame) && RvShelf().sketch && RvShelf().sketch->key == rvui::KeyOf(RvShelf().map), TEXT("the window for a new game shows its land")); }});
 		Steps.Add({6, [this] { rvui::Act Act; Act.map = RvShelf().map; Act.map->seed++; DoUi(Act, Panes.Last().Slot); }, [=, this] { Check(RvShelf().sketch && RvShelf().sketch->key == rvui::KeyOf(RvShelf().map), TEXT("and another world has another land")); Check(RvShelf().lands != nullptr, TEXT("with a picture of each ready-made land")); CloseUi(); }});
 		Steps.Add(Tap(EKeys::N));
-		Steps.Add({0.3, [] {}, [=, this] { Check(!bNames, TEXT("N hides the names")); bNames = true; OpenSheet(RvNoSheet); }});
+		Steps.Add({0.3, [] {}, [=, this] { Check(!bNames, TEXT("N hides the names")); bNames = true; }});
 		Steps.Add({0.5, [this] { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT(".png"), true, false); }, [] {}});
 		Steps.Add(Tap(EKeys::F5));
 		Steps.Add({2, [] {}, [=, this] { Check(Message == TEXT("The game is saved."), TEXT("F5 saves the game")); KeyReport += TEXT("       ") + Message + TEXT("\n"); LoadReport = KeyReport; LoadEdges = CountEdges(World); LoadTrains = World->Now().Trains.size() + World->Now().Fleet.Num() * 100; LoadDay = World->Now().Day; }});
@@ -1559,7 +1555,7 @@ void ARvPlayer::Tick(float Delta)
 	if (!World || World->IsGone()) return; // Another world comes, and with it another player.
 	const FRvEveningNow& Evening = World->Evening->Now;
 	World->bHold = bLoading && !Evening.bMenu; // Nobody loses days behind the loading picture. In the menu it is only a copy that goes on.
-	bMenu = Evening.bMenu && !Sheet && !Panes.Num(); // Every window takes the place of the menu, and brings it back when it closes.
+	bMenu = Evening.bMenu && !Panes.Num(); // Every window takes the place of the menu, and brings it back when it closes.
 	WatchSketch();
 	WatchFinds();
 	Recent.Add(Delta * 1000);
@@ -1918,7 +1914,7 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 	if (Text.IsEmpty()) return;
 	float W = 0, H = 0;
 	GetTextSize(Text, W, H, Font, S * 1.1f);
-	const float X = (Canvas->ClipX - W) / 2, Y = Canvas->ClipY - (bStart ? 8 : bDrives ? 40 : 112) * S - (bStart ? H : 0);
+	const float X = (Canvas->ClipX - W) / 2, Y = Canvas->ClipY - (bStart ? 8 : bDrives ? 40 : 112) * S - (bStart ? H : RowHigh(P, S, X, X + W));
 	if (P.MessageTime > 0 && P.MessageFace)
 	{
 		/* The manager who does not want it, with the name of the company below the words. */
@@ -1988,7 +1984,7 @@ void ARvHud::DrawOpening(const ARvPlayer& P, float S)
 	Was = Now;
 	if (bHere && Seen <= 0.5) { Done = 0; Began = Now; Tip++; }
 	Seen = FMath::Clamp(Seen + Past * (bHere ? 4.0 : -0.9), 0.0, 1.0);
-	if (!bHere && (P.bTest || P.bKeys || P.World->Evening->IsPosing())) Seen = Covered = 0; // Never over a picture of a check, or of a saved game.
+	if (!bHere && (P.bTest || P.bKeys)) Seen = Covered = 0; // Never over a picture of a check.
 	if (Seen <= 0 && Covered <= 0) return;
 	Covered = float(Seen); // The last time it is 0 here, with only the logo: from the next picture on the menu draws that.
 	const bool bLeads = !bHere && P.bMenu && LogoAt.bIsValid;
@@ -2041,7 +2037,6 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 		}
 		return;
 	}
-	if (P->World->Evening->IsPosing()) return; // This frame is a picture for the list of saved games.
 	P->Buttons.Reset();
 	P->Window = FBox2D(ForceInit);
 	if (P->bTest && !P->bShowPanels) return;
@@ -2062,8 +2057,9 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	if (bAsks) return; // Nothing else before the player accepted that text.
 	if (!bStart)
 	{
-		DrawNames(*P, S);
-		DrawFloats(*P, S);
+		/* In a tunnel they would stand on its walls. */
+		const FVector Eye = P->World->ViewPoint;
+		if (P->World->Surface(Eye.X, Eye.Y) < Eye.Z + 4) { DrawNames(*P, S); DrawFloats(*P, S); }
 		if (!P->HasHand() && (P->Tool == RvDrawRoad || P->Tool == RvDrawTrack)) for (const rvui::Mark& M : P->Tip.marks) DrawMark(*P, M, S);
 		DrawPointed(*P, S);
 		if (P->Tool >= RvRaise && P->Tool <= RvFlatten && P->bHasPoint) Ring(*P, P->Point, P->Radius, Warm, 2 * S, true);
@@ -2086,14 +2082,14 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	}
 	DrawBar(*P, S);
 	if (!bStart || Evening.bSaving) DrawTicker(*P, S); else P->TickerBox = FBox2D(ForceInit);
-	if (P->Sheet) DrawSheet(*P, S);
 	if (!bStart) DrawMenu(*P, S);
+	DrawPaper(*P, S, true);
 	DrawUi(*P, S);
 	if (!bStart) DrawFirstLight(*P, S);
 	DrawMusic(*P, S);
 	DrawCameras(*P, S);
 	DrawChart(*P, S);
-	DrawPaper(*P, S);
+	DrawPaper(*P, S, false);
 	DrawLoad(*P, S);
 	DrawConsole(*P, S);
 	/* A small sign while something is loaded beside the game. "Saving" stands in the line at the lower edge. */

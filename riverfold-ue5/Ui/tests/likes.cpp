@@ -2,6 +2,7 @@
 #include "look.h"
 #include "rvui/field.h"
 #include "rvui/drag.h"
+#include "rvui/follow.h"
 #include "rvui/frames.h"
 #include "rvui/game.h"
 #include "rvui/likes.h"
@@ -220,7 +221,7 @@ static void TestSettings()
 		if (!act.taste) continue;
 		taste = std::make_shared<Taste>(*act.taste);
 		Taste back;
-		back.music = taste->music; back.music_loud = taste->music_loud; back.loud = taste->loud; back.from = taste->from; back.keys = taste->keys;
+		back.music = taste->music; back.music_loud = taste->music_loud; back.loud = taste->loud; back.all_loud = taste->all_loud; back.from = taste->from; back.keys = taste->keys;
 		back.mute = taste->mute; back.song = taste->song; back.second = taste->second; back.paused = taste->paused; back.mine = taste->mine;
 		ReadLikes(back, TextOfLikes(*taste));
 		all_stay = back == *taste;
@@ -342,6 +343,62 @@ static void TestMouse()
 	Check(PullOf(s, MouseButton::Right) == Pull::Move && PullOf(s, MouseButton::Middle) == Pull::Turn && v.move == 2 && v.wheel == -1 && v.tilt == -1 && v.turn == 1, "or the other way round");
 }
 
+/** One window follows the player: follow.h. */
+static void TestFollow()
+{
+	using W = Window;
+	using All = std::vector<Opened>;
+	auto heir = [](const All &open, W wanted, int from = -1, bool menu = false) { return Heir(open, wanted, from, menu); };
+	Check(heir({}, W::Town) < 0 && heir({{W::Towns}}, W::Town, 0) == 0 && heir({{W::Towns}}, W::Vehicle) == 0, "what a click asks for takes the place of the window that is there");
+	Check(heir({{W::Towns}, {W::Industries, false}}, W::Industry, 1) == 0 && heir({{W::Industries, false}}, W::Industry, 0) < 0, "never of one that is pinned");
+	Check(heir({{W::Fleet}}, W::Groups, 0) < 0 && heir({{W::Shed}}, W::Shop, 0) < 0 && heir({{W::Fleet}, {W::Groups}}, W::Vehicle, 0) == 0 && heir({{W::Fleet}, {W::Groups}}, W::Town) == 1, "the list and the groups stand beside each other, and a depot and its shop");
+	Check(heir({{W::Town}}, W::View, 0) < 0 && heir({{W::Town}, {W::Help}}, W::Towns, 1) == 0 && heir({{W::Chat}}, W::Town) < 0 && heir({{W::RailBar}}, W::Town) < 0 && heir({{W::Station}}, W::Draw) < 0, "a camera, the chat, the help and the bars stand on their own");
+	Check(heir({{W::Settings}}, W::Help, 0, true) == 0 && heir({{W::Help}}, W::Keys, -1, true) == 0, "in the main menu there is one window for everything");
+	auto ask = [](W w, uint32_t about = 0, int tab = 0, uint8_t kind = 0) { Ask a; a.window = w; a.about = about; a.tab = tab; a.kind = kind; return a; };
+	Trail t;
+	t.Leave({ask(W::Fleet, 0, 2, 1), false, 40}, ask(W::Fleet, 0, 2, 2));
+	Check(t.Empty(), "another page of the same list is no step");
+	t.Leave({ask(W::Fleet, 0, 2), false, 40}, ask(W::Vehicle, 7));
+	t.Leave({ask(W::Vehicle, 7), false, 0}, ask(W::Vehicle, 8));
+	t.Leave({ask(W::Vehicle, 8), false, 0}, ask(W::Orders, 8));
+	t.Leave({ask(W::Orders, 8), false, 0}, ask(W::Vehicle, 8)); // A link to where the player came from.
+	const auto one = t.Back(), two = t.Back();
+	Check(one && one->ask.about == 7 && two && two->ask.window == W::Fleet && two->ask.tab == 2 && two->scroll == 40 && !t.Back(), "the arrow goes back step by step, to the same page and place");
+	t.Leave({ask(W::Towns), false, 0}, ask(W::Town, 3));
+	t.Turn(ask(W::Industries));
+	Check(!t.Empty(), "another page of the strip is no step");
+	t.Turn(ask(W::Towns));
+	Check(t.Empty(), "but the page where the last step was is that step back");
+	for (uint32_t i = 1; i < 100; i++) t.Leave({ask(W::Town, i)}, ask(W::Town, i + 1));
+	size_t n = 0;
+	while (t.Back()) n++;
+	Check(n == Trail::MOST, "and does not remember for ever", double(n));
+}
+
+static void TestPages()
+{
+	using W = Window;
+	auto pages = [](W window, uint32_t about = 0, uint8_t owner = 1, bool menu = false) {
+		Ask a; a.window = window; a.about = about; a.company = 1; a.kind = 1;
+		Sheet s; s.company = owner;
+		return PagesOf(a, s, menu);
+	};
+	auto lit = [](const std::vector<Button> &all) { std::string out; for (const Button &b : all) if (b.pressed) out += b.tip; return out; };
+	auto to = [](const Button &b) { return b.act.go ? b.act.go->window : W::None; };
+	const auto places = pages(W::Town, 7), towns = pages(W::Towns);
+	Check(places.size() == 4 && lit(places) == "Towns" && to(places[0]) == W::Towns && to(places[1]) == W::Industries && to(towns[0]) == W::None, "a town lies under the page of all towns");
+	const auto one = pages(W::Orders, 9);
+	Check(one.size() == 4 && lit(one) == "Orders" && to(one[1]) == W::Vehicle && one[1].act.go->about == 9 && one[0].act.go->about == 0, "the pages of a vehicle are about that vehicle");
+	Check(pages(W::Vehicle, 9, 2).empty() && pages(W::Fleet).empty() && pages(W::News).empty() && pages(W::Saves).empty(), "a rival keeps its orders to itself, and some windows stand alone");
+	const auto rival = pages(W::Books, 2, 2), own = pages(W::Books);
+	Check(own.size() == 7 && rival.size() == 5 && rival[0].act.go->about == 2 && lit(rival) == "Income and costs", "the pages of a rival stay with the rival");
+	Check(pages(W::Settings, 0, 0, true).size() == 8 && pages(W::Settings).size() == 6, "other pages in the main menu than in a game");
+	Check(places[1].key == "F4" && places[2].key == "F6" && one[1].key.empty() && pages(W::Settings, 0, 0, true)[0].key.empty(), "the keys of the pages, but not in the main menu");
+	for (const W x : {W::Times, W::Groups, W::Shop}) Check(TopOf(x) == W::Fleet, "vehicles");
+	for (const W x : {W::Station, W::Chain, W::Districts}) Check(TopOf(x) == W::Towns, "places");
+	Check(TopOf(W::Medals) == W::Company && TopOf(W::Saves) == W::Game && TopOf(W::News) == W::News, "and the other buttons at the top");
+}
+
 static void TestFrames()
 {
 	Frames f;
@@ -359,6 +416,14 @@ static void TestFrames()
 	f.Put(b, {100, 600, 700, 380}, small, true);
 	const Box sized = f.Where(b, {400, 300}, large, {});
 	Check(sized.wide == 700 && sized.high == 380 && at(sized, 100, 960), "as large as the player made it");
+	Ask rails, roads;
+	rails.window = Window::RailBar; roads.window = Window::RoadBar;
+	f.Put(rails, {300, 200, 1200, 110}, small, false);
+	Check(f.Knows(roads) && std::abs(f.Where(roads, {1000, 110}, small, {}).y - 200) < 1, "all build bars have one place");
+	const Box page{1500, 400, 400, 500};
+	const Screen full{1920, 1080, 60, 130};
+	const auto left = Beside(page, full, {{1200, 60, 700, 700}}), under = Beside({1500, 400, 400, 200}, full, {{0, 60, 1900, 600}});
+	Check(Beside(page, full, {{20, 60, 700, 800}})->x == 1500 && left && left->x == 792 && left->y == 400 && under && under->y == 668 && !Beside(page, full, {{100, 60, 1700, 800}}), "the newspaper goes beside the windows, or says that there is no room");
 	const Box one = f.Where(a, {400, 300}, small, {}), two = f.Where(a, {400, 300}, small, {one});
 	Check(std::abs(one.x - two.x) > 10, "a second one of the same sort does not cover the first");
 	Taste no;
@@ -367,6 +432,11 @@ static void TestFrames()
 	Check(at(f.Where(a, {400, 300}, small, {}), 24, 72), "or never keep a place");
 	a.taste.reset();
 	Frames back;
+	f.Put(b, {100, 600, 700, 380}, small, true);
+	Check(at(f.Where(a, {400, 300}, small, {}), 100, 680) && !f.SizeOf(a), "another window opens at the same place, as large as it is by itself");
+	a.window = Window::View;
+	Check(at(f.Where(a, {400, 300}, small, {}), 24, 72), "but not one that stands on its own");
+	a.window = Window::Vehicle;
 	back.Read(f.Text() + "window 7\nwindow -3 0 0 1 1 1 1\nwindow 8 5 0 1 1 1 1\nwindow 9 0 0 1 1 99999999 1\nrubbish\n");
 	Check(back.Text() == f.Text() && !back.Empty(), "kept as text");
 	/* By chance: always on the screen. */
@@ -461,7 +531,7 @@ int main(int count, char **words)
 	if (part.empty() || part == "settings") rvui::TestSettings();
 	if (part.empty() || part == "quality") rvui::TestQuality();
 	if (part.empty() || part == "mouse") rvui::TestMouse();
-	if (part.empty() || part == "frames") rvui::TestFrames();
+	if (part.empty() || part == "frames") { rvui::TestFollow(); rvui::TestPages(); rvui::TestFrames(); }
 	std::printf("%d failed\n", failures);
 	return failures != 0;
 }

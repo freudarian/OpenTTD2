@@ -1,6 +1,7 @@
 // The whole evening: the main menu, continue, a new game, saving, loading and quitting. It lives as long as the program, and holds the world. See Docs/loop.md.
 #pragma once
 #include "CoreMinimal.h"
+#include "Async/Future.h"
 #include "Engine/GameInstance.h"
 #include "RvSim.h"
 #pragma push_macro("PI")
@@ -81,10 +82,9 @@ public:
 	std::function<void()> Leaving;         ///< The world goes in a moment. ARvWorld lets go of it here.
 	std::function<void()> Turning;         ///< From now on GameLoop::Seen() is another one. The old one stays for a while.
 
-	/** A small picture of the screen for the list of saved games. Then does something, such as saving: at the latest half a second later, also without a picture. */
-	void Pose(TFunction<void()> Then);
-	bool IsPosing() const { return bPosing; } ///< This frame is without windows.
-	void Tick(double Seconds);             ///< In each frame, by ARvWorld.
+	/** The small picture for the list of saved games: see ARvPlayer::PoseThen. Every game that is saved from now on gets it. Of Fine x Fine points it makes one. */
+	void Pack(TArray<FColor>&& Points, int32 Wide, int32 High, int32 Fine);
+	bool IsPacking();                      ///< It is not ready yet.
 	bool bStopped = false;                 ///< The last time did not end well, and the player does not know yet.
 	rvui::GameLoop::Busy Noted = rvui::GameLoop::Busy::No; ///< For the report: see RvReports.cpp.
 	double NextNote = 0;
@@ -105,19 +105,16 @@ private:
 	double SincePlayer = 0;                ///< When it was looked at.
 	std::unique_ptr<rvui::GameLoop> Game;
 	std::vector<int> Tiles;
-	bool bDone = false, bTurned = false, bFiles = false, bPosing = false;
+	bool bDone = false, bTurned = false, bFiles = false;
 	int32 WasHere = -1;                      ///< Role and end, in the last frame.
 public:
 	uint32 Files = 0;                        ///< So often a host has given files of an add-on: ARvWorld::UpdateOwn reads them.
 private:
-	double PosedAt = 0;
-	TFunction<void()> AfterPose;
-	FDelegateHandle Shot;
-	void Posed(int32 Wide, int32 High, const TArray<FColor>& Pixels);
+	TFuture<std::vector<uint8_t>> Packing; ///< The small picture of now, on its way to a PNG.
 	FCriticalSection PictureLock;
 	std::vector<uint8_t> Picture;          ///< The last small picture of the screen.
 	std::map<uint64, std::vector<uint8_t>> SavePictures;
 };
 
-/** Epic's relay, for playing together where no router lets anybody in. Null: this game was built without the codes for it. RvEpic.cpp. */
-std::unique_ptr<rv::online::Bridge> RvRelay();
+/** Gives it Epic's relay, for playing together where no router lets anybody in, and the public list of games. Nothing happens when this game was built without the codes for it. RvEpic.cpp. */
+void RvRelay(rvui::Together& Together);

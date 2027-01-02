@@ -238,6 +238,9 @@ In 34 the line "long frame" is by the clock (the engine stops counting at 400 ms
 - `slow.txt` shows everybody waiting: the game for the drawing thread, that one for the card's answer what is hidden, and the thread that talks to the card for the end of an earlier picture. All threads that help are idle. The card itself needed 11 ms. What is left are the two threads of the engine that send work to the card and hear when it is done, and nobody had looked at those. From 43 on `-RvSlow` does ("RHISubmissionThread", "RHIInterruptThread").
 - **Likely: Unreal throws away programs of the card that it made early and nobody used lately**, about 2,700 after a first start, and the driver is slow at that. [Somebody had the same in 5.5](https://forums.unrealengine.com/t/windows-pso/2669919): 500 ms, once, two minutes after the start of a package. With `r.pso.evictiontime=10` in place of 60 it came after 20 seconds, and it went away with a change of Epic that spreads the throwing away. Epic also [speaks of more than 100 ms](https://forums.unrealengine.com/t/knowledge-base-tech-note-fix-for-pso-management-issue-on-nvidia-hardware-in-unreal-engine-5-5/2524561) for it.
 - **Tried with 42 and not confirmed:** two fresh copies of the package waited 23 and 24 seconds for their programs, as a first start does, and neither had the long frame (longest 22 ms), one of them with `-dpcvars=r.pso.evictiontime=10`. A compiler ran beside both. So it may belong to the very first run of a build on a computer. It comes once for each new version and lasts under half a second: wait for the first start of 43 with `-RvSlow`, which also looks at those two threads, and change nothing before that.
+- **1.0.1 (2 January 2027) had it again, 416 ms, and for the first time the thread that sends work was seen:** it stood in Windows (`win32u.dll < dxgi.dll < D3DX12Residency ... ExecuteSubset`). Microsoft's public [d3dx12Residency.h](https://github.com/microsoft/DirectX-Graphics-Samples/blob/master/Libraries/D3DX12Residency/d3dx12Residency.h) asks Windows at that place how much memory of the card the game may use (`QueryVideoMemoryInfo`). So very likely Windows or the driver is busy for 0.4 s and the game waits for its answer. That is one sample, and what keeps them busy is not proven. Nobody was seen throwing programs away. Advice: leave it, and no more views behind the loading picture for it.
+
+**What the frames over 25 ms while building are (1.0.1, full-2050):** the flight clicks 12 times in "drawing roads and tracks", and 11 or 12 frames are over 25 ms, so very likely one for each click. The click takes up to 27 to 36 ms in the thread of the game (High: 66 in 1.0, 29 now). In a small world it takes 3 or 4, and no frame is over 25. The next step would be the rules of a click on a helper thread, as a step has it: then every tool that waits for the answer changes too.
 
 What still reads or writes a file on the thread of the game, looked up on 2026-12-30:
 
@@ -261,7 +264,7 @@ What Epic says for 5.9 ([which way to choose](https://dev.epicgames.com/document
 
 **Steps for the build:**
 
-1. `package Shipping`, and then before anything else starts that package: `bash Scripts/dev.sh firststart Shipping`. Two flights: `first-new`, and `first-again` right after it. Of each it shows the row "fast flight", how long the loading waited, and the long frames after it. The script stops when the package was started before. Whether a flight of Development before it already counts for the driver is not known, so do this before those tests if that is possible.
+1. `package Shipping`, and then before anything else starts that package: `bash Scripts/dev.sh firststart Shipping`. Two flights: `first-new`, and `first-again` right after it. Of each it shows the row "fast flight", how long the loading waited, and the long frames after it. The whole `slow.txt` of each stays as `Tests/first-new-slow.txt` and `Tests/first-again-slow.txt`: keep both with the reports. The script stops when the package was started before. Whether a flight of Development before it already counts for the driver is not known, so do this before those tests if that is possible.
 
 Compare with the first run of Shipping of version 33 (its `slow.txt`), which still waited in the old way:
 
@@ -299,9 +302,29 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
 
+## Version 49: lighter clicks in a full world
+
+No new assets, saves of 48, the same worlds: after 2,500 steps of a full world of 2050 the saved game is the same to the last byte as with 1.0.
+
+- **The woods lie in pages** (`Woods::patches`, as the network does). Until now each line that was built, each brush and each road of a rival copied all trees that somebody ever planted or felled: 7 ms in 2050, now less than 0.1.
+- **The arms of crossings with lights** come from the rules (`Lanes::Arms`), and after a change only from roads that changed: 0.4 ms instead of 9. `FRvLampArm` is gone.
+- In the cloud a click that builds takes 16 ms of rules and copies instead of 32, a step of 2050 7 ms instead of 10, and its slowest 1% 24 instead of 35.
+- Look at: traffic lights at a crossing, before and after a road is built on to it, and after driving on the left is chosen in a new game.
+- Measure: the flight of `full-2050` in Shipping, the row "drawing roads and tracks", longest (1.0: 67.9 ms at Ultra, 74.6 at High, 49.4 at Medium).
+
+**What drives and walks stays out of the soft light below Ultra** (`FRvRichness::bLooseLit`, by the setting for soft light). Unreal sent every moving thing to Lumen anew in each picture, on the drawing thread. In 1.0 (test build, `full-2050`, whole frame of the flight) leaving it out took Medium from 18.2 to 11.6 ms. The players' package of 1.0 with `-RvTry=moving`, two flights each in turns at Medium: 111 and 110 pictures a second instead of 79 and 83, the slowest 1% 19 ms instead of 23. Ultra is as it was. Shadows of the sun stay. `-RvLooseLit`: as in 1.0, at every level.
+
+- Measure: `full-2050` in Shipping at `-RvQuality=1` and 2, with and without `-RvLooseLit`, in turns (1.0: 80 and 74 pictures a second). In `dev.sh costs` below Ultra the row `moving` only says something with `-RvLooseLit`.
+- **Thin dark lines across the bonnet in `47-driver-train` are no fault**: the sun shadow of the arm of an overhead line mast, which comes with and without this when the mast is about 7.5 m ahead. Calculated from the same models: project files, `riverfold-measure/moving-49/streaks.jpg`.
+- `Scripts/dev.sh look 49-mast -RvQuality=1` settles it in one run: the world stops when an engine is 7 to 8 m before a mast, and is taken with and without the soft light from the same place, from the seat and from outside. The thin lines must lie in `-seat-lit` and in `-seat-unlit`.
+- `Scripts/dev.sh look 49-lights`: traffic lights at a crossing, `49-lights-1` before and `49-lights-2` after a street is built onto it with its tool (the lighter clicks of d764caa23 only look again at the lights of roads that changed). Three lights must become four, all at the edge of the asphalt, and those of the crossing behind it stay where they are.
+- Look at, with and without `-RvLooseLit`, at Medium: below a bus and a train by day on light ground, a street at night, a tunnel mouth, people at a stop. If something looks as if it floats, leave this out again: that one line in `RvShowScreen`.
+
 ## Version 48, so far
 
-Open since 2027-01-01 on top of 47, not built in Unreal. Saves are version 18 (towns in groups); games of 47 still open.
+This is 1.0. On top of 47, compiled on the PC in steps. Saves are version 18 (towns in groups); games of 46 and 47 still open.
+
+Tested without Unreal: 343 rules with Clang and with GCC, 7 of the server, 148 of 149 of the windows. The last one, `ui_vehicles_large`, measures time: a depot with 4,000 vehicles takes 4.1 ms in the cloud and 4.4 on the PC, with a limit of 4. No player has such a depot, and the window is made beside the game, so it is left.
 
 **First on the PC:**
 
@@ -311,11 +334,13 @@ Open since 2027-01-01 on top of 47, not built in Unreal. Saves are version 18 (t
 
 4. New files of code since the first test compile (Ui/src/UiOpening.cpp and others), so the project files have to be made again.
 
-**What a player sees before the game**: `Scripts/dev.sh screens full-2020`, without mouse. 45 pictures in English and Dutch, 48 checks (both counted from the code): the loading picture, the main menu, the credits with their pages for music and sounds, "Before you play", New game, Scenarios, Lessons, Help, Language, Saved games, Play together, High scores, Achievements, Settings, and the first lesson. Then `look-book`, a game that rv_looks makes for it, with a company of seventy years: the card of a medal, the achievements, and the history book with a brown photo (1925), a grey one (1958) and one in colour (1995). In between it presses Continue, and the report says how long the longest frame of that was. Look: no text is cut off or stands over another, and nothing is English in Dutch. When a frame after Continue takes more than 50 ms: `Scripts/dev.sh screens full-2020 -RvSlow`. It ends with the long frames after that click; each has lines "pause in frame" with the function that the game, the drawing or the card was in.
+**What a player sees before the game**: `Scripts/dev.sh screens full-2020`, without mouse. 46 pictures in English and Dutch, 51 checks (both counted from the code): the loading picture, the main menu, the credits with their pages for music and sounds, "Before you play", New game, Scenarios, Lessons, Help, Language, Saved games, Play together, High scores, Achievements, Settings, and the first lesson. Then `look-book`, a game that rv_looks makes for it, with a company of seventy years: the card of a medal, the achievements, and the history book with a brown photo (1925), a grey one (1958) and one in colour (1995). In between it presses Continue, and the report says how long the longest frame of that was. Look: no text is cut off or stands over another, and nothing is English in Dutch. When a frame after Continue takes more than 50 ms: `Scripts/dev.sh screens full-2020 -RvSlow`. It ends with the long frames after that click; each has lines "pause in frame" with the function that the game, the drawing or the card was in. The lines "the click on" and "a picture of the test" say when those came: after such a picture the engine packs the whole screen, about 0.2 s, and that never happens to a player. It also makes one quick save in the test folder, never in that of the player, shows it in the list (`screens-quicksave`) and takes it away again. Look at the small picture there: the land as the player saw it, without windows, and about as bright as `screens-continued`. Shaded walls in it must not be black, and the same goes for the photos in the history book, the newspaper and the small views in windows: they all have the same kind of camera.
 
 **Playing over the internet**: [two-homes.md](two-homes.md) is the plan for the first try. Riverfold.Build.cs names a new library of Windows, iphlpapi.lib.
 
 **Epic's relay** (`RvEpic.cpp`, compiled and signed in on the PC with 48; [connection.md](connection.md), "The codes for Epic"). The codes are in `Secrets/epic-relay.txt` on the PC. New: the plugin EOSShared, so the project files have to be made again. Then start once with `-RvTryRelay` and look for codes in the logs, as that page says. Above all in the line "[Boot] EOSSDK Platform Properties" of Riverfold.log: `LogEOSSDK=Warning` in DefaultEngine.ini has to keep it away, and nobody has seen yet whether that setting comes early enough.
+
+**The public list of games** ([connection.md](connection.md), "The public list"). `RvEpic.cpp` uses more of Epic's library (`eos_sessions.h`), no new module or plugin. To look at without signing in: "Play together" has "Show public games" at the bottom and, with a game loaded, "Open to everybody"; both ask first, and "No" must leave everything as it was. **Don't press "Yes" before Joris has agreed to a try with Epic.**
 
 **Carts, and depots and airports of a region**: `look 48-cart` shows a cart from close by and fails when none is drawn. In 1925 there is one cart for about two hundred people, so a picture of any street seldom has one. `look 48-depot`, `look 48-airport`: a rail depot, a road depot and an international airport, each in the cold, the desert and the rainforest.
 
@@ -345,6 +370,7 @@ Off: `-RvNoHush` (all sounds as before), `-RvNoCabs` (no cab, no wipers).
 | The bars for building, and the button that takes back, are away while one rides along: they covered the steering wheel. Messages stand lower then | `look 47-driver`: nothing at the bottom. `look 48-ride-depot` fails when a bar is there |
 | The instrument with sky and land was a brown box. Now it is round, and two yellow wings in it lean as the aircraft does | `look 47-driver-plane`, in a bend |
 | Rides through a tunnel, into depots and out, and a train at the end of its line | `look 48-ride`, 13 pictures |
+| In a tunnel one looked below the land through a gap of 2.2 m between a country road and the wall: now there is a raised walk on both sides. Names of towns and stations are away while the camera is below the land | `look 48-ride-tunnel`: a walk of grey slabs up to the wall, no water, no grass, no names. From outside the walk ends at the mouth. No assets again |
 | Seats, cabs and hoods for all new vehicles of 48. The ones without a driver are seen from their front, and the Beluga from its mast | get in, in a game of 1960 (Stag beetle: half a cab beside its bonnet), 1930 (Sparrow: open, behind two wings) and 2035 (Flying fish: the view rises with it) |
 
 **The world lives behind the main menu** (branch 35n5rn, not built in Unreal; how: [loop.md](loop.md), "The show behind the menu"). The camera travelled there since 30, but the world stood still, so no vehicle ever drove and every scene with one broke off after nine seconds. Now a copy of the saved game goes on, with longer scenes and slow flights. No assets.
@@ -425,6 +451,39 @@ Not built in Unreal. No new files of the game, no assets. Another font inside th
 | The credits are a window now, with the new file `UiCredits.cpp` | the heart in the strip, and F8 in a game: four pages, title and cross always in sight, the wheel goes through the recordings, and a click on a license or source opens the browser. In Dutch the titles of songs and recordings stay as their makers wrote them |
 | The speed in the corner is off for a new player | delete `GameUserSettings.ini`, start and begin a game: no speed in the corner; "Show the speed" in Settings brings it back. With settings of 47 or older, and never switched off: it stays |
 | Sizes | 3440 x 1440, 1920 x 1080 and 1280 x 720, with 100, 150 and 200 per cent: nothing is cut off, the logo gets smaller and then goes |
+
+## Version 48, one window follows
+
+Not built in Unreal. One new file of the game, `UiFollow.cpp`, no assets. The rules, saved games and digests are untouched. "One window follows" in [windows.md](windows.md).
+
+| What | How to see it |
+| --- | --- |
+| A click goes on in the same window | vehicles, one of them, its orders, its timetable: one window at the same place, and the arrow goes back through all of them, to the same page and the same place in the list |
+| The pin | it is always in the title. Pin a town, click on a station in it: that opens beside it. Take the pin out, and the next click takes its place |
+| Side by side | list of vehicles and groups, depot and shop. Cameras, chat, help, advice and the music player stay when something else opens |
+| What comes by itself | the books at New Year and the page of a story open beside what is being read |
+| The main menu | settings, keys, language, credits: one window in the middle, without a jump up or down when another one takes its place |
+| Something wider takes the place at the right edge of the screen | the window moves to the left, so that all of it is seen |
+| Tests | `dev.sh` keys and checks: the list of vehicles is pinned before the orders open; everything else stays as it was |
+
+## Version 48, pages in one window, and the build bar as a row
+
+Not built in Unreal. Pictures without the mouse: `Scripts/dev.sh look 48-windows` makes eight (one window after three steps, a pinned one beside another, pages, company, game, bar, bar with its tool, camera). No new files of the game, no assets, no rules. "Pages in one window" in [windows.md](windows.md), and [bars.md](bars.md). The panel "Game" that the game drew itself is gone (`DrawSheet`, `RvGame`): the window `Game` of the library does all of it.
+
+| What | How to see it |
+| --- | --- |
+| Eight buttons at the top | map, vehicles, places, company, news, what is here, game, help. Each is lit while a page of it is open. On 1280 x 720 they stay beside the money |
+| Pages | towns, industries, stations, waypoints: one click on an icon at the left side of the window, which stays where it is. The same with the company, one vehicle, and the game. In a pinned window too |
+| The window "Game" | save now, all saved games, new game, main menu, goals, rivals, play together, more tools, creative, scenario editor, scripts, add-ons. With "For makers" in the settings: console and inspector. Escape closes it |
+| Volume of everything | Settings, Sounds, the first slider. It was only in the old panel. Move it, start the game again: it is as it was |
+| The main menu | "Sound, music and choices" opens the settings, with pages for language, keys, add-ons, high scores, achievements, credits and help |
+| The build bar | a row of icons above the buttons at the bottom, in the middle. The title names the icon below the mouse. "Plain track" opens its choices above the row, and the row stays where it is. Another bar takes the same place. Pull it away: it comes back there, whichever bar is opened |
+| What stood there before | the strip with help for a new player, refusals, the newspaper, the music player and other windows stay above the row. Close the bar: they come down again |
+| The window of a tool | at the right side, where the bar was |
+| The newspaper | at the right. With a window there it stands beside the windows, and in `look 48-windows-pinned` behind them, because nothing is free |
+| Turning pages | from towns to industries: the window keeps its place, also when the next page is long |
+| Narrow and large | 1280 x 720 with 150 per cent: the row has two lines, and nothing is cut off |
+| Tests that changed | keys: industries, stations and the history book are found as pages. checks: `language`, `stocks`, `host` and `guest` press buttons of the window "Game". Clicks on the land of the tests that build may now lie below the row: then move the camera there |
 
 ## Version 48, lessons and scenarios
 

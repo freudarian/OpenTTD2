@@ -1,6 +1,7 @@
 // Riverfold: the layout and the drawing of windows: clicks, questions, contrast, scrolling, strange texts, a full atlas, and the time it takes.
 #include "look.h"
 #include "rvui/bars.h"
+#include "rvui/finds.h"
 #include "rvui/game.h"
 #include "rvui/opening.h"
 #include "rv/language.h"
@@ -142,18 +143,20 @@ static void TestStart()
 	std::stringstream all; all << std::ifstream(DUTCH, std::ios::binary).rdbuf();
 	std::vector<rv::Language::Problem> problems;
 	Check(dutch.Read(all.str(), problems), "the Dutch language");
-	for (int n = 0; n < 8; n++) {
+	for (int n = 0; n < 16; n++) {
 		const int state = n % 4; // 0: for the first time, 1: with a saved game, 2: a game has begun, 3: in the game of somebody else.
+		finds_on_web = n >= 8;
 		StartMenu menu;
 		menu.can_continue = state > 0; menu.can_go_back = state > 1; menu.guest = state == 3;
 		if (state == 1) { menu.company = "Northam Railway and Shipping Company of the North"; menu.date = "28 september 1950"; }
 		PageLook look;
-		if (n >= 4) look.say = [&](const std::string &text) { return dutch.Say(text); };
+		if (n & 4) look.say = [&](const std::string &text) { return dutch.Say(text); };
 		look.tall = 0;
 		const double least = StartPage(menu, look, atlas).high;
 		look.tall = 700;
 		Page page = StartPage(menu, look, atlas);
-		std::set<Start> want = {Start::New, Start::Saves, Start::Together, Start::Tales, Start::Lessons, Start::Scores, Start::Medals, Start::Finds, Start::Choices, Start::Languages, Start::Help, Start::Credits, Start::SaveAndQuit}, has;
+		std::set<Start> want = {Start::New, Start::Saves, Start::Together, Start::Tales, Start::Lessons, Start::Scores, Start::Medals, Start::Choices, Start::Languages, Start::Help, Start::Credits, Start::SaveAndQuit}, has;
+		if (finds_on_web) want.insert(Start::Finds);
 		if (state == 1) want.insert(Start::Continue);
 		if (state > 1) want.insert({Start::Back, state == 2 ? Start::Quit : Start::Leave});
 		std::string bad = Crooked(page, nullptr);
@@ -202,12 +205,13 @@ static void TestCredits()
 	std::vector<rv::Language::Problem> problems;
 	dutch.Read(all.str(), problems);
 	std::string seen, links;
+	const Shelf none;
 	for (int n = 0; n < 8; n++) {
 		Ask ask;
 		ask.window = Window::Credits; ask.tab = n / 2;
-		const Sheet s = Make(Shelf{}, ask);
+		const Sheet s = Make(none, ask);
 		PageLook look;
-		look.wide = WideOf(Window::Credits); look.tall = 540; // With twice as large letters.
+		look.wide = WideOf(Window::Credits, s); look.tall = 540; // With twice as large letters.
 		if (n & 1) look.say = [&](const std::string &text) { return dutch.Say(text); };
 		const Page page = Lay(s, look, atlas);
 		std::string bad = Crooked(page, &s);
@@ -221,7 +225,7 @@ static void TestCredits()
 	/* The wheel goes through the recordings when not all of them fit. */
 	Ask few;
 	few.window = Window::Credits; few.tab = 2; few.count = 9; few.from = 99;
-	const Sheet end = Make(Shelf{}, few);
+	const Sheet end = Make(none, few);
 	for (const Part &p : end.parts) if (p.kind == Part::Kind::Table) Check(p.rows.size() == 9 && p.from == p.total - 9 && end.from == p.from && p.total > 9, "the last recordings", p.from);
 	std::ifstream in(CREDITS, std::ios::binary);
 	int works = 0, lost = 0;

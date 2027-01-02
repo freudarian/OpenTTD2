@@ -63,7 +63,6 @@ void ARvPlayer::OpenBar(int32 Which)
 	if (Which < 0 || Which >= int32(rvui::Bars().size())) return;
 	ChooseTool(RvLook);
 	if (bHand) DropHand();
-	Sheet = RvNoSheet;
 	Bench.Remember(GRvTaste);
 	World->WithWorld([&](const rv::World& W) { Bench.Open(W, Who(), rvui::Bars()[Which].bar); });
 	SyncBench();
@@ -101,7 +100,7 @@ void ARvPlayer::SendUi(int32 Index)
 	Ask.company = RvMe(); Ask.player = RvSeat();
 	Ask.eye = {Focus.X, Focus.Y};
 	Ask.taste = std::make_shared<const rvui::Taste>(GRvTaste);
-	if (Panes[Index].bShelf) { World->WantSheet(nullptr, Panes[Index].Slot); Panes[Index].Own = RvShelfSheet(Ask); return; } // It changes only by a click.
+	if (Panes[Index].bShelf) { RvShelf().menu = World->Evening->Now.bMenu; World->WantSheet(nullptr, Panes[Index].Slot); Panes[Index].Own = RvShelfSheet(Ask); return; } // It changes only by a click.
 	Panes[Index].Own.Reset();
 	World->WantSheet(&Ask, Panes[Index].Slot);
 }
@@ -115,18 +114,37 @@ int32 ARvPlayer::FrontPane(int32 Index)
 	return Panes.Num() - 1;
 }
 
-/** Opens a window, or changes the one that the click came from. A window that is open already comes to the front. */
+bool ARvPlayer::BackUi(int32 Index)
+{
+	if (!Panes.IsValidIndex(Index)) return false;
+	if (const std::optional<rvui::Trail::Step> Was = Panes[Index].Trail.Back())
+	{
+		Panes[Index].Ask = Was->ask; Panes[Index].bShelf = Was->shelf; Panes[Index].Scroll = float(Was->scroll);
+		if (bUiAsked && UiAskedSlot == Panes[Index].Slot) bUiAsked = false;
+		SendUi(Index);
+		return true;
+	}
+	bool bFresh = false;
+	const TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> Is = Panes[Index].bShelf ? Panes[Index].Own : World->UiSheet(bFresh, Panes[Index].Slot);
+	if (!Is || !Is->back || Panes[Index].bTool) return false;
+	const rvui::Ask Home = *Is->back;
+	OpenUi(Home, Index, true, Panes[Index].bShelf);
+	return true;
+}
+
+/** Opens a window. One window follows the player (rvui/follow.h): what a click asks for takes its place, unless it is pinned. A window that is open already comes to the front. */
 void ARvPlayer::OpenUi(const rvui::Ask& Wanted, int32 From, bool bInPlace, bool bShelf)
 {
 	rvui::Ask Ask = Wanted;
+	if ((Ask.window == rvui::Window::Company || Ask.window == rvui::Window::Books) && !Ask.about && !World->Now().bFirm) Ask.window = rvui::Window::League; // There is no company to show, but all others, the graphs and the subsidies.
 	/* The languages, the credits and what is on the web always come from the shelf, and a window of the shelf stays one. */
 	const bool bSame = Panes.IsValidIndex(From) && Panes[From].bShelf && Panes[From].Ask.window == Ask.window;
-	bShelf |= Ask.window == rvui::Window::Languages || Ask.window == rvui::Window::Credits || Ask.window == rvui::Window::Reports || Ask.window == rvui::Window::Scores || Ask.window == rvui::Window::Finds || (Panes.IsValidIndex(From) && Panes[From].bShelf);
+	bShelf |= Ask.window == rvui::Window::Languages || Ask.window == rvui::Window::Credits || Ask.window == rvui::Window::Reports || Ask.window == rvui::Window::Scores || Ask.window == rvui::Window::Finds || (Panes.IsValidIndex(From) && Panes[From].bShelf && (!bInPlace || World->Evening->Now.bMenu)); // In a game the pages beside the credits are its own.
 	RvNote(FString::Printf(TEXT("Opens window %d, about %u"), int32(Ask.window), uint32(Ask.about)));
 	if (Ask.window == rvui::Window::Lessons || Ask.window == rvui::Window::Tales) bShelf = false; // The GameLoop makes these, also when a page of the help in the main menu opens them.
 	if (bShelf) ShelfChoice(Ask, bSame);
 	if (Ask.window == rvui::Window::News) KeepNews(&Ask, !Panes.IsValidIndex(From) || Panes[From].Ask.window != Ask.window);
-	if (From == -1) { ChooseTool(RvLook); Sheet = RvNoSheet; } // The map stays open beside it.
+	if (From == -1) ChooseTool(RvLook); // The map stays open beside it.
 	if (Ask.window == rvui::Window::Vehicle && Ask.about && Ask.about != Chosen) { Chosen = Ask.about; bFollow = false; } // The camera follows the one that was looked at last.
 	if (rvui::IsTool(Ask.window))
 	{
@@ -143,8 +161,33 @@ void ARvPlayer::OpenUi(const rvui::Ask& Wanted, int32 From, bool bInPlace, bool 
 		SendUi(FrontPane(Index));
 		return;
 	}
-	if (Panes.IsValidIndex(From) && !Panes[From].bTool && !Panes[From].bBar && (bInPlace || Panes[From].Ask.window == Ask.window)) { Panes[From].Ask = Ask; Panes[From].bShelf = bShelf; SendUi(From); return; }
-	for (int32 i = 0; i < Panes.Num(); i++) if (!Panes[i].bTool && !Panes[i].bBar && Panes[i].bShelf == bShelf && Panes[i].Ask.window == Ask.window && (Panes[i].Ask.about == Ask.about || Ask.window == rvui::Window::Help) && Panes[i].Ask.kind == Ask.kind && (Ask.window != rvui::Window::View || Ask.about || Panes[i].Ask.filter == Ask.filter)) { Panes[i].Ask = Ask; SendUi(FrontPane(i)); return; }
+	auto Show = [&](int32 Index) {
+		FPane& Pane = Panes[Index];
+		if (Pane.Ask.window != Ask.window) { Pane.Scroll = 0; Pane.bRolled = false; }
+		if (bUiAsked && UiAskedSlot == Pane.Slot) bUiAsked = false; // What it asked is gone with it.
+		Pane.Ask = Ask; Pane.bShelf = bShelf;
+		bUi = true;
+		SendUi(Index);
+	};
+	if (Panes.IsValidIndex(From) && !Panes[From].bTool && !Panes[From].bBar && (bInPlace || Panes[From].Ask.window == Ask.window)) 
+	{
+		if (bInPlace) Panes[From].Trail.Turn(Ask);
+		else if (!(bShelf && bSame)) Panes[From].Trail.Leave({Panes[From].Ask, Panes[From].bShelf, Panes[From].Scroll}, Ask); // A choice in a window of the shelf is no step.
+		Show(From);
+		return;
+	}
+	for (int32 i = 0; i < Panes.Num(); i++) if (!Panes[i].bTool && !Panes[i].bBar && Panes[i].bShelf == bShelf && Panes[i].Ask.window == Ask.window && (Panes[i].Ask.about == Ask.about || Ask.window == rvui::Window::Help) && Panes[i].Ask.kind == Ask.kind && (Ask.window != rvui::Window::View || Ask.about || Panes[i].Ask.filter == Ask.filter)) { Show(FrontPane(i)); return; }
+	if (From != -3)
+	{
+		std::vector<rvui::Opened> Open;
+		for (const FPane& P : Panes) Open.push_back({P.Ask.window, !P.bTool && !P.bBar && !P.bPinned});
+		if (const int32 Heir = rvui::Heir(Open, Ask.window, From, World->Evening->Now.bMenu); Heir >= 0)
+		{
+			Panes[Heir].Trail.Leave({Panes[Heir].Ask, Panes[Heir].bShelf, Panes[Heir].Scroll}, Ask);
+			Show(FrontPane(Heir));
+			return;
+		}
+	}
 	/* The last place is for a tool. When all others are taken, the oldest window goes. */
 	auto Count = [this] { int32 N = 0; for (const FPane& P : Panes) N += !P.bTool && !P.bBar; return N; };
 	while (Count() >= RV_PANES - 2)
@@ -454,6 +497,7 @@ void ARvPlayer::EndUi(const FUiWork& Work)
 		const bool bRestyle = !(GRvTaste.style == Act.taste->style);
 		GRvTaste = *Act.taste; GRvTaste.mine = Mine; GRvTaste.kept = Kept; GRvTaste.tongue = Tongue; GRvTaste.medals = Won;
 		if (bRestyle) RvRestyle();
+		GRvLoud[0] = GRvTaste.all_loud;
 		for (int32 i = 0; i < 5; i++) GRvLoud[i + 1] = GRvTaste.loud[i];
 		RvKeepLoud(true);
 		RvShowScreen();
@@ -468,6 +512,7 @@ void ARvPlayer::EndUi(const FUiWork& Work)
 	if (Act.map) RvShelf().map = *Act.map;
 	if (Act.reports != rvui::Act::Reports::No) { if (const FString Why = RvDoReports(Act); !Why.IsEmpty()) Tell(Why, false); }
 	if (Act.start) { StartNew(); return; }
+	if (Act.start_at) { PressSheet({FBox2D(ForceInit), ERvAct::Menu, int32(*Act.start_at)}); return; }
 	if (bOk && Act.put_away != rvui::Window::None && InHand() == Act.put_away)
 	{
 		if (Bench.hand) { Bench.PutAway(Act.put_away); SyncBench(); } else DropHand();
@@ -507,7 +552,8 @@ void ARvPlayer::PressUi(int32 Value)
 {
 	/* A click in another window: never mind the choice that was open. What was typed stays. */
 	if (bUiAsked && !OnMap() && !rvui::Field::Types(UiAsked.input) && Value <= -1000000 && UiAskedSlot != (Value <= -2000000 ? -2000000 - Value : -1000000 - Value)) GiveUi(-1);
-	/* A click on a window brings it to the front, and a press on its head pulls it along. */
+	/* The arrow and the pin. Below: a click on a window brings it to the front, and a press on its head pulls it along. */
+	if (Value <= -4000000) { if (const int32 Index = PaneOf(-4000000 - Value); Index >= 0) BackUi(FrontPane(Index)); return; }
 	if (Value <= -3000000) { if (const int32 Index = PaneOf(-3000000 - Value); Index >= 0) Panes[Index].bPinned = !Panes[Index].bPinned; return; }
 	/* Two clicks on a title roll the window up, or down again. */
 	if (Value <= -2000000)

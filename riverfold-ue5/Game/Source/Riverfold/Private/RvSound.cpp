@@ -100,6 +100,7 @@ void RvKeepLoud(bool bWrite)
 		if (int32 Is = 0; GConfig->GetInt(TEXT("Riverfold"), TEXT("MusicFrom"), Is, GGameUserSettingsIni)) GRvTaste.from = rvui::MusicFrom(FMath::Clamp(Is, 0, int32(rvui::MusicFrom::COUNT) - 1));
 	}
 	RvKeepLikes(bWrite);
+	GRvTaste.all_loud = GRvLoud[0];
 	for (int32 i = 0; i < 5; i++) GRvTaste.loud[i] = GRvLoud[i + 1]; // For the window with all settings.
 	if (bWrite) RvKeepSoon();
 	GLoudRead = true;

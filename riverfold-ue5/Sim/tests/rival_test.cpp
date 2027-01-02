@@ -550,6 +550,47 @@ static void TestShares()
 	int most = 0;
 	for (int k = 0; k < 12 && most < 2; k++) { Run(w, World::MONTH); uses.clear(); for (const RivalLine &l : r.lines) if (l.kind == RivalLine::Kind::Air) for (uint32_t s : l.stops) most = std::max(most, ++uses[s]); }
 	Check(most >= 2, "two lines share an airport", most);
+	/* From each other town to one where it has an airport: when the first place for the new one doesn't fit, it still knows its own. */
+	const std::vector<RivalLine> lines = r.lines;
+	int again = 0, forgot = 0;
+	for (const RivalLine &l : lines) if (l.kind == RivalLine::Kind::Air) for (auto &[id, t] : w.Cities()->list) {
+		if (again >= 3 || l.to.type != Party::Type::Town || l.to.id == id || l.from.id == id) continue;
+		r.plan = {}; r.plan.kind = l.kind; r.plan.size = l.size; r.plan.from = {Party::Type::Town, id}; r.plan.to = l.to;
+		r.stage = Rival::Stage::Looks; r.part = r.tries = 0;
+		bool had = false;
+		for (int k = 0; k < 400 && r.stage == Rival::Stage::Looks && r.tries < 4; k++) {
+			r.next = 0; r.turn = uint32_t(r.lines.size()); // No other work before it.
+			Run(w, 1);
+			had |= r.plan.stops[1] != 0;
+			if (had && r.tries > 1 && r.stage <= Rival::Stage::Checks && r.stage >= Rival::Stage::Looks) { again++; forgot += !r.plan.stops[1]; break; }
+		}
+		r.plan = {}; r.drafts.clear(); r.stage = Rival::Stage::Rests; r.part = r.tries = 0;
+	}
+	Check(again > 0 && !forgot, "of " + std::to_string(again) + " times it looked again, so often it forgot its own airport", forgot);
+}
+
+/** Ten companies with forty lines each: they look after all of them, and still go on with their plans. */
+static void TestMany()
+{
+	World w = NewWorld(5, 8, 10, 0, 2);
+	Run(w, World::MONTH * 12);
+	for (auto &[id, r] : w.Others().all) { Company &c = const_cast<Economy &>(*w.Money()).companies.at(id); c.loan = 0; c.cash = 5000000000; }
+	std::map<uint8_t, std::pair<int, int>> did; // Looks after a line, and steps of a plan.
+	std::map<uint8_t, Rival> was;
+	for (int i = 0; i < World::MONTH * 6; i++) {
+		for (auto &[id, one] : w.Others().all) {
+			Rival &r = const_cast<Rival &>(one);
+			/* The same lines again and again, because real ones take decades. */
+			for (size_t k = 0, n = r.lines.size(); n && r.lines.size() < 40; k++) { const RivalLine l = r.lines[k % n]; r.lines.push_back(l); }
+			was[id] = r;
+		}
+		Run(w, 1);
+		for (auto &[id, r] : w.Others().all) if (const Rival &o = was[id]; r.next != o.next) { did[id].first += o.turn < o.lines.size(); did[id].second += o.stage != Rival::Stage::Rests && o.turn >= o.lines.size(); }
+	}
+	int care = 0, plans = 1000;
+	for (auto &[id, d] : did) { std::printf("  company %d looked after a line %d times, and took %d steps of a plan\n", id, d.first, d.second); care += d.first; plans = std::min(plans, d.second); }
+	Check(did.size() == 10 && care >= 80 * 10, "ten companies look after all their lines twice in half a year", care);
+	Check(plans >= 20, "and each goes on with its plans", plans); // Two, when looking after the lines took the turns of a plan.
 }
 
 /** Several companies for many years, each year a copy that goes on in the same way. */
@@ -624,7 +665,7 @@ static void TestCopies(uint32_t seed, int nature)
 }
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0x6dabb30c9155fcc7;
+	static constexpr uint64_t EXPECTED = 0xde48abdaebdf3b01;
 	const uint64_t now = Contest(5, 3, 4, false);
 	std::printf("  0x%016llx\n", (unsigned long long)now);
 	Check(now == EXPECTED, "a game with rivals is the same as on other computers");
@@ -754,7 +795,7 @@ static void TestFreight()
 
 int main(int count, char **args)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"great", TestGreat}, {"keeps", TestKeeps}, {"search", TestSearch}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"shops", TestShops}, {"hands", TestHands}, {"late", TestLate}, {"rich", TestRich}, {"pieces", TestPieces}, {"rails", TestRails}, {"shares", TestShares}, {"half", TestHalf}, {"kinds", TestKinds}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"mail", TestMail}, {"renews", TestRenews}, {"freight", TestFreight}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"great", TestGreat}, {"keeps", TestKeeps}, {"search", TestSearch}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"shops", TestShops}, {"hands", TestHands}, {"late", TestLate}, {"rich", TestRich}, {"pieces", TestPieces}, {"rails", TestRails}, {"shares", TestShares}, {"many", TestMany}, {"half", TestHalf}, {"kinds", TestKinds}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"mail", TestMail}, {"renews", TestRenews}, {"freight", TestFreight}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(args[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

@@ -292,6 +292,12 @@ static void TestGroups()
 	Check(m->Towns().size() == 21 && m->Sites().size() > 34 && m->Sites().size() <= 40, "as many towns and industries as were asked for", double(m->Sites().size()));
 	c.town_number = MapChoices::MOST_TOWNS + 1;
 	Check(!c.Problem().empty(), "too many towns are refused");
+	c = {}; c.names = NameStyle::Indonesia;
+	Check(c.Problem().empty(), "the last kind of names is there");
+	c.names = NameStyle::COUNT;
+	Check(!c.Problem().empty(), "and none after it");
+	c = {}; c.spread = Spread(9);
+	Check(!c.Problem().empty(), "nor another way to spread towns");
 }
 
 static void TestLarge()
@@ -361,6 +367,22 @@ static void TestWoods()
 	Check(still.Count(wood, 55) < 3, "without spreading it stays bare", still.Count(wood, 55));
 	int wide = w.Count(meadow, 120) - w.Count(meadow, 50);
 	Check(wide > 3 && wide < 200, "a planted wood sows a little around it", wide);
+	/* A save. A number outside the map, which only a damaged file has, is left out. */
+	Saver save;
+	save(std::as_const(w));
+	Loader load(save.bytes);
+	Woods again(map);
+	load(again);
+	Check(load.Good() && load.AtEnd() && again.Digest() == w.Digest() && again.Patches() == w.Patches(), "the woods come back from a save");
+	for (int id : {-1, Woods::MANY, Woods::MANY - 1}) {
+		Saver odd;
+		const int32_t month = 1; const bool spreads = true; const uint32_t count = 1;
+		odd(month, spreads, count, id);
+		odd.bytes.resize(odd.bytes.size() + Woods::SIDE * Woods::SIDE); // No trees in it.
+		Loader read(odd.bytes);
+		read(again);
+		Check(read.Good() && read.AtEnd() && again.Patches() == size_t(id == Woods::MANY - 1), "only a patch on the map is kept", id);
+	}
 	std::printf("woods: 0x%016llxull\n", (unsigned long long)w.Digest());
 	Check(w.Digest() == 0xc3fc68e591f13dc3ull, "the same woods as on other computers");
 }

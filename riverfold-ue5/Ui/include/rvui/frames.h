@@ -20,12 +20,15 @@ struct Screen {
 Box Inside(Box box, const Screen &screen); ///< Moves and shrinks it until the title and all the rest can be reached.
 /** While a window is pulled along: it clings to the edges of the screen and of the other windows when it is this near. */
 Box Cling(Box box, const Screen &screen, const std::vector<Box> &open, double near = 9);
+/** A place for what gives way to the windows, as the newspaper does: the nearest one to `best` where nothing is open. Nothing: there is no room. */
+std::optional<Box> Beside(const Box &best, const Screen &screen, const std::vector<Box> &open, double apart = 8);
 /** How far a window can be made wider or narrower, and lower. @param usual Its own width. */
 Size Fitting(Size wanted, double usual, const Screen &screen);
 
 class Frames {
 public:
-	/** @param usual How large this window is by itself. @param is That is how large it is now, with SizeOf() in it already: only its place is asked. */
+	/** One place for the window that follows the player (follow.h), whatever it shows, and one for each of those that stand on their own.
+	 *  @param usual How large this window is by itself. @param is That is how large it is now, with SizeOf() in it already: only its place is asked. */
 	Box Where(const Ask &ask, Size usual, const Screen &screen, const std::vector<Box> &open, bool is = false) const;
 	void Put(const Ask &ask, const Box &box, const Screen &screen, bool sized);
 	void Resize(const Ask &ask, Size size); ///< Only for a window that has a place already.

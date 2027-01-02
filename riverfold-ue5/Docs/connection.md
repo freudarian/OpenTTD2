@@ -90,7 +90,7 @@ What the window says (`Together::PartOfRouter`): it works, a friend came in from
 Where no router lets anybody in:
 
 1. **A private network of the players** (a VPN such as WireGuard or Tailscale). Its address goes into the field "Address on the internet". Finding a game does not work there, an invitation does.
-2. **Epic Online Services, peer to peer, with Epic's relay.** Joris chose it as the backup (1 January 2027). Players need no Epic account: a Device ID is enough. Built and tested with a pretended service; the part that talks with Epic itself is still missing, so the game shows none of it (`Together::bridge` is empty).
+2. **Epic Online Services, peer to peer, with Epic's relay.** Joris chose it as the backup (1 January 2027). Players need no Epic account: a Device ID is enough.
 
 ### Through a service that brings packets
 
@@ -100,9 +100,72 @@ Where no router lets anybody in:
 - **For Epic that is `RvEpic.cpp`**, with the library that comes with the engine (modules `EOSSDK` and `EOSShared`, the plugin stands in `Riverfold.uproject`). It gets a name for this computer ("Device ID") and signs in with it, so nobody needs an account. Epic is told the name "Player" and "PC", never the name in the game. The sign-in is good for an hour and renews itself. After a fault it tries again every 30 seconds.
 - A host lets somebody in only while the game is open. Who asks at another moment hears nothing. Epic advises a secret word for each game on top of that. We have none: who once had an invitation can see the address of that home while a game is open, as with the direct way.
 - The name of the host stands in the invitation as one more address, `relay:` and the name. The guest tries the other addresses first, and the relay when nobody answers there. Coming back after a break goes the way that worked.
-- Nothing goes to Epic before the player has said yes once, in the window "Play together" (`Wishes::relay`). That sentence is not yet the agreement that Epic asks for.
+- Two homes may need longer through Epic than the 10 seconds after which `Wire` gives up. That number is in `Sim`, so it stays, and `Together` calls again a second later, for up to 60 seconds (`SEEKING`). `Bridge` forgets a player only 5 seconds after their last line, so Epic goes on looking meanwhile. The window says "Trying to reach your friend through Epic's relay. This can take a minute.", with "Stop" below it. A host that answers "no" (wrong password, full) ends it at once.
+- Nothing goes to Epic before the player has said yes once, in the window "Play together" (`Wishes::relay`). The agreement that Epic asks for is the sheet "Before you play" at the first start.
 - Each player has an own address that begins with 127, so a ban and the wait after wrong passwords hold for one player. On a Mac all share 127.0.0.1.
+- `Doorman` (`rvui/board.h`) stands before the service: who begins more than 20 lines in a row gets one every 5 seconds (`Door`). Lines that come straight to the port have the same limit, per address.
 - Left out: the next host ("Go on as the host") is not found through the relay, and an invitation has to be sent again.
+
+### The public list
+
+Joris wanted it in 1.0 (2 January 2027). "Open to everybody" puts the own game on a list, and "Show public games" shows the list; both are in "Play together". A game is never public by itself, and neither button does anything before a question that names Epic.
+
+`Board` (`rvui/board.h`) is a service that also keeps such a list. For Epic these are [sessions](https://dev.epicgames.com/docs/epic-online-services/multiplayer/lobbies-and-sessions/lobbies-and-sessions-introduction): free, and the sign-in of the relay is enough. Each game is a session in the bucket "Riverfold". Epic takes 30 changes and 30 searches a minute from one player, so the game writes at most every 5 seconds, and asks every 15 while the window is open. A search gives 200 games at most.
+
+| What a stranger gets | What they don't get |
+|---|---|
+| Name of the game, size of the map, year, number of players, version, and whether it has a password | The internet address of anybody |
+| The name of the host at Epic: 32 letters, without an account behind it | The name of the player, before joining |
+| Inside the game: names as the players chose them, and the chat | The world, when they are not let in |
+
+How the address stays hidden, in two places that both must hold:
+
+1. **On the list.** Without `SetHostAddress`, [Epic writes the address of the host there](https://dev.epicgames.com/docs/epic-online-services/multiplayer/lobbies-and-sessions/sessions-interface/sessions-intro) for all to read. `RvEpic.cpp` always writes the word "relay" instead, and posts nothing when that fails.
+2. **On the line.** Normally Epic joins two homes directly, and then each knows the address of the other. `Cover(true)` sends everything through Epic's computers ([EOS_RC_ForceRelays](https://dev.epicgames.com/docs/api-ref/enums/eos-e-relay-control)). It begins with the first public game of a player and **never ends** (`Wishes::met`), because from then on strangers know the name of this computer at Epic, and could call it later. The price: games with friends through the relay are a little slower from then on. Friends who come directly notice nothing.
+
+When Epic's library refuses to hide the address, the relay is as good as gone (`bBare` in `RvEpic.cpp`): nothing is sent, no game is posted, nobody is let in, and the window says why. It tries again every 30 seconds.
+
+An invitation to a public game holds the name of the host at Epic twice. That is how `Join` knows that it is one, and covers the line as from the list. The list does the same, and the game keeps the address double, so a second try and "Come back" know it too. A changed game can leave that out, but whoever gets an invitation from a stranger has to trust it anyway: it could just as well hold a plain address.
+
+A guest never follows somebody from a public game to the next host, whatever the host sends: that would be a direct line.
+
+Besides: the router is not asked in a public game, nobody gets a list of addresses for the next host (`Host::introduces`), and a guest can't let the others find them there. Everything that stands on the list was written by strangers, so it is cut and cleaned (`Publics`), and the address is the owner that Epic knows, not a text from the list. Anybody can dig the codes out of the game and write false games there; such a game only fails to open.
+
+The host can remove a player, or ban them: a ban holds for the name at Epic until the host lifts it. "Who may not come in" in the rules shows the names.
+
+Known limits:
+
+- Somebody who is banned can make a new name at Epic, with some effort. An own password for the game stops that.
+- No filter for rude names of games or players, and letters that can't be seen let somebody look like another player.
+- Who joins gets the names of everybody who ever played in that world, also of friends who are not there (`Host::Leaves`).
+- Texts from a host (name of the game, chat, reasons) may be long: nothing cuts them before the window does.
+- When the computer of a host crashes, the game may stand on the list for a while. Joining then says that it could not be reached.
+- On a Mac all players from the relay share one address, so a ban there keeps out everybody from the relay.
+- After "Epic's relay when needed" is switched off, the sign-in at Epic ends with the program, not before.
+
+**In Epic's Developer Portal** the policy of the client must allow "Matchmaking" with findSessions, createSession and readSession. Epic's page calls it so; in the portal the policy lists it as "Sessions", and "Peer2Peer" has it (seen by Joris, 2 January 2027).
+
+#### One try with Epic
+
+`Scripts/dev.sh public`, on the PC, without the mouse. **Each time only after a yes of Joris:** it signs in, and a game called "Riverfold test" stands on the list for a minute or two. No port is opened, nobody is let in, and its version is "test", so nobody can join it. Meanwhile nobody else may run the game with the same Windows user: both would have one name at Epic.
+
+It checks six things: signed in with the address hidden; Epic took the game; the search finds it, with our word "relay" where Epic would otherwise write the address of the host; the texts and numbers are as written; a change arrives; and after taking it off, the search finds it no more. The last steps come whatever failed before, and closing the program takes the game off too. Only after a crash, or when the internet is gone, it is left to Epic to forget it.
+
+Good is "6 of 6 checks are ok", these lines of the log, and 0 behind each code and behind the addresses:
+
+```
+Riverfold: Epic's relay: signed in, and the name has 32 letters
+Riverfold: Epic's list of games: the own game is on it
+Riverfold: Epic's list of games: 1 found, 0 of them without our word for the address
+Riverfold: Epic's list of games: the own game is taken off: EOS_Success
+Riverfold: Epic's list of games: 0 found, 0 of them without our word for the address
+```
+
+What is printed has long codes and addresses replaced. When a number is not 0, look at the log on the PC itself, and copy nothing out of it: a version such as 1.18.1.2 also counts as an address.
+
+When Epic says no: EOS_ClientPolicyMissingAction, EOS_MissingPermissions or EOS_AccessDenied means that the policy lacks something; EOS_InvalidParameters that the game asks wrongly.
+
+**Two players have not tried it yet.** `play_windows public` plays three homes with a pretended list. Before 1.0 goes out: one computer opens a game to everybody, a second one searches and joins. One computer alone can only see that Epic takes its game ("Your game is on the public list"), because two programs on it have the same name at Epic.
 
 ### The codes for Epic
 
@@ -130,10 +193,12 @@ find Packaged -name 'epic-relay*'
 
 - `router_test` plays routers of eleven kinds. `play_windows far` uses the window with one. A real router program (miniupnpd 2.3.4) between two pretended homes, in network namespaces of Linux: a friend outside came into a game with the copied message after a second, by PCP and by UPnP alone, and nothing stayed open afterwards.
 - A provider that shares addresses: measured in 2017, 1 of 280 lines of Ziggo had it ([arXiv 1704.01296](https://arxiv.org/abs/1704.01296)); mobile internet nearly always ([arXiv 1605.05606](https://arxiv.org/abs/1605.05606)). UPnP worked in about 40% of homes there, in 2016.
-- `RvEpic.cpp` has been read strictly against the names in Epic's own pages, not built. **Nobody has signed in yet**, and no two players have met through the relay. One computer can't try that alone: both programs would have the same name at Epic.
+- `RvEpic.cpp` is built on Joris's PC, and Epic signed in at the first try (2027-01-02). **No two players have met through the relay yet.** One computer can't try that alone: both programs would have the same name at Epic.
 - **Not checked:** a real router at home, `GetBestRoute` and the firewall on Windows, IPv6 with a real router, and a router that closes the way by itself.
+- `play_windows slow`: a service that needs 17 seconds before the two find each other lets the friend in. How long Epic really needs is not measured.
+- Switching the relay off while somebody plays through it: the game asks first. Who came in through it reads "Epic's relay is switched off." and leaves (`play_windows public`).
 - On a Mac the game guesses that the router has the first address of the home network.
-- From Epic's own pages: [P2P needs only the Connect login](https://dev.epicgames.com/docs/epic-online-services/multiplayer/nat-p2p-interface/p2p-intro), [no Epic account](https://dev.epicgames.com/docs/epic-online-services/eos-get-started/connect-reference), direct first and the relay after it, [no fee](https://onlineservices.epicgames.com/licensing).
+- From Epic's own pages: [P2P needs only the Connect login](https://dev.epicgames.com/docs/epic-online-services/multiplayer/nat-p2p-interface/p2p-guide/p2p-intro), [no Epic account](https://dev.epicgames.com/docs/epic-online-services/eos-get-started/connect-reference), direct first and the relay after it, [no fee](https://onlineservices.epicgames.com/licensing).
 
 ## Good to know
 

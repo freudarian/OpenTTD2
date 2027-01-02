@@ -1,5 +1,6 @@
 // Riverfold: windows that open where the player left them.
 #include "rvui/frames.h"
+#include "rvui/follow.h"
 #include "rv/safe.h"
 #include <algorithm>
 #include <cmath>
@@ -8,6 +9,11 @@
 namespace rvui {
 
 static constexpr double STEP = 32, LEAST_WIDE = 160, LEAST_HIGH = 80, FARTHEST = 20000;
+/** The place of the window that follows the player, whatever it shows. */
+static constexpr uint32_t FOLLOWS = 65535;
+/** And that of the build bars, whichever is open. */
+static constexpr uint32_t BARS = 65534;
+static uint32_t KeyOf(const Ask &a) { return a.window >= Window::RailBar && a.window <= Window::LandBar ? BARS : uint32_t(a.window); }
 
 Box Inside(Box b, const Screen &s)
 {
@@ -33,6 +39,25 @@ Box Cling(Box b, const Screen &s, const std::vector<Box> &open, double near)
 	b.x += best(b.x, b.wide, across); b.y += best(b.y, b.high, down);
 	return b;
 }
+static bool Free(const Box &t, const std::vector<Box> &open) { return std::none_of(open.begin(), open.end(), [&](const Box &o) { return t.x < o.x + o.wide && o.x < t.x + t.wide && t.y < o.y + o.high && o.y < t.y + t.high; }); }
+std::optional<Box> Beside(const Box &best, const Screen &s, const std::vector<Box> &open, double apart)
+{
+	if (Free(best, open)) return best;
+	std::vector<double> across{best.x}, down{best.y};
+	for (const Box &o : open) for (const double side : {-1.0, 1.0}) {
+		across.push_back(side < 0 ? o.x - best.wide - apart : o.x + o.wide + apart);
+		down.push_back(side < 0 ? o.y - best.high - apart : o.y + o.high + apart);
+	}
+	std::optional<Box> found;
+	double near = 0;
+	for (const double x : across) for (const double y : down) {
+		const Box t{x, y, best.wide, best.high};
+		const double far = std::hypot(x - best.x, y - best.y);
+		if (x < 0 || x + t.wide > s.wide || y < s.top || y + t.high > s.high - s.bottom || (found && far >= near) || !Free(t, open)) continue;
+		found = t; near = far;
+	}
+	return found;
+}
 Size Fitting(Size w, double usual, const Screen &s)
 {
 	const double wide = std::max(1.0, s.wide), high = std::max(1.0, s.high - s.top - s.bottom);
@@ -41,39 +66,39 @@ Size Fitting(Size w, double usual, const Screen &s)
 
 void Frames::Resize(const Ask &ask, Size size)
 {
-	const auto known = this->kept.find(uint32_t(ask.window));
+	const auto known = this->kept.find(KeyOf(ask));
 	if (known != this->kept.end() && size.wide >= 1 && size.high >= 1 && size.wide <= FARTHEST && size.high <= FARTHEST) { known->second.wide = size.wide; known->second.high = size.high; }
 }
-bool Frames::Knows(const Ask &ask) const { return this->kept.contains(uint32_t(ask.window)) && (!ask.taste || ask.taste->frames); }
+bool Frames::Knows(const Ask &ask) const { return this->kept.contains(KeyOf(ask)) && (!ask.taste || ask.taste->frames); }
 std::optional<Size> Frames::SizeOf(const Ask &ask) const
 {
 	if (!this->Knows(ask)) return {};
-	const Spot &k = rv::ItemOf(this->kept, uint32_t(ask.window));
+	const Spot &k = rv::ItemOf(this->kept, KeyOf(ask));
 	return k.wide > 0 ? std::optional<Size>({k.wide, k.high}) : std::nullopt;
 }
 
 Box Frames::Where(const Ask &ask, Size usual, const Screen &s, const std::vector<Box> &open, bool is) const
 {
 	Box b{0, 0, usual.wide, usual.high};
-	const auto known = this->kept.find(uint32_t(ask.window));
+	const bool follows = !Stands(ask.window);
+	const auto known = this->kept.find(follows ? FOLLOWS : KeyOf(ask));
 	const bool own = known != this->kept.end() && (!ask.taste || ask.taste->frames);
 	const double low = s.top, middle = (s.top + s.high - s.bottom) / 2, bottom = s.high - s.bottom;
 	if (own) {
 		const Spot &k = known->second;
-		if (k.wide > 0 && !is) { b.wide = k.wide; b.high = k.high; }
+		if (const auto size = is ? std::nullopt : this->SizeOf(ask)) { b.wide = size->wide; b.high = size->high; }
 		b.x = k.across < 0 ? k.x : k.across > 0 ? s.wide - b.wide - k.x : s.wide / 2 - b.wide / 2 + k.x;
 		b.y = k.down < 0 ? low + k.y : k.down > 0 ? bottom - b.high - k.y : middle - b.high / 2 + k.y;
 	} else { b.x = 24; b.y = low + 24; }
 	b = Inside(b, s);
-	/* Beside the others, where there is room: from the left to the right, in rows. Only for windows without a place of their own. */
-	auto free = [&](const Box &t) { return std::none_of(open.begin(), open.end(), [&](const Box &o) { return t.x < o.x + o.wide && o.x < t.x + t.wide && t.y < o.y + o.high && o.y < t.y + t.high; }); };
-	if (!own && !free(b)) {
+	/* Beside the others, where there is room: from the left to the right, in rows. Also when one that is pinned has the place of the window that follows. */
+	if ((!own || follows) && !Free(b, open)) {
 		std::vector<double> across{b.x}, down{b.y};
 		for (const Box &o : open) { across.push_back(o.x + o.wide + 8); down.push_back(o.y + o.high + 8); }
 		std::sort(across.begin(), across.end()); std::sort(down.begin(), down.end());
 		for (double y : down) for (double x : across) {
 			const Box t{x, y, b.wide, b.high};
-			if (x + b.wide <= s.wide && y + b.high <= bottom && y >= low && free(t)) return t;
+			if (x + b.wide <= s.wide && y + b.high <= bottom && y >= low && Free(t, open)) return t;
 		}
 	}
 	/* A second window of the same sort may not lie exactly on the first one. */
@@ -90,7 +115,7 @@ void Frames::Put(const Ask &ask, const Box &box, const Screen &s, bool sized)
 {
 	if (ask.window == Window::None || !std::isfinite(box.x + box.y + box.wide + box.high) || s.wide < 1 || s.high < 1) return;
 	const Box b = Inside(box, s);
-	Spot &k = this->kept[uint32_t(ask.window)];
+	Spot &k = this->kept[KeyOf(ask)];
 	const double wide = k.wide, high = k.high;
 	k = {};
 	/* The nearest of the three: a window in the middle stays there. */
@@ -100,6 +125,7 @@ void Frames::Put(const Ask &ask, const Box &box, const Screen &s, bool sized)
 	};
 	side(b.x, s.wide - b.x - b.wide, k.across, k.x);
 	side(b.y - s.top, s.high - s.bottom - b.y - b.high, k.down, k.y);
+	if (!Stands(ask.window)) this->kept[FOLLOWS] = k;
 	if (sized) { k.wide = b.wide; k.high = b.high; } else { k.wide = wide; k.high = high; }
 }
 

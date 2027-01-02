@@ -21,6 +21,10 @@
 #include "Misc/Paths.h"
 #include "Tasks/Task.h"
 #include "HAL/PlatformProcess.h"
+#include "RenderingThread.h"
+#include "RHICommandList.h"
+#include "RHIGPUReadback.h"
+#include "TextureResource.h"
 #include "UnrealClient.h"
 #include "rvart/icon.h"
 
@@ -104,6 +108,18 @@ struct FRvEyes
 	int32 Writing = 0;
 	FString Told;                            ///< The name of the last picture.
 	double TellUntil = 0;
+
+	/* The small picture of a saved game: see PoseThen. */
+	TArray<TFunction<void(rvui::GameLoop&)>> Poses; ///< What waits for it.
+	int32 PoseShots = 0;
+	double PoseWaited = 0;
+	struct FFilmBack
+	{
+		TUniquePtr<FRHIGPUTextureReadback> Back; ///< Only the thread that draws touches it, and Points until bDone.
+		TArray<FColor> Points;
+		std::atomic<bool> bDone{false};
+	};
+	TSharedPtr<FFilmBack, ESPMode::ThreadSafe> PoseFilm;
 
 	struct FWhole
 	{
@@ -265,6 +281,7 @@ bool ARvPlayer::MoveEyes(APlayerController* PC, float Delta)
 	}
 
 	TakeStep(Delta);
+	PoseStep(Delta);
 	if (E.Whole) { MapStep(PC, Delta); return true; }
 
 	double Part = 0;
@@ -399,6 +416,8 @@ USceneCaptureComponent2D* ARvPlayer::LensFor(int32 Number, int32 Wide, int32 Hig
 		S.bOverride_DynamicGlobalIlluminationMethod = true; S.DynamicGlobalIlluminationMethod = EDynamicGlobalIlluminationMethod::None;
 		S.bOverride_ReflectionMethod = true; S.ReflectionMethod = EReflectionMethod::None;
 		C->ShowFlags.SetMotionBlur(false);
+		/* Without Lumen the engine asks the coarse distance fields of the houses how much of the sky a wall sees, and the answer for a wall is often: nothing. So shaded walls were black. */
+		C->ShowFlags.SetDistanceFieldAO(false);
 		C->RegisterComponent();
 		Lenses[Number] = C;
 	}
@@ -574,6 +593,83 @@ void ARvPlayer::TakeStep(float Delta)
 	if (P.What.what == rvui::Shoot::What::Screen || Times <= 1.01) { FScreenshotRequest::RequestScreenshot(false); return; }
 	GetHighResScreenshotConfig().SetResolution(uint32(Size.X * Times), uint32(Size.Y * Times), 1);
 	Seen->TakeHighResScreenShot();
+}
+
+/** What the player sees, without windows, for the list of saved games. Then does something, such as saving: about ten frames later, and after a second also without a picture.
+ *  A small camera makes it, as in the windows. Until 48 the whole screen was read back from the card at once, which took 57 to 93 ms. */
+void ARvPlayer::PoseThen(TFunction<void(rvui::GameLoop&)> Then)
+{
+	if (!HasEyes()) { Then(World->Loop()); return; }
+	Cameras().Poses.Add(MoveTemp(Then));
+}
+
+void ARvPlayer::PoseStep(float Delta)
+{
+	constexpr int32 FINE = 3, W = 384 * FINE, H = 216 * FINE, SHOTS = 5; // Drawn larger than it is kept, for smooth edges. Some pictures first, so that shadows are ready.
+	FRvEyes& E = Cameras();
+	if (E.Poses.IsEmpty()) return;
+	E.PoseWaited += Delta;
+	if (E.PoseShots < SHOTS && Camera)
+	{
+		USceneCaptureComponent2D* C = LensFor(RV_PANES + 2, W, H);
+		C->bCameraCutThisFrame = E.PoseShots == 0;
+		if (E.PoseShots++ == 0)
+		{
+			/* The middle of a wide screen. */
+			const FIntPoint Size = GEngine->GameViewport && GEngine->GameViewport->Viewport ? GEngine->GameViewport->Viewport->GetSizeXY() : FIntPoint(W, H);
+			const double Part = FMath::Min(1.0, double(W) / H * Size.Y / FMath::Max(1, Size.X));
+			C->FOVAngle = float(FMath::RadiansToDegrees(2 * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(E.Lens / 2)) * Part)));
+			C->MaxViewDistanceOverride = 600000;
+			C->SetWorldLocationAndRotation(Camera->GetComponentLocation(), Camera->GetComponentRotation());
+		}
+		C->CaptureSceneDeferred();
+		return;
+	}
+	if (E.PoseShots == SHOTS)
+	{
+		/* The card copies it when it gets there, and nobody waits for that. */
+		E.PoseShots++;
+		E.PoseWaited = 0;
+		E.PoseFilm = MakeShared<FRvEyes::FFilmBack, ESPMode::ThreadSafe>();
+		ENQUEUE_RENDER_COMMAND(RvPose)([Film = E.PoseFilm, Of = Films[RV_PANES + 2]->GameThread_GetRenderTargetResource()](FRHICommandListImmediate& RHICmdList) {
+			FRHITexture* From = Of ? Of->TextureRHI.GetReference() : nullptr;
+			if (!From) return;
+			Film->Back = MakeUnique<FRHIGPUTextureReadback>(FName(TEXT("RvPose")));
+			RHICmdList.Transition(FRHITransitionInfo(From, ERHIAccess::CopySrc));
+			Film->Back->EnqueueCopy(RHICmdList, From, FIntVector(0, 0, 0), 0, FIntVector(W, H, 1));
+			RHICmdList.Transition(FRHITransitionInfo(From, ERHIAccess::SRVMask));
+		});
+		return;
+	}
+	if (E.PoseFilm && E.PoseFilm->bDone)
+	{
+		World->Evening->Pack(MoveTemp(E.PoseFilm->Points), W, H, FINE);
+		E.PoseFilm.Reset();
+	}
+	if (E.PoseFilm)
+	{
+		const bool bLate = E.PoseWaited > 1;
+		ENQUEUE_RENDER_COMMAND(RvPosed)([Film = E.PoseFilm, bLate](FRHICommandListImmediate&) {
+			if (!Film->Back) return;
+			if (!Film->Back->IsReady()) { if (bLate) Film->Back.Reset(); return; }
+			int32 Row = 0; // How far apart two rows are. In points.
+			if (const FColor* From = static_cast<const FColor*>(Film->Back->Lock(Row, nullptr)))
+			{
+				Film->Points.SetNumUninitialized(W * H);
+				for (int32 y = 0; y < H; y++) FMemory::Memcpy(&Film->Points[y * W], From + y * Row, W * sizeof(FColor));
+				Film->bDone = true;
+			}
+			Film->Back->Unlock();
+			Film->Back.Reset();
+		});
+		if (!bLate) return;
+		E.PoseFilm.Reset();
+	}
+	if (World->Evening->IsPacking() && E.PoseWaited < 2) return;
+	E.PoseShots = 0; E.PoseWaited = 0;
+	TArray<TFunction<void(rvui::GameLoop&)>> Now;
+	Swap(Now, E.Poses);
+	for (const auto& Then : Now) if (!World->IsGone()) Then(World->Loop());
 }
 
 /** The whole land from above, piece by piece. The large camera goes over each piece, so that the land, houses and trees there are made, and a second one takes

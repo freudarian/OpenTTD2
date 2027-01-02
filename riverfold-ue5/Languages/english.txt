@@ -2776,6 +2776,10 @@ en A map has at most {1} towns.
 # to
 en A map has at most {1} places for industries.
 # to
+en There is no such way to spread the towns.
+# to
+en These names for towns are not here. An add-on may be missing.
+# to
 en This map was made by a newer version of Riverfold.
 # to
 en The picture must be from 2 to 16,384 points wide and high.
@@ -7238,15 +7242,89 @@ en All
 # to
 en What is not translated stays in English. Players with other languages can play together.
 # to
-en What is here?
+en Game
+# to
+en Saved games
+# to
+en Save now
+# to
+en Named after your company and the day
+# to
+en All saved games
+# to
+en Open one, or save under a name of your own
+# to
+en Play
+# to
+en New game
+# to
+en Another world
+# to
+en Home
+# to
+en Main menu
+# to
+en Stop playing. This game is saved first
+# to
+en {1} saves quickly and {2} brings that one back.
+# to
+en This game
 # to
 en Goals
+# to
+en What there is to reach, and the story
+# to
+en Rivals
+# to
+en Companies that the computer leads
+# to
+en Play together
+# to
+en With friends: who is here, and the chat
+# to
+en Edit
+# to
+en More tools
+# to
+en All tools to build with
+# to
+en Make your own
+# to
+en Design
+# to
+en Build without limits
+# to
+en Story
+# to
+en Scenario editor
+# to
+en Make a scenario of this game
+# to
+en Scripts
+# to
+en Stories and rivals that players wrote
+# to
+en What this game was begun with
+# to
+en For makers
+# to
+en Keyboard
+# to
+en Console
+# to
+en Commands, and what the game says about itself
+# to
+en Search
+# to
+en Inspector
+# to
+en All that the game knows about one thing
+# to
+en What is here?
 # to
 en Page
 # to
 en Written by players
-# to
-en Rivals
 # to
 en Goal
 # to
@@ -7344,8 +7422,6 @@ en A company of before
 # to
 en History of {1}
 # to
-en Story
-# to
 en Back
 # to
 en The page before
@@ -7357,8 +7433,6 @@ en Next
 en The next page
 # to
 en This is the last page.
-# to
-en Home
 # to
 en First page
 # to
@@ -7377,12 +7451,6 @@ en The book of which company?
 en Each company writes its own book
 # to
 en There are no companies.
-# to
-en Medal
-# to
-en Achievements
-# to
-en The medals that you have earned
 # to
 
 # Ui bars
@@ -7678,8 +7746,6 @@ en Begin with one of these
 # to
 en Nothing beside the line
 # to
-en Design
-# to
 en Begin with
 # to
 en Take a design that everybody has, and change it
@@ -7844,8 +7910,6 @@ en Open the folder
 # to
 en To read a report, or to send it to somebody
 # to
-en Edit
-# to
 en Write one now
 # to
 en For something strange that did not stop the game
@@ -7907,12 +7971,6 @@ en Later years
 en These are the first years.
 # to
 en These are the last years.
-# to
-en Graph
-# to
-en Graphs
-# to
-en All companies through the years
 # to
 en No year yet.
 # to
@@ -8017,8 +8075,6 @@ en Mist
 en Rain
 # to
 en Storm
-# to
-en Game
 # to
 en Sun
 # to
@@ -8302,23 +8358,9 @@ en Your company is in debt. Borrow, sell something, or stop vehicles that lose m
 # to
 en This company is in debt.
 # to
-en Books
-# to
-en Income and costs by year
-# to
-en Who does best
-# to
 en Go to the headquarters of {1}
 # to
 en A map of your lines: which earn money and which lose it
-# to
-en History book
-# to
-en What your company did, year after year
-# to
-en What this company did, year after year
-# to
-en Connections that pay extra
 # to
 en Sad
 # to
@@ -8474,6 +8516,10 @@ en What companies are worth
 # to
 en What cargo pays when the trip takes longer
 # to
+en Graphs
+# to
+en Graph
+# to
 en The first numbers come after a quarter of a year.
 # to
 en How many years to show
@@ -8504,8 +8550,6 @@ en Your company has closed
 # to
 en Its property is gone, but what you built is not forgotten.
 # to
-en Play
-# to
 en Go on
 # to
 en Watch
@@ -8519,6 +8563,16 @@ en A new company in the same world. Everything is free now.
 en Go on in Creative
 # to
 en A new company in this world, where everything is free
+# to
+en All companies through the years
+# to
+en Books
+# to
+en Income and costs by year
+# to
+en History book
+# to
+en What your company did, year after year
 # to
 en Best of all games
 # to
@@ -9218,8 +9272,6 @@ en This needs a newer Riverfold.
 # to
 en It needs the add-on {1}, and that is not in the list.
 # to
-en Search
-# to
 en Find more
 # to
 en Look on the web for {1}
@@ -9355,6 +9407,8 @@ en Pay back as much as possible: {1}
 en The result
 # to
 en History
+# to
+en Achievements
 # to
 
 # Ui first
@@ -9781,6 +9835,20 @@ en Choose everything in this list, also on its other pages
 en They are chosen already.
 # to
 
+# Ui follow
+en All vehicles
+# to
+en This vehicle
+# to
+en Income and costs
+# to
+en All companies
+# to
+en Medal
+# to
+en Keys
+# to
+
 # Ui frames
 en window {1} {2} {3}
 # to
@@ -10192,8 +10260,6 @@ en With friends, in one company or as rivals
 # to
 en multiplayer, host, join, chat, internet
 # to
-en Keyboard
-# to
 en Mouse and keys
 # to
 en What the buttons do
@@ -10490,9 +10556,9 @@ en My company
 # to
 en Loan, colours and headquarters
 # to
-en Income and costs
-# to
 en By year
+# to
+en Connections that pay extra
 # to
 en The years of your company
 # to
@@ -10509,6 +10575,12 @@ en The map shows all the land. A click brings you there.
 en Trees and houses can become glass, so that you see what lies behind them.
 # to
 en Click on anything to open its window: a town, a station, a vehicle.
+# to
+en The icons at the left side of a window open what belongs together, such as towns, industries and stations.
+# to
+en Pinned
+# to
+en The next thing you open takes the place of that window. The arrow in its title goes back, and the pin keeps the window there.
 # to
 en See through
 # to
@@ -10538,6 +10610,8 @@ en Click on Play together in the game menu, and then on Open. Now others can joi
 # to
 en Send them the invitation that you copy there. Games at home are found without it.
 # to
+en There is also a list of public games. Your own game is only on it when you choose Open to everybody.
+# to
 en Each player can have a company, or several build together in one.
 # to
 en Write to everybody or to your company, and show a place on the map.
@@ -10546,7 +10620,7 @@ en Who opened the game decides about pause, speed and rules.
 # to
 en Who comes back later still has the same company.
 # to
-en All companies
+en Who does best
 # to
 en The left button uses the tool, or opens what you click on.
 # to
@@ -10571,8 +10645,6 @@ en Learn it by doing it, in a world of its own
 en Show me
 # to
 en Ten units over five kilometres, in time
-# to
-en Keys
 # to
 en In this game
 # to
@@ -11388,8 +11460,6 @@ en Click on a vehicle, a station, a signal, a house or anything else
 # to
 en Look at something else: click on it
 # to
-en Inspector
-# to
 en Click on something in the world to see all that the game knows about it. It only looks: nothing changes.
 # to
 en Choose a thing
@@ -11606,8 +11676,6 @@ en Zero
 # to
 en Delete
 # to
-en More tools
-# to
 en The window with all other tools
 # to
 en About the place below the mouse
@@ -11688,8 +11756,6 @@ en All stations
 # to
 en What happened
 # to
-en All vehicles
-# to
 en F10
 # to
 en The list of trains
@@ -11749,8 +11815,6 @@ en Close everything that is open
 en All about one thing. Only when Tools for makers is on
 # to
 en Ctrl+I
-# to
-en Console
 # to
 en Type commands. Only when Tools for makers is on
 # to
@@ -13148,15 +13212,9 @@ en belongs to somebody
 # to
 
 # Ui opening
-en New game
-# to
 en Back to the game
 # to
 en Continue
-# to
-en Saved games
-# to
-en Play together
 # to
 en Leave this game
 # to
@@ -13502,8 +13560,6 @@ en It has a list of its own now
 # to
 en Name of this list of orders
 # to
-en Times, and distances between the vehicles of a line
-# to
 en Next order
 # to
 en Skip the order of now
@@ -13792,11 +13848,9 @@ en Back to the window before
 # to
 en Help about this
 # to
-en Let it go: closing all windows closes this one too
+en Let it go: the next window takes its place
 # to
-en Pin it: closing all windows leaves this one
-# to
-en Pinned
+en Pin it: this window stays, and the next one opens beside it
 # to
 en Cancel
 # to
@@ -14234,6 +14288,42 @@ en The game works without them. Put the folder of the add-on with the others to 
 # to
 en Use Epic's relay when a router lets nobody in? The game then goes through computers of Epic Games. Nobody needs an account, and what you do and write stays encrypted, but Epic sees your internet address and with whom you play. You can switch it off here later.
 # to
+en This game is open to everybody
+# to
+en Your game is not on the public list now. Who is here stays, and who has an invitation can come in.
+# to
+en The game is asking Epic for a place on the public list. This takes a few seconds.
+# to
+en Your game is on the public list. Everybody can see its name, map, year and number of players, and join.
+# to
+en The other players do not see your internet address. Under "Players" you can remove somebody, or ban them from this game.
+# to
+en Public games
+# to
+en Shows games all over the world that everybody can join
+# to
+en Show the public list, and use Epic's relay to join? Both come from Epic Games. Nobody needs an account, but Epic sees your internet address and with whom you play.
+# to
+en Show public games
+# to
+en The game is asking Epic for the list. This takes a few seconds.
+# to
+en There is no public game now. You can open one yourself.
+# to
+en Riverfold on a rainy day
+# to
+en World
+# to
+en This game asks for a password
+# to
+en Another version
+# to
+en No room
+# to
+en Play in this game. The others see your name and what you write, but not your internet address
+# to
+en It has version {1}, and you have {2}.
+# to
 en Can friends outside your home come in?
 # to
 en Yes. Somebody from outside your home has reached this computer.
@@ -14282,11 +14372,13 @@ en Come back
 # to
 en Knock again. You are the same player as before
 # to
-en Join the computer of whoever goes on? It sees your address, as the last host did. You are asked once for this game.
+en Join the computer of whoever goes on? It sees your internet address. You are asked once for this game.
 # to
 en Follow the others
 # to
 en When the host has stopped, one of you goes on. This finds who it is, and joins there
+# to
+en This was a public game. Following somebody would show them your internet address.
 # to
 en None of the others can be found.
 # to
@@ -14297,6 +14389,8 @@ en Go on as the host
 en Play on with this world, and let the others in again. Everybody keeps the own company
 # to
 en The others can join now.
+# to
+en This was a public game. Go on alone, and then open it yourself.
 # to
 en Nobody answers yet. If somebody does go on, a router is in the way there: it has to let the port of the game through. Otherwise go on as the host yourself, and the others find you.
 # to
@@ -14319,6 +14413,8 @@ en Everybody in this game gets your internet address, to join you when the host 
 en Let the others find you
 # to
 en When the host stops and you go on, the others join you by themselves. For that they get your internet address
+# to
+en Not possible through Epic's relay: your address is not known there.
 # to
 en The host has tried it: this computer can be reached, so you can go on as the host.
 # to
@@ -14388,9 +14484,25 @@ en Friends in other homes can join too. The game asks your router to let them in
 # to
 en Now send the invitation to your friend.
 # to
-en Epic's relay when needed
+en Open your game to everybody? It comes on a public list, where all players of Riverfold see its name, map, year and number of players. Strangers can join, and talk with you. Who joins sees the names of everybody who has ever played in this world. Players come through Epic's relay, so they do not see your internet address. Epic does see it, and with whom you play. Nobody needs an account.
+# to
+en Open your game to everybody who knows the password? It comes on a public list, where all players of Riverfold see its name, map, year and number of players. Who joins sees the names of everybody who has ever played in this world. Players come through Epic's relay, so they do not see your internet address. Epic does see it, and with whom you play. Nobody needs an account.
+# to
+en Open to everybody
+# to
+en Your game comes on the public list, and players whom you do not know can join too
+# to
+en On the public list
+# to
+en Players whom you do not know can find your game. Press to take it off the list. Who is here stays
+# to
+en Put your game on the list again, so that everybody can find it
 # to
 en When your router lets nobody in, friends come through computers of Epic Games. Press to end this
+# to
+en Switch off Epic's relay? Players who came in through it have to leave now.
+# to
+en Epic's relay when needed
 # to
 en When your router lets nobody in, friends can come through computers of Epic Games
 # to
@@ -14420,6 +14532,8 @@ en Copy the invitation
 # to
 en A message for your friend, with one word that says where your game is and how to know it. {1}
 # to
+en Wait for Epic's relay.
+# to
 en This computer has no network.
 # to
 en Wait for the router.
@@ -14446,13 +14560,7 @@ en Games at home
 # to
 en No open game found at home. It appears here by itself.
 # to
-en Riverfold on a rainy day
-# to
-en World
-# to
 en Play in this game
-# to
-en It has version {1}, and you have {2}.
 # to
 en With an invitation or an address
 # to
@@ -14688,13 +14796,13 @@ en Who knows it can look after the game from another computer. Empty: nobody
 # to
 en New password of the manager
 # to
-en Addresses that may not come in
+en Who may not come in
 # to
 en None.
 # to
 en Let in
 # to
-en This address may come in again
+en This player may come in again
 # to
 
 # Ui plots
@@ -14971,8 +15079,6 @@ en There is no such industry.
 en Production, in per cent
 # to
 en How much it makes
-# to
-en Make a scenario of this game
 # to
 en All settings of this game
 # to
@@ -15524,6 +15630,10 @@ en Volume of arrivals, money and warnings
 # to
 en Volume of building and clicks
 # to
+en Everything
+# to
+en Volume of all sounds together
+# to
 en Dark
 # to
 en Dark windows, for the evening
@@ -15809,8 +15919,6 @@ en Buy a train
 en Buy a {1}
 # to
 en Buy an aircraft
-# to
-en Everything
 # to
 en For which cargo
 # to
@@ -16294,8 +16402,6 @@ en Begin this game. A large world takes a while to make
 # to
 en Begin this game
 # to
-en Another world
-# to
 en The same choices with other land
 # to
 en The number of the world. The same number and the same choices give the same land
@@ -16441,8 +16547,6 @@ en After an accident
 en better ratings for {1} days
 # to
 en worse ratings for {1} days
-# to
-en Waypoints, buoys and points for aircraft
 # to
 en Your vehicles that stop here
 # to
@@ -16665,8 +16769,6 @@ en Read this page again
 en Editor
 # to
 en Written stories
-# to
-en Stories and rivals that players wrote
 # to
 en Go to the place that this page is about
 # to
@@ -16960,6 +17062,10 @@ en This invitation only works with a new kind of internet address (IPv6), and yo
 # to
 en Your friend's computer cannot be reached. Ask whether the game is still open there, and what it says about the router. If it lets nobody in, open a game yourself, and let your friend join you. In one home together? Then the game stands under "Games at home".
 # to
+en This game could not be reached. Perhaps it has just closed. Choose another one.
+# to
+en Your friend could not be reached, also not through Epic's relay. Ask whether the game is still open there, and whether Epic's relay is switched on. Otherwise open a game yourself, and let your friend join you.
+# to
 en Guests do not get a file of an add-on. {1}
 # to
 en Epic's relay does not answer. Try again later.
@@ -16970,13 +17076,19 @@ en The connection is broken. The game comes back by itself as soon as it can.
 # to
 en None of the others could be reached for five minutes. Perhaps nobody goes on, or the router of who does lets nobody in. You can go on as the host yourself.
 # to
-en Start or load a game of your own first.
+en This version of the game has no public list.
 # to
 en Your own game is open to others. Close it for them first.
+# to
+en Start or load a game of your own first.
+# to
+en Epic's relay is switched off.
 # to
 en This is no invitation, and no address either. An invitation begins with RF. An address looks like 192.168.1.20 or name.example:28470.
 # to
 en The host offers pictures and sounds of add-ons that you do not have. You can get them in "Play together".
+# to
+en This was a public game, so nobody is followed: that would show your internet address.
 # to
 en The host has stopped, or cannot be reached. Looking for who goes on with the game.
 # to
@@ -16990,13 +17102,15 @@ en Looking for who goes on with the game.
 # to
 en The connection is broken. Coming back by itself.
 # to
+en Trying to reach this game through Epic's relay. This can take a minute.
+# to
+en Trying to reach your friend through Epic's relay. This can take a minute.
+# to
 
 # Ui tools
 en You are {1} short. A loan can cover that.
 # to
 en You are {1} short.
-# to
-en All tools to build with
 # to
 en Own favourites
 # to
@@ -17868,11 +17982,25 @@ en asked to close
 # to
 
 # Game RvEpic
+en no search
+# to
+en Epic cannot hide your internet address at the moment, so the game does not connect.
+# to
+en Epic does not let this version of the game use the public list.
+# to
+en The public list does not work at the moment. The game tries again by itself.
+# to
+en the own game could not be written
+# to
 en Epic's relay cannot be reached. Is this computer online?
 # to
 en Epic's relay does not know this version of the game.
 # to
 en Epic's relay does not work at the moment.
+# to
+en the own game was not taken
+# to
+en no answer to the search
 # to
 
 # Game RvEvening
@@ -18316,43 +18444,13 @@ en Fastest
 # to
 en Camera: pictures, small views, what to see, places to remember
 # to
-en Your company: loan, colours, headquarters
+en Places: towns, industries, stations and waypoints
 # to
-en History book: what your company did, year after year
+en Your company: money, graphs, subsidies, all companies, history book and achievements
 # to
-en Achievements: the medals that you have earned
-# to
-en Game: sound, music, settings and saved games
+en Game: saved games, settings, goals and playing together
 # to
 en Help: short pages about everything
-# to
-en Sound and music
-# to
-en Works at once and is remembered.
-# to
-en Stations and towns
-# to
-en Weather and nature
-# to
-en News and warnings
-# to
-en As you like it
-# to
-en Mouse, money, units and rules
-# to
-en This game
-# to
-en Scenario editor
-# to
-en Scripts
-# to
-en Save now
-# to
-en Main menu
-# to
-en All saved games
-# to
-en {1} saves quickly and {2} brings that one back.
 # to
 en Close the player. The music goes on
 # to

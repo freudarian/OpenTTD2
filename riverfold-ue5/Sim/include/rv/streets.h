@@ -97,6 +97,16 @@ struct Street {
 	bool plain = false;                    ///< Overtaking is possible: one lane for each direction.
 };
 
+/** One arm of a crossing that can get traffic lights. */
+struct LampArm {
+	uint32_t node = 0, edge = 0;
+	bool forward = true, wide = false;     ///< Wide: more than one lane.
+	double kerb = 0;
+	Vec3 place;                            ///< Where the first one waits, at the edge of the asphalt.
+	Vec2 back;                             ///< The direction to who waits.
+	bool operator==(const LampArm &) const = default;
+};
+
 /** What follows from the network and Streets. Never changed once made. */
 class Lanes {
 public:
@@ -127,6 +137,8 @@ public:
 	int LaneBase(uint32_t edge) const { return this->street_start[edge / this->street.PAGE] + this->street_pages[edge / this->street.PAGE]->at[edge % this->street.PAGE]; }
 	int TurnBase(uint32_t node) const { return this->crossing_start[node / this->crossing.PAGE] + this->crossing_pages[node / this->crossing.PAGE]->at[node % this->crossing.PAGE]; }
 	std::vector<uint32_t> gated;           ///< Roads with level crossings, in order.
+	/** All arms that can get lights, in order of their roads. @param before The lanes before a change, with their arms in @p old: then only what changed takes work. May be null. */
+	std::vector<LampArm> Arms(const Lanes *before = nullptr, const std::vector<LampArm> &old = {}) const;
 	int Kerb() const { return this->streets->left_hand ? -1 : 1; } ///< Which side the kerb of the forward lanes is on: 1 is Left().
 
 private:

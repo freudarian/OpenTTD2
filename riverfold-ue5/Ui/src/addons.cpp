@@ -1,6 +1,9 @@
 // Riverfold: add-ons and languages, and the list of windows about the game.
 #include "firm.h"
+#include "toolkit.h"
+#include "rvui/makers.h"
 #include "rvui/finds.h"
+#include "rvui/follow.h"
 #include "rvui/start.h"
 #include "rvui/game.h"
 #include "rvui/medals.h"
@@ -138,7 +141,7 @@ static Sheet MenuAddOns(const Shelf &shelf, const Ask &ask)
 	const Preset now = PresetOf(shelf, ask, "");
 	Button save = Press(3, "Save", "Keep", "Keep this list for other games", name, [now](const Given &g) { Preset p = now; p.name = g.text; Act a; a.keep = Keep{Keep::What::AddOnList, g.text, WritePreset(p)}; return a; });
 	top.buttons.push_back(Grey(save, used.empty() ? "There is nothing in the list." : ""));
-	top.buttons.push_back(FindMore(ask, 5, FindKind::AddOn));
+	if (finds_on_web) top.buttons.push_back(FindMore(ask, 5, FindKind::AddOn));
 	s.parts.push_back(std::move(top));
 
 	Part list;
@@ -235,7 +238,7 @@ Sheet MakeUsedAddOns(const World &, const Ask &ask)
 	s.parts.push_back(std::move(list));
 	Part words;
 	words.rows.push_back(Sentence("Add-ons are chosen before a game begins, and stay as they are.", Tone::Dim));
-	words.buttons.push_back(FindMore(ask, 5, FindKind::AddOn));
+	if (finds_on_web) words.buttons.push_back(FindMore(ask, 5, FindKind::AddOn));
 	s.parts.push_back(std::move(words));
 	/* For makers. */
 	if (!all.log.empty()) {
@@ -312,12 +315,44 @@ Sheet Make(const Shelf &shelf, const Ask &ask)
 		case Window::Scores: s = MakeScores(shelf, ask); break;
 		default: s.gone = true;
 	}
+	/* In a game these three lie beside its own windows. The others here are about the next game. */
+	if (shelf.menu || ask.window == Window::Languages || ask.window == Window::Credits || ask.window == Window::Scores) s.pages = PagesOf(ask, s, shelf.menu);
 	return Finish(std::move(s), ask);
+}
+
+/** All that is about the game and not about the company. Where the player looks for "save" and "stop". */
+static Sheet MakeGame(const World &, const Ask &ask)
+{
+	static const Taste USUAL;
+	const Taste &likes = ask.taste ? *ask.taste : USUAL;
+	Sheet s;
+	s.title = "Game"; s.icon = "Game"; s.company = ask.company;
+	auto at = [](Start what) { Act a; a.start_at = what; return a; };
+	auto open = [&](Window w) { return Go(Open(ask, w)); };
+	auto part = [&](const char *title) -> Part & { Part p; p.kind = Part::Kind::Buttons; p.title = title; s.parts.push_back(std::move(p)); return s.parts.back(); };
+	Part &saves = part("Saved games");
+	saves.buttons = {Press(1, "Save", "Save now", "Named after your company and the day", at(Start::Save)), Press(2, "Load", "All saved games", "Open one, or save under a name of your own", at(Start::Saves)),
+		Press(3, "Play", "New game", "Another world", at(Start::New)), Press(4, "Home", "Main menu", "Stop playing. This game is saved first", at(Start::Menu))};
+	saves.buttons[0].shape = Shape::Main;
+	if (const std::string save = KeyText(likes, Deed::Save), load = KeyText(likes, Deed::Load); !save.empty() && !load.empty()) { Part keys; keys.rows.push_back(Sentence(save + " saves quickly and " + load + " brings that one back.", Tone::Dim)); s.parts.push_back(std::move(keys)); }
+	Part &game = part("This game");
+	game.buttons = {Press(10, "Goals", "Goals", "What there is to reach, and the story", open(Window::Story)), Press(11, "Rivals", "Rivals", "Companies that the computer leads", open(Window::Rivals)), Press(12, "Host", "Play together", "With friends: who is here, and the chat", open(Window::Play)),
+		Press(13, "Edit", "More tools", "All tools to build with", open(Window::Tools))};
+	KeyOn(game.buttons[0], ask, Deed::Goals); KeyOn(game.buttons[3], ask, Deed::AllTools);
+	part("Make your own").buttons = {Press(20, "Design", "Creative", "Build without limits", open(Window::Creative)), Press(21, "Story", "Scenario editor", "Make a scenario of this game", open(Window::Scenario)),
+		Press(22, "List", "Scripts", "Stories and rivals that players wrote", open(Window::Scripts)), Press(23, "Addons", "Add-ons", "What this game was begun with", open(Window::AddOns))};
+	if (Makers(ask)) {
+		Part &makers = part("For makers");
+		makers.buttons = {Press(30, "Keyboard", "Console", "Commands, and what the game says about itself", at(Start::Console)), Press(31, "Search", "Inspector", "All that the game knows about one thing", at(Start::Inspect))};
+		KeyOn(makers.buttons[0], ask, Deed::Console); KeyOn(makers.buttons[1], ask, Deed::Inspect);
+	}
+	return s;
 }
 
 const std::vector<Maker> &GameWindows()
 {
 	static const std::vector<Maker> LIST = {
+		{Window::Game, "Game", MakeGame, false},
 		{Window::Settings, "Settings", MakeSettings, false},
 		{Window::Here, "What is here?", MakeHere, true},
 		{Window::Story, "Goals", MakeStory, false},

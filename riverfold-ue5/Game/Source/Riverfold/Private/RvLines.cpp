@@ -454,6 +454,46 @@ static void AddVerge(const Terrain& Land, const Edge& E, FStrip& Out, double Bes
 	}
 }
 
+/** A tunnel for a road is 14 m wide inside. A narrower road has a raised walk on both sides there, or one would look below the land between the road and the wall. */
+static void AddTunnelWalks(Surface& Out, const Edge& E)
+{
+	const RoadSpec& Spec = SpecOf(E.road);
+	const double From = Spec.half + Spec.side - 0.02, Wide = art::TunnelHalf(art::TunnelArt::Kind::Road) + 0.15 - From; // A little into the wall, which goes straight on for 4 m in a bend.
+	if (Wide < 0.2) return;
+	const size_t Count = E.bridge.size();
+	for (size_t i = 0; i < Count; i++)
+	{
+		if (E.bridge[i] != uint8(Bed::Tunnel)) continue;
+		size_t End = i;
+		while (End + 1 < Count && E.bridge[End + 1] == uint8(Bed::Tunnel)) End++;
+		/* From mouth to mouth, as in MouthsIn(). */
+		const double A = FMath::Max(0.0, (double(i) - 0.5) * E.Spacing()), B = FMath::Min(E.Length(), (double(End) + 0.5) * E.Spacing());
+		const int32 Pieces = FMath::Max(1, FMath::CeilToInt32((B - A) / 2));
+		uint32 Before = 0;
+		for (const double Side : {-1.0, 1.0}) for (int32 k = 0; k <= Pieces; k++)
+		{
+			const double S = A + (B - A) * k / Pieces, Z = E.Z(S), Top = Z + FMath::Max(Spec.kerb, 0.12);
+			const Vec2 Away = E.path.Direction(S).Left() * Side, P = E.path.At(S) + Away * From, Q = P + Away * Wide;
+			/* The same four corners as in each row of a pavement: see Wide in MakeLines(). */
+			auto Row = [&] { const uint32 N = uint32(Out.vertices.size()); Out.vertices.insert(Out.vertices.end(), {{{P.x, P.y, Z - 0.6}, -0.2, S}, {{P.x, P.y, Top}, 0, S}, {{Q.x, Q.y, Top}, Wide, S}, {{Q.x, Q.y, Z - 0.6}, Wide + 0.7, S}}); return N; };
+			/* Closed at the mouth, down to the land before it. */
+			if (k == 0 || k == Pieces)
+			{
+				const uint32 C = Row();
+				if ((Side > 0) == (k == 0)) Out.indices.insert(Out.indices.end(), {C, C + 1, C + 2, C, C + 2, C + 3}); else Out.indices.insert(Out.indices.end(), {C, C + 2, C + 1, C, C + 3, C + 2});
+			}
+			const uint32 N = Row();
+			if (k > 0) for (uint32 c : {0u, 1u})
+			{
+				if (Side > 0) Out.indices.insert(Out.indices.end(), {Before + c, N + c, N + c + 1, Before + c, N + c + 1, Before + c + 1});
+				else Out.indices.insert(Out.indices.end(), {Before + c, N + c + 1, N + c, Before + c, Before + c + 1, N + c + 1});
+			}
+			Before = N;
+		}
+		i = End;
+	}
+}
+
 /**
  * A road that ends has a round end, with the pavement around it. Until version 35 it stopped as if it were cut off.
  * It stays within half the width of the road from its last point, where nobody may build, and follows the land there.
@@ -585,6 +625,7 @@ FRvLines MakeLines(const Terrain& Land, const Network& Net, const TArray<uint32>
 			const size_t Points = Roads.deck.vertices.size(), Corners = Roads.deck.indices.size();
 			const size_t Before[3] = {Roads.asphalt.indices.size(), Roads.pavement.indices.size(), Roads.verge.indices.size()};
 			AddRoad(Roads, E);
+			AddTunnelWalks(Roads.pavement, E);
 			/* A bay beside the lane brings its own kerb and pavement on its side. */
 			for (const FRvLay& Lay : Lays)
 			{
