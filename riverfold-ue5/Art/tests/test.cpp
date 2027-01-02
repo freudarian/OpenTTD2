@@ -1196,7 +1196,7 @@ static void Planes()
 }
 
 /** Bridges that open: closed without a step, free of the piers while they move, and out of the way of ships when they are open. */
-static bool IsBody(int i) { return (i >= piece::BODY_GENT && i <= piece::BODY_GIRL) || (i >= piece::BODY_SUIT_A && i <= piece::BODY_STRAW) || (i >= piece::BODY_LONG && i <= piece::BODY_SCARF); }
+static bool IsBody(int i) { return IsSoft(i) || (i >= piece::BODY_GENT && i <= piece::BODY_GIRL) || (i >= piece::BODY_SUIT_A && i <= piece::BODY_STRAW) || (i >= piece::BODY_LONG && i <= piece::BODY_SCARF); }
 /** People who get on and off, and who carry goods. */
 static void Errands()
 {
@@ -1254,7 +1254,7 @@ static void Errands()
 
 static void Life()
 {
-	LifeView v; v.far = 1e6;
+	LifeView v; v.soft = false; v.far = 1e6; // Shins and feet of their own: SoftPeople looks at the others.
 	/* Feet stay on the ground, and nobody leaves the pavement. */
 	Pavement p; p.length = 60; p.people = 12; p.seed = 3;
 	p.along = [](double s) { Frame f; f.o = {0, s, s * .04}; return f; };
@@ -1386,7 +1386,7 @@ static void SoftPeople()
 {
 	for (int kind = 0; kind < piece::SOFT_KINDS; kind++) {
 		const SoftBody body = MakeSoft(piece::SOFT_GENT + kind);
-		const std::vector<float> table = SoftTable(body.coat);
+		const std::vector<float> table = SoftTable(piece::SOFT_GENT + kind);
 		CHECK(table.size() == size_t(SOFT_ROWS) * SOFT_BONES * 12 && body.corners.size() < 26000, "a soft body of at most 26,000 triangles");
 		auto bent = [&](const SoftCorner &c, int row) {
 			V3 d{};
@@ -1431,6 +1431,9 @@ static void SoftPeople()
 		CHECK(low > -.03, "nobody sinks into the ground");
 		CHECK(through < .03, "no leg goes through a coat");
 	}
+	/* Each body has its own piece, and some have more than one head. */
+	for (int kind = 0; kind < piece::BODY_KINDS; kind++) for (bool bare : {false, true}) for (uint64_t who = 0; who < 9; who++) { const int i = SoftOf(piece::BodyOf(kind), bare, who); CHECK(IsSoft(i) && LookOf(i).body == piece::BodyOf(kind), "the soft piece of another body"); }
+	CHECK(SoftOf(piece::BODY_GENT, false, 0) != SoftOf(piece::BODY_GENT, false, 1) && LookOf(SoftOf(piece::BODY_BOY, true, 5)).bare, "other heads and short sleeves");
 	/* Soft people in the street: one piece for each, with its motion in three numbers. */
 	const SoftMotion m{SoftClip::Brisk, SoftClip::Reads, 3.25, -.25, 1, .01};
 	const V3 n = SoftNumbers(piece::SOFT_GENT, m);
@@ -1534,13 +1537,13 @@ static void Forwards()
 		Pavement p; p.length = 60; p.people = 8; p.seed = 5; p.from = .5; p.to = .5 + wide;
 		p.along = [=](double s) { const double t = s / 40; Frame f; f.o = {40 * std::cos(t), 40 * std::sin(t), 0}; f.x = V3{std::cos(t), std::sin(t), 0} * side; f.y = V3{-std::sin(t), std::cos(t), 0} * (back ? -1.0 : 1.0); return f; };
 		if (doors) p.doors = {{5, 3}, {30, 3}, {52, 3}};
-		check("people", piece::BODY_GENT, piece::BODY_GIRL, .4, .02, [&](const LifeView &v, std::vector<Placement> &out) { PoseWalkers(p, v, out); });
+		check("people", piece::SOFT_GENT, piece::SITTER_HAT - 1, .4, .02, [&](const LifeView &v, std::vector<Placement> &out) { PoseWalkers(p, v, out); });
 		p.from = -1; p.to = 1;
 		if (!doors) check("cyclists", piece::CYCLE, piece::CYCLE, 1, .02, [&](const LifeView &v, std::vector<Placement> &out) { PoseCyclists(p, v, out); });
 	}
 	for (uint64_t seed = 1; seed < 4; seed++) {
 		Gathering g; g.people = 16; g.radius = 12; g.seed = seed;
-		check("people on a square", piece::BODY_GENT, piece::BODY_GIRL, .4, .02, [&](const LifeView &v, std::vector<Placement> &out) { PoseGathering(g, v, out); });
+		check("people on a square", piece::SOFT_GENT, piece::SITTER_HAT - 1, .4, .02, [&](const LifeView &v, std::vector<Placement> &out) { PoseGathering(g, v, out); });
 	}
 	for (const auto &[kind, body, least] : {std::tuple{Animal::Deer, int(piece::DEER), .4}, {Animal::Camels, int(piece::CAMEL), .4}, {Animal::Fox, int(piece::FOX), .4}, {Animal::Rabbits, int(piece::RABBIT), .4}, {Animal::Cat, int(piece::CAT), .3}, {Animal::Dog, int(piece::DOG), .4}, {Animal::Swans, int(piece::LAKE_SWAN), .05}, {Animal::Ducks, int(piece::LAKE_DUCK), .2}, {Animal::Gulls, int(piece::SEAGULL), 1.0}, {Animal::Swallows, int(piece::BIRD), 1.0}, {Animal::Crows, int(piece::BIRD), 1.0}, {Animal::Geese, int(piece::GOOSE), 1.0}, {Animal::Parrots, int(piece::BIRD), 1.0}}) {
 		Herd h; h.kind = kind; h.count = 6; h.seed = 9; h.radius = 25;

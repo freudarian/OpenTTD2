@@ -1,6 +1,7 @@
 #include "rvart/seat.h"
 #include "rvart/harbour.h"
 #include "rvart/street.h"
+#include "rvart/soft.h"
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -545,7 +546,7 @@ Piece PieceAt(int i)
 	if (i == piece::GARDEN_LAWN) return {"Garden_Lawn"};
 	if (i >= piece::GLASS_MAIN && i < piece::GARDEN_LAWN) { const int k = i - piece::GLASS_MAIN; return {std::string(LARGE[k / 5]) + "_" + WORLDS[k % 5] + (k / 5 == 14 || k / 5 == 15 ? "_Left" : "")}; }
 	if (i >= piece::SITTER_HAT && i < piece::COUNT) return {std::array{"Sitter_Hat", "Sitter_Cap", "Window_Folk", "Window_Folk_Cap", "Coach_House", "Coach_House_Log", "Coach_House_Clay", "Coach_House_Hut", "Coach_House_Toy", "Garage", "Garage_Log", "Garage_Clay", "Garage_Hut", "Garage_Toy", "Coach_Way"}[i - piece::SITTER_HAT]};
-	if (i >= piece::SOFT_GENT && i < piece::SITTER_HAT) return {"Soft_Gent"};
+	if (IsSoft(i)) { const SoftLook &l = LookOf(i); return {"Soft_" + PieceAt(l.body).name.substr(5) + (i < piece::SOFT_GENT + piece::BODY_KINDS ? "" : l.head ? "_" + std::to_string(l.head) : "_Bare")}; }
 	if (i >= piece::BODY_CHEST && i < piece::SOFT_GENT) return {PieceAt(piece::BodyOf((i - piece::BODY_CHEST) % piece::BODY_KINDS)).name + (i < piece::BODY_HEAD ? "_Chest" : "_Head")};
 	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
 	if (i < piece::FEET) return {std::string("Roof_") + BODY[(i - piece::ROOFS) / COVERS] + "_" + COVER[(i - piece::ROOFS) % COVERS]};

@@ -224,8 +224,8 @@ static UTexture2D* PeopleMap()
 	Package->FullyLoad();
 	Made = NewObject<UTexture2D>(Package, TEXT("T_People"), RF_Public | RF_Standalone);
 	TArray<FFloat16> Half;
-	for (int32 k = 0; k < rv::art::piece::SOFT_KINDS; k++) for (const float V : rv::art::SoftTable(rv::art::MakeSoft(rv::art::piece::SOFT_GENT + k).coat)) Half.Add(FFloat16(V));
-	Made->Source.Init(rv::art::SOFT_BONES * 3, rv::art::SOFT_ROWS * rv::art::piece::SOFT_KINDS, 1, 1, TSF_RGBA16F, reinterpret_cast<const uint8*>(Half.GetData()));
+	for (int32 k = 0; k < rv::art::piece::BODY_KINDS; k++) for (const float V : rv::art::SoftTable(rv::art::piece::SOFT_GENT + k)) Half.Add(FFloat16(V));
+	Made->Source.Init(rv::art::SOFT_BONES * 3, rv::art::SOFT_ROWS * rv::art::piece::BODY_KINDS, 1, 1, TSF_RGBA16F, reinterpret_cast<const uint8*>(Half.GetData()));
 	Made->SRGB = false;
 	Made->CompressionSettings = TC_HDR; // Half numbers, without loss.
 	Made->MipGenSettings = TMGS_NoMipmaps;

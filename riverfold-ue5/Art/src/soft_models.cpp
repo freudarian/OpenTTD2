@@ -52,35 +52,49 @@ struct Maker {
 };
 }
 
-// shortcut: only trousers and long sleeves, and hands of the first tone. Skirts, short sleeves and the other tones come with the bodies that need them.
-SoftBody MakeSoft(int)
+SoftBody MakeSoft(int which)
 {
 	Maker m;
 	SoftCoat &coat = m.out.coat;
-	const int kind = piece::BodyKind(piece::BODY_GENT);
+	const SoftLook &look = LookOf(which);
+	const int kind = piece::BodyKind(look.body);
 	for (const Triangle &t : MakePiece(piece::BODY_CHEST + kind).triangles) m.Take(t, [&](SoftCorner &v) {
 		coat.hem = std::min(coat.hem, v.p.z);
 		if (v.p.z > WAIST) { const double a = Rise(.06, .20, v.p.z), b = Rise(.20, .40, v.p.z); m.Set(v, {{PELVIS, 1 - a}, {SPINE, a * (1 - b)}, {CHEST, b}}); return; }
 		const double u = std::atan2(v.p.y, v.p.x) / (Pi / 4) + 8, e = Soft(u - std::floor(u)), c = Rise(WAIST, -.02, v.p.z), r = std::hypot(v.p.x, v.p.y);
-		const int i = static_cast<int>(std::floor(u)) % 8, next = (i + 1) % 8, d = std::clamp(static_cast<int>((WAIST - v.p.z) / .06), 0, 11);
+		const int i = static_cast<int>(std::floor(u)) % 8, next = (i + 1) % 8, d = std::clamp(static_cast<int>((WAIST - v.p.z) / .06), 0, 15);
 		m.Set(v, {{PELVIS, 1 - c}, {COAT + i, c * (1 - e)}, {COAT + next, c * e}});
 		for (int k : {i, next}) coat.wall[k][d] = std::max(coat.wall[k][d], r);
 	}, 3);
-	for (auto &w : coat.wall) for (int d = 1; d < 12; d++) if (w[d] == 0 && d * .06 < WAIST - coat.hem) w[d] = w[d - 1];
-	for (const Triangle &t : MakePiece(piece::BODY_HEAD + kind).triangles) m.Take(t, [&](SoftCorner &v) { const double a = Rise(.58, .66, v.p.z); m.Set(v, {{NECK, 1 - a}, {HEAD, a}}); }, 0);
-	const Paint cloth = Made(Surface::Cloth, 0xFFFFFF, .9, true);
+	for (auto &w : coat.wall) for (int d = 1; d < 16; d++) if (w[d] == 0 && d * .06 < WAIST - coat.hem) w[d] = w[d - 1];
+	for (const Triangle &t : (look.head ? SoftHead(look.head) : MakePiece(piece::BODY_HEAD + kind)).triangles) m.Take(t, [&](SoftCorner &v) { const double a = Rise(.58, .66, v.p.z); m.Set(v, {{NECK, 1 - a}, {HEAD, a}}); }, 0);
+	const Paint cloth = Made(Surface::Cloth, 0xFFFFFF, .9, true), skin = SkinOf(look.tone);
 	Paint leg = cloth; leg.second = true; // The colour of the legs goes along as the second one: BothPaints.
+	const bool skirt = coat.hem < -.30 && look.body != piece::BODY_SCARF, thick = look.body == piece::BODY_PUFFER, old = look.body == piece::BODY_ELDER;
+	const double top = skirt ? std::max(0.0, -coat.hem - .18) : 0; // What a skirt always hides is not made.
 	for (int i = 0; i < 2; i++) {
 		const double k = i ? -1 : 1;
 		const int T = i ? THIGH_R : THIGH_L, A = i ? ARM_R : ARM_L;
-		std::vector<Maker::Ring> trouser, sleeve{{{0, 0, .035}, .030}, {{0, 0, .022}, .046}};
-		for (int j = 0; j <= 26; j++) { const double u = j / 26.0; trouser.push_back({{0, 0, .01 - .80 * u}, .068 + .006 * Rise(0, .2, u) - .014 * Rise(.2, .6, u) - .004 * Rise(.6, 1, u) + .004 * std::sin(j * 1.9) * Rise(.75, 1, u)}); }
-		m.Tube(Frame{}.Moved({0, k * .085, 0}), trouser, leg, [&](SoftCorner &v) { const double a = Rise(-THIGH + .07, -THIGH - .07, v.p.z), h = Rise(-.10, .03, v.p.z) * .5; m.Set(v, {{PELVIS, h}, {T, (1 - a) * (1 - h)}, {T + 1, a}}); });
+		if (look.body != piece::BODY_LONG) {
+			std::vector<Maker::Ring> trouser;
+			for (int j = 0; j <= 26; j++) {
+				const double u = j / 26.0, wide = .068 + .006 * Rise(0, .2, u) - .014 * Rise(.2, .6, u) - .004 * Rise(.6, 1, u) + (.004 + .003 * old) * std::sin(j * 1.9) * Rise(.75, 1, u);
+				if (.80 * u < top) continue;
+				trouser.push_back({{skirt ? -.010 * std::sin(Pi * Rise(.52, 1, u)) : 0, 0, .01 - .80 * u}, skirt ? .066 - .018 * Rise(.25, .55, u) + .007 * std::sin(Pi * Rise(.55, .95, u)) - .015 * Rise(.70, 1, u) : wide}); // In a skirt one sees a calf and an ankle.
+			}
+			m.Tube(Frame{}.Moved({0, k * .085, 0}), trouser, leg, [&](SoftCorner &v) { const double a = Rise(-THIGH + .07, -THIGH - .07, v.p.z), h = Rise(-.10, .03, v.p.z) * .5; m.Set(v, {{PELVIS, h}, {T, (1 - a) * (1 - h)}, {T + 1, a}}); });
+		}
 		for (Triangle t : MakePiece(piece::PERSON_SHOE).triangles) { for (V3 &p : t.p) p = p + V3{0, k * .085, -THIGH - SHANK}; m.Take(t, [&](SoftCorner &v) { m.Set(v, {{T + 2, 1}}); }, 0); }
 		const Frame up = Rest(A), elbow = Rest(A + 1);
-		for (int j = 0; j <= 20; j++) { const double z = -.52 * j / 20, x = z > -.28 ? .012 * Rise(0, 1, -z / .28) : .012 + .056 * (-z - .28) / .24; sleeve.push_back({{x, 0, z}, .054 - .012 * Rise(0, .5, -z) + .003 * std::sin(j * 2.3) * Rise(.15, .28, -z) * Rise(.45, .3, -z)}); }
-		m.Tube(up, sleeve, cloth, [&](SoftCorner &v) { const double z = Dot(v.p - up.o, up.z), e = Rise(ELBOW.z + .06, ELBOW.z - .06, z), h = Rise(-.07, .05, z) * .55; m.Set(v, {{CHEST, h}, {A, (1 - h) * (1 - e)}, {A + 1, (1 - h) * e}}); });
-		for (Triangle t : MakePiece(piece::PERSON_FORE_A).triangles) {
+		/* A sleeve to the wrist, or a short one and an arm out of it. */
+		auto arm = [&](double from, double to, double wide, const Paint &p, bool begins) {
+			std::vector<Maker::Ring> ring;
+			if (begins) ring = {{{0, 0, .035}, .030}, {{0, 0, .022}, .046}};
+			for (int j = 0; j <= 20; j++) { const double z = from + (to - from) * j / 20, x = z > -.28 ? .012 * Rise(0, 1, -z / .28) : .012 + .056 * (-z - .28) / .24; ring.push_back({{x, 0, z}, (.054 - .012 * Rise(0, .5, -z)) * wide + (begins ? .003 * std::sin(j * 2.3) * Rise(.15, .28, -z) * Rise(.45, .3, -z) + (thick ? .005 * std::sin(-z * 58) : 0) : 0)}); }
+			m.Tube(up, ring, p, [&](SoftCorner &v) { const double z = Dot(v.p - up.o, up.z), e = Rise(ELBOW.z + .06, ELBOW.z - .06, z), h = Rise(-.07, .05, z) * .55; m.Set(v, {{CHEST, h}, {A, (1 - h) * (1 - e)}, {A + 1, (1 - h) * e}}); });
+		};
+		if (look.bare) { arm(0, -.19, 1.08, cloth, true); arm(-.16, -.53, .78, skin, false); } else arm(0, -.52, thick ? 1.16 : 1, cloth, true);
+		for (Triangle t : MakePiece((look.bare ? piece::PERSON_BARE_A : piece::PERSON_FORE_A) + look.tone).triangles) {
 			if ((t.p[0].z + t.p[1].z + t.p[2].z) / 3 > -.215) continue; // Only the cuff and the hand of it.
 			for (int q = 0; q < 3; q++) { t.p[q] = elbow.At(t.p[q]); t.n[q] = elbow.Way(t.n[q]); }
 			m.Take(t, [&](SoftCorner &v) { m.Set(v, {{A + 1, 1}}); }, 0);
@@ -90,12 +104,14 @@ SoftBody MakeSoft(int)
 	return std::move(m.out);
 }
 
-std::vector<float> SoftTable(const SoftCoat &coat)
+std::vector<float> SoftTable(int which)
 {
+	const SoftCoat coat = MakeSoft(which).coat;
+	const Gait gait = GaitOf(LookOf(which).body);
 	std::vector<float> out;
 	out.reserve(size_t(SOFT_ROWS) * SOFT_BONES * 12);
 	for (int row = 0; row < SOFT_ROWS; row++) {
-		const Pose b = BonesOf(static_cast<SoftClip>(row / SOFT_FRAMES), double(row % SOFT_FRAMES) / SOFT_FRAMES, &coat);
+		const Pose b = BonesOf(gait, static_cast<SoftClip>(row / SOFT_FRAMES), double(row % SOFT_FRAMES) / SOFT_FRAMES, &coat);
 		for (int i = 0; i < SOFT_BONES; i++) {
 			/* From the axes of the piece to those of the bone as it rests, and from there to where it is now. What is left after p itself is smaller, so half a number is fine enough. */
 			Frame r = Rest(i);
@@ -112,8 +128,8 @@ std::vector<float> SoftTable(const SoftCoat &coat)
 Shape Bend(const Placement &who)
 {
 	const SoftBody body = MakeSoft(who.piece);
-	const std::vector<float> table = SoftTable(body.coat);
-	const double base = (who.piece - piece::SOFT_GENT) * SOFT_ROWS, much = std::floor(who.stretch.z) / 255;
+	const std::vector<float> table = SoftTable(who.piece);
+	const double base = piece::BodyKind(LookOf(who.piece).body) * SOFT_ROWS, much = std::floor(who.stretch.z) / 255;
 	const V3 first = FirstOf(who.tint), second = SecondOf(who.tint);
 	Shape out;
 	for (size_t k = 0; k < body.corners.size(); k++) {
