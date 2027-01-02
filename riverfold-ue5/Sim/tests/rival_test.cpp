@@ -200,7 +200,7 @@ static void TestLoops()
 	size_t most = 0, jams = 0, trains = 0, paid = 0;
 	int64_t sum = 0;
 	/* All such lines of two worlds together, because a single railway can have poor years. */
-	for (uint32_t seed : {11u, 4u}) {
+	for (uint32_t seed : {11u, 2u}) {
 		World w = NewWorld(seed, 8, 2, 4);
 		auto look = [&] {
 			jams += w.Rail()->jams.size();

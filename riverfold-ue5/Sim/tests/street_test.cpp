@@ -229,7 +229,10 @@ static void TestJoined()
 	Result near;
 	for (const EdgePtr &e : w.Net()->edges) {
 		if (!e || e->kind != Kind::Road || near.ok) continue;
-		for (double at = 15; at < e->Length() - 15 && !near.ok; at += 10) for (int side : {1, -1}) if (const Vec2 p = e->path.At(at); (p - b.b).Length() < 90 && !near.ok) near = w.Do(StopAt(p + e->path.Direction(at).Left() * (5.0 * side)), Threads);
+		for (double at = 15; at < e->Length() - 15 && !near.ok; at += 10) for (int side : {1, -1}) if (const Vec2 p = e->path.At(at); (p - b.b).Length() < 90 && !near.ok) {
+			near = w.Do(StopAt(p + e->path.Direction(at).Left() * (5.0 * side)), Threads);
+			if (near.ok && !w.CannotJoin(1, b.to, near.id).empty()) { w.Do({1, Undo{}}, Threads); near.ok = false; } // Just too far away.
+		}
 	}
 	Check(near.ok && near.id != b.to, "a third stop beside the second " + near.message);
 	if (!near.ok) return;
@@ -284,10 +287,16 @@ static void TestJoined()
 	for (auto &[id, x] : s.all) for (const Packet &p : x.waiting.packets) clean &= p.goal != near.id && p.goal != part;
 	Check(clean, "nothing names the other any more");
 	Check(Healthy(w, why) && SameCopy(w, why), "every line and everybody goes there now, saved and loaded " + why);
-	std::map<uint32_t, int64_t> money;
-	for (uint32_t id : {first, second, guest.id}) money[id] = w.Roads()->vehicles.at(id).earned + w.Roads()->vehicles.at(id).earned_before;
-	Check(Run(w, 20000, why), "the buses go on " + why);
-	for (auto &[id, was] : money) Check(w.Roads()->vehicles.at(id).earned + w.Roads()->vehicles.at(id).earned_before > was, "and each one earns", double(w.Roads()->vehicles.at(id).earned + w.Roads()->vehicles.at(id).earned_before - was) / 100);
+	/* What each one earns from now on. A new year begins at 0 again. */
+	std::map<uint32_t, int64_t> money, seen;
+	for (uint32_t id : {first, second, guest.id}) seen[id] = w.Roads()->vehicles.at(id).earned;
+	bool fine = true;
+	for (int k = 0; k < 40 && fine; k++) {
+		fine = Run(w, 500, why);
+		for (auto &[id, was] : seen) { const int64_t now = w.Roads()->vehicles.at(id).earned; money[id] += std::max<int64_t>(0, now - was); was = now; }
+	}
+	Check(fine, "the buses go on " + why);
+	for (auto &[id, sum] : money) Check(sum > 0, "and each one earns", double(sum) / 100);
 	Check(Healthy(w, why) && SameCopy(w, why), "saved and loaded again " + why);
 }
 
