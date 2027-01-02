@@ -4,6 +4,7 @@
 #include "rvart/safe.h"
 #include "rvart/industry.h"
 #include <algorithm>
+#include <array>
 
 namespace rv::art {
 

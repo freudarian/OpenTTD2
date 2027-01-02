@@ -3,6 +3,7 @@
 #include "rvart/build.h"
 #include "rvart/yard.h"
 #include <algorithm>
+#include <array>
 #include <queue>
 
 namespace rv::art {

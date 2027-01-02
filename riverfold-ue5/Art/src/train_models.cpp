@@ -2,6 +2,7 @@
 #include "hull.h"
 #include "rail_kit.h"
 #include "rvart/train.h"
+#include <array>
 
 namespace rv::art {
 

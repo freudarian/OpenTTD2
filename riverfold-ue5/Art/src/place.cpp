@@ -7,6 +7,7 @@
 #include "rvart/roadside.h"
 #include "rvart/safe.h"
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <set>
 

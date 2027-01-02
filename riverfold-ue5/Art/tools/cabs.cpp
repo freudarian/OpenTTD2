@@ -15,6 +15,7 @@
 #include "rvart/town.h"
 #include "rvart/train.h"
 #include "rvart/yard.h"
+#include <array>
 #include <cstdio>
 #include <cstring>
 #include <set>

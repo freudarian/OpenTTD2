@@ -2,6 +2,7 @@
 #include "clay.h"
 #include "rvart/face.h"
 #include "rvart/safe.h"
+#include <array>
 
 namespace rv::art {
 

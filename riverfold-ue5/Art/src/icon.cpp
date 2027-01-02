@@ -1,6 +1,7 @@
 // Riverfold: draws the icons. All are our own designs. Runs in the game.
 #include "clay.h"
 #include "rvart/icon.h"
+#include <array>
 
 namespace rv::art {
 
