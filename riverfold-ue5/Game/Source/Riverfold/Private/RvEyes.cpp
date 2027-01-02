@@ -416,6 +416,8 @@ USceneCaptureComponent2D* ARvPlayer::LensFor(int32 Number, int32 Wide, int32 Hig
 		S.bOverride_DynamicGlobalIlluminationMethod = true; S.DynamicGlobalIlluminationMethod = EDynamicGlobalIlluminationMethod::None;
 		S.bOverride_ReflectionMethod = true; S.ReflectionMethod = EReflectionMethod::None;
 		C->ShowFlags.SetMotionBlur(false);
+		/* Without Lumen the engine asks the coarse distance fields of the houses how much of the sky a wall sees, and the answer for a wall is often: nothing. So shaded walls were black. */
+		C->ShowFlags.SetDistanceFieldAO(false);
 		C->RegisterComponent();
 		Lenses[Number] = C;
 	}
@@ -603,7 +605,7 @@ void ARvPlayer::PoseThen(TFunction<void(rvui::GameLoop&)> Then)
 
 void ARvPlayer::PoseStep(float Delta)
 {
-	constexpr int32 W = 384, H = 216, SHOTS = 5; // Some pictures first, so that shadows and edges are ready.
+	constexpr int32 FINE = 3, W = 384 * FINE, H = 216 * FINE, SHOTS = 5; // Drawn larger than it is kept, for smooth edges. Some pictures first, so that shadows are ready.
 	FRvEyes& E = Cameras();
 	if (E.Poses.IsEmpty()) return;
 	E.PoseWaited += Delta;
@@ -641,7 +643,7 @@ void ARvPlayer::PoseStep(float Delta)
 	}
 	if (E.PoseFilm && E.PoseFilm->bDone)
 	{
-		World->Evening->Pack(MoveTemp(E.PoseFilm->Points), W, H);
+		World->Evening->Pack(MoveTemp(E.PoseFilm->Points), W, H, FINE);
 		E.PoseFilm.Reset();
 	}
 	if (E.PoseFilm)
@@ -654,7 +656,7 @@ void ARvPlayer::PoseStep(float Delta)
 			if (const FColor* From = static_cast<const FColor*>(Film->Back->Lock(Row, nullptr)))
 			{
 				Film->Points.SetNumUninitialized(W * H);
-				for (int32 y = 0; y < H; y++) for (int32 x = 0; x < W; x++) { FColor& To = Film->Points[y * W + x]; To = From[y * Row + x]; To.A = 255; }
+				for (int32 y = 0; y < H; y++) FMemory::Memcpy(&Film->Points[y * W], From + y * Row, W * sizeof(FColor));
 				Film->bDone = true;
 			}
 			Film->Back->Unlock();
