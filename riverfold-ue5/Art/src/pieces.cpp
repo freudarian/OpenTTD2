@@ -47,6 +47,7 @@ Shape MakePiece(int i)
 	else if (i >= piece::PRIMROSE && i <= piece::QUICK_STABLE) MakeTrainNew(s, i);
 	else if (i >= piece::PORPOISE && i <= piece::ROTOR_SAIL) MakeShip(s, i);
 	else if (IsSoft(i)) { const SoftBody b = MakeSoft(i); for (size_t k = 0; k < b.corners.size(); k++) { const auto &c = b.corners[k]; s.triangles.push_back({{c[0].p, c[1].p, c[2].p}, {c[0].n, c[1].n, c[2].n}, b.paint[k]}); } }
+	else if (i >= piece::SITTER_HAT && i <= piece::WINDOW_FOLK_CAP) MakeBoard(s, i);
 	else if (i >= piece::GLASS_MAIN && i <= piece::GARDEN_LAWN) MakeLarge(s, i);
 	else if (i >= piece::STAG_BEETLE && i <= piece::GINKGO_TRAM) MakeRoadNew(s, i);
 	else if (i >= piece::TERMINAL_FOLD && i <= piece::TERMINAL_WAVE_END) MakeAirport(s, i);

@@ -871,7 +871,7 @@ void PaperBoat(Shape &s)
 		Facing(s, {a, -wide(a), DECK}, {b, -wide(b), DECK}, {b, wide(b), DECK}, {a, wide(a), DECK}, up, up, up, up, i % 2 ? ship::Teak : ship::Teak.Times(.92));
 	}
 	Random r(9551);
-	for (double x : {-7.4, -6.1, -4.8, 4.8, 6.1}) SeatedRow(s, {x, 0, DECK}, HALF * (1 - std::abs(x) / L) - .45, x > 0 ? -1 : 1, r, .7);
+	for (double x : {-7.4, -6.1, -4.8, 4.8, 6.1}) SeatedRow(s, {x, 0, DECK}, HALF * (1 - std::abs(x) / L) - .45, x > 0 ? -1 : 1, r);
 	/* The peak is a tent over the cabin. */
 	constexpr double PEAK = 5.1, FOOT = 3.9, OUT = 1.72;
 	const V3 top0{.0, 0, PEAK};
@@ -929,7 +929,7 @@ void Teacup(Shape &s)
 	const Stack &f = p.funnels[0]; s.Bar(f.at, f.at + V3{-f.lean * f.high, 0, f.high}, f.r, f.r, 24, Milk); for (int i = 0; i < 5; i++) { const auto at = [&](double t) { return f.at + V3{-f.lean * f.high * t, 0, f.high * t}; }; s.Bar(at(.08 + i * .19), at(.17 + i * .19), f.r * 1.03, f.r * 1.03, 24, ToyPaint(0)); }
 	/* Tables on the deck behind and before the cups. */
 	Random r(9581);
-	for (double x : {-14.8, -17.2, -19.6, 20.4}) SeatedRow(s, {x, 0, 2.75}, x > 0 ? 2.0 : 2.9, x > 0 ? 1 : -1, r, .75);
+	for (double x : {-14.8, -17.2, -19.6, 20.4}) SeatedRow(s, {x, 0, 2.75}, x > 0 ? 2.0 : 2.9, x > 0 ? 1 : -1, r);
 	Mast(s, {9.2, 0, 2.75}, p.lamp.z - 2.75, .13, Gold); Pennants(s, {9.2, 0, 12.6}, {25.5, 0, 4.0}, 14); Pennants(s, {9.2, 0, 12.6}, {-23.5, 0, 4.2}, 22);
 	for (double e : {1.0, -1.0}) { LifeRing(s, {-1.8, e * 4.72, 3.35}, e * Pi / 2, .4); LifeRing(s, {9.2, e * 4.72, 3.35}, e * Pi / 2, .4); Bitts(s, {22.5, e * 1.6, 2.95}, 0, .9); Bitts(s, {-22.5, e * 1.6, 2.95}, 0, .9); }
 	ShipFlag(s, {-26.6, 0, 3.4}, 2.8, 2.3);

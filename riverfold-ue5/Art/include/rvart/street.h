@@ -212,7 +212,9 @@ namespace piece {
 		BODY_CHEST = GARDEN_LAWN + 1, BODY_HEAD = BODY_CHEST + BODY_KINDS, ///< The same people in two, for near the camera. Plus BodyKind().
 		SOFT_KINDS = 1,
 		SOFT_GENT = BODY_HEAD + BODY_KINDS, ///< People of one piece that bends: see soft.h.
-		COUNT = SOFT_GENT + SOFT_KINDS
+		SITTER_HAT = SOFT_GENT + SOFT_KINDS, SITTER_CAP, ///< Somebody who sits, in one piece: on open decks from far away. The origin is on the seat, and x is where they look.
+		WINDOW_FOLK, WINDOW_FOLK_CAP, ///< Somebody behind a window: flat, 1 m high, on the glass, which looks to x. See board.h.
+		COUNT
 	};
 	/** Foundation for a wall that shows `down` metres above the land. From 1.3 m it is still over two pixels where small things end at Low, 1,750 m away. */
 	constexpr int FootOf(double down) { return down > 1.3 ? TALL_FOOT : CITY_FOOT; }

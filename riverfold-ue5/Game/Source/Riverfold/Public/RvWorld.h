@@ -371,6 +371,7 @@ public:
 	bool bWantWalkers = false;               ///< For -RvAt=person: fill the list below.
 	TArray<FVector4> WalkersSeen;            ///< Every piece of the people who walk near the camera in this frame: its place in metres, and in W the direction it looks, in degrees.
 	void UpdateBoarding(double Now); ///< People who get on and off, and who carry goods: RvBoarding.cpp.
+	void PoseBoard(double Fill, uint64 Id, const FVector& At, std::vector<rv::art::Placement>& Parts); ///< Who is on board of a vehicle at `At`: after its pieces, before SitIn.
 	rv::art::LifeView PeopleView(double Far); ///< For all people near the camera in this frame.
 	uint64 PeopleFrame = 0;
 	TMap<uint32, std::vector<rv::art::Placement>> StopCrowds; ///< For each stop of buses near the camera: the places of all who can ever wait there.

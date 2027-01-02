@@ -1,4 +1,5 @@
 // Riverfold: checks the pieces and the rules that place them.
+#include "rvart/board.h"
 #include "rvart/wall.h"
 #include "rvart/face.h"
 #include "rvart/bar.h"
@@ -3474,6 +3475,7 @@ static void Seats()
 	const auto look = [&](const std::string &name, Seat seat, const Frame &at, std::vector<Placement> parts, double least) {
 		if (seat.cab == Cab::None) { CHECK(name.starts_with("car ") || seat.eye.x > .2, "%s has no seat of its own in SeatOf", name.c_str()); return; } // A wagon needs none.
 		cabs++; used[static_cast<int>(seat.cab)]++;
+		LifeView people; people.eye = at.At(seat.eye); people.far = 200; people.fine = 200; people.soft = false; PoseAboard(parts, 1, cabs, people); // Nobody on board sits before the driver.
 		const size_t own = parts.size();
 		const std::vector<Placement> before = parts;
 		PoseRide(seat, {}, at, parts);
@@ -3541,6 +3543,36 @@ static void Seats()
 	std::printf("%d views from a driver's place\n", cabs);
 }
 
+/** As many people on board as there are, and everybody at a place of the model. */
+static void Boards()
+{
+	size_t all = 0;
+	for (const auto &[body, places] : FindBoards()) {
+		const std::vector<BoardPlace> &is = BoardOf(body);
+		bool same = is.size() == places.size();
+		for (size_t i = 0; same && i < is.size(); i++) same = Len(is[i].at.o - places[i].at.o) < .02 && Dot(is[i].at.x, places[i].at.x) > .999 && std::abs(is[i].high - places[i].high) < .01;
+		CHECK(same, "%s has changed since its places for people were found: run rvart_bake_board Art/src/board_data.cpp", PieceAt(body).name.c_str());
+		all += places.size();
+	}
+	LifeView v; v.soft = false; v.fine = 1e6;
+	const auto count = [&](int body, double fill, double side, double far, uint64_t seed) {
+		std::vector<Placement> parts{{body, {}, 1, {}, {1, 1, 1}}}; v.far = far; v.eye = {-4, side * 40, 2}; PoseAboard(parts, fill, seed, v); return static_cast<int>(parts.size()) - 1;
+	};
+	for (int body : {piece::CRICKET, piece::DUCKLING, piece::PUFFIN, piece::BREEZE, piece::LADYBIRD}) for (uint64_t seed = 1; seed < 9; seed++) {
+		CHECK(count(body, 0, 1, 15, seed) == 0, "nobody in an empty vehicle");
+		const int places = static_cast<int>(BoardOf(body).size());
+		int was = 0;
+		/* Without moving people each one is one piece. At 40 m with 30 one sees the windows of one side, and the two sides together are all. */
+		for (double fill : {.01, .3, .5, 1.0}) {
+			int open = 0; for (const BoardPlace &p : BoardOf(body)) open += p.high <= 0;
+			if (open == 0) { const int n = count(body, fill, 1, 30, seed) + count(body, fill, -1, 30, seed); CHECK(n == static_cast<int>(std::ceil(fill * places - 1e-6)) && n > was, "%d of %d places are taken at %.2f", n, places, fill); was = n; }
+			else if (open == places) { const int n = count(body, fill, 1, 15, seed); CHECK(n == static_cast<int>(std::ceil(fill * places - 1e-6)) && n > was, "%d of %d seats are taken at %.2f", n, places, fill); was = n; }
+		}
+	}
+	CHECK(count(piece::BREEZE, 1, 1, 10, 3) == 0, "nobody is seen behind windows from far away");
+	std::printf("%zu places for people on board\n", all);
+}
+
 /** The second colour of a company. */
 static void TwoColours()
 {
@@ -3564,7 +3596,7 @@ static void TwoColours()
 
 int main()
 {
-	Seats();
+	Seats(); Boards();
 	TwoColours();
 	Lanes();
 	LocalHalls();

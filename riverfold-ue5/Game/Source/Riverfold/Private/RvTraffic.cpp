@@ -6,6 +6,7 @@
 #include "RvNear.h"
 #include "RvOwn.h"
 #include "rvui/shelf.h"
+#include "rvart/board.h"
 #include "rvart/puff.h"
 #include "rvart/soft.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -52,7 +53,7 @@ void ARvWorld::ShowLoose()
 		TArray<FTransform>& Last = Loose.Last[k];
 		if (Where.IsEmpty() && Last.IsEmpty()) continue;
 		UInstancedStaticMeshComponent*& Part = Loose.Parts[k];
-		if (!Part) { Part = AddInstances(PieceMeshes[k], {}); Part->SetNumCustomDataFloats(art::IsSoft(k) ? 6 : 3); Part->SetHasPerInstancePrevTransforms(true); Part->bAffectDistanceFieldLighting = !bLooseUnlit; if (k == art::piece::LIGHT_BEAM || k == art::piece::HEAD_BEAM || k == art::piece::LIGHT_POOL || k == art::piece::LIGHT_AHEAD) Part->SetCastShadow(false); }
+		if (!Part) { Part = AddInstances(PieceMeshes[k], {}); Part->SetNumCustomDataFloats(art::IsSoft(k) ? 6 : 3); Part->SetHasPerInstancePrevTransforms(true); Part->bAffectDistanceFieldLighting = !bLooseUnlit; if (k == art::piece::LIGHT_BEAM || k == art::piece::HEAD_BEAM || k == art::piece::LIGHT_POOL || k == art::piece::LIGHT_AHEAD || k == art::piece::WINDOW_FOLK || k == art::piece::WINDOW_FOLK_CAP) Part->SetCastShadow(false); }
 		const int32 Before = Last.Num();
 		if (Where.Num() > Before)
 		{
@@ -476,6 +477,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 				art::PoseCar(Car, Front, Back, C.bTurned != T.bFlipped ? -Travelled : Travelled, Out);
 				if (const FCarDoor* Door = CarDoors.Find(uint64(T.Id) << 8 | uint8(c))) art::PoseCarDoors(Car, art::BodyOf(Car, Front, Back), Door->bLeft, FMath::SmoothStep(0.f, 1.f, Door->Open), Out);
 			}
+			if (!Hit && Car.look == art::Goods::People) PoseBoard(C.Fill, uint64(T.Id) << 8 | uint8(c), Middle, Out);
 			if (T.Id == Driven.Id && c == First)
 			{
 				const double Half = RvIsOwn(Out) ? TrainModels()[C.Model].length / 20.0 : art::SizeOf(Car.car).length / 2;
@@ -576,6 +578,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 				if (const int32 Own = Far < OWN_FAR ? RvOwnPiece(Good::Road, V.Model) : 0) RvOwnDrives(Own, OnRoad(Holds[0], Holds.Last(), V.Model, Art.turned), Art.company, Art.turned ? -Travelled : Travelled, Out);
 				else art::PoseRoad(Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), Travelled, Out);
 				if (bNight) art::LightRoad(Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), V.bTurned, Pose);
+				if (Art.goods == art::Goods::People) PoseBoard(V.Fill, V.Id, V.Holds[0], Out);
 				if (V.Id == Driven.Id)
 				{
 					const bool bOwn = RvIsOwn(Out);
@@ -683,6 +686,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 				art::LightPlane(Art.plane, F, true, Pose);
 				ShowNight(Pose);
 			}
+			PoseBoard(V.Fill, V.Id, Here, Out); // Above 0 only with people.
 			if (V.Id == Driven.Id) SitIn(RvIsOwn(Out) ? art::PlainSeat(art::SeatOf(Art.plane), PlaneModels()[V.Model].length / 20.0) : art::SeatOf(Art.plane), F, Art.company, V.Speed, 0, Delta, Out);
 			for (const art::Placement& Q : Out) if (Q.piece >= 0) Loose.Add(Q);
 		}
@@ -839,6 +843,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 				art::LightBoat(Art.boat, F, Pose);
 				ShowNight(Pose);
 			}
+			if (Art.look == art::Goods::People) PoseBoard(V.Fill, V.Id, FVector(P.X, P.Y, Z), Out);
 			if (V.Id == Driven.Id) SitIn(RvIsOwn(Out) ? art::PlainSeat(art::SeatOf(Art.boat), ShipModels()[V.Model].length / 20.0) : art::SeatOf(Art.boat), art::BodyOf(Art, F), Art.company, V.Speed, V.Fill, Delta, Out);
 			for (const art::Placement& Q : Out) Loose.Add(Q);
 		}
@@ -1337,6 +1342,13 @@ struct FRvLife
 	double Far = 140;                      ///< Metres to which people are seen: less when there are too many.
 };
 static int32 GLifePeople = -1;
+
+void ARvWorld::PoseBoard(double Fill, uint64 Id, const FVector& At, std::vector<art::Placement>& Parts)
+{
+	/* -RvNoAboard: nobody on board, and empty seats. */
+	static const bool bOn = RvHas(TEXT("Aboard"));
+	if (bOn && !bNoPeople && Fill > 0 && EyesTo(At) < 500) art::PoseAboard(Parts, Fill, Id, PeopleView(120));
+}
 
 art::LifeView ARvWorld::PeopleView(double Far)
 {

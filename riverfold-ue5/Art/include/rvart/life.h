@@ -63,7 +63,7 @@ struct Gathering {
 /** On a square, in a park, before a church: some talk, some stroll, and children play. */
 void PoseGathering(const Gathering &square, const LifeView &view, std::vector<Placement> &out);
 /** Somebody on a bench. The seat is at the origin of `seat`, .45 m above the ground, and x is where they look. Some read a newspaper, but nobody who `drives`. */
-void PoseSitter(const Frame &seat, uint64_t seed, const LifeView &view, std::vector<Placement> &out, bool drives = false);
+void PoseSitter(const Frame &seat, uint64_t seed, const LifeView &view, std::vector<Placement> &out, bool drives = false, bool far = false); ///< `far`: beyond the view one still piece.
 
 /* ---- People who do something once: they get on or off, or carry goods. ---- */
 

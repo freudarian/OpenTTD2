@@ -635,12 +635,14 @@ void PoseGathering(const Gathering &a, const LifeView &v, List &out)
 	}
 }
 
-void PoseSitter(const Frame &seat, uint64_t seed, const LifeView &v, List &out, bool drives)
+void PoseSitter(const Frame &seat, uint64_t seed, const LifeView &v, List &out, bool drives, bool far)
 {
-	if (!Near(seat.o, v)) return;
+	const bool near = Near(seat.o, v);
+	if (!near && !far) return;
 	Someone p = SomeoneOf(seed * 389 + 3, v, 1);
 	Dress(p, v, NOON);
 	if (p.skirt) { p.body = v.year < 1965 ? piece::BODY_GENT : piece::BODY_CASUAL; p.legs = Rgb(0x47525C); Fit(p); Season(p, v); }
+	if (!near) { out.push_back({p.body == piece::BODY_WORKER || p.body == piece::BODY_CASUAL ? piece::SITTER_CAP : piece::SITTER_HAT, seat, 1, p.coat, PLAIN}); return; }
 	p.size = 1;
 	Random r = Dice(seed, 21);
 	Doll doll(out, p, v, seat.o);

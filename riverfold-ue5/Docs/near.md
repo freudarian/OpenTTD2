@@ -809,6 +809,16 @@ Until 48 nobody stood at a harbour or an airport (`PlatformsOf` left them out), 
 - Still nobody: oil rigs and landings on roofs.
 - `-RvNoCrowds`: nobody at harbours and airports.
 
+## Who is on board (version 49)
+
+Until 48 a few people were part of the models of ferries, of the first bus and of the shelter at a harbour, and never more or fewer. Now the seats are empty, and `PoseAboard` (rvart/board.h) fills as many places as the vehicle is full: none at 0, and the same ones as long as the number stays.
+
+- On open decks they are the people of `PoseSitter`: they move within 120 m and sit still in one piece (`SITTER_HAT`, `SITTER_CAP`) up to 420 m.
+- Behind windows one sees a flat shape of head and shoulders on the glass (`WINDOW_FOLK`), up to 180 m and only on the side of the camera.
+- The places come from the models themselves. `rvart_bake_board Art/src/board_data.cpp` notes each `OpenSeat` and looks for all glass at the sides that is large enough, without the front, which the driver has alone. It takes 15 seconds. The test `Boards` says when a vehicle has changed since. 3,800 places in 105 bodies.
+- A vehicle shows at most as many people as it has places to see them: an airliner with 300 seats and 50 windows shows 50 when it is full.
+- Only with people as cargo, never with mail. Nobody in a vehicle with a model from an add-on, and nobody in a wreck.
+
 ## Sides of tracks (version 47)
 
 Joris chose it on 2027-01-01 from riverfold-art/unreal-life/track-sides-idea.png in the project files. Measured from the middle of the track: ditch at 4.15 m, grass from 3.3 to 6.4 m, poles at 5.75 m, fence at 6.6 m, shrubs from 7.6 to 11 m. No fence where a field of a farm has one already, none in the south. Nothing stands at a platform, on a road, in water, in a town (three buildings within 45 m) or where the land is more than 1.4 m above or below the track: `Full` and `Slopes` decide there.
