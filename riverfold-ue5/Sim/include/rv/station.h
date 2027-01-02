@@ -221,6 +221,7 @@ std::string CannotJoin(const Layout &layout, uint8_t company, uint32_t into, uin
 struct Forecourt { bool found = false; Vec2 p, out; bool level = false; double z = 0; }; ///< Out: away from the building. Level: its ground is made at z, whatever the land does.
 /** @param p Where the player points: on the building, or close to a dock. @param side From the middle of the road to its edge. Only for stations of @p company. */
 Forecourt ForecourtAt(const Layout &layout, uint8_t company, Vec2 p, double side);
+double LongOf(const Slab &slab); ///< From the front of its line: nothing of it lies further away. A large airport is much longer than any platform.
 bool OnPlatform(const Layout &layout, Vec2 p, double room); ///< For roads, tracks and houses that may not come through.
 
 /* ---------------------------------------------------------------- Vehicles, as a station sees them */
