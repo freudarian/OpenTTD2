@@ -67,6 +67,23 @@ struct Test : Outside {
 		net->Replace(x);
 		return id;
 	}
+	/** Houses on both sides of these streets, so many metres along them, with room for a yard beside each, and flat land below them. */
+	void Settle(const std::vector<uint32_t> &streets, const std::vector<double> &places)
+	{
+		flat = std::make_shared<Terrain>(7);
+		std::vector<LandChange> log;
+		for (uint32_t id : streets) {
+			const Edge &e2 = *net->GetEdge(id);
+			const Vec2 along = e2.path.Direction(0);
+			flat->Level({{e2.path.At(e2.Length() / 2), std::atan2(along.y, along.x), 60, e2.Length() / 2 + 60, 50}}, false, {}, log);
+			for (double s : places) for (int side : {1, -1}) {
+				const Vec2 in = e2.path.Direction(s).Left() * side, p = e2.path.At(s) + in * 14;
+				Building b;
+				b.id = uint32_t(homes.Count()) + 1; b.town = 1; b.p = {p.x, p.y, 50}; b.turn = std::atan2(-in.y, -in.x); b.width = 9; b.depth = 8; b.seed = b.id * 7919;
+				homes.Add(std::make_shared<const Building>(b));
+			}
+		}
+	}
 	/** Tells the traffic about the roads that were drawn. */
 	void Ready(const std::map<uint32_t, std::vector<uint32_t>> &split = {})
 	{
@@ -205,17 +222,9 @@ struct City : Test {
 		Ready();
 		if (!people) return;
 		towns.push_back({1, "Testing", {nx * block / 2, ny * block / 2}, std::min(nx, ny) * block / 2, people});
-		flat = std::make_shared<Terrain>(7);
-		std::vector<LandChange> log;
-		flat->Level({{towns[0].centre, 0, ny * block / 2 + 60, nx * block / 2 + 60, 50}}, false, {}, log);
-		/* Houses on both sides of every street in one direction, with room for a yard beside them. */
-		for (auto &[from, id] : across) for (double s : {block / 2 - 9, block / 2 + 9}) for (int side : {1, -1}) {
-			const Edge &e2 = *net->GetEdge(id);
-			const Vec2 in = e2.path.Direction(s).Left() * side, p = e2.path.At(s) + in * 14;
-			Building b;
-			b.id = uint32_t(homes.Count()) + 1; b.town = 1; b.p = {p.x, p.y, 50}; b.turn = std::atan2(-in.y, -in.x); b.width = 9; b.depth = 8; b.seed = b.id * 7919;
-			homes.Add(std::make_shared<const Building>(b));
-		}
+		std::vector<uint32_t> streets;
+		for (auto &[from, id] : across) streets.push_back(id);
+		Settle(streets, {block / 2 - 9, block / 2 + 9});
 	}
 };
 
@@ -471,6 +480,7 @@ static void TestLanes()
 	for (int i = 0; i < 4; i++) l.Road({0, 0}, {i == 0 ? 200.0 : i == 1 ? -200.0 : 0, i == 2 ? 200.0 : i == 3 ? -200.0 : 0});
 	l.Ready();
 	l.towns.push_back({1, "Testing", {0, 0}, 200, 3000});
+	l.Settle({1, 2, 3, 4}, {60, 78, 120, 138});
 	Place place = l.Here();
 	RoadDraft draft; draft.tool = RoadTool::Rule; draft.rule = Rule::Lights;
 	RoadPlan plan = PlanStreets(place, l.tr.Map(), l.st.Plan(), 1, draft);

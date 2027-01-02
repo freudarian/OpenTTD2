@@ -274,7 +274,7 @@ private:
 	void ChangeLane(Mover &mover, double stop_at);
 	void Overtake(Mover &mover, double leader_gap, const Mover &leader);
 	void Passing(Mover &mover);
-	Strip HouseWay(const struct CoachYard &yard, bool out) const;
+	Strip HouseWay(const struct CoachYard &yard, const Place &place, bool out) const;
 	void Trim(Mover &mover, int64_t tick);
 	void Tolls(Scene &scene);
 	bool MayUse(const Mover &mover, uint32_t edge) const;

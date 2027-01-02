@@ -68,7 +68,10 @@ static CoachYard Free(const Place &place, const Surroundings &around, const std:
 	if (around.streets) for (auto &[id, o] : around.streets->yards) if (o.edge == y.edge && std::abs(o.s - y.s) < FREE_ROAD + 6) return {};
 	/* The ground. */
 	const double rise = STEEP * (y.door - y.kerb);
-	y.low = e.Z(y.s); y.high = std::clamp(place.Height(y.Middle()), y.low - rise, y.low + rise);
+	double top = -1e9; // The floor lies on the highest ground below it, so that no wheel and no floor is in the earth.
+	for (double d = y.door; d <= y.back; d += 1) for (double w : {-1.5, 0.0, 1.5}) { const Vec2 p = y.from + y.in * d + y.in.Left() * w; top = std::max(top, place.Height(p)); }
+	y.low = e.Z(y.s); y.high = std::clamp(top, y.low - rise, y.low + rise);
+	if (top > y.high + 0.3) return {};
 	const Vec2 middle = y.from + y.in * ((y.kerb + y.back) / 2);
 	std::vector<uint32_t> ways = place.net.Near(middle.x - 50, middle.y - 50, middle.x + 50, middle.y + 50);
 	if (spots([&](Vec2 p, double far) {

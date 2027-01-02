@@ -1036,7 +1036,7 @@ void Traffic::StepCars(Scene &scene)
 					 d.Dot(on.Left()) * this->lanes->Kerb() < 0 || std::find(used.begin(), used.end(), b.id) != used.end()) return false;
 				const CoachYard yard = CoachYardOf(scene.place, *scene.around, b);
 				if (!yard || yard.edge != s.lane.edge) return false;
-				Strip in = this->HouseWay(yard, false);
+				Strip in = this->HouseWay(yard, scene.place, false);
 				const double from = this->lanes->OnEdge(s.lane, yard.s) - HOUSE_BEND;
 				if (!(in.lane == s.lane) || from < least || from > most || tail < from + HOUSE_BEND + 1) return false;
 				used.push_back(b.id);
@@ -1081,7 +1081,7 @@ void Traffic::StepCars(Scene &scene)
 		if (!s.cars || s.rank > (cart ? 2 : 3) || this->lanes->streets->works.contains(yard.edge)) return;
 		Car c;
 		if (cart) c.body = CART_LONG;
-		const Strip out = this->HouseWay(yard, true);
+		const Strip out = this->HouseWay(yard, scene.place, true);
 		const double join = this->lanes->OnEdge(out.to, yard.s) + HOUSE_BEND;
 		if (!this->lanes->LanesOf(out.to) || !this->MayJoin(c, out.to, join - (out.end - c.body))) return;
 		const uint32_t id = this->next_car++ & ~CAR;
@@ -1322,9 +1322,12 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 		const double head = m->head, shift = m->shift;
 		double best = 1e9, found = head;
 		m->shift = 0;
-		for (int k = 0; k <= 96; k++) { // The nearest to the old place in its way first.
-			m->head = head + (k % 2 ? 1 : -1) * ((k + 1) / 2) * 0.25;
-			if (Vec3 p; m->head >= m->body && m->head < length && this->Point(*m, 0, p)) if (const double far = (p.XY() - was.XY()).Length(); far < best - 0.01) { best = far; found = m->head; }
+		for (const double step : {0.25, 0.004}) { // Then to the millimetre.
+			const double middle = found;
+			for (int k = 0; k <= 96; k++) { // The nearest to the old place in its way first.
+				m->head = middle + (k % 2 ? 1 : -1) * ((k + 1) / 2) * step;
+				if (Vec3 p; m->head >= m->body && m->head < length && this->Point(*m, 0, p)) if (const double far = (p.XY() - was.XY()).Length(); far < best - step / 25) { best = far; found = m->head; }
+			}
 		}
 		m->head = found; m->shift = shift;
 	}
@@ -1509,7 +1512,7 @@ Strip Traffic::Driveway(const Yard &yard, const Lane &lane, bool out) const
 }
 
 /** The way between the lane beside a yard and the back wall of its coach house, one bend and then straight. Always forwards: the next one that comes out faces the street. */
-Strip Traffic::HouseWay(const CoachYard &yard, bool out) const
+Strip Traffic::HouseWay(const CoachYard &yard, const Place &place, bool out) const
 {
 	const Way w{yard.edge, (yard.side == 1) == (this->lanes->Kerb() == 1)};
 	const Lane lane(w, 0);
@@ -1526,7 +1529,8 @@ Strip Traffic::HouseWay(const CoachYard &yard, bool out) const
 		const double at = length * i / n, turn = std::min(at / HOUSE_BEND, PI / 2);
 		const double far = HOUSE_BEND * (1 - Cos(turn)) + std::max(0.0, at - bend);
 		const Vec2 p = on.XY() + along * (HOUSE_BEND * Sin(turn)) + yard.in * far;
-		line.push_back({p.x, p.y, yard.At(aside + far).z});
+		const double z = yard.At(aside + far).z;
+		line.push_back({p.x, p.y, aside + far > yard.kerb ? std::clamp(place.Height(p), z, z + 0.35) : z}); // The gravel lies on the land where that is higher: art::BuildCoach.
 	}
 	if (out) std::reverse(line.begin(), line.end());
 	s.end = LengthOf(line);
