@@ -309,6 +309,11 @@ No new assets, saves of 48, the same worlds: after 2,500 steps of a full world o
 - Look at: traffic lights at a crossing, before and after a road is built on to it, and after driving on the left is chosen in a new game.
 - Measure: the flight of `full-2050` in Shipping, the row "drawing roads and tracks", longest (1.0: 67.9 ms at Ultra, 74.6 at High, 49.4 at Medium).
 
+**What drives and walks stays out of the soft light below Ultra** (`FRvRichness::bLooseLit`, by the setting for soft light). Unreal sent every moving thing to Lumen anew in each picture, on the drawing thread. In 1.0 (test build, `full-2050`, whole frame of the flight) leaving it out took Medium from 18.2 to 11.6 ms; flown once. Ultra is as it was. Shadows of the sun stay. `-RvLooseLit`: as in 1.0, at every level.
+
+- Measure: `full-2050` in Shipping at `-RvQuality=1` and 2, with and without `-RvLooseLit`, in turns (1.0: 80 and 74 pictures a second). In `dev.sh costs` below Ultra the row `moving` only says something with `-RvLooseLit`.
+- Look at, with and without `-RvLooseLit`, at Medium: below a bus and a train by day on light ground, a street at night, a tunnel mouth, people at a stop. If something looks as if it floats, leave this out again: that one line in `RvShowScreen`.
+
 ## Version 48, so far
 
 This is 1.0. On top of 47, compiled on the PC in steps. Saves are version 18 (towns in groups); games of 46 and 47 still open.

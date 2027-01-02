@@ -314,7 +314,7 @@ public:
 	void SetAllDrawn(bool bOn);
 	void SetDeckAnew(bool bOn);
 	void SetTreesFixed(bool bOn);
-	void SetLooseUnlit(bool bOn); ///< To measure: what drives and moves gives no soft light and no soft shade.
+	void SetLooseUnlit(bool bOn); ///< What drives and walks gives no soft light and no soft shade: below Ultra, FRvRichness::bLooseLit.
 	static void KeepShadow(UPrimitiveComponent* C, EShadowCacheInvalidationBehavior How);
 	int64 Sent = 0, Spared = 0;      ///< Things sent again to the graphics card, and those that were left alone.
 	bool bStill = FParse::Param(FCommandLine::Get(), TEXT("RvNoWind")); ///< Grass does not move.

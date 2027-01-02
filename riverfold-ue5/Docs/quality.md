@@ -12,6 +12,7 @@ Four levels, single settings, and a first choice by the game itself. In the game
 | Light by Lumen | off, one light of the sky | "Lumen Lite" of Unreal 5.8 and later | `sg` 2 | `sg` 3 |
 | Shadows, reflections, edges, air | `sg` 0 | 1 | 2 | 3 |
 | Small things (`RvDetail`) | half as far | 0.7 | 0.85 | as before |
+| What drives and walks in the soft light (from 49) | no | no | no | yes |
 | Trees | simple ones to 2,400 m, shadows to 500 m | as High, to 3,000 m | all, to 3,600 m | as before |
 
 "The most" is a fifth step for single settings only: Unreal's Cinematic, meant for films.

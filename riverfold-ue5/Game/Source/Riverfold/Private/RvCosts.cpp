@@ -108,6 +108,7 @@ void ARvWorld::SetTreesFixed(bool bOn)
 
 void ARvWorld::SetLooseUnlit(bool bOn)
 {
+	if (bLooseUnlit == bOn) return; // Each of them is set up again.
 	bLooseUnlit = bOn;
 	for (UInstancedStaticMeshComponent* Part : Loose.Parts) if (Part) { Part->bAffectDistanceFieldLighting = !bOn; Part->MarkRenderStateDirty(); }
 }
@@ -350,7 +351,7 @@ bool ARvPlayer::TryCosts(float Delta)
 		if (T.bAllDrawn) World->SetAllDrawn(bOn);
 		if (T.bDeckAnew) World->SetDeckAnew(bOn);
 		if (T.bFixed) World->SetTreesFixed(bOn);
-		if (T.bUnlit) World->SetLooseUnlit(bOn);
+		if (T.bUnlit) World->SetLooseUnlit(bOn || !World->TakenRichness.bLooseLit); // Below Ultra it is so already, unless -RvLooseLit.
 		if (T.bBefore) { World->bAllFar = bOn; World->ShadeFlat(bOn); }
 		if (T.bNoLumen) ARvWorld::SetLumen(!bOn);
 		if (!bOn && T.Turn > 0) World->TurnSun(0);
