@@ -248,7 +248,6 @@ void ARvPlayer::StartNew()
 {
 	rvui::NewWorld Next = rvui::NextWorld(RvShelf(), RvChosenAddOns());
 	for (int32 i = Panes.Num() - 1; i >= 0; i--) if (Panes[i].bShelf) ClosePane(i);
-	OpenSheet(RvNoSheet);
 	World->Loop().New(std::move(Next));
 }
 

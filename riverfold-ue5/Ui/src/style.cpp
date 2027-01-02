@@ -286,6 +286,7 @@ static void Dress(const Job &s, Sheet &sheet)
 {
 	if (*s.style == USUAL) return;
 	Turn(s, sheet.title);
+	for (Button &b : sheet.pages) Turn(s, b);
 	for (Part &p : sheet.parts) {
 		Turn(s, p.title); Turn(s, p.empty);
 		for (Column &c : p.columns) { Turn(s, c.title); Turn(s, c.tip); Turn(s, c.widest); }

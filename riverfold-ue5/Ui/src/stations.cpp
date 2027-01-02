@@ -182,7 +182,6 @@ Sheet MakeStation(const World &w, const Ask &ask)
 	what.kind = Part::Kind::Buttons;
 	what.buttons.push_back(Press(1, "Place", "", "Show it", Show({t.x / 1000.0, t.y / 1000.0}, 400)));
 	Ask fleet = OpenAt(ask, Window::Fleet).With(3, int32_t(t.id));
-	what.buttons.push_back(Press(7, "Waypoint", "Waypoints", "Waypoints, buoys and points for aircraft", Go(OpenAt(ask, Window::Waypoint))));
 	what.buttons.push_back(Press(2, "Train", "Vehicles", "Your vehicles that stop here", Go(fleet)));
 	Input name;
 	name.need = Need::Text; name.question = "Name of the station"; name.text = t.name;

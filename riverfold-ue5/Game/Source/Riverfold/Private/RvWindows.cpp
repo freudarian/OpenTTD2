@@ -36,8 +36,6 @@ void ARvPlayer::OpenSheet(int32 New)
 {
 	if (New == 1001) { ShowMap(!bChart); return; }
 	if (New >= RvCamera && New < RvCameraEnd) { CameraButton(New); return; }
-	if (New != RvNoSheet && bUi) CloseUi(false);
-	Sheet = New;
 }
 
 void ARvPlayer::ShowUi(rvui::Window Which, uint32 About, uint8 Kind, bool bToggle)
@@ -154,7 +152,7 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 {
 	switch (B.Act)
 	{
-		case ERvAct::Sheet: OpenSheet(Sheet == B.Value ? int32(RvNoSheet) : B.Value); break;
+		case ERvAct::Sheet: OpenSheet(B.Value); break;
 		case ERvAct::Town: ShowUi(rvui::Window::Town, B.Value); break;
 		case ERvAct::Station: ShowUi(rvui::Window::Station, B.Value); break;
 		case ERvAct::Show: if (B.Value == int32(rvui::Window::Here)) AskHere(); else if (B.Value == int32(rvui::Window::Help)) DoDeed(rvui::Deed::Help); else ShowUi(rvui::Window(B.Value), 0, 0, true); break;
@@ -163,38 +161,32 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 			switch (B.Value)
 			{
 				case 0: World->Loop().Continue(); break; // Straight in when that game lies behind the menu already.
-				case 1: OpenSheet(RvNoSheet); ShowShelf(rvui::Window::NewGame); break;
-				case 2: OpenSheet(RvGame); break;
+				case 1: ShowShelf(rvui::Window::NewGame); break;
+				case 2: if (World->Evening->Now.bMenu) ShowShelf(rvui::Window::Settings); else ShowUi(rvui::Window::Game, 0, 0, true); break;
 				case 3: World->Loop().Quit(); break; // The program closes when the file is written: URvEvening::Look.
 				case 4: World->Loop().Back(); break;
 				case 5: RvQuit(TEXT("the menu")); break;
 				/* In a game also a picture, which comes a moment later: the player may save in that window. */
-				case 6: OpenSheet(RvNoSheet); ShowUi(rvui::Window::Saves); if (!World->Evening->Now.bMenu) PoseThen([](rvui::GameLoop&) {}); break;
-				case 7: OpenSheet(RvNoSheet); ShowUi(rvui::Window::Play); break;
+				case 6: ShowUi(rvui::Window::Saves); if (!World->Evening->Now.bMenu) PoseThen([](rvui::GameLoop&) {}); break;
+				case 7: ShowUi(rvui::Window::Play); break;
 				case 8: World->Loop().Leave(); break; // Back to the own newest game, in the menu.
-				case 9: OpenSheet(RvNoSheet); CloseUi(); PoseThen([](rvui::GameLoop& Game) { Game.ToMenu(); }); break;
+				case 9: CloseUi(); PoseThen([](rvui::GameLoop& Game) { Game.ToMenu(); }); break;
 				case 10: ShowShelf(rvui::Window::Languages); break;
 				case 11: ShowShelf(rvui::Window::AddOns); break;      // This one and the next are for the next game.
 				case 12: ShowShelf(rvui::Window::Settings); break;
 				case 13: ShowShelf(rvui::Window::Credits); break;
-				case 14: OpenSheet(RvNoSheet); ShowConsole(); break;
-				case 15: OpenSheet(RvNoSheet); { rvui::Ask From; From.company = RvMe(); From.player = RvSeat(); From.taste = std::make_shared<const rvui::Taste>(GRvTaste); OpenUi(rvui::InspectOf(From, rvui::Sort::Nothing, 0)); } break;
+				case 14: ShowConsole(); break;
+				case 15: { rvui::Ask From; From.company = RvMe(); From.player = RvSeat(); From.taste = std::make_shared<const rvui::Taste>(GRvTaste); OpenUi(rvui::InspectOf(From, rvui::Sort::Nothing, 0)); } break;
 				case 16: ShowShelf(rvui::Window::Scores); break;
 				case 17: ShowShelf(rvui::Window::Help); break;
-				case 18: OpenSheet(RvNoSheet); ShowUi(rvui::Window::Tales); break;
-				case 19: OpenSheet(RvNoSheet); ShowUi(rvui::Window::Lessons); break;
+				case 18: ShowUi(rvui::Window::Tales); break;
+				case 19: ShowUi(rvui::Window::Lessons); break;
 				case 20: ShowShelf(rvui::Window::Finds); break;
 				case 21: RvAgreed(true); break;
 				case 23: ShowShelf(rvui::Window::Medals); break;
+				case 24: PoseThen([](rvui::GameLoop& Game) { Game.Save(); }); break; // Named after the company and the day in the game, so that the list reads like a diary.
 				default: break;
 			}
-			break;
-		case ERvAct::Loud:
-			if ((B.Value & 15) == 6) { GRvTaste.music_loud = FMath::Clamp(B.Value >> 4, 0, 10); GRvTaste.mute = false; }
-			else if ((B.Value & 15) == 7) GRvTaste.music = !GRvTaste.music;
-			else if ((B.Value & 15) == 8) RvJukebox().Skip();
-			else GRvLoud[B.Value & 15] = FMath::Clamp(B.Value >> 4, 0, 10);
-			RvKeepLoud(true);
 			break;
 		case ERvAct::Music:
 			/* The small player: back, play or pause, next, mute, softer, louder, and open or closed. */
@@ -215,7 +207,6 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 			else if (B.Value == 21) StationTurn = FMath::Fmod(StationTurn + 15, 180.0);
 			else Tracks = FMath::Clamp(B.Value, 1, 12);
 			break;
-		case ERvAct::SaveNew: PoseThen([](rvui::GameLoop& Game) { Game.Save(); }); break; // Named after the company and the day in the game, so that the list reads like a diary.
 		case ERvAct::ClosePage: Paper.reset(); World->ClosePage(); break;
 		case ERvAct::PagePlace: if (Paper) GoTo(FVector2D(Paper->x, Paper->y) / 1000, 500); break;
 		default: break;
@@ -318,31 +309,24 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 			TopButton(P, int32(art::Scene::Desk), int32(art::Icon::Players), TEXT("Who is here, and who may join which company"), Px, 14 * S, S, ERvAct::Show, int32(rvui::Window::Players), P.Shows(rvui::Window::Players), true);
 		}
 	}
-	/* One button for each window that a player needs often. All others open from these. */
-	struct FTop { art::Scene Land; art::Icon Sign; const TCHAR* Name; rvui::Deed Deed; rvui::Window Which; };
+	/* One button for each window with its pages. All others open from these. Each is lit while anything of it is open. */
+	struct FTop { art::Scene Land; art::Icon Sign; FString Tip; ERvAct Act; int32 Value; bool bOn; };
+	auto Lit = [&](rvui::Window Which) { return P.Panes.ContainsByPredicate([&](const ARvPlayer::FPane& Is) { return rvui::TopOf(Is.Ask.window) == Which; }); };
+	auto Top = [&](art::Scene Land, art::Icon Sign, const TCHAR* Tip, rvui::Deed Deed, rvui::Window Which) { return FTop{Land, Sign, RvWithKey(Tip, Deed), ERvAct::Show, int32(Which), Lit(Which)}; };
 	using enum rvui::Window;
-	static const FTop Tops[] = {
-		{art::Scene::Rails, art::Icon::Train, TEXT("All vehicles"), rvui::Deed::Vehicles, Fleet},
-		{art::Scene::Town, art::Icon::Headquarters, TEXT("Your company: loan, colours, headquarters"), rvui::Deed::Company, Company},
-		{art::Scene::Desk, art::Icon::Money, TEXT("Income and costs"), rvui::Deed::Money, rvui::Window::Books},
-		{art::Scene::Town, art::Icon::Towns, TEXT("Towns"), rvui::Deed::Towns, Towns},
-		{art::Scene::Town, art::Icon::Industries, TEXT("Industries"), rvui::Deed::Industries, Industries},
-		{art::Scene::Town, art::Icon::Station, TEXT("Stations"), rvui::Deed::Stations, Stations},
-		{art::Scene::Desk, art::Icon::News, TEXT("News"), rvui::Deed::News, News},
-		{art::Scene::Town, art::Icon::Companies, TEXT("All companies"), rvui::Deed::League, League},
-		{art::Scene::Land, art::Icon::Info, TEXT("What is here?"), rvui::Deed::Here, Here}};
-	const float Room = Canvas->ClipX / 2 - FMath::Max(MoneyHalf + 22 * S, 204 * S); // Its right end stays beside the money.
-	const int32 Few = 3 + UE_ARRAY_COUNT(Tops);
-	const bool bAll = Room > ((Few + 2) * 41 + 5) * S; // On a narrow screen the book and the medals are only in the window of the company.
-	const int32 Count = bAll ? Few + 2 : Few;
-	float X = Room - (Count * 41 - 3) * S;
-	Ledge(X, 14 * S, (Count * 41 - 3) * S, S, 0.62f);
-	TopButton(P, int32(art::Scene::Land), int32(art::Icon::Map), RvWithKey(TEXT("Map"), rvui::Deed::Map), X, 14 * S, S, ERvAct::Sheet, 1001, P.bChart, true);
-	for (const FTop& T : Tops) TopButton(P, int32(T.Land), int32(T.Sign), RvWithKey(T.Name, T.Deed), X, 14 * S, S, ERvAct::Show, int32(T.Which), T.Which == Here ? P.bUiAsked && P.UiAskedSlot < 0 : P.Shows(T.Which), true);
-	if (bAll) TopButton(P, int32(art::Scene::Desk), int32(art::Icon::Story), TEXT("History book: what your company did, year after year"), X, 14 * S, S, ERvAct::Show, int32(rvui::Window::History), P.Shows(rvui::Window::History), true);
-	if (bAll) TopButton(P, int32(art::Scene::Desk), int32(art::Icon::Medal), TEXT("Achievements: the medals that you have earned"), X, 14 * S, S, ERvAct::Show, int32(rvui::Window::Medals), P.Shows(rvui::Window::Medals), true);
-	TopButton(P, int32(art::Scene::Desk), int32(art::Icon::Game), TEXT("Game: sound, music, settings and saved games"), X, 14 * S, S, ERvAct::Sheet, RvGame, P.Sheet == RvGame, true);
-	TopButton(P, int32(art::Scene::Desk), int32(art::Icon::Help), RvWithKey(TEXT("Help: short pages about everything"), rvui::Deed::Help), X, 14 * S, S, ERvAct::Show, int32(rvui::Window::Help), P.Shows(rvui::Window::Help), true);
+	const FTop Tops[] = {
+		{art::Scene::Land, art::Icon::Map, RvWithKey(TEXT("Map"), rvui::Deed::Map), ERvAct::Sheet, 1001, P.bChart},
+		Top(art::Scene::Rails, art::Icon::Train, TEXT("All vehicles"), rvui::Deed::Vehicles, Fleet),
+		Top(art::Scene::Town, art::Icon::Towns, TEXT("Places: towns, industries, stations and waypoints"), rvui::Deed::Towns, Towns),
+		Top(art::Scene::Town, art::Icon::Headquarters, TEXT("Your company: money, graphs, subsidies, all companies, history book and achievements"), rvui::Deed::Company, Company),
+		Top(art::Scene::Desk, art::Icon::News, TEXT("News"), rvui::Deed::News, News),
+		{art::Scene::Land, art::Icon::Info, RvWithKey(TEXT("What is here?"), rvui::Deed::Here), ERvAct::Show, int32(Here), P.bUiAsked && P.UiAskedSlot < 0},
+		{art::Scene::Desk, art::Icon::Game, TEXT("Game: saved games, settings, goals and playing together"), ERvAct::Menu, 2, Lit(rvui::Window::Game)},
+		Top(art::Scene::Desk, art::Icon::Help, TEXT("Help: short pages about everything"), rvui::Deed::Help, Help)};
+	const float Wide = (UE_ARRAY_COUNT(Tops) * 41 - 3) * S;
+	float X = Canvas->ClipX / 2 - FMath::Max(MoneyHalf + 22 * S, 204 * S) - Wide; // Its right end stays beside the money.
+	Ledge(X, 14 * S, Wide, S, 0.62f);
+	for (const FTop& T : Tops) TopButton(P, int32(T.Land), int32(T.Sign), T.Tip, X, 14 * S, S, T.Act, T.Value, T.bOn, true);
 }
 
 /** Names of towns and stations. A click opens their window. */
@@ -370,105 +354,6 @@ void ARvHud::DrawNames(ARvPlayer& P, float S)
 		if (const double Far = FVector::Dist(Eye, FVector(T.Place, 0)); Far > 350 && Far < 5000 + T.People * 14.0) Name(RvAsIs(T.Name + TEXT("  ") + RvStyled(Count(T.People))), T.Place, 45, S, GRvInks.OnTip, ERvAct::Town, T.Id);
 	if (GRvTaste.tags[size_t(rvui::Tag::Stations)]) for (const FRvStationInfo& T : Now.Infos->Stations)
 		if (const double Far = FVector::Dist(Eye, FVector(T.Place, 0)); T.Company == RvMe() && Far > 120 && Far < 4500) Name(T.Name, T.Place, 22, 0.95f * S, GoldTip, ERvAct::Station, T.Id);
-}
-
-void ARvHud::DrawSheet(ARvPlayer& P, float S)
-{
-	const FRvMoment& Now = P.World->Now();
-	if (!Now.Books) return;
-	UFont* Font = GEngine->GetMediumFont();
-	const float W = 640 * S, Left = 14 * S, X = Left + 14 * S, Top = 52 * S;
-	float Y = Top + 9 * S;
-	auto Say = [&](const FString& T, const FLinearColor& C, float Dx = 0, float Size = 1) { WriteText(T, C, X + Dx * S, Y, Font, Size * S); };
-	auto Open = [&](const FString& Title, float High) {
-		P.Window = FBox2D(FVector2D(Left, Top), FVector2D(Left + W, Top + High * S));
-		PaperBox(Left, Top, W, High * S);
-		float A = Left + W - 32 * S;
-		Button(P, TEXT("x"), A, Top + 7 * S, S, ERvAct::Close, 0, false, true);
-		Say(Title, Gold, 0, 1.25f);
-		Y += 38 * S;
-	};
-
-	switch (P.Sheet)
-	{
-		case RvGame:
-		{
-			Open(TEXT("Game"), GRvTaste.makers ? 552 : 522);
-			Say(TEXT("Sound and music"), Gold, 0, 1.05f);
-			Say(TEXT("Works at once and is remembered."), Dim, 170, 0.9f);
-			Y += 26 * S;
-			const TCHAR* Groups[] = {TEXT("Everything"), TEXT("Vehicles"), TEXT("Stations and towns"), TEXT("Weather and nature"), TEXT("News and warnings"), TEXT("Building")};
-			for (int32 g = 0; g < 6; g++)
-			{
-				static const art::Icon Pictures[] = {art::Icon::Sound, art::Icon::Train, art::Icon::Towns, art::Icon::Rain, art::Icon::News, art::Icon::Remove};
-				Icon(int32(Pictures[g]), X, Y - 4 * S, 22 * S);
-				Say(Groups[g], Ink, 28);
-				float Bx = X + 170 * S;
-				Button(P, TEXT("-"), Bx, Y - 3 * S, S, ERvAct::Loud, g | (GRvLoud[g] - 1) << 4, false, GRvLoud[g] > 0);
-				for (int32 i = 0; i < 10; i++) DrawRect(i < GRvLoud[g] ? Gold : Empty, Bx + i * 13 * S, Y + (9 - i) * 0.9f * S, 10 * S, (7 + i * 0.9f) * S);
-				Bx += 136 * S;
-				Button(P, TEXT("+"), Bx, Y - 3 * S, S, ERvAct::Loud, g | (GRvLoud[g] + 1) << 4, false, GRvLoud[g] < 10);
-				Y += (g ? 26 : 32) * S;
-			}
-			{
-				/* The music: softer and louder, on and off, and the next song. */
-				Icon(int32(art::Icon::Music), X, Y - 4 * S, 22 * S);
-				Say(TEXT("Music"), Ink, 28);
-				float Bx = X + 170 * S;
-				Button(P, TEXT("-"), Bx, Y - 3 * S, S, ERvAct::Loud, 6 | (GRvTaste.music_loud - 1) << 4, false, GRvTaste.music_loud > 0);
-				for (int32 i = 0; i < 10; i++) DrawRect(i < GRvTaste.music_loud && GRvTaste.music ? Gold : Empty, Bx + i * 13 * S, Y + (9 - i) * 0.9f * S, 10 * S, (7 + i * 0.9f) * S);
-				Bx += 136 * S;
-				Button(P, TEXT("+"), Bx, Y - 3 * S, S, ERvAct::Loud, 6 | (GRvTaste.music_loud + 1) << 4, false, GRvTaste.music_loud < 10);
-				Button(P, GRvTaste.music ? TEXT("On") : TEXT("Off"), Bx, Y - 3 * S, S, ERvAct::Loud, 7, GRvTaste.music, true);
-				Button(P, TEXT("Next song"), Bx, Y - 3 * S, S, ERvAct::Loud, 8, false, GRvTaste.music);
-				Button(P, TEXT("Credits"), Bx, Y - 3 * S, S, ERvAct::Menu, 13, P.Shows(rvui::Window::Credits), true);
-				Y += 30 * S;
-			}
-			Y += 10 * S;
-			Say(TEXT("As you like it"), Gold, 0, 1.05f);
-			{
-				float Bx = X + 170 * S;
-				Button(P, RvWithKey(TEXT("Keys"), rvui::Deed::KeyList), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Keys), false, true);
-				Button(P, RvWithKey(TEXT("Mouse, money, units and rules"), rvui::Deed::Settings), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Settings), false, true);
-				Button(P, TEXT("Language"), Bx, Y - 3 * S, S, ERvAct::Menu, 10, false, true);
-				if (GRvTaste.makers)
-				{
-					Bx = X + 170 * S; Y += 30 * S;
-					Button(P, RvWithKey(TEXT("Console"), rvui::Deed::Console), Bx, Y - 3 * S, S, ERvAct::Menu, 14, false, true);
-					Button(P, RvWithKey(TEXT("Inspector"), rvui::Deed::Inspect), Bx, Y - 3 * S, S, ERvAct::Menu, 15, false, true);
-				}
-			}
-			Y += 34 * S;
-			Say(TEXT("This game"), Gold, 0, 1.05f);
-			{
-				float Bx = X + 170 * S;
-				Button(P, RvWithKey(TEXT("Goals"), rvui::Deed::Goals), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Story), false, true);
-				Button(P, TEXT("Rivals"), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Rivals), false, true);
-				Button(P, TEXT("Creative"), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Creative), false, true);
-				Button(P, TEXT("Scenario editor"), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Scenario), false, true);
-				Bx = X + 170 * S; Y += 30 * S;
-				Button(P, TEXT("Scripts"), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Scripts), false, true);
-				Button(P, TEXT("Add-ons"), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::AddOns), false, true); // Those of this game: they are chosen before it begins.
-				Button(P, RvWithKey(TEXT("More tools"), rvui::Deed::AllTools), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Tools), false, true);
-				/* With others: alone there is nobody to see or to talk with. */
-				const bool bOthers = P.World->Evening->Now.bOthers;
-				Bx = X + 170 * S; Y += 30 * S;
-				Button(P, TEXT("Play together"), Bx, Y - 3 * S, S, ERvAct::Menu, 7, false, true);
-				Button(P, TEXT("Players"), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Players), false, bOthers);
-				Button(P, RvWithKey(TEXT("Chat"), rvui::Deed::Chat), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Chat), false, bOthers);
-			}
-			Y += 40 * S;
-			Say(TEXT("Saved games"), Gold, 0, 1.05f);
-			float Sx = X + 170 * S;
-			Button(P, TEXT("Save now"), Sx, Y - 3 * S, S, ERvAct::SaveNew, 0, false, true);
-			Button(P, TEXT("New game"), Sx, Y - 3 * S, S, ERvAct::Menu, 1, false, true);
-			Button(P, TEXT("Main menu"), Sx, Y - 3 * S, S, ERvAct::Menu, 9, false, true);
-			Button(P, TEXT("All saved games"), Sx, Y - 3 * S, S, ERvAct::Menu, 6, false, true);
-			Y += 30 * S;
-			Say(FString::Printf(TEXT("%s saves quickly and %s brings that one back."), *RvKeyText(rvui::Deed::Save), *RvKeyText(rvui::Deed::Load)), Dim);
-			break;
-		}
-	}
 }
 
 /** Pictures of the windows, with -RvShots -RvSheets. */
@@ -508,7 +393,7 @@ void ARvPlayer::ShootSheets(float Delta)
 			case 7:
 				bChart = true; World->WantChart(true);
 				/* -RvMapLook: from high above, looking north, to compare the map with the land. */
-				if (FParse::Param(FCommandLine::Get(), TEXT("RvMapLook"))) { Sheet = RvNoSheet; Focus = WantedFocus = FVector(WantedFocus.X, WantedFocus.Y, 0); Distance = WantedDistance = 9000; Yaw = WantedYaw = 90; Pitch = WantedPitch = -80; }
+				if (FParse::Param(FCommandLine::Get(), TEXT("RvMapLook"))) { Focus = WantedFocus = FVector(WantedFocus.X, WantedFocus.Y, 0); Distance = WantedDistance = 9000; Yaw = WantedYaw = 90; Pitch = WantedPitch = -80; }
 				else ShowUi(rvui::Window::League);
 				break;
 			case 8:
@@ -520,7 +405,7 @@ void ARvPlayer::ShootSheets(float Delta)
 				Paper = Sheet;
 				PaperUntil = FPlatformTime::Seconds() + 60; bPageNew = true;
 				bChart = false; World->WantChart(false);
-				OpenSheet(RvGame);
+				ShowUi(rvui::Window::Game);
 				break;
 			}
 		}
@@ -539,7 +424,7 @@ void ARvPlayer::ShootSheets(float Delta)
 		static const double Far[] = {60, 220, 700, 2000, 5000, 11000, 20000, 32000, 32000};
 		Distance = WantedDistance = Far[FMath::Clamp(Shot, 0, 8)];
 		Pitch = WantedPitch = Shot == 8 ? -85 : -42;
-		Sheet = RvNoSheet; bChart = false;
+		bChart = false;
 	}
 	/* With -RvUi: the list of vehicles of the library Ui, sorted and filtered in some ways. */
 	if (static const bool bList = FParse::Param(FCommandLine::Get(), TEXT("RvUi")); bList && TestWait < 0.05)
@@ -574,7 +459,7 @@ void ARvPlayer::ShootSheets(float Delta)
 		if (From >= 0) World->SkyShift = Start + From + (Until - From) * Part[FMath::Clamp(Shot / 2, 0, 4)] - World->Now().Tick * World::STEP; // The weather stands still at that moment.
 		Distance = WantedDistance = Shot % 2 ? 32000 : 500;
 		Pitch = WantedPitch = -42;
-		Sheet = RvNoSheet; bChart = false;
+		bChart = false;
 	}
 	PlaceCamera(0);
 	TestWait += Delta;
@@ -617,7 +502,7 @@ void ARvHud::DrawMusic(ARvPlayer& P, float S)
 	}
 	/* Beside the bar with tools where the screen is wide, above it where it is not. */
 	const float W = 348 * S, H = 176 * S, X0 = Canvas->ClipX - Edge - W;
-	const float Y0 = Canvas->ClipY - H - (X0 < (Canvas->ClipX + 870 * FMath::Min(Canvas->ClipY / 1080, Canvas->ClipX / 1420)) / 2 ? 84 * S : Edge);
+	const float Y0 = Canvas->ClipY - H - (X0 < (Canvas->ClipX + 870 * FMath::Min(Canvas->ClipY / 1080, Canvas->ClipX / 1420)) / 2 ? 84 * S : Edge) - RowHigh(P, S, X0, X0 + W);
 	PaperBox(X0, Y0, W, H);
 	P.Buttons.Add({FBox2D(FVector2D(X0, Y0), FVector2D(X0 + W, Y0 + H)), ERvAct::Music, 0});
 	Icon(int32(art::Icon::Music), X0 + 10 * S, Y0 + 9 * S, 24 * S);

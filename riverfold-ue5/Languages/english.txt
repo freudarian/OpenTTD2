@@ -7242,15 +7242,89 @@ en All
 # to
 en What is not translated stays in English. Players with other languages can play together.
 # to
-en What is here?
+en Game
+# to
+en Saved games
+# to
+en Save now
+# to
+en Named after your company and the day
+# to
+en All saved games
+# to
+en Open one, or save under a name of your own
+# to
+en Play
+# to
+en New game
+# to
+en Another world
+# to
+en Home
+# to
+en Main menu
+# to
+en Stop playing. This game is saved first
+# to
+en {1} saves quickly and {2} brings that one back.
+# to
+en This game
 # to
 en Goals
+# to
+en What there is to reach, and the story
+# to
+en Rivals
+# to
+en Companies that the computer leads
+# to
+en Play together
+# to
+en With friends: who is here, and the chat
+# to
+en Edit
+# to
+en More tools
+# to
+en All tools to build with
+# to
+en Make your own
+# to
+en Design
+# to
+en Build without limits
+# to
+en Story
+# to
+en Scenario editor
+# to
+en Make a scenario of this game
+# to
+en Scripts
+# to
+en Stories and rivals that players wrote
+# to
+en What this game was begun with
+# to
+en For makers
+# to
+en Keyboard
+# to
+en Console
+# to
+en Commands, and what the game says about itself
+# to
+en Search
+# to
+en Inspector
+# to
+en All that the game knows about one thing
+# to
+en What is here?
 # to
 en Page
 # to
 en Written by players
-# to
-en Rivals
 # to
 en Goal
 # to
@@ -7348,8 +7422,6 @@ en A company of before
 # to
 en History of {1}
 # to
-en Story
-# to
 en Back
 # to
 en The page before
@@ -7361,8 +7433,6 @@ en Next
 en The next page
 # to
 en This is the last page.
-# to
-en Home
 # to
 en First page
 # to
@@ -7381,12 +7451,6 @@ en The book of which company?
 en Each company writes its own book
 # to
 en There are no companies.
-# to
-en Medal
-# to
-en Achievements
-# to
-en The medals that you have earned
 # to
 
 # Ui bars
@@ -7682,8 +7746,6 @@ en Begin with one of these
 # to
 en Nothing beside the line
 # to
-en Design
-# to
 en Begin with
 # to
 en Take a design that everybody has, and change it
@@ -7848,8 +7910,6 @@ en Open the folder
 # to
 en To read a report, or to send it to somebody
 # to
-en Edit
-# to
 en Write one now
 # to
 en For something strange that did not stop the game
@@ -7911,12 +7971,6 @@ en Later years
 en These are the first years.
 # to
 en These are the last years.
-# to
-en Graph
-# to
-en Graphs
-# to
-en All companies through the years
 # to
 en No year yet.
 # to
@@ -8021,8 +8075,6 @@ en Mist
 en Rain
 # to
 en Storm
-# to
-en Game
 # to
 en Sun
 # to
@@ -8306,23 +8358,9 @@ en Your company is in debt. Borrow, sell something, or stop vehicles that lose m
 # to
 en This company is in debt.
 # to
-en Books
-# to
-en Income and costs by year
-# to
-en Who does best
-# to
 en Go to the headquarters of {1}
 # to
 en A map of your lines: which earn money and which lose it
-# to
-en History book
-# to
-en What your company did, year after year
-# to
-en What this company did, year after year
-# to
-en Connections that pay extra
 # to
 en Sad
 # to
@@ -8478,6 +8516,10 @@ en What companies are worth
 # to
 en What cargo pays when the trip takes longer
 # to
+en Graphs
+# to
+en Graph
+# to
 en The first numbers come after a quarter of a year.
 # to
 en How many years to show
@@ -8508,8 +8550,6 @@ en Your company has closed
 # to
 en Its property is gone, but what you built is not forgotten.
 # to
-en Play
-# to
 en Go on
 # to
 en Watch
@@ -8523,6 +8563,16 @@ en A new company in the same world. Everything is free now.
 en Go on in Creative
 # to
 en A new company in this world, where everything is free
+# to
+en All companies through the years
+# to
+en Books
+# to
+en Income and costs by year
+# to
+en History book
+# to
+en What your company did, year after year
 # to
 en Best of all games
 # to
@@ -9222,8 +9272,6 @@ en This needs a newer Riverfold.
 # to
 en It needs the add-on {1}, and that is not in the list.
 # to
-en Search
-# to
 en Find more
 # to
 en Look on the web for {1}
@@ -9359,6 +9407,8 @@ en Pay back as much as possible: {1}
 en The result
 # to
 en History
+# to
+en Achievements
 # to
 
 # Ui first
@@ -9785,6 +9835,20 @@ en Choose everything in this list, also on its other pages
 en They are chosen already.
 # to
 
+# Ui follow
+en All vehicles
+# to
+en This vehicle
+# to
+en Income and costs
+# to
+en All companies
+# to
+en Medal
+# to
+en Keys
+# to
+
 # Ui frames
 en window {1} {2} {3}
 # to
@@ -10196,8 +10260,6 @@ en With friends, in one company or as rivals
 # to
 en multiplayer, host, join, chat, internet
 # to
-en Keyboard
-# to
 en Mouse and keys
 # to
 en What the buttons do
@@ -10494,9 +10556,9 @@ en My company
 # to
 en Loan, colours and headquarters
 # to
-en Income and costs
-# to
 en By year
+# to
+en Connections that pay extra
 # to
 en The years of your company
 # to
@@ -10513,6 +10575,8 @@ en The map shows all the land. A click brings you there.
 en Trees and houses can become glass, so that you see what lies behind them.
 # to
 en Click on anything to open its window: a town, a station, a vehicle.
+# to
+en The icons at the left side of a window open what belongs together, such as towns, industries and stations.
 # to
 en Pinned
 # to
@@ -10554,7 +10618,7 @@ en Who opened the game decides about pause, speed and rules.
 # to
 en Who comes back later still has the same company.
 # to
-en All companies
+en Who does best
 # to
 en The left button uses the tool, or opens what you click on.
 # to
@@ -10579,8 +10643,6 @@ en Learn it by doing it, in a world of its own
 en Show me
 # to
 en Ten units over five kilometres, in time
-# to
-en Keys
 # to
 en In this game
 # to
@@ -11396,8 +11458,6 @@ en Click on a vehicle, a station, a signal, a house or anything else
 # to
 en Look at something else: click on it
 # to
-en Inspector
-# to
 en Click on something in the world to see all that the game knows about it. It only looks: nothing changes.
 # to
 en Choose a thing
@@ -11614,8 +11674,6 @@ en Zero
 # to
 en Delete
 # to
-en More tools
-# to
 en The window with all other tools
 # to
 en About the place below the mouse
@@ -11696,8 +11754,6 @@ en All stations
 # to
 en What happened
 # to
-en All vehicles
-# to
 en F10
 # to
 en The list of trains
@@ -11757,8 +11813,6 @@ en Close everything that is open
 en All about one thing. Only when Tools for makers is on
 # to
 en Ctrl+I
-# to
-en Console
 # to
 en Type commands. Only when Tools for makers is on
 # to
@@ -13156,15 +13210,9 @@ en belongs to somebody
 # to
 
 # Ui opening
-en New game
-# to
 en Back to the game
 # to
 en Continue
-# to
-en Saved games
-# to
-en Play together
 # to
 en Leave this game
 # to
@@ -13509,8 +13557,6 @@ en It gets a copy, and no longer shares its orders with the others
 en It has a list of its own now
 # to
 en Name of this list of orders
-# to
-en Times, and distances between the vehicles of a line
 # to
 en Next order
 # to
@@ -14978,8 +15024,6 @@ en Production, in per cent
 # to
 en How much it makes
 # to
-en Make a scenario of this game
-# to
 en All settings of this game
 # to
 
@@ -15530,6 +15574,10 @@ en Volume of arrivals, money and warnings
 # to
 en Volume of building and clicks
 # to
+en Everything
+# to
+en Volume of all sounds together
+# to
 en Dark
 # to
 en Dark windows, for the evening
@@ -15815,8 +15863,6 @@ en Buy a train
 en Buy a {1}
 # to
 en Buy an aircraft
-# to
-en Everything
 # to
 en For which cargo
 # to
@@ -16300,8 +16346,6 @@ en Begin this game. A large world takes a while to make
 # to
 en Begin this game
 # to
-en Another world
-# to
 en The same choices with other land
 # to
 en The number of the world. The same number and the same choices give the same land
@@ -16447,8 +16491,6 @@ en After an accident
 en better ratings for {1} days
 # to
 en worse ratings for {1} days
-# to
-en Waypoints, buoys and points for aircraft
 # to
 en Your vehicles that stop here
 # to
@@ -16671,8 +16713,6 @@ en Read this page again
 en Editor
 # to
 en Written stories
-# to
-en Stories and rivals that players wrote
 # to
 en Go to the place that this page is about
 # to
@@ -17005,8 +17045,6 @@ en Trying to reach your friend through Epic's relay. This can take a minute.
 en You are {1} short. A loan can cover that.
 # to
 en You are {1} short.
-# to
-en All tools to build with
 # to
 en Own favourites
 # to
@@ -18326,43 +18364,13 @@ en Fastest
 # to
 en Camera: pictures, small views, what to see, places to remember
 # to
-en Your company: loan, colours, headquarters
+en Places: towns, industries, stations and waypoints
 # to
-en History book: what your company did, year after year
+en Your company: money, graphs, subsidies, all companies, history book and achievements
 # to
-en Achievements: the medals that you have earned
-# to
-en Game: sound, music, settings and saved games
+en Game: saved games, settings, goals and playing together
 # to
 en Help: short pages about everything
-# to
-en Sound and music
-# to
-en Works at once and is remembered.
-# to
-en Stations and towns
-# to
-en Weather and nature
-# to
-en News and warnings
-# to
-en As you like it
-# to
-en Mouse, money, units and rules
-# to
-en This game
-# to
-en Scenario editor
-# to
-en Scripts
-# to
-en Save now
-# to
-en Main menu
-# to
-en All saved games
-# to
-en {1} saves quickly and {2} brings that one back.
 # to
 en Close the player. The music goes on
 # to

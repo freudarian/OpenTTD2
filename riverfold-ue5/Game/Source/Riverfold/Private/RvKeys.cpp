@@ -297,7 +297,6 @@ void ARvPlayer::DoDeed(Deed D)
 		case Deed::Player: bMusic = !bMusic; return; // The small player in the corner. Window::Music is the large one.
 		case Deed::CloseAll:
 			CloseUi(false);
-			OpenSheet(RvNoSheet);
 			ShowMap(false);
 			if (Paper) { Paper.reset(); World->ClosePage(); }
 			return;

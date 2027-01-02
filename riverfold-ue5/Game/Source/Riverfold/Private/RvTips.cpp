@@ -161,7 +161,7 @@ void ARvHud::DrawFirst(ARvPlayer& P, float S)
 	GetOwningPlayerController()->GetMousePosition(Mx, My);
 	rvui::Page Page = rvui::StripPage(P.Step, Like, Look->Atlas);
 	const FVector2D Size(Page.wide * U, Page.high * U);
-	const double Middle = (Canvas->ClipX - Size.X) / 2, Y = FMath::RoundToDouble(Canvas->ClipY - 130 * S - Size.Y), Gap = 8 * S; // The hint of a tool stands between it and the bars.
+	const double Middle = (Canvas->ClipX - Size.X) / 2, Y = FMath::RoundToDouble(Canvas->ClipY - 130 * S - Size.Y - RowHigh(P, S, Middle, Middle + Size.X)), Gap = 8 * S; // The hint of a tool stands between it and the bars.
 	const auto Clear = [&](double X)
 	{
 		if (X < 0 || X + Size.X > Canvas->ClipX) return false;

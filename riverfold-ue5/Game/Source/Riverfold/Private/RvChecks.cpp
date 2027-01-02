@@ -747,8 +747,8 @@ void ARvPlayer::PressChecks(float Delta)
 		{
 			const Vec2 H = World->Home();
 			Look(H.x, H.y, 500, -60, -34);
-			Click(Button(ERvAct::Sheet, RvGame), TEXT("Game on the bar"));
-			Click(Button(ERvAct::Menu, 10), TEXT("Language"));
+			Click(Button(ERvAct::Menu, 2), TEXT("Game on the bar"));
+			Click(Ui([](const rvui::Act& Act) { return Act.go && Act.go->window == rvui::Window::Languages; }), TEXT("Language"));
 			Until(3, [this] { return Shows(rvui::Window::Languages); });
 			Do([this, Check] { Check(Shows(rvui::Window::Languages), TEXT("the button opens the languages")); });
 			auto Tongue = [](uint32 Which) { return [Which](const rvui::Act& Act) { return Act.go && Act.go->window == rvui::Window::Languages && Act.go->about == Which; }; };
@@ -759,7 +759,7 @@ void ARvPlayer::PressChecks(float Delta)
 			Snap(TEXT("language"));
 			Click(Ui(Tongue(0)), TEXT("English"));
 			Until(3, [] { return RvTongue() == 0; });
-			Do([this, Check] { Check(RvTongue() == 0 && RvSay(TEXT("Covered bridge")) == TEXT("Covered bridge"), TEXT("and a click brings English back")); OpenSheet(RvNoSheet); CloseUi(); });
+			Do([this, Check] { Check(RvTongue() == 0 && RvSay(TEXT("Covered bridge")) == TEXT("Covered bridge"), TEXT("and a click brings English back")); CloseUi(); });
 		}
 		else if (Part == TEXT("loads"))
 		{
@@ -861,8 +861,8 @@ void ARvPlayer::PressChecks(float Delta)
 			const int32 Real = R.Loads == 0 ? 1 : 0;
 			const TCHAR* Name = Real ? TEXT("Real stocks") : TEXT("Take everything");
 			Do([this] { CloseUi(); ChooseTool(RvLook); });
-			Click(Button(ERvAct::Sheet, RvGame), TEXT("Game on the bar"));
-			Click(Button(ERvAct::Menu, 1), TEXT("New game"));
+			Click(Button(ERvAct::Menu, 2), TEXT("Game on the bar"));
+			Click(Ui([](const rvui::Act& Act) { return Act.start_at == rvui::Start::New; }), TEXT("New game"));
 			Until(5, [this] { return Shows(rvui::Window::NewGame); });
 			Do([this, Check] {
 				Check(Shows(rvui::Window::NewGame), TEXT("the button opens the window for a new game"));
@@ -918,6 +918,27 @@ void ARvPlayer::PressChecks(float Delta)
 					const rvui::Window Which = rvui::Window(int32(Number(10)));
 					Do([Open, Which, About = uint32(Number(11)), Sort = uint8(Number(12)), Tab = int32(Number(13))] { Open(Which, About, Sort, Tab); });
 					return [Stands, Which] { return Stands(Which); };
+				}
+				if (Act == TEXT("windows")) // How many must stand there at last, and then one step for each word: "open", "link" or "page" with the numbers of a window, "pin", "bar" with its number, and "track". Without a mouse, but through the same rules as a click.
+				{
+					auto Last = std::make_shared<rvui::Window>(rvui::Window::None);
+					for (int32 i = 11; Scene.IsValidIndex(i); i++)
+					{
+						TArray<FString> Step;
+						Scene[i].ParseIntoArray(Step, TEXT(":"));
+						const auto Value = [&](int32 k) { return Step.IsValidIndex(k) ? FCString::Atoi(*Step[k]) : 0; };
+						rvui::Ask Next = Who(); Next.window = rvui::Window(Value(1)); Next.about = uint32(Value(2)); Next.kind = uint8(Value(3)); Next.tab = Value(4);
+						Do([this, Last, Next, How = Step[0]] {
+							const int32 From = Panes.IndexOfByPredicate([&](const FPane& P) { return P.Ask.window == *Last; });
+							if (How == TEXT("pin")) { if (From >= 0) Panes[From].bPinned = true; return; }
+							if (How == TEXT("bar")) OpenBar(int32(Next.window)); // Here it is the number of a bar.
+							else if (How == TEXT("track")) BenchKey(rvui::Deed::Track);
+							else OpenUi(Next, How == TEXT("open") ? -2 : From, How == TEXT("page"));
+							*Last = Panes.Num() ? Panes.Last().Ask.window : rvui::Window::None;
+						});
+						Until(8, [Stands, Last] { return Stands(*Last); });
+					}
+					return [this, Stands, Last, Count = int32(Number(10))] { return Panes.Num() == Count && Stands(*Last); };
 				}
 				if (Act == TEXT("songs"))
 				{
@@ -1165,7 +1186,7 @@ void ARvPlayer::PressChecks(float Delta)
 				for (uint32 k = 0; k < 2; k++)
 				{
 					Says(k);
-					Do([this] { CloseUi(); OpenSheet(RvNoSheet); OpeningInTest = 0.6; });
+					Do([this] { CloseUi(); OpeningInTest = 0.6; });
 					Wait(4); // The train has to come so far.
 					Snap(*(FString(TEXT("loading")) + Of[k]));
 					Do([this, Begin] { OpeningInTest = -1; Begin(); });
@@ -1355,10 +1376,10 @@ void ARvPlayer::PressChecks(float Delta)
 				Until(Most, [Which] { FVector What; return HasTurn(Which, What); });
 				Do([Which, Need] { FVector What; Need(HasTurn(Which, What), FString::Printf(TEXT("the other program gives turn %d"), Which)); });
 			};
-			auto OpenPlay = [this, Do, Until, Click, Button, Check] {
+			auto OpenPlay = [this, Do, Until, Click, Button, Ui, Check] {
 				Do([this] { CloseUi(); ChooseTool(RvLook); });
-				Click(Button(ERvAct::Sheet, RvGame), TEXT("Game on the bar"));
-				Click(Button(ERvAct::Menu, 7), TEXT("Play together"));
+				Click(Button(ERvAct::Menu, 2), TEXT("Game on the bar"));
+				Click(Ui([](const rvui::Act& Act) { return Act.go && Act.go->window == rvui::Window::Play; }), TEXT("Play together"));
 				Until(3, [this] { return Shows(rvui::Window::Play); });
 				Do([this, Check] { Check(Shows(rvui::Window::Play), TEXT("the button opens the window for playing together")); });
 			};

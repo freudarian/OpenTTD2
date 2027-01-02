@@ -319,6 +319,14 @@ void ARvHud::DrawMesh(ARvPlayer& P, FRvDrawn& Drawn, const FVector2D& Place)
 	if (!Texture) DrawPlain(Drawn.Page, At, FLinearColor::White, Plain, int32(Drawn.Page.items.size()));
 }
 
+/** How much room the row of a build bar takes above the buttons at the bottom, between these two places. 0: there is none, or the player pulled it away. */
+float ARvHud::RowHigh(const ARvPlayer& P, float S, double Left, double Right) const
+{
+	const double Floor = Canvas->ClipY - 108 * S;
+	for (const ARvPlayer::FPane& Is : P.Panes) if (Is.bBar && Is.Box.bIsValid && Is.Box.Max.Y > Floor - 60 * S && Is.Box.Min.X < Right && Is.Box.Max.X > Left) return float(FMath::Max(0.0, Floor - Is.Box.Max.Y + Is.Row + 6 * S));
+	return 0;
+}
+
 /** One window: its layout when something changed, its pixels, and what a click on each place does. False: the list of windows changed. */
 bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 {
@@ -332,9 +340,11 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 	if (bFresh) Pane.Ask.from = Held->from;
 	if (bFresh && Held->is) { const rvui::Ask Is = *Held->is; Pane.Ask = Is; P.SendUi(Index); } // It was asked for what lies at a place. From now on it is about that thing, wherever it goes.
 	const double U = Look->Unit;
-	const float Roof = 56 * S, Floor = Canvas->ClipY - 108 * S; // Between the bars at the top and at the bottom.
+	const float Roof = 56 * S; // Between the bars at the top and at the bottom.
+	float Floor = Canvas->ClipY - 108 * S;
+	if (!P.Panes[Index].bBar) Floor -= RowHigh(P, S, FMath::Max(0.0, Pane.At.X), FMath::Max(0.0, Pane.At.X) + FMath::Max(200.0, Pane.Box.bIsValid ? Pane.Box.GetSize().X : 0.0));
 	const rvui::Screen Screen{Canvas->ClipX / U, Canvas->ClipY / U, Roof / U, (Canvas->ClipY - Floor) / U};
-	const double Usual = FMath::Min(rvui::WideOf(Pane.Ask.window), (Canvas->ClipX - 20 * S) / U);
+	const double Usual = FMath::Min(rvui::WideOf(Pane.Ask.window, *Held), (Canvas->ClipX - 20 * S) / U);
 	const bool bNew = Pane.At.X < 0 && Pane.At.Y < 0, bFixed = Pane.bBar || Pane.bTool; // The bars and their tools keep their size.
 	/* What the player made of it before. */
 	const bool bKnown = !Pane.bShelf && GRvFrames.Knows(Pane.Ask) && GRvTaste.frames;
@@ -348,10 +358,8 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 	if (Pane.Size.wide > 0) Pane.Size = rvui::Fitting(Pane.Size, Usual, Screen);
 	const double Wide = Pane.Size.wide > 0 ? Pane.Size.wide : Usual, W = Wide * U;
 
-	/* The first drawing gives a window its place, below. The bar and its tool stand at the right side, the tool at the left of its bar. */
-	FVector2D ToolPlace(Canvas->ClipX - W - 14 * S, 110 * S);
-	for (const ARvPlayer::FPane& Each : P.Panes) if (Each.bBar && Each.At.X >= 0) ToolPlace = FVector2D(FMath::Max(6.0 * S, Each.At.X - W - 8 * S), Each.At.Y);
-	if (bNew) Pane.At = Pane.bBar ? FVector2D(Canvas->ClipX - W - 14 * S, 70 * S) : Pane.bTool ? ToolPlace : FVector2D(14 * S, Roof);
+	/* The first drawing gives a window its place, below. A build bar is a row above the buttons at the bottom, and its tool stands at the right side. */
+	if (bNew) Pane.At = Pane.bTool ? FVector2D(Canvas->ClipX - W - 14 * S, 70 * S) : FVector2D(14 * S, Roof);
 
 	APlayerController* PC = GetOwningPlayerController();
 	float Mx = -1, My = -1;
@@ -405,6 +413,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 			{
 				case rvui::Hit::What::Close: { rvui::Act Shut; Shut.close = true; Does = ARvPlayer::FUiAct{Shut, Slot, false}; break; }
 				case rvui::Hit::What::Help: if (Sheet.help) Does = ARvPlayer::FUiAct{rvui::Go(*Sheet.help), Slot, false}; break;
+				case rvui::Hit::What::Page: if (Hit.button) Does = ARvPlayer::FUiAct{Hit.button->act, Slot, true}; break;
 				case rvui::Hit::What::Act: if (Hit.act) Does = ARvPlayer::FUiAct{*Hit.act, Slot, false}; break;
 				case rvui::Hit::What::Button:
 					if (!Hit.button || !Hit.enabled) break;
@@ -427,7 +436,10 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 
 	/* A new window that would end below the bar at the bottom moves up, and so does one that grew. */
 	const float High = Page.high * U;
-	if (bMenu && !bFixed && (bNew || bOther))
+	const bool bScreen = Pane.Screen.wide > 0 && (FMath::Abs(Pane.Screen.wide - Screen.wide) > 0.5 || FMath::Abs(Pane.Screen.high - Screen.high) > 0.5);
+	if (Pane.bBar && !bKnown && (bNew || bScreen)) Pane.At = FVector2D((Canvas->ClipX - Page.wide * U) / 2, Floor - High);
+	else if (Pane.bBar && !bNew && !bScreen && Pane.Box.bIsValid && P.UiDrag != Slot) Pane.At += (Pane.Box.GetSize() - FVector2D(Page.wide, Page.high) * U) * FVector2D(0.5, 1); // Another bar, or a question over it: the middle of its lower edge stays.
+	else if (bMenu && !bFixed && (bNew || bOther))
 	{
 		/* Over the main menu: in the middle, and there it stays while one page takes the place of another. */
 		if (bNew) Pane.At.Y = Roof + FMath::Max(0.0, (Floor - Roof - High) * 0.4);
@@ -446,7 +458,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 			Pane.At = FVector2D(Is.x, Is.y) * U;
 		}
 	}
-	else if (Pane.Screen.wide > 0 && Pane.Box.bIsValid && P.UiDrag != Slot && (bOther || FMath::Abs(Pane.Screen.wide - Screen.wide) > 0.5 || FMath::Abs(Pane.Screen.high - Screen.high) > 0.5))
+	else if (Pane.Screen.wide > 0 && Pane.Box.bIsValid && P.UiDrag != Slot && (bOther || bScreen))
 	{
 		/* The screen or the size of the windows changed, or something wider took its place. */
 		const rvui::Box Is = rvui::Inside({Pane.At.X / U, Pane.At.Y / U, Page.wide, Page.high}, Screen);
@@ -455,6 +467,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 	Pane.Screen = Screen;
 	if (bNew || (High != Pane.High && P.UiDrag != Slot)) Pane.At.Y = FMath::Max(FMath::Min(Pane.At.Y, double(Roof)), FMath::Min(Pane.At.Y, double(Floor - High)));
 	Pane.High = High;
+	if (Pane.bBar && !bMine) Pane.Row = High; // A question stands over it, and is soon gone: nothing moves for that.
 	const FVector2D At(FMath::RoundToDouble(Pane.At.X), FMath::RoundToDouble(Pane.At.Y));
 	Pane.Box = FBox2D(At, At + FVector2D(Page.wide, Page.high) * U);
 	Pane.TableTop = At.Y + (Page.table_top - Page.scroll) * U; Pane.TableEnd = Page.table_bottom > Page.table_top ? At.Y + (Page.table_bottom - Page.scroll) * U : Pane.TableTop;
