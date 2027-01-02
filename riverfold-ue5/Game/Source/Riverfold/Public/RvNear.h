@@ -22,6 +22,18 @@ struct FRvHeadView { uint8 Company = 0, Size = 0, Second = 0; bool bLanding = fa
 struct FRvFeastView { uint32 Id = 0, Station = 0; uint8 Company = 0; uint64 Tick = 0; };
 /** A great work of a town that is being built: how much of its goods is there, and how far its step is. */
 struct FRvGreatView { uint32 Building = 0; rv::Cargo Kind[2] = {rv::NOTHING, rv::NOTHING}; double Share[2] = {}, Part = 0; };
+/** Who and what waits at a station, and where. */
+struct FRvCrowd
+{
+	int32 People = 0, Goods = 0;
+	TArray<uint64> Places;                             ///< Where people wait: platforms, yards with bays for buses, docks and airports by the number of the slab, and stops beside a road as At() says.
+	static uint64 Stop(uint32 Berth) { return 1ull << 40 | Berth; }
+	/** How many of them are drawn at one of its places. */
+	int32 At(uint64 Place) const;
+	/** The most that can ever be drawn there. */
+	int32 Most(uint64 Place) const;
+};
+
 struct FRvMore
 {
 	TArray<FRvHeadView> Heads;
@@ -31,6 +43,7 @@ struct FRvMore
 	uint32 News = 0;                                   ///< The newest line of the news that was looked at.
 	TArray<rv::Sign> Signs;                            ///< Those that company 1 may see.
 	TMap<uint32, TArray<TPair<uint8, int32>>> Goods;   ///< For each station: what waits there, and how much.
+	TMap<uint32, FRvCrowd> Crowds;                     ///< For the same stations.
 	std::vector<rv::Disaster> Troubles;
 	TArray<FRvGreatView> Greats;
 	TMap<uint8, FString> Names;                        ///< Of all companies, for boards.
@@ -63,7 +76,8 @@ struct FRvThing
 	TSharedPtr<FRvGpuMesh> Ditch;                      ///< Ditches beside a track or a road, for M_Ditch. The same way.
 	TArray<rv::art::Mover> Moving;
 	std::vector<rv::art::Crew> Crew;
-	std::vector<rv::art::Placement> People;            ///< Who waits on a platform...
+	std::vector<rv::art::Placement> People;            ///< Who may wait on a platform or a quay: the first so many are there, see FRvCrowd...
+	uint32 Station = 0; uint64 Place = 0;              ///< ...of this crowd...
 	rv::art::Folk Folk = rv::art::Folk::City;          ///< ...and what kind of people they are.
 	std::vector<rv::art::Frame> Seats;                 ///< People who sit there by day.
 	rv::art::RoadWorksLook Machines;                   ///< Only its machines are filled in.

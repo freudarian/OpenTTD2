@@ -1176,15 +1176,41 @@ void FBuilder::AddYard(const Yard& Y)
 }
 
 /** A dock: its yard on land and its deck on piles. */
-/** An airport: its ground as one mesh, and its buildings. */
-void FBuilder::AddAirport(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh)
+static bool FullAirport(const Terrain& Land, const Slab& S, const Layout& Stops, art::Clime Clime, art::AirportArt& Art)
 {
-	art::AirportArt Art;
-	if (!Now.Layout || !AirportArtOf(S, *Now.Layout, Art)) return;
+	if (!AirportArtOf(S, Stops, Art)) return false;
 	static const bool bLanes = RvHas(TEXT("MownLanes"));
 	Art.squares = !bLanes; Art.local = RvRegions();
 	if (RvPortWorlds()) { Art.clime = Clime; Art.dry = RvDryAt(Land, S.At(S.Length() / 2).XY()); }
 	Art.life = RvPortLife();
+	return true;
+}
+
+static FRvDock FullDock(const Terrain& Land, const Slab& S, const art::V3& Paint, art::Clime Clime)
+{
+	FRvDock D = RvDockOf(S, Paint);
+	const art::Frame At = D.Frame;
+	D.Art.ground = [&Land, At](double X, double Y) { const art::V3 Q = At.At({X, Y, 0}); return Land.Height(Q.x, Q.y) - At.o.z; };
+	D.Art.life = RvPortLife();
+	if (RvPortWorlds()) { const art::V3 Q = At.At({-15, 0, 0}); D.Art.clime = Clime; D.Art.dry = RvDryAt(Land, {Q.x, Q.y}); } // On the land: nothing grows on the water.
+	return D;
+}
+
+std::vector<art::Placement> RvPortCrowd(const Terrain& Land, const Slab& S, const FRvMoment& Now)
+{
+	const art::Clime Clime = RvClimeOf(Now.Map.get());
+	if (S.dock) { FRvDock D = FullDock(Land, S, RvPaint(1), Clime); D.Art.wait = true; return art::BuildDock(D.Art, D.Frame).people; }
+	art::AirportArt Art;
+	if (!Now.Layout || !FullAirport(Land, S, *Now.Layout, Clime, Art)) return {};
+	Art.wait = true;
+	return art::BuildAirport(Art).people;
+}
+
+/** An airport: its ground as one mesh, and its buildings. */
+void FBuilder::AddAirport(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh)
+{
+	art::AirportArt Art;
+	if (!Now.Layout || !FullAirport(Land, S, *Now.Layout, Clime, Art)) return;
 	AddShape(Mesh, art::PaveAirport(Art), Out.Origin);
 	const art::WorksLook Look = art::BuildAirport(Art);
 	AddLook(Look);
@@ -1193,11 +1219,7 @@ void FBuilder::AddAirport(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh)
 
 void FBuilder::AddDock(const Slab& S)
 {
-	FRvDock D = RvDockOf(S, Paint);
-	const art::Frame At = D.Frame;
-	D.Art.ground = [this, At](double X, double Y) { const art::V3 Q = At.At({X, Y, 0}); return Land.Height(Q.x, Q.y) - At.o.z; };
-	D.Art.life = RvPortLife();
-	if (RvPortWorlds()) { const art::V3 Q = At.At({-15, 0, 0}); D.Art.clime = Clime; D.Art.dry = RvDryAt(Land, {Q.x, Q.y}); } // On the land: nothing grows on the water.
+	const FRvDock D = FullDock(Land, S, Paint, Clime);
 	const art::WorksLook Look = art::BuildDock(D.Art, D.Frame);
 	AddStill(Look);
 	AddHands(Look, 0, S.station);

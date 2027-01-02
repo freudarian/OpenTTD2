@@ -911,12 +911,22 @@ void ARvWorld::UpdateTraffic(float Delta)
 	{
 		if (B.line.empty() || (B.kind != StopKind::Bus && B.kind != StopKind::Truck)) continue;
 		if (FVector2D::DistSquared(FVector2D(B.line[0].x, B.line[0].y), FVector2D(ViewPoint)) > FMath::Square(350.0)) continue;
-		const FRvStationInfo* I = Moment->Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == B.station; });
+		/* A stop for buses shows each person who waits there, and one for trucks a share of the goods: never one for the other. */
+		const FRvCrowd* Crowd = Moment->More ? Moment->More->Crowds.Find(Stations::PlaceOf(B.station)) : nullptr;
+		const int32 There = !Crowd ? 0 : B.kind == StopKind::Bus ? Crowd->At(FRvCrowd::Stop(Id)) : FMath::Min((Crowd->Goods + 7) / 8, art::STOP_WAITING);
 		art::StopArt Art;
-		if (!I || !I->Waiting || !RvKerbOf(*Moment->Net, *Moment->Lanes, B, Moment->Date.year, Art)) continue;
+		if (!There || !RvKerbOf(*Moment->Net, *Moment->Lanes, B, Moment->Date.year, Art)) continue;
 		if (RvStreetWorlds()) RvLoadOf(*Moment, B.station, Art.goods, Art.load);
 		std::vector<art::Placement> Out;
-		art::PoseWaiting(Art, FMath::Clamp((I->Waiting + 7) / 8, 0, art::STOP_WAITING), Out);
+		if (B.kind == StopKind::Bus)
+		{
+			/* Looking for free places takes time, so each stop does it once. */
+			if (StopCrowdsOf != Moment->Layout || StopCrowdsOn != Moment->Net) { StopCrowds.Reset(); StopCrowdsOf = Moment->Layout; StopCrowdsOn = Moment->Net; }
+			std::vector<art::Placement>* All = StopCrowds.Find(Id);
+			if (!All) { All = &StopCrowds.Add(Id); art::PoseWaiting(Art, art::CROWD_MOST, *All); }
+			Out.assign(All->begin(), All->begin() + std::min(All->size(), size_t(There)));
+		}
+		else art::PoseWaiting(Art, There, Out);
 		if (B.kind == StopKind::Bus && WaitersWhole() >= 0)
 		{
 			art::LifeView View = PeopleView(120);

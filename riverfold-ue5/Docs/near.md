@@ -796,6 +796,17 @@ A person was 7 to 13 stiff pieces, so legs went through coats and everybody look
 - `rvart_export` bends them too (`Bend`), with the same sum as the material.
 - Left out on purpose: feet slide a little in a bend and in the half second of starting and stopping, and somebody who waits has one habit (a telephone, a hand at the side) instead of several.
 
+## Everybody who waits (version 49)
+
+Until 48 nobody stood at a harbour or an airport (`PlatformsOf` left them out), and a bus stop drew one person for each eight units of anything that waited, goods too.
+
+- One rule for every station (`CrowdOf`, rvart/wait.h): all up to 100, then one more for each 10, at most 150. They are spread over its platforms, yards for buses, bus stops, docks and airports (`FRvCrowd` in RvNear.h). Goods are never counted as people, and a truck stop counts goods only.
+- Each place knows where 150 people can stand, the first ones nearest to its middle (`CrowdOn`, `BuildWaiting`, `PoseWaiting`), and draws the first so many. So nobody moves when another one comes, and nothing is made again.
+- Harbour: below the roof and around it, off the ways of who carries goods. Airport: along the wall before the red line, on grass in the garden, at a pad for helicopters in the corners beyond the blades. When the wall is full, before the doors at the side of the road.
+- Room, counted in the tests: harbours 150; airports 100 to 150; a bus stop about 70 on a pavement of 1.6 m, 100 on 2.4 m; a platform of 40 m and 4 m wide only 31, of 70 m 71. Where there is no room fewer are drawn.
+- Still nobody: oil rigs and landings on roofs.
+- `-RvNoCrowds`: nobody at harbours and airports.
+
 ## Sides of tracks (version 47)
 
 Joris chose it on 2027-01-01 from riverfold-art/unreal-life/track-sides-idea.png in the project files. Measured from the middle of the track: ditch at 4.15 m, grass from 3.3 to 6.4 m, poles at 5.75 m, fence at 6.6 m, shrubs from 7.6 to 11 m. No fence where a field of a farm has one already, none in the south. Nothing stands at a platform, on a road, in water, in a town (three buildings within 45 m) or where the land is more than 1.4 m above or below the track: `Full` and `Slopes` decide there.

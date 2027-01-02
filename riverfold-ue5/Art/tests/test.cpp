@@ -3219,6 +3219,65 @@ void Builds()
 	CHECK(UnitsOf(0) == 0 && UnitsOf(1) == 1 && UnitsOf(100000) == 14, "units");
 }
 
+/** Everybody who waits at a harbour, an airport, a stop or a platform has a place of their own, and nobody stands in something. */
+static void Crowds()
+{
+	for (int64_t n : {0, 1, 70, 100}) CHECK(CrowdOf(n) == n, "%d people stand there for %d", CrowdOf(n), static_cast<int>(n));
+	CHECK(CrowdOf(109) == 100 && CrowdOf(110) == 101 && CrowdOf(400) == 130 && CrowdOf(600) == CROWD_MOST && CrowdOf(1000000) == CROWD_MOST, "the rule for more than 100 people");
+	std::map<int, Shape> made;
+	/* Cells of .2 m in which something stands between .3 and 1.8 m above the floor. */
+	const auto look = [&](const char *name, const std::vector<Placement> &still, const std::vector<Placement> &people, size_t least) {
+		std::set<std::pair<int, int>> full; std::map<std::pair<int, int>, int> of;
+		const auto cell = [](double q) { return static_cast<int>(std::floor(q / .2)); };
+		if (people.empty()) { CHECK(least == 0, "%s: nobody has a place", name); return; }
+		const double floor = people[0].frame.o.z;
+		for (const Placement &p : still) {
+			if (p.piece < 0 || std::ranges::none_of(people, [&](const Placement &q) { return std::hypot(q.frame.o.x - p.frame.o.x, q.frame.o.y - p.frame.o.y) < 22; })) continue;
+			if (!made.count(p.piece)) made[p.piece] = MakePiece(p.piece);
+			const auto at = [&](V3 v) { return p.frame.At({v.x * p.scale * p.stretch.x, v.y * p.scale * p.stretch.y, v.z * p.scale * p.stretch.z}); };
+			for (const Triangle &t : made[p.piece].triangles) {
+				const V3 a = at(t.p[0]), b = at(t.p[1]), c = at(t.p[2]);
+				if (std::max({a.z, b.z, c.z}) < floor + .3 || std::min({a.z, b.z, c.z}) > floor + 1.8) continue;
+				const int n = std::clamp(static_cast<int>(std::max(Len(b - a), Len(c - a)) / .15) + 1, 1, 80);
+				for (int i = 0; i <= n; i++) for (int j = 0; i + j <= n; j++) { const V3 v = a + (b - a) * (double(i) / n) + (c - a) * (double(j) / n); if (v.z > floor + .3 && v.z < floor + 1.8) { full.insert({cell(v.x), cell(v.y)}); of[{cell(v.x), cell(v.y)}] = p.piece; } }
+			}
+		}
+		CHECK(people.size() >= least && people.size() <= CROWD_MOST, "%s has places for %zu people", name, people.size());
+		for (size_t i = 0; i < people.size(); i++) {
+			const V3 v = people[i].frame.o;
+			if (const auto hit = of.find({cell(v.x), cell(v.y)}); hit != of.end()) CHECK(false, "%s: somebody stands in %s, %.1f %.1f", name, PieceAt(hit->second).name.c_str(), v.x, v.y);
+			for (size_t k = 0; k < i; k++) CHECK(Len(people[k].frame.o - v) > .44, "%s: two people stand in each other, %.2f m", name, Len(people[k].frame.o - v));
+		}
+	};
+	for (int size = 1; size <= 3; size++) for (double pier : {8.0, 30.0}) for (uint64_t seed = 1; seed < 4; seed++) {
+		DockArt d; d.size = size; d.length = size == 1 ? 60 : size == 2 ? 130 : 240; d.shore = size == 1 ? 14 : size == 2 ? 22 : 34; d.deep = d.shore + pier; d.seed = seed; d.life = d.wait = true;
+		const WorksLook l = BuildDock(d, {});
+		look(("harbour " + std::to_string(size)).c_str(), l.still, l.people, 100);
+		for (const Placement &p : l.people) CHECK(p.frame.o.x < -2.5 && p.frame.o.x > -d.deep && std::abs(p.frame.o.y) < d.length / 2, "somebody waits in the water: %.1f %.1f of %.0f x %.0f", p.frame.o.x, p.frame.o.y, d.deep, d.length);
+		for (const WorksWay &w : l.ways) for (const Placement &p : l.people) for (int q = 0; q <= 60; q++) { const V3 v = Mix(w.line.front(), w.line.back(), q / 60.0) - p.frame.o; CHECK(std::hypot(v.x, v.y) > .5, "somebody waits in the way of goods"); }
+	}
+	for (int size = 0; size < 8; size++) for (int world = 0; world < 4; world++) {
+		AirportArt a; a.field = static_cast<Field>(size); a.life = a.wait = a.local = true; a.seed = world; a.clime = std::array{Clime::Mild, Clime::Cold, Clime::Hot, Clime::Toy}[world]; a.dry = true;
+		const int stand = std::array{0, 1, 2, 2, 0, 2, 0, 2}[size]; const StandSize z = SizeOfStand(stand); const int many = size == 0 ? 2 : 4;
+		if (size == 4) a.pads = {{{0, 0, 0}, 0, 0}}; else { for (int i = 0; i < many; i++) a.stands.push_back({{0, (i - (many - 1) / 2.0) * z.wide, 0}, 0, stand}); a.terminals = {{{STAND_STOP, 0, 0}, Pi, std::max(24.0, many * z.wide)}}; }
+		const WorksLook l = BuildAirport(a);
+		look(("airport " + std::to_string(size)).c_str(), l.still, l.people, 60);
+	}
+	for (double wide : {1.6, 2.4, 3.5}) for (bool forward : {true, false}) for (uint64_t seed = 0; seed < 4; seed++) {
+		StopArt t; t.pavement = wide; t.forward = forward; t.seed = seed; t.length = 14; t.along = [](double s) { Frame f; f.o.y = s; return f; };
+		std::vector<Placement> who; PoseWaiting(t, CROWD_MOST, who); std::vector<Placement> few; PoseWaiting(t, 20, few);
+		look("stop", BuildStop(t).still, who, 40);
+		CHECK(few.size() == 20 && std::ranges::equal(few, std::span(who).first(20), {}, [](const Placement &p) { return p.frame.o.y; }, [](const Placement &p) { return p.frame.o.y; }), "people at a stop move when others come");
+	}
+	for (int kind = 0; kind < 6; kind++) {
+		PlatformSite p; p.length = 40 + 30 * (kind / 2); p.width = kind % 2 ? 7 : 4; p.left = kind % 2; p.seed = kind; p.canopy = .3; p.varied = true; p.station = kind; p.stairs = {p.length * .7}; p.along = [](double s) { Frame f; f.o.y = s; return f; };
+		const WaitArt w = WaitOn(p); const Waiting all[] = {{Goods::People, {1, 1, 1}, CROWD_MOST}, {Goods::Crates, {1, 1, 1}, 8}};
+		std::vector<Placement> who, rest = BuildPlatform(p);
+		for (const Placement &q : BuildWaiting(w, all)) (q.piece >= piece::WAITER_A && q.piece <= piece::WAITER_D ? who : rest).push_back(q);
+		look(("platform of " + std::to_string(static_cast<int>(p.length))).c_str(), rest, who, kind < 2 ? 25 : 60);
+	}
+}
+
 /** Each choice has its picture, of the right size and with a background that one can see through. */
 void Choices()
 {
@@ -3479,7 +3538,7 @@ int main()
 	PlaceFolk();
 	Footsteps();
 	SoftPeople();
-	Errands();
+	Crowds(); Errands();
 	Forwards();
 	Animals();
 	Walls(); Heads(); Troubles(); Places(); Nights(); Faces(); Panels(); Icons(); Stations();

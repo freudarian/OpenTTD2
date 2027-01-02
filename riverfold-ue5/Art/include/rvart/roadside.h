@@ -62,7 +62,7 @@ WorksLook BuildStop(const StopArt &stop);
 /** Paint on the asphalt, 2.6 m wide. A mesh for each stop, like the road. */
 Shape PaintStop(const StopArt &stop);
 constexpr int STOP_WAITING = 12;
-/** People who wait, or goods at a truck stop: always 12 pieces (24 for heaps, with their boxes), -1 for those who are not there. `waiting` counts from 0 to 12. */
+/** People who wait, or goods at a truck stop: always 12 pieces (24 for heaps, with their boxes), -1 for those who are not there. `waiting` counts goods from 0 to 12, and people one by one: those after the 12th come behind them, for as many as there is room. */
 void PoseWaiting(const StopArt &stop, int waiting, std::vector<Placement> &out);
 
 /* ---- Yards with bays. ---- */
