@@ -321,12 +321,6 @@ void ARvPlayer::TakeEvening()
 	if (WasMe != RvMe()) { WasMe = RvMe(); for (int32 i = 0; i < Panes.Num(); i++) SendUi(i); if (bChart) ShowMap(true); }
 }
 
-/** Takes a small picture for the list of saved games first. That needs one frame without windows. */
-void ARvPlayer::PoseThen(TFunction<void(rvui::GameLoop&)> Then)
-{
-	World->Evening->Pose([World = TWeakObjectPtr<ARvWorld>(World.Get()), Then = MoveTemp(Then)] { if (World.IsValid() && !World->IsGone()) Then(World->Loop()); });
-}
-
 void ARvPlayer::EndChain() { bRow = bChain = bHasWay = bPulling = bPinned = bHasTurn = bBackwards = false; More.clear(); }
 
 void ARvPlayer::ChooseTool(int32 NewTool)
@@ -1988,7 +1982,7 @@ void ARvHud::DrawOpening(const ARvPlayer& P, float S)
 	Was = Now;
 	if (bHere && Seen <= 0.5) { Done = 0; Began = Now; Tip++; }
 	Seen = FMath::Clamp(Seen + Past * (bHere ? 4.0 : -0.9), 0.0, 1.0);
-	if (!bHere && (P.bTest || P.bKeys || P.World->Evening->IsPosing())) Seen = Covered = 0; // Never over a picture of a check, or of a saved game.
+	if (!bHere && (P.bTest || P.bKeys)) Seen = Covered = 0; // Never over a picture of a check.
 	if (Seen <= 0 && Covered <= 0) return;
 	Covered = float(Seen); // The last time it is 0 here, with only the logo: from the next picture on the menu draws that.
 	const bool bLeads = !bHere && P.bMenu && LogoAt.bIsValid;
@@ -2041,7 +2035,6 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 		}
 		return;
 	}
-	if (P->World->Evening->IsPosing()) return; // This frame is a picture for the list of saved games.
 	P->Buttons.Reset();
 	P->Window = FBox2D(ForceInit);
 	if (P->bTest && !P->bShowPanels) return;

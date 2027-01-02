@@ -168,8 +168,8 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 				case 3: World->Loop().Quit(); break; // The program closes when the file is written: URvEvening::Look.
 				case 4: World->Loop().Back(); break;
 				case 5: RvQuit(TEXT("the menu")); break;
-				/* From a game, a picture first: the player may save in that window. */
-				case 6: OpenSheet(RvNoSheet); if (World->Evening->Now.bMenu) ShowUi(rvui::Window::Saves); else World->Evening->Pose([Me = TWeakObjectPtr<ARvPlayer>(this)] { if (Me.IsValid() && !Me->World->IsGone()) Me->ShowUi(rvui::Window::Saves); }); break;
+				/* In a game also a picture, which comes a moment later: the player may save in that window. */
+				case 6: OpenSheet(RvNoSheet); ShowUi(rvui::Window::Saves); if (!World->Evening->Now.bMenu) PoseThen([](rvui::GameLoop&) {}); break;
 				case 7: OpenSheet(RvNoSheet); ShowUi(rvui::Window::Play); break;
 				case 8: World->Loop().Leave(); break; // Back to the own newest game, in the menu.
 				case 9: OpenSheet(RvNoSheet); CloseUi(); PoseThen([](rvui::GameLoop& Game) { Game.ToMenu(); }); break;
