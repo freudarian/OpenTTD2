@@ -261,7 +261,7 @@ What Epic says for 5.9 ([which way to choose](https://dev.epicgames.com/document
 
 **Steps for the build:**
 
-1. `package Shipping`, and then before anything else starts that package: `bash Scripts/dev.sh firststart Shipping`. Two flights: `first-new`, and `first-again` right after it. Of each it shows the row "fast flight", how long the loading waited, and the long frames after it. The script stops when the package was started before. Whether a flight of Development before it already counts for the driver is not known, so do this before those tests if that is possible.
+1. `package Shipping`, and then before anything else starts that package: `bash Scripts/dev.sh firststart Shipping`. Two flights: `first-new`, and `first-again` right after it. Of each it shows the row "fast flight", how long the loading waited, and the long frames after it. The whole `slow.txt` of each stays as `Tests/first-new-slow.txt` and `Tests/first-again-slow.txt`: keep both with the reports. The script stops when the package was started before. Whether a flight of Development before it already counts for the driver is not known, so do this before those tests if that is possible.
 
 Compare with the first run of Shipping of version 33 (its `slow.txt`), which still waited in the old way:
 
@@ -298,6 +298,16 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
+
+## Version 49: lighter clicks in a full world
+
+No new assets, saves of 48, the same worlds: after 2,500 steps of a full world of 2050 the saved game is the same to the last byte as with 1.0.
+
+- **The woods lie in pages** (`Woods::patches`, as the network does). Until now each line that was built, each brush and each road of a rival copied all trees that somebody ever planted or felled: 7 ms in 2050, now less than 0.1.
+- **The arms of crossings with lights** come from the rules (`Lanes::Arms`), and after a change only from roads that changed: 0.4 ms instead of 9. `FRvLampArm` is gone.
+- In the cloud a click that builds takes 16 ms of rules and copies instead of 32, a step of 2050 7 ms instead of 10, and its slowest 1% 24 instead of 35.
+- Look at: traffic lights at a crossing, before and after a road is built on to it, and after driving on the left is chosen in a new game.
+- Measure: the flight of `full-2050` in Shipping, the row "drawing roads and tracks", longest (1.0: 67.9 ms at Ultra, 74.6 at High, 49.4 at Medium).
 
 ## Version 48, so far
 

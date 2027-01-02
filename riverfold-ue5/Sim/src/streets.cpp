@@ -74,6 +74,40 @@ std::shared_ptr<const Street> Lanes::MakeStreet(const Edge &e) const
 	return out;
 }
 
+std::vector<LampArm> Lanes::Arms(const Lanes *before, const std::vector<LampArm> &old) const
+{
+	if (before && before->streets->left_hand != this->streets->left_hand) before = nullptr;
+	static const Lanes none(std::make_shared<Network>(), std::make_shared<Streets>(), nullptr);
+	std::vector<uint32_t> roads; ///< Of which something may have changed.
+	const Lanes &was = before ? *before : none;
+	this->street.Differences(was.street, [&](size_t id) { roads.push_back(uint32_t(id)); });
+	this->crossing.Differences(was.crossing, [&](size_t id) { if (const Node *n = this->net->GetNode(uint32_t(id))) roads.insert(roads.end(), n->edges.begin(), n->edges.end()); });
+	std::sort(roads.begin(), roads.end());
+	roads.erase(std::unique(roads.begin(), roads.end()), roads.end());
+
+	std::vector<LampArm> out;
+	out.reserve(old.size() + 16);
+	size_t next = 0;
+	auto keep = [&](uint32_t to) { for (; before && next < old.size() && old[next].edge < to; next++) out.push_back(old[next]); };
+	for (uint32_t id : roads) {
+		keep(id);
+		while (next < old.size() && old[next].edge == id) next++;
+		const Edge *e = this->net->GetEdge(id);
+		const Street *s = this->Of(id);
+		if (!e || !s) continue;
+		for (const bool forward : {false, true}) {
+			const Way w{id, forward};
+			const Crossing *c = s->lanes[forward] ? this->At(this->EndOf(w)) : nullptr;
+			if (!c || c->open || c->ring || c->arms < 3) continue;
+			const double end = this->End(w), at = this->OnEdge(w, end);
+			const Vec2 d = this->Direction(w, end), p = e->path.At(at) + d.Left() * (this->Kerb() * SpecOf(e->road).half);
+			out.push_back({c->node, id, forward, s->lanes[forward] > 1, SpecOf(e->road).kerb, {p.x, p.y, e->Z(at)}, d * -1});
+		}
+	}
+	keep(UINT32_MAX);
+	return out;
+}
+
 double Lanes::OffsetOf(Lane l) const
 {
 	const Edge &e = this->Get(l.edge);

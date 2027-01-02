@@ -176,8 +176,8 @@ firststart) b=${2:-Development}; shift; shift; p="Packaged/$b/Windows/Riverfold"
 	[ "$b" = Shipping ] && { s="$(cygpath -u "$LOCALAPPDATA")/Riverfold/Saved"; e="$p/Binaries/Win64/Riverfold-Win64-Shipping.exe"; }
 	new=$(ls -t "$p"/Content/Paks/* 2>/dev/null | head -n 1); [ -n "$new" ] || { echo "FAILED firststart: there is no package in $p"; exit 1; }
 	old=$(find "$s" -type f -newer "$new" 2>/dev/null | head -n 1); [ -n "$old" ] && { echo "FAILED firststart: this package was started before, see $old. Package again, and run this first."; exit 1; }
-	one() { rm -f "$s/Tests/$1.txt" "$s/slow.txt"; run 600 "$e" -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvSlow -RvTest=$1 "${@:2}"
-		echo "== $1"; [ -e "$s/Tests/$1.txt" ] || echo "FAILED $1: the test did not come to its end"; grep "fast flight" "$s/Tests/$1.txt"; grep "start: \|loading is done" "$s/slow.txt"; sed '1,/loading is done/d' "$s/slow.txt" | grep "long frame" | head -20; }
+	one() { rm -f "$s/Tests/$1.txt" "$s/Tests/$1-slow.txt" "$s/slow.txt"; run 600 "$e" -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvSlow -RvTest=$1 "${@:2}"
+		echo "== $1"; [ -e "$s/Tests/$1.txt" ] || echo "FAILED $1: the test did not come to its end"; grep "fast flight" "$s/Tests/$1.txt"; grep "start: \|loading is done" "$s/slow.txt"; sed '1,/loading is done/d' "$s/slow.txt" | grep "long frame" | head -20; cp "$s/slow.txt" "$s/Tests/$1-slow.txt"; } # The next flight writes a new slow.txt.
 	one first-new "$@"; one first-again "$@" ;;
 # Records which programs of the graphics card the engine did not make early by itself, and makes the list that goes into the next package: Docs/next-build.md. Right after "package Development", because both must come from the same package. About 50 minutes, with the real mouse.
 programs) w=Packaged/Programs; d=Packaged/Development/Windows/Riverfold; k=Game/Saved/Cooked/Windows/Riverfold/Metadata/PipelineCaches; o=Game/Build/Windows/PipelineCaches

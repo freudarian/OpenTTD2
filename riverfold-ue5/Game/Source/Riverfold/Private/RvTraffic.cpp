@@ -850,23 +850,23 @@ void ARvWorld::UpdateTraffic(float Delta)
 		}
 	}
 	/* Traffic lights: amber for a moment after each change. */
-	if (Moment->Arms && Moment->Lanes) for (int32 i = 0; i < Moment->Lamps.Num() && i < Moment->Arms->Num(); i++)
+	if (Moment->Arms && Moment->Lanes) for (int32 i = 0; i < Moment->Lamps.Num() && i < int32(Moment->Arms->size()); i++)
 	{
 		const uint8 Lamp = Moment->Lamps[i];
-		const FRvLampArm& A = (*Moment->Arms)[i];
-		if (!Lamp || FVector::DistSquared(A.Place, ViewPoint) > FMath::Square(700.0)) continue;
+		const rv::LampArm& A = (*Moment->Arms)[i];
+		if (!Lamp || FVector::DistSquared(FVector(A.place.x, A.place.y, A.place.z), ViewPoint) > FMath::Square(700.0)) continue;
 		const double Clock = FPlatformTime::Seconds();
-		TPair<uint8, double>& Was = Kept.Lamps.FindOrAdd(uint64(A.Edge) << 1 | uint64(A.bForward));
+		TPair<uint8, double>& Was = Kept.Lamps.FindOrAdd(uint64(A.edge) << 1 | uint64(A.forward));
 		if (Was.Key != Lamp) { Was.Value = Was.Key ? Clock : Clock - 100; Was.Key = Lamp; }
 		art::RoadLightArt Art;
 		Art.show = art::ShowOf(Lamp == 2, Clock - Was.Value);
-		Art.wide = A.bWide; Art.kerb = A.Kerb;
+		Art.wide = A.wide; Art.kerb = A.kerb;
 		if (RvStreetWorlds()) { Art.year = Moment->Date.year; Art.toy = RvClimeOf(Moment->Map.get()) == art::Clime::Toy; }
 		Art.left_hand = !Moment->Lanes->streets->left_hand; ///< Unreal counts y to the right, the models to the left.
 		art::Frame F;
-		F.o = {A.Place.X, A.Place.Y, A.Place.Z};
-		F.x = {A.Back.X, A.Back.Y, 0};
-		F.y = {-A.Back.Y, A.Back.X, 0};
+		F.o = {A.place.x, A.place.y, A.place.z};
+		F.x = {A.back.x, A.back.y, 0};
+		F.y = {-A.back.y, A.back.x, 0};
 		std::vector<art::Placement> Out;
 		art::PoseRoadLight(Art, F, Out);
 		for (const art::Placement& Q : Out) Loose.Add(Q);

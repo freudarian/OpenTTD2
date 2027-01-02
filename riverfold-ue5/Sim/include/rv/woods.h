@@ -4,6 +4,7 @@
 // Only squares where somebody planted or felled trees are kept, and only there trees sow new ones.
 #pragma once
 #include "rv/map.h"
+#include "rv/paged.h"
 #include "rv/safe.h"
 #include <map>
 
@@ -25,11 +26,12 @@ public:
 	static constexpr int SPOT = 9;              ///< Each tree has its own square of 9 m.
 	static constexpr int SIDE = 8;              ///< Spots along one side of a patch.
 	static constexpr double PATCH = SPOT * SIDE;
+	static constexpr int PATCHES = 2 * REGION_HALF / int(PATCH) + 1, MANY = PATCHES * PATCHES; ///< Along one side of the region, and in all.
 	static constexpr int GROWN = 15 * 12;       ///< Months until a tree sows and counts as wood.
 	/** Whether a tree may stand here: no road, track, house or water. */
 	using Free = SafeFunction<bool(Vec2)>;
 
-	explicit Woods(std::shared_ptr<const MapPlan> map) : map(std::move(map)) {}
+	explicit Woods(std::shared_ptr<const MapPlan> map);
 
 	int32_t month = 0;     ///< Since the start of the game.
 	bool spreads = true;   ///< A setting of the player.
@@ -53,9 +55,21 @@ public:
 	int ClearAlong(const std::vector<Vec2> &line, double reach);
 
 	void NextMonth(const Free &free, int part = 0, int parts = 1); ///< The month begins with part 0. The other parts can come in later steps.
-	size_t Patches() const { return this->patches.size(); }
+	size_t Patches() const { return this->Kept().size(); }
 	uint64_t Digest() const;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.month, s.spreads, s.patches); }
+	template <class S, class A> static void Fields(S &s, A &a)
+	{
+		/* In a save stands only what is kept, each with its number. */
+		a(s.month, s.spreads);
+		if constexpr (std::is_const_v<S>) { const std::map<int, PatchPtr> kept = s.Kept(); a(kept); return; }
+		else {
+			std::map<int, PatchPtr> kept;
+			a(kept);
+			s.patches.clear();
+			s.patches.resize(MANY);
+			for (auto &[id, patch] : kept) if (id >= 0 && id < MANY) s.patches.Change(size_t(id)) = std::move(patch); // A number outside the map, in a damaged file, is nobody's patch.
+		}
+	}
 
 private:
 	static constexpr uint8_t ROW = 3;
@@ -89,7 +103,8 @@ private:
 	std::vector<Change> *log = nullptr;
 
 	std::shared_ptr<const MapPlan> map;
-	std::map<int, PatchPtr> patches; ///< Never changed once they are in here, so copies of the woods are cheap.
+	Paged<PatchPtr> patches;         ///< One place for each patch of the region. Null: its trees follow from the map. A patch never changes once it is in here, so copies of the woods are cheap.
+	std::map<int, PatchPtr> Kept() const;
 
 	Vec2 Place(int i, int j) const;
 	Vec2 Where(int i, int j) const; ///< Where its tree stands, or would grow.

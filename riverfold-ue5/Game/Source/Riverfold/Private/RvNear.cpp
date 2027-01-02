@@ -574,7 +574,7 @@ struct FFinder
 		/* Unreal counts y to the right and the models count it to the left. So here their left is the right of the game. */
 		const bool bLeft = !L.streets->left_hand;
 		TSet<uint64> Lights;                           ///< Ways that end at traffic lights.
-		if (Now.Arms) for (int32 i = 0; i < FMath::Min(Now.Arms->Num(), Now.Lamps.Num()); i++) if (Now.Lamps[i]) Lights.Add(uint64((*Now.Arms)[i].Edge) << 1 | uint64((*Now.Arms)[i].bForward));
+		if (Now.Arms) for (int32 i = 0; i < FMath::Min(int32(Now.Arms->size()), Now.Lamps.Num()); i++) if (Now.Lamps[i]) Lights.Add(uint64((*Now.Arms)[i].edge) << 1 | uint64((*Now.Arms)[i].forward));
 		TSet<uint32> Done;
 		for (const uint32 Id : Edges(FarOf(ERvNear::Ring)))
 		{
