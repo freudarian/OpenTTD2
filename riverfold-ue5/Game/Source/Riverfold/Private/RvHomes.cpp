@@ -5,6 +5,7 @@
 #include "rvart/place.h"
 #include "rvart/panel.h"
 #include "rvart/yard.h"
+#include "rv/coach.h"
 #include "rv/economy.h"
 #include "RvLines.h"
 #include "RvNear.h"
@@ -495,9 +496,18 @@ struct FBuilder
 	TMap<FIntPoint, art::Folk> FolkSeen;
 	TMap<uint32, art::YardArt> Grounds; ///< What lies behind each building that was asked for: with use None there is no room, or it has no yard.
 	const art::YardArt& YardFor(const Building& B);
-	/** Whether a road with its pavement, a track or water is there. */
-	bool Taken(double X, double Y) const
+	TMap<uint32, CoachYard> Coaches; ///< The way to the coach house of each building that was asked for. Most have none.
+	const CoachYard& CoachFor(const Building& B)
 	{
+		if (const CoachYard* Known = Coaches.Find(B.id)) return *Known;
+		static const std::vector<House> Old;
+		static const std::vector<TownSpot> Nobody;
+		return Coaches.Add(B.id, When && When->Around ? CoachYardOf({&Land, Net, Old, Nobody}, *When->Around, B) : CoachYard());
+	}
+	/** Whether a road with its pavement, a track, water or the way to a coach house is there. */
+	bool Taken(double X, double Y)
+	{
+		if (Homes && Homes->Any({X - 45, Y - 45}, {X + 45, Y + 45}, [&](const Building& B) { const CoachYard& C = CoachFor(B); return C && C.Covers({X, Y}, 0.3); })) return true;
 		if (Land.Water(X, Y) != Terrain::NO_WATER) return true;
 		const Hit Road = Net.Nearest({X, Y}, 14, Kind::Road);
 		if (const Edge* E = Net.GetEdge(Road.edge); E && Road.distance < RulesOf(*E).side) return true;
@@ -910,6 +920,7 @@ void FBuilder::AddGreens(const FRvMoment& Now, const FBox2D& Square)
 			if (Reach < 60) High += H->floors > 3 || H->zone <= Zone::Centre;
 			if (Reach > CELL * 0.71 + 18) continue;
 			Plots.push_back({H->p.XY(), H->Front(), -H->depth / 2 - 1, H->depth / 2 + RvTownArt(Land, Net, *H, nullptr).front + 1, -H->width / 2 - 1, H->width / 2 + 1});
+			if (const CoachYard& C = CoachFor(*H)) Plots.push_back({C.from, C.in, C.kerb, C.back + CoachYard::WALL, -CoachYard::WIDE / 2, CoachYard::WIDE / 2});
 			if (const art::YardArt& Y = YardFor(*H); Y.use != art::YardUse::None) Plots.push_back({{Y.frame.o.x, Y.frame.o.y}, {Y.frame.x.x, Y.frame.x.y}, Y.x0 - 0.4, Y.x1, Y.y0 - 0.4, Y.y1 + 0.4});
 		}
 		/* The squares before stations, and the paths from there. */
