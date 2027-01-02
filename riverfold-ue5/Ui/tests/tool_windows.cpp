@@ -5,7 +5,10 @@
 #include "rvui/likes.h"
 #include "rvui/measure.h"
 #include "rvui/vehicles.h"
+#include "rvui/wash.h"
 #include "rv/airfield.h"
+#include "rv/harbour.h"
+#include "../src/toolkit.h"
 
 namespace rvui {
 
@@ -190,6 +193,104 @@ static void TestUse(int nature)
 	for (Window x : ALL) if (nature == 0 ? x != Window::Airfield : nature == 5 ? x == Window::River || x == Window::Points : x == Window::Airfield || x == Window::Objects) Check(tally[x].done > 0, "tool " + std::to_string(int(x)) + " was used", tally[x].done);
 	std::string problem;
 	Check(Unpack(Pack(*w->Freeze(), {}, 1, Threads), Threads, problem) != nullptr, "the game can still be saved and loaded " + problem);
+}
+
+static const Button *ButtonOf(const Sheet &s, int32_t id) { for (const Part &p : s.parts) for (const Button &b : p.buttons) if (b.id == id) return &b; return nullptr; }
+/** What stands on the land before the click: the building, the line around it, its front and the depth that it needs. And the click builds exactly that. */
+static void TestStand()
+{
+	auto w = Busy(3, 1, 8, 5);
+	const uint8_t who = Largest(*w);
+	Random random;
+	random.state = 77;
+	w->Do({1, EconomyCommand{ChangeSetting{Setting::Creative, 1}}}, Threads); // Only the place decides here, not the money.
+	const auto has = [](const Preview &p, const char *what) { return std::any_of(p.facts.begin(), p.facts.end(), [&](const Row &r) { return r.cells[0].text == what; }); };
+	const auto see = [&](const Ask &a, Vec2 at) { Hand h; h.ask = a; h.at = at; h.over = true; return See(*w, h); };
+	struct One { Window window; int tab; std::vector<int32_t> filter; uint32_t about; const char *name; };
+	const One list[] = {{Window::PlaceDepot, 0, {}, 0, "depot for trains"}, {Window::PlaceDepot, 1, {}, 0, "depot for buses"}, {Window::PlaceDepot, 3, {}, 0, "shipyard"}, {Window::PlaceStation, 0, {}, 0, "station"}, {Window::PlaceStop, 0, {3}, 0, "bus station"}, {Window::PlaceDock, 0, {4}, 0, "harbour"}, {Window::PlaceAirport, 0, {}, 0, "airport"}, {Window::PlaceHead, 0, {}, 0, "headquarters"}, {Window::PlaceIndustry, 0, {}, uint32_t(Works::Factory), "industry"}};
+	for (const One &x : list) {
+		Ask a = With(who, x.window, x.tab);
+		a.filter = x.filter; a.about = x.about;
+		int fits = 0, refused = 0, seen = 0;
+		std::map<std::string, int> wrong;
+		bool built = false, turned = x.window != Window::PlaceAirport && x.window != Window::PlaceHead && x.window != Window::PlaceIndustry;
+		for (int n = 0; n < 1500 && (fits < 12 || refused < 12 || !built); n++) {
+			Vec2 at{double(random.Below(7000)) - 3500, double(random.Below(7000)) - 3500};
+			if (x.window == Window::PlaceDock || x.tab == 3) { for (int i = 0; i < 200 && w->land.Water(at.x, at.y) == Terrain::NO_WATER; i++) at = {double(random.Below(7000)) - 3500, double(random.Below(7000)) - 3500}; }
+			else if (x.window == Window::PlaceDepot || x.window == Window::PlaceStop) for (int i = 0; i < 300; i++) if (const Edge *e = w->Net()->GetEdge(random.Below(uint32_t(w->Net()->edges.size()))); e && (e->owner == who || !e->owner) && e->kind == (x.window == Window::PlaceDepot && !x.tab ? rv::Kind::Track : rv::Kind::Road)) { at = Middle(*e) + Vec2{9, 7}; break; }
+			const Preview p = see(a, at);
+			if (!p.shown || p.act) continue;
+			int arrows = 0, lines = 0;
+			for (const Mark &m : p.marks) { arrows += m.shape == Mark::Shape::Arrow; lines += m.shape == Mark::Shape::Area && m.edge && !m.dashed && m.tone == p.tone; }
+			if (p.ok) {
+				fits++;
+				if (!p.ghost || !p.ghost->Any()) { wrong["fits, without its building"]++; continue; }
+				if (p.ghost->company != who) wrong["the colours of somebody else"]++;
+				if (p.ghost->outline.corners.size() < 4 || !lines || !arrows) wrong["fits, without a line around it and its front"]++;
+				if (p.tone != Tone::Good && p.tone != Tone::Warning) wrong["fits, and is red"]++;
+			} else {
+				refused++;
+				if (p.ghost) seen++;
+				if (p.ghost && !p.lacks && (p.tone != Tone::Bad || !lines)) wrong["refused, and not red"]++;
+				if (p.problem.empty()) wrong["refused without words"]++;
+			}
+			if (p.ok && !turned) {
+				const Kit &k = *KitOf(x.window);
+				const Preview one = see(a.With(size_t(k.turn), 1), at), other = see(a.With(size_t(k.turn), 7), at);
+				if (one.ghost && other.ghost && !one.ghost->outline.corners.empty() && !other.ghost->outline.corners.empty()) { turned = true; if (std::abs(one.ghost->outline.way.Dot(other.ghost->outline.way)) > 0.01) wrong["turned by 90 degrees, and its front is not"]++; }
+			}
+			if (p.ok && !built && p.sure.empty()) {
+				const std::vector<Command> commands = p.act ? p.act->commands : p.commands;
+				bool all = !commands.empty();
+				for (const Command &c : commands) all = all && w->Do(c, Threads).ok;
+				if (!all) continue; // A vehicle came in the way.
+				built = true;
+				const Layout &now = *w->Stops()->Plan();
+				for (uint32_t id : p.ghost->slabs) if (const auto s = now.slabs.find(id); s == now.slabs.end() || (s->second.line.front() - p.ghost->layout->slabs.at(id).line.front()).Length() > 0.01) wrong["another station than was shown"]++;
+				for (uint32_t id : p.ghost->shipyards) if (!w->Fleet()->Harbour()->yards.contains(id)) wrong["another shipyard than was shown"]++;
+				if (p.ghost->head) if (const auto &h = w->Money()->companies.at(who).head; !h.built || (Vec2{h.x / 1000.0, h.y / 1000.0} - p.ghost->head->p.XY()).Length() > 0.01 || std::abs(h.turn - p.ghost->head->turn) > 1e-6) wrong["other headquarters than were shown"]++;
+			}
+		}
+		for (auto &[m, n] : wrong) std::printf("     %s: %d times %s\n", x.name, n, m.c_str());
+		std::printf("     %s: %d fit, %d are refused, %d of these are shown\n", x.name, fits, refused, seen);
+		Check(wrong.empty() && fits > 0 && built && turned, std::string("seen before the click, and built as it was shown: ") + x.name, double(wrong.size()));
+	}
+	/* A harbour that is too shallow for some ships: in amber, with their names. Dug deeper with it, or later in the window of its station, every ship that is not too long can come. */
+	Ask plain = With(who, Window::PlaceDock), dug;
+	plain.filter = {4}; dug = plain.With(4, 2);
+	int amber = 0;
+	bool with = false, later = false, by_hand = false;
+	const auto shallow = [&](uint32_t station) {
+		int left = 0;
+		for (auto &[id, b] : w->Stops()->Plan()->berths) if (b.station == station && b.kind == StopKind::Dock) for (const ShipModel &m : ShipsNow(*w)) left += m.length / 10.0 <= DockLength(b) && DepthAt(*w->Fleet()->Water(), b, m.size.beam / 10.0) < NeedOf(m.size);
+		return left;
+	};
+	for (int n = 0; n < 4000 && !(with && later); n++) {
+		const Vec2 at{double(random.Below(7000)) - 3500, double(random.Below(7000)) - 3500};
+		if (w->land.Water(at.x, at.y) == Terrain::NO_WATER) continue;
+		const Preview p = see(plain, at);
+		if (!p.ok || !has(p, "Too shallow for")) continue;
+		amber++;
+		if (p.tone != Tone::Warning) { Check(false, "too shallow for some: in amber"); break; }
+		const Preview deep = see(dug, at);
+		if (!deep.ok || has(deep, "Too shallow for") || *deep.cost <= *p.cost) continue;
+		const bool now = !with;
+		const Result r = w->Do((now ? deep : p).commands.at(0), Threads);
+		if (!r.ok) continue;
+		if (now) { with = true; Check(shallow(r.id) == 0, "dug with the harbour: deep enough for all that fit", shallow(r.id)); continue; }
+		Check(shallow(r.id) > 0, "without digging it is as shallow as it was shown", shallow(r.id));
+		Ask brush = With(who, Window::Mould, 1);
+		by_hand = has(see(brush, at), "Still to dig");
+		Ask station = With(who, Window::Station);
+		station.about = r.id;
+		const Sheet s = Make(*w, station);
+		const Button *b = ButtonOf(s, 7);
+		if (!b || !b->enabled) { Check(false, "the station has a button to deepen its water"); break; }
+		later = w->Do(b->act.commands.at(0), Threads).ok && shallow(r.id) == 0 && !ButtonOf(Make(*w, station), 7);
+	}
+	std::printf("     %d harbours were too shallow for some\n", amber);
+	Check(with && later, "a harbour that stands is dug deeper with one button, and then the button is gone");
+	Check(by_hand, "the tool to lower land says what is still to dig");
 }
 
 /** Length, height difference and area: the same words everywhere, and right. */
@@ -704,6 +805,7 @@ int main(int argc, char **argv)
 	const std::string part = argc > 1 ? argv[1] : "";
 	if (part.empty() || part == "look") rvui::TestLook();
 	if (part.empty() || part == "use") rvui::TestUse(0);
+	if (part.empty() || part == "stand") rvui::TestStand();
 	if (part.empty() || part == "ships") rvui::TestUse(5);
 	if (part.empty() || part == "aircraft") rvui::TestUse(6);
 	if (part.empty() || part == "measure") rvui::TestMeasure();

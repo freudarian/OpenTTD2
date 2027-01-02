@@ -1261,6 +1261,7 @@ void ARvPlayer::RunTest(float Delta)
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvSheets"))) { ShootSheets(Delta); return; }
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvMapWindow"))) { ShootMap(Delta); return; }
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvDeer"))) { ShootDeer(Delta); return; }
+	if (bShots && FCString::Strifind(FCommandLine::Get(), TEXT("RvAt="))) { ShootAt(Delta); return; }
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvGround"))) { ShootGround(Delta); return; }
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvRoads"))) { ShootRoads(Delta); return; }
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvBends")))

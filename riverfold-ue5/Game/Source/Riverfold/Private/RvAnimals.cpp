@@ -542,7 +542,7 @@ void ARvWorld::AddAnimals()
 		auto Comes = [&](const FVector& P, double Deer, double Pigeon) { if (FVector2D::DistSquared(FVector2D(P.X, P.Y), Eye) < 400.0 * 400) { ForDeer.push_back({{P.X, P.Y, P.Z}, Deer}); ForPigeons.push_back({{P.X, P.Y, P.Z}, Pigeon}); } };
 		for (const FRvTrainView& T : Moment->Fleet) if (T.Speed > 1) for (const FRvCarView& C : T.Cars) if (C.bShown) Comes(C.Front, 45, 8);
 		for (const FRvRoadView& V : Moment->Wheels) if (V.Speed > 1 && V.Holds.Num()) Comes(V.Holds[0], 26, 4);
-		for (const auto& [First, Last] : std::initializer_list<std::pair<int32, int32>>{{art::piece::BODY_GENT, art::piece::BODY_GIRL}, {art::piece::BODY_SUIT_A, art::piece::BODY_STRAW}, {art::piece::BODY_LONG, art::piece::BODY_SCARF}, {art::piece::BODY_CHEST, art::piece::BODY_HEAD - 1}})
+		for (const auto& [First, Last] : std::initializer_list<std::pair<int32, int32>>{{art::piece::BODY_GENT, art::piece::BODY_GIRL}, {art::piece::BODY_SUIT_A, art::piece::BODY_STRAW}, {art::piece::BODY_LONG, art::piece::BODY_SCARF}, {art::piece::BODY_CHEST, art::piece::BODY_HEAD - 1}, {art::piece::SOFT_GENT, art::piece::SOFT_GENT + art::piece::SOFT_KINDS - 1}})
 			for (int32 k = First; k <= Last; k++) for (const FTransform& T : Loose.Where[k]) Comes(T.GetLocation() / 100, 20, 1);
 	}
 	if (Is.Own.Num() > 200) for (auto It = Is.Own.CreateIterator(); It; ++It) if (FMath::Abs(Seconds - It.Value().Nerves.now) > 120) It.RemoveCurrent();

@@ -329,6 +329,24 @@ What it is: [tools.md](tools.md), "What one sees before the click". Written with
 - If it is too noisy or too pale: `GHOST_LEFT` in `RvGhost.cpp`, no new assets.
 - If the points of it crawl with the upscaler: in `M_ArtGlass` the noise of "Ghost" moves each picture, as that of the glass houses; take `View.StateFrameIndexMod8` out of that one line.
 
+## Version 49: a test person who is soft
+
+Not built in Unreal yet. 1995 pieces. What it is: [near.md](near.md), "Soft people". New are `T_People`, `M_ArtSoft` and `SM_Soft_Gent`; only these need making:
+
+```
+Scripts/dev.sh build
+Scripts/dev.sh assets "-RvOnly=T_People+M_ArtSoft+SM_Soft_Gent"
+Scripts/dev.sh package Development
+Scripts/dev.sh cheap crowd-medium -RvCrowd=400 -RvOnly=stiff+nobody -RvQuality=1
+Scripts/dev.sh cheap crowd-ultra -RvCrowd=400 -RvOnly=stiff+nobody -RvQuality=3
+```
+
+Each of the last two takes about five minutes, without the mouse. 400 people walk over a meadow, all with the body that is soft, and the camera is 22 m from their middle. "As usual" they are soft, in the row `stiff` they are made as in 48, and in the row `nobody` they are gone. So the cost of 400 soft people is what `nobody` saves, and what `stiff` saves says whether the old ones are cheaper (then it is above 0). Of each row there is a picture in `Saved/Tests`.
+
+- Look at the pictures: coats bend, no leg comes through, legs are dark and coats have all colours, and the light lies right on their backs (the direction of the cloth comes through a VertexInterpolator). No smears behind legs and arms.
+- All stand stiffly and in one pose: `T_People` is not read, or the numbers 4 to 6 of the instance don't arrive. Everybody gone or torn apart: the bones in UV 1 to 3 of `SM_Soft_Gent` did not survive Nanite (then `Nanite.bEnabled = false` for that one piece tells).
+- The names of Epic that are new here, should the compiler stop: `UMaterialExpressionLocalPosition::IncludedOffsets`, `UMaterialExpressionPreviousFrameSwitch`, `UMaterialExpressionVertexInterpolator`, `UMaterial::MaxWorldPositionOffsetDisplacement`, `TRANSFORMSOURCE_Instance`, `TSF_RGBA16F`.
+
 ## Version 49, so far
 
 On top of 1.0 (8ff1d657b). Joris chose eight points and the hedges on airports, all in one update. Saves are version 19 and games of 1.0 (version 18) open: `save_rich` plays on in one.

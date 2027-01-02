@@ -785,6 +785,17 @@ shortcut: whoever goes around the outside of a bend by somebody's hand drags a f
 
 Clip: project file riverfold-art/unreal-life/people-up-close.mp4.
 
+## Soft people (version 49)
+
+A person was 7 to 13 stiff pieces, so legs went through coats and everybody looked like a toy. Now a body is one piece that bends: `rvart/soft.h`.
+
+- **The body**: the chest and head of before, with trousers and sleeves without joints. Each corner follows one to three of 23 bones; eight of them are strips of the coat, which give way for a knee and fall back a moment later.
+- **The walk** is our own: hips against shoulders, weight from foot to foot, elbows that bend late. 16 clips of 32 frames (walking with a bag, an umbrella, a pram, a dog; standing, talking, reading) stand in the texture `T_People`, made by `RvMakeAssets`.
+- **The drawing**: an ordinary instance with Nanite. `M_ArtSoft` is `M_Art` and moves the corners with that texture. The instance carries six numbers: two colours in the first three, its motion in the last three (`SoftNumbers`).
+- Only the body with the long coat (`BODY_GENT`) is soft so far: the PC measures it before the others are made. `SoftOf` says which ones have one. `-RvNoSoft`: nobody.
+- `rvart_export` bends them too (`Bend`), with the same sum as the material.
+- Left out on purpose: feet slide a little in a bend and in the half second of starting and stopping, and somebody who waits has one habit (a telephone, a hand at the side) instead of several.
+
 ## Sides of tracks (version 47)
 
 Joris chose it on 2027-01-01 from riverfold-art/unreal-life/track-sides-idea.png in the project files. Measured from the middle of the track: ditch at 4.15 m, grass from 3.3 to 6.4 m, poles at 5.75 m, fence at 6.6 m, shrubs from 7.6 to 11 m. No fence where a field of a farm has one already, none in the south. Nothing stands at a platform, on a road, in water, in a town (three buildings within 45 m) or where the land is more than 1.4 m above or below the track: `Full` and `Slopes` decide there.

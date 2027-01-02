@@ -438,6 +438,7 @@ private:
 	void ShootMap(float Delta);
 	void ShootGround(float Delta);
 	void ShootDeer(float Delta); ///< RvAnimals.cpp.
+	void ShootAt(float Delta);   ///< RvAt.cpp: -RvShots -RvAt=, pictures from any place.
 	void ShootRoads(float Delta);
 	void ShootCanals(float Delta);
 	void ShootShips(float Delta);

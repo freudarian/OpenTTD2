@@ -296,10 +296,10 @@ public:
 	void TrainPlace(FVector& Place, FVector& Forward, int32 Train = 0) const;       ///< Metres.
 	static void SetLumen(bool bOn);
 	/* For measuring what each part of the picture costs: RvCosts.cpp. Never used in play. */
-	enum class ELeave : uint8 { Nothing, Trees, TreeShadows, Grass, Houses, FarHouses, HouseShadows, Near, Lines, Clouds, CloudShadows, Sun, LandColours, LandShadows, LooseShadows, WindowDress, Slopes, StreetWear, Meadows };
+	enum class ELeave : uint8 { Nothing, Trees, TreeShadows, Grass, Houses, FarHouses, HouseShadows, Near, Lines, Clouds, CloudShadows, Sun, LandColours, LandShadows, LooseShadows, WindowDress, Slopes, StreetWear, Meadows, People, SoftPeople };
 	void Leave(ELeave What);
 	void LeaveNear(bool bHide);
-	bool bNoSlopes = false, bPlainStreets = false, bPlainMeadows = false;
+	bool bNoSlopes = false, bPlainStreets = false, bPlainMeadows = false, bNoPeople = false, bStiffPeople = false;
 	static inline FRvRichness ChosenRichness; ///< What the player chose: RvShowScreen. Static, because worlds are made anew while the choice stays.
 	FRvRichness Showing;                ///< What this world shows now. RvCosts.cpp changes single numbers to measure them.
 	FRvRichness TakenRichness;       ///< The choice that Showing comes from.
@@ -369,6 +369,8 @@ public:
 	TArray<FVector> DeerSeen;                ///< Those of the pack in this frame, in metres.
 	void UpdateBoarding(double Now); ///< People who get on and off, and who carry goods: RvBoarding.cpp.
 	rv::art::LifeView PeopleView(double Far); ///< For all people near the camera in this frame.
+	uint64 PeopleFrame = 0;
+	double PeopleSeconds = 0, PeoplePassed = 0; ///< When that frame was, and how long after the one before.
 	rv::art::Folk FolkAt(double X, double Y); ///< RvFolkAt for the square of 64 m around it, which is remembered.
 	int32 WaitersWhole() const; ///< See FRvNearPose::Whole: for each platform or stop.
 	double Pace() const { return Evening->Now.Pace; } ///< How fast the time of the game goes: 0 stands still, 1 as usual, 2 and 4 faster.

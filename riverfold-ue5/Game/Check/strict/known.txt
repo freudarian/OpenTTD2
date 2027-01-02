@@ -6,6 +6,7 @@
 # New for version 48 and found in the documentation of 5.9: FHttpModule, IHttpRequest, IHttpResponse, IHttpBase. The two delegates are aliases in IHttpRequest.h.
 # New for version 48, NOT yet proven by a build: the headers of Epic's library (modules EOSSDK and EOSShared). The types are as in https://dev.epicgames.com/docs/api-ref, IsInitialized and CreatePlatform of IEOSSDKManager were read on the PC.
 # New for version 48, NOT yet proven by a build, found in the documentation of 5.9: FRHIGPUTextureReadback (RHIGPUReadback.h) with EnqueueCopy, IsReady, Lock and Unlock.
+# New for version 49, NOT yet proven by a build, found in the documentation of 5.9: FFloat16, and the local position, the switch for the frame before and the vertex interpolator of materials.
 Animation/AnimSequence.h: UAnimSequence
 Animation/AnimSequenceBase.h: UAnimSequenceBase
 Animation/AnimationAsset.h: FAnimExtractContext FDeltaTimeRecord UAnimationAsset
@@ -81,6 +82,7 @@ HAL/RunnableThread.h: FRunnableThread
 HAL/ThreadManager.h: FThreadManager
 HighResScreenshot.h: FHighResScreenshotConfig
 HttpModule.h [HTTP]: FHttpModule
+IEOSSDKManager.h [EOSShared]: IEOSPlatformHandle IEOSSDKManager
 ImageCore.h [ImageCore]: EGammaSpace ERawImageFormat::Type FImage FImageView
 ImageUtils.h: FImageUtils
 InputCoreTypes.h [InputCore]: EInputEvent EKeys FKey
@@ -99,9 +101,11 @@ Materials/MaterialExpressionCameraPositionWS.h: UMaterialExpressionCameraPositio
 Materials/MaterialExpressionCameraVectorWS.h: UMaterialExpressionCameraVectorWS
 Materials/MaterialExpressionCollectionParameter.h: UMaterialExpressionCollectionParameter
 Materials/MaterialExpressionCustom.h: ECustomMaterialClipInstruction ECustomMaterialOutputType FCustomInput FCustomOutput UMaterialExpressionCustom
+Materials/MaterialExpressionLocalPosition.h: EPositionIncludedOffsets UMaterialExpressionLocalPosition
 Materials/MaterialExpressionPerInstanceCustomData.h: UMaterialExpressionPerInstanceCustomData UMaterialExpressionPerInstanceCustomData3Vector
 Materials/MaterialExpressionPerInstanceRandom.h: UMaterialExpressionPerInstanceRandom
 Materials/MaterialExpressionPixelDepth.h: UMaterialExpressionPixelDepth
+Materials/MaterialExpressionPreviousFrameSwitch.h: UMaterialExpressionPreviousFrameSwitch
 Materials/MaterialExpressionScalarParameter.h: UMaterialExpressionScalarParameter
 Materials/MaterialExpressionSceneDepth.h: UMaterialExpressionSceneDepth
 Materials/MaterialExpressionSceneTexture.h: ESceneTextureId UMaterialExpressionSceneTexture
@@ -113,12 +117,14 @@ Materials/MaterialExpressionTime.h: UMaterialExpressionTime
 Materials/MaterialExpressionTransform.h: EMaterialVectorCoordTransform EMaterialVectorCoordTransformSource UMaterialExpressionTransform
 Materials/MaterialExpressionTransformPosition.h: EMaterialPositionTransformSource UMaterialExpressionTransformPosition
 Materials/MaterialExpressionVertexColor.h: UMaterialExpressionVertexColor
+Materials/MaterialExpressionVertexInterpolator.h: UMaterialExpressionVertexInterpolator
 Materials/MaterialExpressionVertexNormalWS.h: UMaterialExpressionVertexNormalWS
 Materials/MaterialExpressionWorldPosition.h: EWorldPositionIncludedOffsets UMaterialExpressionWorldPosition
 Materials/MaterialInstanceDynamic.h: UMaterialInstance UMaterialInstanceDynamic
 Materials/MaterialInterface.h: UMaterialInterface
 Materials/MaterialParameterCollection.h: FCollectionParameterBase FCollectionScalarParameter FCollectionVectorParameter UMaterialParameterCollection
 Materials/MaterialRenderProxy.h:
+Math/Float16.h: FFloat16
 MeshDescription.h: FMeshDescription
 Misc/App.h: FApp
 Misc/CommandLine.h:
@@ -164,7 +170,6 @@ UObject/UObjectGlobals.h: FCoreUObjectDelegates
 UnrealClient.h: FScreenshotRequest FViewport
 Windows/AllowWindowsPlatformTypes.h:
 Windows/HideWindowsPlatformTypes.h:
-IEOSSDKManager.h [EOSShared]: IEOSPlatformHandle IEOSSDKManager
 eos_common.h [EOSSDK]: EOS_EExternalCredentialType EOS_ELoginStatus EOS_EResult
 eos_connect.h [EOSSDK]: EOS_Connect_AddNotifyAuthExpirationOptions EOS_Connect_AuthExpirationCallbackInfo EOS_Connect_CreateDeviceIdCallbackInfo EOS_Connect_CreateDeviceIdOptions EOS_Connect_CreateUserCallbackInfo EOS_Connect_CreateUserOptions EOS_Connect_Credentials EOS_Connect_LoginCallbackInfo EOS_Connect_LoginOptions EOS_Connect_UserLoginInfo
 eos_p2p.h [EOSSDK]: EOS_EConnectionClosedReason EOS_EPacketReliability EOS_ERelayControl EOS_P2P_AcceptConnectionOptions EOS_P2P_CloseConnectionsOptions EOS_P2P_OnIncomingConnectionRequestInfo EOS_P2P_OnRemoteConnectionClosedInfo EOS_P2P_ReceivePacketOptions EOS_P2P_SendPacketOptions EOS_P2P_SetPacketQueueSizeOptions EOS_P2P_SetRelayControlOptions EOS_P2P_SocketId
