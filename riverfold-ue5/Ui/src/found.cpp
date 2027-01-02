@@ -124,7 +124,7 @@ static Preview TownWork(const Ground &g, const Terrain &land, const Hand &h)
 	if (!g.map || !g.around) return Fail("A new town", "This is not possible here.");
 	const FoundTown c{Mm(h.at.x), Mm(h.at.y), SIZES[SizeNow(h.ask, g.creative)].people, Pattern(std::clamp(Or(h.ask, O_PATTERN, 0), 0, int(Pattern::COUNT) - 1)), ""};
 	const TownLand around{land, *g.net, g.around->buildings ? *g.around->buildings : NONE, *g.around->sites, g.districts, g.around.get(), g.town_rules, g.day, g.year};
-	const TownPlan plan = PlanTown(around, *g.map, g.towns, c, 0, g.creative);
+	const TownPlan plan = PlanTown(around, *g.map, g.towns, c, g.next_town, g.creative);
 	Preview p;
 	p.shown = true; p.what = "A new town"; p.problem = plan.problem;
 	if (plan.ok) Finish(g, p, g.Cost(plan.cost), false);

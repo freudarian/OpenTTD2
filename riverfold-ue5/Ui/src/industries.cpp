@@ -266,7 +266,7 @@ Sheet MakeChain(const World &w, const Ask &ask)
 std::string FoundingNo(const World &w, Works kind)
 {
 	const int way = w.Money()->settings[Setting::Founding];
-	return way == FOUNDING_OFF ? "Companies cannot build industries in this game." : way == FOUNDING_SEARCH && FoundBySearch(kind) ? "Mines and wells can only be found with a search." : "";
+	return Known(kind) && !LivesIn(kind, Climate(w.Money()->settings[Setting::Climate])) ? "This industry does not exist in this climate." : way == FOUNDING_OFF ? "Companies cannot build industries in this game." : way == FOUNDING_SEARCH && FoundBySearch(kind) ? "Mines and wells can only be found with a search." : "";
 }
 
 Sheet MakeNewIndustry(const World &w, const Ask &ask)

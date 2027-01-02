@@ -48,6 +48,7 @@ struct Ground {
 	std::string no_site;                   ///< Why companies cannot build that one in this game.
 	rv::TownRules town_rules;              ///< Of the tool PlaceTown, with the districts.
 	std::vector<rv::District> districts;
+	uint32_t next_town = 1;                ///< Its first street depends on it.
 	std::optional<rv::Building> house;     ///< Of the tool Houses.
 	std::string no_house;                  ///< Why there is none.
 	rv::Kept drawing;                      ///< That goes on with each click, when lines are only planned. id 0: none yet.

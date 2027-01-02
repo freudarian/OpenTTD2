@@ -212,7 +212,7 @@ static void TestPlaces()
 	const auto click = [&](const Ask &tool, int k) {
 		const Hand h = Take(w, tool);
 		const Vec2 at{(k * 977 % 7000) - 3500.0, (k * 1693 % 7000) - 3500.0};
-		return Use(w, Use(w, Use(w, h, {at, true, false}).hand, {at, true, true}).hand, {at, true, false}).act;
+		return Use(w, Use(w, h, {at, true, false}).hand, {at, true, true}).act; // The press does it.
 	};
 	const auto found = [&](Window list, Window tool, const char *name, const std::function<const Button *(const Sheet &, int)> &button) {
 		for (int k = 0; k < 400; k++) {

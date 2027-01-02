@@ -39,9 +39,22 @@ Marks: `Line` has a width and may have arrows. `Area` has corners. `Circle` has 
 | `Improve` 313 | click | page: second entrance, building over a yard, landing on the headquarters | For stations that are there. |
 | `Airfield` 314 | click on an airport | size, stands, hangars, runways, length, side | A list of own airports. With one of them in `about`: how busy it is, close or open it, and rebuild it with the price. |
 | `Points` 315 | click | page: on the ground, in the air | Waypoints for trains and road vehicles, buoys, and points for aircraft. A click on one renames it or takes it away. |
+| `PlaceHead` 341 | click, turn | | The headquarters, built or moved. From the company window and the bar. |
+| `PlaceIndustry` 342 | click, turn | `Ask::about`: its kind | From the window "New industry". |
+| `PlaceTown` 343 | click | how large, how its streets run | From the window "Towns". |
 | `Demolish` 316 | click | | The remove tool of the game. Only for `Removal`. |
 
 Good width for all of them: 520, in units of a screen that is 1080 high. `Beside` and `Airfield`: 620.
+
+### What one sees before the click
+
+Joris, 2027-01-02: "when I place a building, I only see a dot". Since 49 every tool that places a building shows it.
+
+- **`Preview::ghost`** (`rvui::Ghost`): the building itself, as the parts that the rules would add (slabs, stops, a dock, an industry, the headquarters...) with the copies of the world that they stand in. Also when it is refused, as long as its place is known. The game draws it half clear with the real models, in the colours of the company: `MakeGhost` in `RvHomes.cpp`, `RvGhost.cpp`. Small things that only show from close by (`LevelOf` 3) are left out. Switch: `-RvNoGhost`.
+- **`Preview::tone` and the outline:** the rules give the corners of the ground and the front with every plan (`rv::Outline`). `Frame` in `place.cpp` makes the line and the arrow of it: green possible, amber possible but look out, red not possible. The reason always stands beside the mouse in words too, because one in twelve men does not see red from green.
+- **Turn and Turn back** stand at the bottom of the screen with their keys, for each tool of which `Turns(window)` is true: `HandyPage` of a button with `Button::handy`. So does "Keep apart" while the tool would join a station.
+- **"Joins ..."** is the first line of the panel, with a line in the colour of the company around the station that it joins.
+- **Depth of the water:** `WashFor(ask)` is `Wash::Docks` for a dock, a shipyard, a buoy and the tool to lower land: blue for every ship on sale in this year, amber for some, red for none, with numbers in metres around the mouse. The colours that a player chose in "See through" go first. Switch: `-RvNoDepths`.
 
 ### Stops for orders
 

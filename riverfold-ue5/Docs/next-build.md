@@ -320,6 +320,15 @@ No new assets, saves of 48, the same worlds: after 2,500 steps of a full world o
 - `Scripts/dev.sh look 49-lights`: traffic lights at a crossing, `49-lights-1` before and `49-lights-2` after a street is built onto it with its tool (the lighter clicks of d764caa23 only look again at the lights of roads that changed). Three lights must become four, all at the edge of the asphalt, and those of the crossing behind it stay where they are.
 - Look at, with and without `-RvLooseLit`, at Medium: below a bus and a train by day on light ground, a street at night, a tunnel mouth, people at a stop. If something looks as if it floats, leave this out again: that one line in `RvShowScreen`.
 
+## Version 49: a building is seen before it is placed
+
+What it is: [tools.md](tools.md), "What one sees before the click". Written without Unreal. **Materials again** (`M_ArtGlass` has the new number "Ghost" in custom primitive data 1; without that the building is drawn solid). New files `RvGhost.cpp`, `UiFound.cpp`.
+
+- `Scripts/dev.sh look 49-place`: harbour, headquarters, industry, large airport, railway station and a place that is refused. Nothing is built in them, the mouse is not used. Each must show the building about half clear, a line around its ground, a white arrow and the two buttons at the bottom; the harbour also the colours and numbers on the water.
+- **Speed with a large airport that follows the pointer**: `Scripts/dev.sh look 49-place-airport -RvHold=20 -RvHoldMoves -ResX=3440 -ResY=1440`, and once more with `-RvNoGhost`. Limits as always: 95% at most 18 ms, 99% at most 25 ms, none over 50. The building is made on the worker that already thinks about the tool; only giving its pieces to the engine is on the thread of the game (`UpdateGhost`).
+- If it is too noisy or too pale: `GHOST_LEFT` in `RvGhost.cpp`, no new assets.
+- If the points of it crawl with the upscaler: in `M_ArtGlass` the noise of "Ghost" moves each picture, as that of the glass houses; take `View.StateFrameIndexMod8` out of that one line.
+
 ## Version 49, so far
 
 On top of 1.0 (8ff1d657b). Joris chose eight points and the hedges on airports, all in one update. Saves are version 19 and games of 1.0 (version 18) open: `save_rich` plays on in one.

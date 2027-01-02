@@ -66,7 +66,7 @@ static std::shared_ptr<const Ground> Moment(const World &w, const Hand &h, const
 		g->no_site = FoundingNo(w, c.kind);
 		if (Known(c.kind)) g->site = e.Plan(c.kind, c.x, c.y, w.Here(), c.turn);
 	}
-	if (h.ask.window == Window::PlaceTown) { g->town_rules = w.Cities()->rules; g->districts = w.Cities()->districts; }
+	if (h.ask.window == Window::PlaceTown) { g->town_rules = w.Cities()->rules; g->districts = w.Cities()->districts; g->next_town = w.Cities()->next_town; }
 	if (h.ask.window == Window::Houses) g->house = w.Try(PutOf(h), g->no_house);
 	if (h.ask.window == Window::Draw) if (const rv::Kept *k = DrawingOf(w, h.ask)) g->drawing = *k;
 	if (h.ask.window == Window::Signs) for (auto &[id, s] : w.Signs()) if ((!s.own || s.company == h.ask.company) && (Vec2{Metres(s.x), Metres(s.y)} - h.at).Length() < 600 + h.far * 2) g->signs[id] = s;
@@ -186,7 +186,7 @@ static Sheet MakePanel(const World &w, const Ask &ask)
 	const Kit &k = *KitOf(ask.window);
 	Sheet s = k.panel(w, ask);
 	if (CanKeep(ask.window)) AddFavourites(k, ask, s);
-	if (WashFor(ask) == Wash::Docks) { Part p = LegendOf(w, Wash::Docks); p.title = "Colours on the water"; p.rows.push_back(Sentence("The numbers on the water are its depth in metres.", Tone::Dim)); s.parts.push_back(std::move(p)); }
+	if (WashFor(ask) == Wash::Docks) { Part p = LegendOf(w, Wash::Docks); Part n; p.title = "Colours on the water"; n.rows = {Sentence("The numbers on the water are its depth in metres.", Tone::Dim)}; s.parts.push_back(std::move(p)); s.parts.push_back(std::move(n)); }
 	/* Nothing else on the screen says how the hand gets empty. */
 	if (k.grip != Kit::Grip::None && !s.gone) { Part p; p.rows = {Sentence("The right button puts the tool away.", Tone::Dim)}; s.parts.push_back(std::move(p)); }
 	return s;
