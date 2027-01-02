@@ -261,7 +261,7 @@ What Epic says for 5.9 ([which way to choose](https://dev.epicgames.com/document
 
 **Steps for the build:**
 
-1. `package Shipping`, and then before anything else starts that package: `bash Scripts/dev.sh firststart Shipping`. Two flights: `first-new`, and `first-again` right after it. Of each it shows the row "fast flight", how long the loading waited, and the long frames after it. The script stops when the package was started before. Whether a flight of Development before it already counts for the driver is not known, so do this before those tests if that is possible.
+1. `package Shipping`, and then before anything else starts that package: `bash Scripts/dev.sh firststart Shipping`. Two flights: `first-new`, and `first-again` right after it. Of each it shows the row "fast flight", how long the loading waited, and the long frames after it. The whole `slow.txt` of each stays as `Tests/first-new-slow.txt` and `Tests/first-again-slow.txt`: keep both with the reports. The script stops when the package was started before. Whether a flight of Development before it already counts for the driver is not known, so do this before those tests if that is possible.
 
 Compare with the first run of Shipping of version 33 (its `slow.txt`), which still waited in the old way:
 
