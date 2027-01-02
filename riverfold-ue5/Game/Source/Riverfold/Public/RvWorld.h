@@ -366,6 +366,8 @@ public:
 	bool bTame = false;                      ///< For pictures of pigeons: they come down and stay.
 	TArray<FVector> ShownOf(int32 Piece, const FVector2D& Near, double Far) const; ///< For checks: where the graphics card was told to draw this moving piece, in metres.
 	TArray<FVector> DeerSeen;                ///< Those of the pack in this frame, in metres.
+	bool bWantWalkers = false;               ///< For -RvAt=person: fill the list below.
+	TArray<FVector4> WalkersSeen;            ///< Every piece of the people who walk near the camera in this frame: its place in metres, and in W the direction it looks, in degrees.
 	void UpdateBoarding(double Now); ///< People who get on and off, and who carry goods: RvBoarding.cpp.
 	rv::art::LifeView PeopleView(double Far); ///< For all people near the camera in this frame.
 	rv::art::Folk FolkAt(double X, double Y); ///< RvFolkAt for the square of 64 m around it, which is remembered.
