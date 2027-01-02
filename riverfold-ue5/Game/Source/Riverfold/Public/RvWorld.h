@@ -9,6 +9,7 @@
 #include "RvLines.h"
 #include "RvEvening.h"
 #include "rv/addon.h"
+#include <array>
 #include "rvart/life.h"
 #include "rvart/seat.h"
 #include "rvui/drag.h"
@@ -374,8 +375,8 @@ public:
 	void PoseBoard(double Fill, uint64 Id, const FVector& At, std::vector<rv::art::Placement>& Parts); ///< Who is on board of a vehicle at `At`: after its pieces, before SitIn.
 	rv::art::LifeView PeopleView(double Far); ///< For all people near the camera in this frame.
 	uint64 PeopleFrame = 0;
-	TMap<uint32, std::vector<rv::art::Placement>> StopCrowds; ///< For each stop of buses near the camera: the places of all who can ever wait there.
-	rv::LayoutPtr StopCrowdsOf; std::shared_ptr<const rv::Network> StopCrowdsOn; ///< They are right for these.
+	struct FStopCrowd { std::array<double, 15> Of{}; std::vector<rv::art::Placement> All; }; ///< The places of all who can ever wait there, and the kerb that they are right for.
+	TMap<uint32, FStopCrowd> StopCrowds; ///< Of the bus stops that were near the camera.
 	double PeopleSeconds = 0, PeoplePassed = 0; ///< When that frame was, and how long after the one before.
 	rv::art::Folk FolkAt(double X, double Y); ///< RvFolkAt for the square of 64 m around it, which is remembered.
 	int32 WaitersWhole() const; ///< See FRvNearPose::Whole: for each platform or stop.

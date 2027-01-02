@@ -935,11 +935,12 @@ void ARvWorld::UpdateTraffic(float Delta)
 		std::vector<art::Placement> Out;
 		if (B.kind == StopKind::Bus)
 		{
-			/* Looking for free places takes time, so each stop does it once. */
-			if (StopCrowdsOf != Moment->Layout || StopCrowdsOn != Moment->Net) { StopCrowds.Reset(); StopCrowdsOf = Moment->Layout; StopCrowdsOn = Moment->Net; }
-			std::vector<art::Placement>* All = StopCrowds.Find(Id);
-			if (!All) { All = &StopCrowds.Add(Id); art::PoseWaiting(Art, art::CROWD_MOST, *All); }
-			Out.assign(All->begin(), All->begin() + std::min(All->size(), size_t(There)));
+			/* Looking for free places takes time, so each stop does it once, and again when something about it changed. */
+			const art::V3 A = Art.along(-15).o, M = Art.along(0).o, E = Art.along(15).o;
+			const std::array<double, 15> Now{A.x, A.y, A.z, M.x, M.y, M.z, E.x, E.y, E.z, Art.pavement, Art.kerb, Art.length, Art.room, Art.forward ? 1.0 : 0.0, double(art::ShelterOf(Art.year, Art.clime, Art.dry))};
+			FStopCrowd& Crowds = StopCrowds.FindOrAdd(Id);
+			if (Crowds.Of != Now) { Crowds.Of = Now; Crowds.All.clear(); art::PoseWaiting(Art, art::CROWD_MOST, Crowds.All); }
+			Out.assign(Crowds.All.begin(), Crowds.All.begin() + std::min(Crowds.All.size(), size_t(There)));
 		}
 		else art::PoseWaiting(Art, There, Out);
 		if (B.kind == StopKind::Bus && WaitersWhole() >= 0)
