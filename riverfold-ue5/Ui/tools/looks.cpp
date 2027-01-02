@@ -855,6 +855,11 @@ static void Drivers()
 	drive(w.Roads()->vehicles, "47-driver-bus", "a bus", people, "48-driver-rain");
 	drive(w.Roads()->vehicles, "47-driver-truck", "a truck", [&](const auto &u) { return !people(u); });
 	drive(w.Rail()->trains, "47-driver-train", "an engine", any);
+	/* The same engine again, stopped before a mast: four pictures, NAME-seat-lit, -seat-unlit, -outside-lit and -outside-unlit, and then the usual one. */
+	uint32_t engine = 0;
+	double fast = 2;
+	for (const auto &[i, u] : w.Rail()->trains) if (u.speed > fast) { fast = u.speed; engine = i; }
+	if (engine) Shot("look-drivers", "49-mast-train", Largest(w).Centre(), 145, 26, -14, "mast " + std::to_string(engine), "an engine from outside, stopped before a mast. Beside it four more: -seat-lit and -seat-unlit from its driver's place, with thin shadows of the arm of the mast over the bonnet in both, and -outside-lit and -outside-unlit. Each two are from the same place, and nothing floats in the second one");
 	drive(w.Fleet()->ships, "47-driver-ship", "a ship, from its bridge", any);
 	drive(w.Air()->planes, "47-driver-plane", "an aircraft", any);
 	Keep("look-drivers", w);
@@ -1325,7 +1330,7 @@ int main(int count, char **args)
 		{{"44-street-north"}, [] { Regions(Climate::North); }}, {{"44-street-desert", "44-street-rainforest", "45-lane"}, [] { Regions(Climate::South); }},
 		{{"46-deck-street", "46-deck-switch", "46-deck-cross"}, OnDecks},
 		{{"46-try-lane", "46-try-beside", "46-try-over", "46-try-airport", "46-try-dock", "46-try-refused"}, Tools}, {{"46-mail-van"}, Mail},
-		{{"47-driver-", "48-driver-", "48-ride-"}, Drivers}, {{"48-colours-"}, Paints}, {{"48-book-"}, Seventy}, {{"48-cart-"}, Carts}, {{"48-meadow-"}, Meadow},
+		{{"47-driver-", "48-driver-", "48-ride-", "49-mast-"}, Drivers}, {{"48-colours-"}, Paints}, {{"48-book-"}, Seventy}, {{"48-cart-"}, Carts}, {{"48-meadow-"}, Meadow},
 		{{"48-depot-rail-north", "48-depot-road-north", "48-airport-north"}, [] { Ports(Climate::North); }},
 		{{"48-depot-rail-desert", "48-depot-road-desert", "48-airport-desert", "48-depot-rail-rainforest", "48-depot-road-rainforest", "48-airport-rainforest"}, [] { Ports(Climate::South); }},
 		{{"39-edge-small"}, [] { Coast(8); }}, {{"39-edge-large"}, [] { Coast(32); }},

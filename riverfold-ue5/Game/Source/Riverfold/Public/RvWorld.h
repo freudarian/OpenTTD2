@@ -399,6 +399,7 @@ public:
 		rv::art::V3 Ahead;
 		rv::art::Wipers Wipers;
 	} Driven;
+	double MastAhead() const; ///< Metres from the eyes of the driver, along the track, to the next mast of the overhead line. -1: none.
 	void SitIn(const rv::art::Seat& Seat, const rv::art::Frame& Is, const rv::art::V3& Company, double Speed, double Fill, float Delta, std::vector<rv::art::Placement>& Parts); ///< Changes the pieces of the vehicle into what its driver sees.
 	void LightCab();
 	UPROPERTY() TObjectPtr<class UPointLightComponent> CabLight;

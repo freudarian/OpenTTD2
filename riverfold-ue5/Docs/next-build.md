@@ -313,6 +313,7 @@ No new assets, saves of 48, the same worlds: after 2,500 steps of a full world o
 
 - Measure: `full-2050` in Shipping at `-RvQuality=1` and 2, with and without `-RvLooseLit`, in turns (1.0: 80 and 74 pictures a second). In `dev.sh costs` below Ultra the row `moving` only says something with `-RvLooseLit`.
 - **Thin dark lines across the bonnet in `47-driver-train` are no fault**: the sun shadow of the arm of an overhead line mast, which comes with and without this when the mast is about 7.5 m ahead. Calculated from the same models: project files, `riverfold-measure/moving-49/streaks.jpg`.
+- `Scripts/dev.sh look 49-mast -RvQuality=1` settles it in one run: the world stops when an engine is 7 to 8 m before a mast, and is taken with and without the soft light from the same place, from the seat and from outside. The thin lines must lie in `-seat-lit` and in `-seat-unlit`.
 - Look at, with and without `-RvLooseLit`, at Medium: below a bus and a train by day on light ground, a street at night, a tunnel mouth, people at a stop. If something looks as if it floats, leave this out again: that one line in `RvShowScreen`.
 
 ## Version 48, so far
