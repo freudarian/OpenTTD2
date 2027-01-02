@@ -8826,6 +8826,10 @@ en License
 # to
 en Source
 # to
+en How people walk
+# to
+en The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+# to
 en Changed for the game: made equally loud, the loudest peaks made softer, silence at the ends cut off, and saved as Ogg Vorbis.
 # to
 en Licensed under Creative Commons: By Attribution {1}
