@@ -257,6 +257,11 @@ static void TestPaint()
 	auto paint = [&](GroundPaint what, double radius, uint32_t stroke, Vec2 off = {}) { return w.Do({1, PaintGround{Mm(p.x + off.x), Mm(p.y + off.y), Mm(radius), what, stroke}}, Threads); };
 	Check(!paint(GroundPaint::Desert, 80, 1).ok, "only in Creative");
 	w.Do({1, EconomyCommand{ChangeSetting{Setting::Creative, 1}}}, Threads);
+	for (const GroundPaint none : {GroundPaint::COUNT, GroundPaint(9)}) {
+		Command sent{1, PaintGround{Mm(p.x), Mm(p.y), Mm(80), none, 1}}, c; Saver s; s(sent);
+		Loader l(s.bytes); l(c);
+		Check(!paint(none, 80, 1).ok && !w.Map()->Repainted() && !l.Good(), "no colour that doesn't exist, also not from another computer");
+	}
 	const Result done = paint(GroundPaint::Desert, 80, 1);
 	Check(done.ok && done.tiles.size() >= 9 && ground(p).desert > 0.99 && ground(p).forest < 0.01 && ground(p + Vec2{150, 0}).desert < 0.01, "a desert", double(done.tiles.size()));
 	Check(w.land.CoverAt(p.x, p.y, 20).desert > 0.99, "the picture gets it too");
