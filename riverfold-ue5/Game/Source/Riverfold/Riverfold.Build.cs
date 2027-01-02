@@ -62,7 +62,7 @@ public class Riverfold : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[] { "EOSSDK", "EOSShared" });
 	}
 
-	/** Only programs with the same rules can play together: the game, and the server without a picture (Server/). So the name is made from the text of the rules.
+	/** Only programs with the same rules can play together: the game, and the server without a picture (Server/). So the name is made from the text of the rules. What only tests ask stands in include/rv/test and doesn't count.
 	 *  Sim/tools/rules_name.cpp makes the same name for the server: change both together. */
 	void NameRules()
 	{

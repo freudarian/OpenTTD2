@@ -1,13 +1,13 @@
 // Riverfold: what the programs share that make saved games for pictures (scenes.cpp here, looks.cpp in Ui/tools).
 // Beside the saved games they write FOLDER/scenes.txt, with a line for each picture:
 //     saved game, what happens, x, y, direction of the camera, metres to it, its slope, the most seconds until it has happened, and maybe the name of the picture and what the game does first.
-// What happens is one of the words of rv::Happened (rv/scene.h): the game asks the same question. What the game can do first stands in RvChecks.cpp, part "scenes".
+// What happens is one of the words of rv::Happened (rv/test/scene.h): the game asks the same question. What the game can do first stands in RvChecks.cpp, part "scenes".
 // And FOLDER/list.txt says what each picture should show, after the date in the game.
 #pragma once
 #include "../tests/common.h"
 #include "rv/route.h"
 #include "rv/save.h"
-#include "rv/scene.h"
+#include "rv/test/scene.h"
 #include <fstream>
 
 static std::string folder, list;

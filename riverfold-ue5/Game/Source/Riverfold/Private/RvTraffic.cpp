@@ -7,6 +7,7 @@
 #include "RvOwn.h"
 #include "rvui/shelf.h"
 #include "rvart/puff.h"
+#include "rvart/soft.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Misc/App.h"
@@ -25,8 +26,16 @@ constexpr double OWN_FAR = 2000;
 void FRvLoose::Add(const art::Placement& P)
 {
 	if (P.piece < 0 || P.piece >= RV_PIECES) return;
-	Where[P.piece].Add(PlaceOf(P));
 	Tint[P.piece].Append({float(P.tint.x), float(P.tint.y), float(P.tint.z)});
+	if (art::IsSoft(P.piece))
+	{
+		/* Its stretch is its motion: SoftNumbers. */
+		art::Placement Body = P;
+		Body.stretch = {1, 1, 1};
+		Where[P.piece].Add(PlaceOf(Body));
+		Tint[P.piece].Append({float(P.stretch.x), float(P.stretch.y), float(P.stretch.z)});
+	}
+	else Where[P.piece].Add(PlaceOf(P));
 }
 
 /**
@@ -43,7 +52,7 @@ void ARvWorld::ShowLoose()
 		TArray<FTransform>& Last = Loose.Last[k];
 		if (Where.IsEmpty() && Last.IsEmpty()) continue;
 		UInstancedStaticMeshComponent*& Part = Loose.Parts[k];
-		if (!Part) { Part = AddInstances(PieceMeshes[k], {}); Part->SetNumCustomDataFloats(3); Part->SetHasPerInstancePrevTransforms(true); Part->bAffectDistanceFieldLighting = !bLooseUnlit; if (k == art::piece::LIGHT_BEAM || k == art::piece::HEAD_BEAM || k == art::piece::LIGHT_POOL || k == art::piece::LIGHT_AHEAD) Part->SetCastShadow(false); }
+		if (!Part) { Part = AddInstances(PieceMeshes[k], {}); Part->SetNumCustomDataFloats(art::IsSoft(k) ? 6 : 3); Part->SetHasPerInstancePrevTransforms(true); Part->bAffectDistanceFieldLighting = !bLooseUnlit; if (k == art::piece::LIGHT_BEAM || k == art::piece::HEAD_BEAM || k == art::piece::LIGHT_POOL || k == art::piece::LIGHT_AHEAD) Part->SetCastShadow(false); }
 		const int32 Before = Last.Num();
 		if (Where.Num() > Before)
 		{
@@ -54,7 +63,7 @@ void ARvWorld::ShowLoose()
 			Part->AddInstances(More, false, true, false);
 			Last.Append(More);
 		}
-		while (Where.Num() < Last.Num()) { Where.Add(Hidden); Tint.Append({1, 1, 1}); }
+		while (Where.Num() < Last.Num()) { Where.Add(Hidden); Tint.Append({1, 1, 1}); if (art::IsSoft(k)) Tint.Append({0, 0, 0}); }
 		bool bMoved = false;
 		for (int32 i = 0; i < Where.Num() && !bMoved; i++) bMoved = !Where[i].Equals(Last[i], 0.001);
 		/* With the places of the frame before. Once more after it has stopped. */
@@ -1319,6 +1328,11 @@ art::LifeView ARvWorld::PeopleView(double Far)
 	/* -RvNoWardrobe: clothes don't follow the decade and the season. -RvNoLimbs: people near the camera have no elbows, and no feet and head that turn, as at Low and Medium. */
 	static const bool bWardrobe = RvHas(TEXT("Wardrobe")), bLimbs = RvHas(TEXT("Limbs"));
 	View.wardrobe = bWardrobe;
+	/* -RvNoSoft: everybody of stiff pieces, as until version 48. */
+	static const bool bSoft = RvHas(TEXT("Soft"));
+	View.soft = bSoft && !bStiffPeople;
+	if (PeopleFrame != GFrameCounter) { PeoplePassed = PeopleFrame ? FMath::Clamp(View.seconds - PeopleSeconds, 0.0, 0.25) : 0; PeopleSeconds = View.seconds; PeopleFrame = GFrameCounter; }
+	View.passed = PeoplePassed;
 	View.fine = bLimbs && !Showing.bCalm && Showing.Detail >= 0.8 ? 45 : 0;
 	if (Moment->Map)
 	{
@@ -1348,8 +1362,17 @@ void ARvWorld::AddLife()
 		GLifePeople = 100;
 		FParse::Value(FCommandLine::Get(), TEXT("RvPeople="), GLifePeople);
 	}
-	if (!Moment || !Moment->Net || !Moment->Map || GLifePeople <= 0) return;
+	if (!Moment || !Moment->Net || !Moment->Map || GLifePeople <= 0 || bNoPeople) return;
 	const Terrain& Ground = Land();
+	/* -RvCrowd=400: so many people on a meadow, to measure what they cost. RvCosts.cpp places the camera there. */
+	static const int32 Crowd = [] { int32 N = 0; FParse::Value(FCommandLine::Get(), TEXT("RvCrowd="), N); return FMath::Clamp(N, 0, 4000); }();
+	if (Crowd > 0)
+	{
+		static const Vec2 Spot = Meadow();
+		std::vector<art::Placement> Many;
+		art::PoseCrowd({Spot.x, Spot.y, 0}, Crowd, [&](double X, double Y) { return Ground.Height(X, Y); }, PeopleView(200), Many);
+		for (const art::Placement& P : Many) Loose.Add(P);
+	}
 	const double High = ViewPoint.Z - Ground.Height(ViewPoint.X, ViewPoint.Y);
 	if (High > 420) return;
 	const FVector2D Eye(ViewPoint.X, ViewPoint.Y);
