@@ -312,7 +312,7 @@ void Together::Update(double seconds)
 			this->guest->BeFound(port, mark);
 		}
 		if (this->inside || this->guest->Now()) {
-			Known one{this->address, this->guest->Room().rules.name, {}, this->given, this->strange};
+			Known one{this->address, this->guest->Room().rules.name, {}, this->given};
 			if (this->mark.size() == one.seen.size()) std::copy(this->mark.begin(), this->mark.end(), one.seen.begin());
 			this->Remember(one);
 		}
@@ -441,10 +441,8 @@ std::string Together::List(bool on)
 std::string Together::Meet(const std::string &address)
 {
 	if (this->open) return "Your own game is open to others. Close it for them first.";
-	this->wishes.relay = this->wishes.met = true;
-	const std::string no = this->Join(address);
-	this->strange = no.empty();
-	return no;
+	this->wishes.relay = true;
+	return this->Join(address + "," + address); // Twice: a public game.
 }
 
 std::string Together::Open(bool far, bool guarded)
@@ -555,8 +553,8 @@ std::string Together::Join(const std::string &text)
 	this->invited = on::ReadInvitation(text, where, must, &this->given);
 	if (!this->invited && on::Addresses(where).empty()) return "This is no invitation, and no address either. An invitation begins with RF. An address looks like 192.168.1.20 or name.example:28470.";
 	const std::vector<std::string> ways = on::Addresses(where);
-	const bool open = this->invited && ways.size() == 2 && !on::RelayOf(ways[0]).empty() && on::RelayOf(ways[0]) == on::RelayOf(ways[1]);
-	if (open) { where = ways[0]; this->wishes.met = true; } // As from the list: covered from the first packet on.
+	const bool open = ways.size() == 2 && !on::RelayOf(ways[0]).empty() && on::RelayOf(ways[0]) == on::RelayOf(ways[1]);
+	if (open) { where = ways[0] + "," + ways[0]; this->wishes.met = true; } // Covered from the first packet on. The address stays double, so a second try and "Come back" know it too.
 	if (this->guest) { this->guest->Leave(); this->wire.Close(this->line); }
 	if (this->inside) { this->inside = false; this->guest = nullptr; if (this->fresh) this->fresh(); }
 	this->address = this->wishes.address = where;
@@ -567,7 +565,7 @@ std::string Together::Join(const std::string &text)
 	this->wire.Own(this->wishes.own);
 	/* At home an address often goes to another computer. Outside, somebody else there is a reason to stop. */
 	this->strange = open;
-	for (const Known &k : this->wishes.known) if (k.address == where && !this->invited) { this->given = k.word; this->strange = k.open; if (!on::AtHome(where)) must = k.Mark(); }
+	for (const Known &k : this->wishes.known) if (k.address == where && !this->invited) { this->given = k.word; if (!on::AtHome(where)) must = k.Mark(); }
 	this->mark.clear();
 	this->relayed = false;
 	this->sought = 0;
@@ -707,7 +705,7 @@ std::string Together::Alone()
 void Together::Remember(const Known &one)
 {
 	auto &all = this->wishes.known;
-	if (!all.empty() && all[0].address == one.address && all[0].name == one.name && all[0].word == one.word && all[0].open == one.open && secret::Same(all[0].seen, one.seen)) return;
+	if (!all.empty() && all[0].address == one.address && all[0].name == one.name && all[0].word == one.word && secret::Same(all[0].seen, one.seen)) return;
 	std::erase_if(all, [&](const Known &k) { return k.address == one.address; });
 	all.insert(all.begin(), one);
 	if (all.size() > 20) all.resize(20);

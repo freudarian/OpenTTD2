@@ -125,7 +125,7 @@ How the address stays hidden, in two places that both must hold:
 
 When Epic's library refuses to hide the address, the relay is as good as gone (`bBare` in `RvEpic.cpp`): nothing is sent, no game is posted, nobody is let in, and the window says why. It tries again every 30 seconds.
 
-An invitation to a public game holds the name of the host at Epic twice. That is how `Join` knows that it is one, and covers the line as from the list. A changed game can leave that out, but whoever gets an invitation from a stranger has to trust it anyway: it could just as well hold a plain address.
+An invitation to a public game holds the name of the host at Epic twice. That is how `Join` knows that it is one, and covers the line as from the list. The list does the same, and the game keeps the address double, so a second try and "Come back" know it too. A changed game can leave that out, but whoever gets an invitation from a stranger has to trust it anyway: it could just as well hold a plain address.
 
 A guest never follows somebody from a public game to the next host, whatever the host sends: that would be a direct line.
 

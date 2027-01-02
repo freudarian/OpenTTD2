@@ -645,7 +645,16 @@ static void TestPublic()
 	Check(asked && no.empty() && hers->covered, "asked first, and covered before the first packet: " + no, asked + 2 * hers->covered);
 	Until([&] { frame(); return in(c); });
 	Check(in(c), "Carol is in, by invitation: " + c.t.Status());
+	const std::vector<uint8_t> kept = c.t.Remember();
 	c.t.Leave();
+	{
+		Player next;
+		const auto cover = Give(next, post, all, 'f');
+		Check(next.t.Recall(kept) && next.Press(Window::Play, "Come back", {}, 1).empty() && cover->covered, "the next evening, covered too");
+		Until([&] { frame(); next.t.Update(0.004); return in(next); });
+		Check(in(next) && next.Press(Window::Play, "Let the others find you").starts_with("Not possible"), "and she is in");
+		next.t.End();
+	}
 
 	/* Off the list: who is here stays. */
 	Check(a.Press(Window::Play, "On the public list").empty() && !board->Shown() && in(b), "off the list");
@@ -738,6 +747,11 @@ static void TestChangedHost()
 	b.Press(Window::Play, "Show public games");
 	Until([&] { frame(); return his->looked; });
 	{ const Sheet s = b.See(Window::Play); const Row *r = RowOf(s, "Public games", "Trap"); Check(r && r->buttons[0].Do().run().empty(), "Bob takes it from the list"); }
+	Until([&] { frame(); return b.t.NeedsPassword(); });
+	b.t.Leave();
+	std::string offered;
+	for (const Part &p : b.See(Window::Play).parts) for (const Button &e : p.buttons) if (e.id == 40) offered = e.input.text;
+	Check(!offered.empty() && b.Press(Window::Play, "Epic's relay", Text(offered)).empty(), "a second try, with the field: " + offered);
 	enter(b);
 	Check(in(b), "and is in: " + b.t.Status());
 	for (const double end = Now() + 3000; Now() < end;) frame(); // Everybody hears where the others are.

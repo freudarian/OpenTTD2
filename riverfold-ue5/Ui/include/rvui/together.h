@@ -94,17 +94,16 @@ public:
 	void SeeLacking(bool tell);            ///< Looks again which add-ons of this world are not on the disk. Call it with false when some came or went.
 
 private:
-	struct Known { std::string address, name; rv::secret::Key seen{}; std::string word; bool open = false; template <class S, class A> static void Fields(S &s, A &a)
+	struct Known { std::string address, name; rv::secret::Key seen{}; std::string word; template <class S, class A> static void Fields(S &s, A &a)
 		{
 			a(s.address, s.name);
 			if (a.version < 4) { uint8_t player = 0; rv::secret::Key ticket{}; a(player, ticket); } // Read and left out.
 			a.Since(2, s.seen);
 			if (a.version == 3) { uint64_t game = 0; a(game); }
 			a.Since(6, s.word);
-			a.Since(8, s.open);
 		}
 
-		std::string Mark() const { return rv::secret::Same(this->seen, rv::secret::Key{}) ? std::string() : std::string(this->seen.begin(), this->seen.end()); } }; ///< Seen: Wire::MarkOf(), as numbers. Word: the password that came with the invitation. Open: from the public list.
+		std::string Mark() const { return rv::secret::Same(this->seen, rv::secret::Key{}) ? std::string() : std::string(this->seen.begin(), this->seen.end()); } }; ///< Seen: Wire::MarkOf(), as numbers. Word: the password that came with the invitation.
 	struct Wishes {
 		std::string name = "Player", game = "Riverfold", address;
 		int32_t port = rv::online::PORT, most = 8;
