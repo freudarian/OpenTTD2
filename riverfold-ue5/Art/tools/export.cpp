@@ -1,5 +1,6 @@
 // Riverfold: writes the pieces and the sample street to a file, to look at them without the engine.
 #include <array>
+#include "rvart/soft.h"
 #include "rvart/night.h"
 #include "rvart/yard.h"
 #include "rvart/far.h"
@@ -183,21 +184,23 @@ int main(int argc, char **argv)
 	} else
 	if (houses == -1 || (houses <= -7 && houses >= -9) || houses == -11 || houses == -12 || houses == -20 || (houses <= -300 && houses != -2000 && (houses > -2100 || (houses <= -2200 && houses > -10000) || houses <= -20000))) street.push_back({piece::COUNT, {}, 1, {1, 1, 1}});
 	if (lights.empty()) { LampsOf(street, {}, lights); SpillOf(street, lights); }
+	std::vector<Shape> people; // Soft ones are bent here, each into a shape of its own.
+	for (Placement &p : street) if (IsSoft(p.piece)) { people.push_back(Bend(p)); p = {piece::COUNT + static_cast<int>(people.size()), {}}; }
 	std::set<int> used;
 	for (const Placement &p : street) used.insert(p.piece);
 	FILE *f = std::fopen(path, "wb");
 	if (f == nullptr) return 1;
 	Number(f, static_cast<int>(used.size()));
 	for (int i : used) {
-		Shape s = i == piece::COUNT ? body : std::getenv("CALM") != nullptr && PieceAt(i).leaves ? CalmTree(i) : std::getenv("LIGHT") != nullptr && PieceAt(i).leaves ? LightTree(i) : MakePiece(i); // LIGHT: the trees for far away. CALM: those for slower computers.
+		Shape s = i > piece::COUNT ? people[static_cast<size_t>(i - piece::COUNT - 1)] : i == piece::COUNT ? body : std::getenv("CALM") != nullptr && PieceAt(i).leaves ? CalmTree(i) : std::getenv("LIGHT") != nullptr && PieceAt(i).leaves ? LightTree(i) : MakePiece(i); // LIGHT: the trees for far away. CALM: those for slower computers.
 		/* YEAR=autumn,bloom (0 to 1 each), or YEAR=bare: the trees at another time of the year. */
-		if (const char *year = std::getenv("YEAR"); year != nullptr && i != piece::COUNT && SeasonalOf(i) > 0) {
+		if (const char *year = std::getenv("YEAR"); year != nullptr && i < piece::COUNT && SeasonalOf(i) > 0) {
 			double autumn = 0, bloom = 0;
 			if (std::sscanf(year, "%lf,%lf", &autumn, &bloom) < 1) s = std::getenv("CALM") ? LightWinterTree(i) : WinterTree(i);
 			else for (Triangle &t : s.triangles) if (t.paint.surface == Surface::Leaf) t.paint.rgb = SeasonLeaf(SeasonalOf(i), t.paint.rgb, autumn, bloom);
 		}
 		/* What is left from far away in the game, when loose leaves have vanished. */
-		if (std::getenv("BARE") != nullptr && i != piece::COUNT && !PieceAt(i).leaves) std::erase_if(s.triangles, [](const Triangle &t) { return t.paint.surface == Surface::Leaf; });
+		if (std::getenv("BARE") != nullptr && i < piece::COUNT && !PieceAt(i).leaves) std::erase_if(s.triangles, [](const Triangle &t) { return t.paint.surface == Surface::Leaf; });
 		Number(f, i);
 		Number(f, static_cast<int>(s.triangles.size()));
 		for (const Triangle &t : s.triangles) {

@@ -1,0 +1,18 @@
+// Riverfold: the bones of soft people, for soft.cpp and soft_models.cpp.
+#pragma once
+#include "rvart/soft.h"
+#include "walk.h"
+
+namespace rv::art::bones {
+
+/** The origin of the piece is at the hips. */
+enum Bone { PELVIS, SPINE, CHEST, NECK, HEAD, ARM_L, FORE_L, ARM_R, FORE_R, THIGH_L, CALF_L, FOOT_L, THIGH_R, CALF_R, FOOT_R, COAT };
+static_assert(COAT + 8 == SOFT_BONES);
+using Pose = std::array<Frame, SOFT_BONES>;
+constexpr double HIPS = .86;  ///< Height of the hips in the piece. Below, in the bones at rest, they are the origin.
+constexpr double WAIST = .06; ///< Where the strips of a coat begin.
+double Rise(double a, double b, double x); ///< Softly from 0 at a to 1 at b.
+Frame Rest(int bone);                      ///< Where a bone is in the piece.
+Pose BonesOf(SoftClip clip, double at, const SoftCoat *coat, bool hangs = true); ///< From the ground between the feet. Without a coat its strips are left out.
+
+}

@@ -29,6 +29,7 @@
 #include "rvart/seat.h"
 #include "rvart/leaf.h"
 #include "rvart/life.h"
+#include "rvart/soft.h"
 #include "rvart/shore.h"
 #include "rvart/nature.h"
 #include "rvart/fence.h"
@@ -1197,7 +1198,7 @@ static void Errands()
 			CHECK(kind == 0 ? off.back().x * k < -half : kind == 1 || kind == 2 ? off.back().z > 6 : kind == 3 ? off.back().z < .4 : off.back().z < .4, "somebody leaves platform %d at %.1f, %.1f, %.1f", kind, off.back().x, off.back().y, off.back().z);
 			for (const std::vector<V3> *way : {&on, &goods}) for (size_t q = 1; q + (way == &on ? 1 : 0) < way->size(); q++) CHECK(std::abs((*way)[q].x) < half - .2, "somebody walks beside the platform");
 			Errand e; e.seed = i; e.line = off; e.begun = 100;
-			LifeView v; v.far = 1e9; std::vector<Placement> out;
+			LifeView v; v.soft = false; v.far = 1e9; std::vector<Placement> out;
 			v.seconds = 99; CHECK(PoseErrand(e, v, out) && out.empty(), "somebody is there too early");
 			v.seconds = 101.5; CHECK(PoseErrand(e, v, out) && std::abs(shoe(out) - 1.01) < .05, "feet at %.2f", shoe(out));
 			v.seconds = 1000; out.clear(); CHECK(!PoseErrand(e, v, out) && out.empty(), "somebody never arrives");
@@ -1215,7 +1216,7 @@ static void Errands()
 	/* Who waits stays where they are, and far away nothing moves. */
 	{
 		std::vector<Placement> all; for (int i = 0; i < 20; i++) { Frame f; f.o = {0, i * .8, 0}; all.push_back({piece::WAITER_A + i % 4, f, 1, {1, .5, .5}}); } all.push_back({-1, {}});
-		LifeView v; v.far = 1e6; std::vector<Placement> a, b;
+		LifeView v; v.soft = false; v.far = 1e6; std::vector<Placement> a, b;
 		for (int t = 0; t < 300; t += 7) { a.clear(); v.seconds = t; PoseWaiters(all, v, 3, a); int one = 0, whole = 0; for (const Placement &q : a) { one += q.piece >= piece::WAITER_A && q.piece <= piece::WAITER_D; whole += IsBody(q.piece); CHECK(q.piece >= 0 && std::abs(q.frame.o.x) < 1, "somebody who waits walks away"); } CHECK(one == 17 && whole == 3, "%d and %d wait", one, whole); }
 		v.far = 1; v.eye = {0, 900, 0}; a.clear(); PoseWaiters(all, v, 3, a); v.seconds = 5; PoseWaiters(all, v, 3, b); CHECK(a.size() == 20 && b.size() == 20, "somebody is missing"); for (int i = 0; i < 20; i++) CHECK(Len(a[i].frame.x - b[i].frame.x) == 0, "somebody moves far away");
 	}
@@ -1322,7 +1323,7 @@ static void PlaceFolk()
 	Gathering g; g.people = 30; g.seed = 4;
 	struct Count { int people = 0, office = 0, straw = 0, walk = 0; size_t parts = 0, triangles = 0; };
 	auto count = [&](Folk folk, int year, double hour, bool cold, LifeLand land = LifeLand::Mild) {
-		Count c; LifeView v; v.far = 1e6; v.folk = folk; v.year = year; v.cold = cold; v.land = land; v.hour = [hour](double) { return hour; };
+		Count c; LifeView v; v.soft = false; v.far = 1e6; v.folk = folk; v.year = year; v.cold = cold; v.land = land; v.hour = [hour](double) { return hour; };
 		for (int k = 0; k < 40; k++) {
 			v.seconds = 500 + k * 11; std::vector<Placement> all; PoseWalkers(p, v, all); const size_t walk = all.size(); PoseGathering(g, v, all);
 			double foot = 1e9;
@@ -1361,6 +1362,62 @@ static void PlaceFolk()
 	}
 }
 
+/** People of one soft piece: their table, and a coat that no leg goes through. */
+static void SoftPeople()
+{
+	for (int kind = 0; kind < piece::SOFT_KINDS; kind++) {
+		const SoftBody body = MakeSoft(piece::SOFT_GENT + kind);
+		const std::vector<float> table = SoftTable(body.coat);
+		CHECK(table.size() == size_t(SOFT_ROWS) * SOFT_BONES * 12 && body.corners.size() < 26000, "a soft body of at most 26,000 triangles");
+		auto bent = [&](const SoftCorner &c, int row) {
+			V3 d{};
+			for (int i = 0; i < 3; i++) { const float *m = &table[(size_t(row) * SOFT_BONES + c.bone[i]) * 12]; const auto line = [&](int k) { return m[k * 4] * c.p.x + m[k * 4 + 1] * c.p.y + m[k * 4 + 2] * c.p.z + m[k * 4 + 3]; }; d = d + V3{line(0), line(1), line(2)} * c.weight[i]; }
+			return c.p + d;
+		};
+		double reach = 0, jump = 0, low = 1, through = 0;
+		bool whole = true;
+		for (const auto &t : body.corners) for (const SoftCorner &c : t) whole &= std::abs(c.weight[0] + c.weight[1] + c.weight[2] - 1) < 1e-9;
+		CHECK(whole, "the weights of each corner are 1 together");
+		for (int clip = 0; clip < int(SoftClip::COUNT); clip++) {
+			std::vector<V3> before;
+			for (int j = 0; j <= SOFT_FRAMES; j++) {
+				const int row = clip * SOFT_FRAMES + j % SOFT_FRAMES;
+				std::vector<V3> now;
+				for (const auto &t : body.corners) for (const SoftCorner &c : t) { const V3 p = bent(c, row), d = p - c.p; reach = std::max({reach, std::abs(d.x), std::abs(d.y), std::abs(d.z)}); low = std::min(low, p.z); now.push_back(p); }
+				/* Also from the last one to the first one. */
+				if (j) for (size_t k = 0; k < now.size(); k++) jump = std::max(jump, Len(now[k] - before[k]));
+				/* The coat around the hips, in 24 ways and steps of 4 cm: how far out its cloth is there, and whether a leg above its hem is farther. */
+				std::map<std::pair<int, int>, double> cloth;
+				std::map<int, double> hem;
+				const SoftCorner hip{{0, 0, .86}, {}, {0, 0, 0}, {1, 0, 0}};
+				const V3 m = bent(hip, row);
+				auto way = [&](V3 p) { return int(std::floor((std::atan2(p.y - m.y, p.x - m.x) / (2 * Pi) + .5) * 24)) % 24; };
+				auto out = [&](V3 p) { return std::hypot(p.x - m.x, p.y - m.y); };
+				for (size_t k = 0; k < now.size(); k++) {
+					const SoftCorner &c = body.corners[k / 3][k % 3];
+					if (std::max({c.bone[0], c.bone[1], c.bone[2]}) < SOFT_BONES - 8 || out(now[k]) < .1) continue; // Not a strip of the coat, or its floor.
+					double &d = cloth[{way(now[k]), int(now[k].z / .04)}]; d = std::max(d, out(now[k]));
+					double &h = hem.try_emplace(way(now[k]), 9).first->second; h = std::min(h, now[k].z);
+				}
+				for (size_t k = 0; k < now.size(); k++) if (body.paint[k / 3].second) {
+					const auto c = cloth.find({way(now[k]), int(now[k].z / .04)});
+					if (c != cloth.end() && now[k].z > hem[way(now[k])] + .02) through = std::max(through, out(now[k]) - c->second);
+				}
+				before = std::move(now);
+			}
+		}
+		std::printf("soft body %d: %zu triangles, reach %.2f, most between two frames %.3f, lowest %.3f, legs out of the coat %.3f\n", kind, body.corners.size(), reach, jump, low, through);
+		CHECK(reach < SOFT_REACH, "no corner goes farther than the engine is told");
+		CHECK(jump < .16, "no jump in a clip, nor at its end");
+		CHECK(low > -.03, "nobody sinks into the ground");
+		CHECK(through < .03, "no leg goes through a coat");
+	}
+	/* Soft people in the street: one piece for each, with its motion in three numbers. */
+	const SoftMotion m{SoftClip::Brisk, SoftClip::Reads, 3.25, -.25, 1, .01};
+	const V3 n = SoftNumbers(piece::SOFT_GENT, m);
+	CHECK(std::abs(n.x - 40) < 1e-6 && std::abs(n.y - (int(SoftClip::Reads) * 32 + 24)) < 1e-6 && std::floor(n.z) == 255 && std::abs((n.z - 255) * 8 - .32) < 1e-6, "the numbers of a motion");
+}
+
 /** Near the camera, frame by frame: at each moment one end of one foot stands still (but for the frame in which the other takes over), no shoe is below the ground, and an elbow or a knee never jumps. */
 static void Footsteps()
 {
@@ -1371,7 +1428,7 @@ static void Footsteps()
 	Errand e; e.seed = 4; e.begun = 990; e.line = {{0, 0, 0}, {0, .6, 0}, {5, .6, 0}, {5, 2, 0}}; e.carry = SACK_LOAD;
 	std::vector<Placement> wait; for (int k = 0; k < 24; k++) { Frame f; f.o = {k * .8, 0, 0}; wait.push_back({WAITER_A + k % 4, f, 1, {1, 1, 1}}); }
 	for (int what = 0; what < 5; what++) for (int year : {1905, 1955, 2015}) {
-		LifeView v; v.far = v.fine = 1e6; v.year = year; v.warm = year == 1955; v.cold = year == 2015;
+		LifeView v; v.soft = false; v.far = v.fine = 1e6; v.year = year; v.warm = year == 1955; v.cold = year == 2015;
 		std::vector<Placement> a, b; int seen = 0, slips = 0; double low = 0, high = 0, jump = 0;
 		for (int i = 0; i < 900; i++) {
 			v.seconds = 1000 + i / 60.0; b.clear();
@@ -1395,7 +1452,7 @@ static void Footsteps()
 	}
 	/* Clothes follow the decade and the season, and from further away a person has no more pieces than before. */
 	auto wear = [&](int year, bool cold, bool warm) {
-		std::map<int, int> n; LifeView v; v.far = 1e6; v.year = year; v.cold = cold; v.warm = warm; Pavement c = q; c.people = 60; int parts = 0, people = 0;
+		std::map<int, int> n; LifeView v; v.soft = false; v.far = 1e6; v.year = year; v.cold = cold; v.warm = warm; Pavement c = q; c.people = 60; int parts = 0, people = 0;
 		for (int k = 0; k < 20; k++) {
 			v.seconds = 500 + k * 31; std::vector<Placement> out; c.seed = k; PoseWalkers(c, v, out);
 			for (const Placement &t : out) { parts += IsBody(t.piece) || (t.piece >= PERSON_THIGH && t.piece <= PERSON_ARM_C) || t.piece >= PERSON_CALF; if (IsBody(t.piece)) { n[t.piece]++; people++; } }
@@ -3421,6 +3478,7 @@ int main()
 	Life();
 	PlaceFolk();
 	Footsteps();
+	SoftPeople();
 	Errands();
 	Forwards();
 	Animals();

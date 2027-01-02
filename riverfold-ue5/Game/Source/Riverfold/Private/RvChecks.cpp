@@ -978,6 +978,7 @@ void ARvPlayer::PressChecks(float Delta)
 							All += Here;
 							if (const int32 Body = art::piece::BodyOf(k); Body >= art::piece::BODY_SUIT_A && Body <= art::piece::BODY_SMART) Fine += Here;
 						}
+						for (int32 k = 0; k < art::piece::SOFT_KINDS; k++) All += World->ShownOf(art::piece::SOFT_GENT + k, At, 60).Num();
 						const bool bOk = All >= Least && Fine >= Suits;
 						if (!bOk) Check(false, Name + FString::Printf(TEXT(": %d people, %d of them in suits"), All, Fine));
 						return bOk;

@@ -25,6 +25,9 @@
 #include "Materials/MaterialExpressionVertexColor.h"
 #include "Materials/MaterialExpressionVertexNormalWS.h"
 #include "Materials/MaterialExpressionWorldPosition.h"
+#include "Materials/MaterialExpressionLocalPosition.h"
+#include "Materials/MaterialExpressionPreviousFrameSwitch.h"
+#include "Materials/MaterialExpressionVertexInterpolator.h"
 #include "Materials/MaterialExpressionPixelDepth.h"
 #include "Materials/MaterialExpressionSceneDepth.h"
 #include "Materials/MaterialExpressionSceneTexture.h"
@@ -36,6 +39,7 @@
 #include "StaticMeshAttributes.h"
 #include "UObject/SavePackage.h"
 #include "rvart/night.h"
+#include "rvart/soft.h"
 #include "rvart/street.h"
 
 static int32 Kept = 0, Lost = 0; ///< Files that were saved, and those that were not: their old ones stay.
@@ -205,6 +209,27 @@ static UTexture2D* WeatherMap()
 	Made->NeverStream = true;
 	Made->AddressX = TA_Clamp; Made->AddressY = TA_Clamp;
 	Made->Filter = TF_Bilinear;
+	Made->PostEditChange();
+	Save(Made);
+	return Made;
+}
+
+/** How soft people move: see SoftTable. Three points for each bone beside each other, and a row for each frame of a clip. */
+static UTexture2D* PeopleMap()
+{
+	static UTexture2D* Made = nullptr;
+	if (Made) return Made;
+	UPackage* Package = CreatePackage(TEXT("/Game/Generated/T_People"));
+	Package->FullyLoad();
+	Made = NewObject<UTexture2D>(Package, TEXT("T_People"), RF_Public | RF_Standalone);
+	TArray<FFloat16> Half;
+	for (int32 k = 0; k < rv::art::piece::SOFT_KINDS; k++) for (const float V : rv::art::SoftTable(rv::art::MakeSoft(rv::art::piece::SOFT_GENT + k).coat)) Half.Add(FFloat16(V));
+	Made->Source.Init(rv::art::SOFT_BONES * 3, rv::art::SOFT_ROWS * rv::art::piece::SOFT_KINDS, 1, 1, TSF_RGBA16F, reinterpret_cast<const uint8*>(Half.GetData()));
+	Made->SRGB = false;
+	Made->CompressionSettings = TC_HDR; // Half numbers, without loss.
+	Made->MipGenSettings = TMGS_NoMipmaps;
+	Made->NeverStream = true;
+	Made->Filter = TF_Nearest;
 	Made->PostEditChange();
 	Save(Made);
 	return Made;
@@ -937,12 +962,12 @@ return lerp(col, float3(0.72, 0.76, 0.82) * (1 - 0.18 * water), White);
 		K.Finish(false, false);
 	}
 	Ground(TEXT("M_Rail"), TEXT("float top = step(0.5, UV.x); Rough = lerp(0.7, 0.24, top); Metal = lerp(0.2, 1, top); return lerp(float3(0.16, 0.085, 0.05), float3(0.55, 0.54, 0.52), top);"));
-	/* Three times: solid, one that can be looked through, and one with a picture on it for models of add-ons. The game uses the last two only where they are needed. Each material more makes the first start of a new player longer. */
-	for (const int32 Sort : {0, 1, 2})
+	/* Four times: solid, one that can be looked through, one with a picture on it for models of add-ons, and one for soft people. The game uses the last two only where they are needed. Each material more makes the first start of a new player longer. */
+	for (const int32 Sort : {0, 1, 2, 3})
 	{
-		const bool bGlass = Sort == 1, bOwn = Sort == 2;
+		const bool bGlass = Sort == 1, bOwn = Sort == 2, bSoft = Sort == 3;
 		/* For the pieces of Art. U = 1 takes the paint of the instance, U = 2 the second colour of a company, U = -1 is a lamp and U = -2 a window, for the night. V = 1 is metal and V = -1 a leaf. From far away these numbers get mixed, so what lies between must make sense. */
-		FMaterialMaker K(bGlass ? TEXT("M_ArtGlass") : bOwn ? TEXT("M_ArtOwn") : TEXT("M_Art"));
+		FMaterialMaker K(bGlass ? TEXT("M_ArtGlass") : bOwn ? TEXT("M_ArtOwn") : bSoft ? TEXT("M_ArtSoft") : TEXT("M_Art"));
 		/* 1 for people, animals and goods, which keep no snow: ARvWorld::AddInstances. */
 		auto* Bare = K.Add<UMaterialExpressionScalarParameter>();
 		Bare->ParameterName = TEXT("Bare");
@@ -955,6 +980,65 @@ return lerp(col, float3(0.72, 0.76, 0.82) * (1 - 0.18 * water), White);
 		auto* Kind = K.Add<UMaterialExpressionPerInstanceCustomData>();
 		Kind->DataIndex = 3;
 		Kind->ConstDefaultValue = 0; // Plants have no numbers of their own: they are trees.
+		UMaterialExpression* Normal = K.Add<UMaterialExpressionVertexNormalWS>();
+		if (bSoft)
+		{
+			/* Each corner follows one to three bones. Their frames stand in T_People, and which ones, in the three last numbers of the instance: SoftNumbers in Art/src/soft.cpp. */
+			auto Uv = [&](int32 i) { auto* T = K.Add<UMaterialExpressionTextureCoordinate>(); T->CoordinateIndex = i; return T; };
+			auto* Table = K.Add<UMaterialExpressionTextureObject>();
+			Table->Texture = PeopleMap();
+			Table->SamplerType = SAMPLERTYPE_LinearColor;
+			auto* Motion = K.Add<UMaterialExpressionPerInstanceCustomData3Vector>();
+			Motion->DataIndex = 3;
+			Motion->ConstDefaultValue = FLinearColor::Black;
+			/* In the piece itself, so that a place far from the middle of the map makes nothing coarse. */
+			auto* Rest = K.Add<UMaterialExpressionLocalPosition>();
+			Rest->IncludedOffsets = EPositionIncludedOffsets::ExcludeOffsets;
+			auto* Inward = K.Add<UMaterialExpressionTransform>();
+			Inward->TransformSourceType = TRANSFORMSOURCE_World;
+			Inward->TransformType = TRANSFORM_Instance;
+			Inward->Input.Expression = Normal;
+			/* The engine asks twice: where a corner is, and where it was in the frame before. */
+			auto* Back = K.Add<UMaterialExpressionPreviousFrameSwitch>();
+			Back->CurrentFrame.Expression = K.Code(TEXT("return 0;"), CMOT_Float1, {});
+			Back->PreviousFrame.Expression = K.Code(TEXT("return 1;"), CMOT_Float1, {});
+			auto* Bent = K.Code(TEXT(R"(
+float3 p = Rest * 0.01; /* Metres. */
+float bone[3] = {BonesA.x, BonesA.y, BonesB.x}, weight[3] = {BonesB.y, BonesC.x, 1 - BonesB.y - BonesC.x};
+float much = floor(Motion.z) / 255, passed = frac(Motion.z) * 8 * Back;
+float4 a = 0, b = 0, c = 0;
+for (int clip = 0; clip < 2; clip++)
+{
+	float all = clip ? 1 - much : much, row = clip ? Motion.y : Motion.x;
+	[branch] if (all > 0)
+	{
+		float start = floor(row / 32) * 32, at = row - start - (clip ? 0 : passed); at -= 32 * floor(at / 32);
+		for (int next = 0; next < 2; next++)
+		{
+			int y = int(start) + (int(at) + next) % 32;
+			float part = all * (next ? frac(at) : 1 - frac(at));
+			for (int i = 0; i < 3; i++) if (weight[i] > 0.001)
+			{
+				int x = int(bone[i] + 0.5) * 3; float w = part * weight[i];
+				a += w * Map.Load(int3(x, y, 0)); b += w * Map.Load(int3(x + 1, y, 0)); c += w * Map.Load(int3(x + 2, y, 0));
+			}
+		}
+	}
+}
+Turned = normalize(Inward) + float3(dot(a.xyz, normalize(Inward)), dot(b.xyz, normalize(Inward)), dot(c.xyz, normalize(Inward)));
+return float3(dot(a, float4(p, 1)), dot(b, float4(p, 1)), dot(c, float4(p, 1))) * 100;
+)"), CMOT_Float3, {{"Rest", Rest}, {"Inward", Inward}, {"BonesA", Uv(1)}, {"BonesB", Uv(2)}, {"BonesC", Uv(3)}, {"Motion", Motion}, {"Back", Back}, {"Map", Table}}, {{"Turned", CMOT_Float3}});
+			auto Outward = [&](int32 Output) { auto* T = K.Add<UMaterialExpressionTransform>(); T->TransformSourceType = TRANSFORMSOURCE_Instance; T->TransformType = TRANSFORM_World; Connect(T->Input, Bent, Output); return T; };
+			auto* E = K.M->GetEditorOnlyData();
+			Connect(E->WorldPositionOffset, Outward(0));
+			/* The light needs the direction of the bent cloth: worked out for each corner, and mixed between them. */
+			auto* Mixed = K.Add<UMaterialExpressionVertexInterpolator>();
+			Connect(Mixed->Input, Outward(1));
+			Normal = Mixed;
+			K.M->bTangentSpaceNormal = false;
+			Connect(E->Normal, Normal);
+			K.M->MaxWorldPositionOffsetDisplacement = float(rv::art::SOFT_REACH * 100); // Or parts of people vanish at the edge of the screen and behind others.
+		}
 		UMaterialExpression* Cover;
 		if (bOwn)
 		{
@@ -1051,7 +1135,7 @@ Glow += marked * saturate(UV.x) * max(always, 0.4) * LampGlow * own * Tint; /* S
 Glow += pane * step(who * 0.98 + 0.01, lerp(Windows, 0.9 * always, marked)) * WindowGlow * lerp(float3(1, 0.66, 0.30), float3(1, 0.84, 0.60), RvHash(float2(who * 57, Random * 13))) * lerp(0.55, 1.15, RvHash(float2(who * 31, Random * 7)));
 }
 return col;
-)"), CMOT_Float3, {{"RGB", nullptr}, {"A", nullptr}, {"Tint", Paint}, {"Random", K.Add<UMaterialExpressionPerInstanceRandom>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cover", Cover}, {"Kind", Kind}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"Grit", K.Sky(TEXT("Grit"))}, {"Autumn", K.Sky(TEXT("Autumn"))}, {"Bloom", K.Sky(TEXT("Bloom"))}, {"White", K.Weather(false)}, {"Bare", Bare}, {"Lamps", K.Sky(TEXT("Lamps"))}, {"LampGlow", K.Sky(TEXT("LampGlow"))}, {"Windows", K.Sky(TEXT("Windows"))}, {"WindowGlow", K.Sky(TEXT("WindowGlow"))}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}, {"Glow", CMOT_Float3}});
+)"), CMOT_Float3, {{"RGB", nullptr}, {"A", nullptr}, {"Tint", Paint}, {"Random", K.Add<UMaterialExpressionPerInstanceRandom>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"N", Normal}, {"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cover", Cover}, {"Kind", bSoft ? static_cast<UMaterialExpression*>(K.Code(TEXT("return 0;"), CMOT_Float1, {})) : Kind}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"Grit", K.Sky(TEXT("Grit"))}, {"Autumn", K.Sky(TEXT("Autumn"))}, {"Bloom", K.Sky(TEXT("Bloom"))}, {"White", K.Weather(false)}, {"Bare", Bare}, {"Lamps", K.Sky(TEXT("Lamps"))}, {"LampGlow", K.Sky(TEXT("LampGlow"))}, {"Windows", K.Sky(TEXT("Windows"))}, {"WindowGlow", K.Sky(TEXT("WindowGlow"))}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}, {"Glow", CMOT_Float3}});
 		Connect(C->Inputs[0].Input, V, 0);
 		Connect(C->Inputs[1].Input, V, 4);
 		auto* E = K.M->GetEditorOnlyData();
@@ -1158,7 +1242,7 @@ struct FShape
 
 static FColour Paint(float R, float G, float B, float Rough = 0.8f) { return {FVector3f(R, G, B), Rough, 0}; }
 
-static void MakeMesh(const TCHAR* Name, const FShape& Shape, bool bLeaves = false, const TCHAR* Folder = TEXT(""), const TCHAR* Material = TEXT("M_Art"), float Field = 1.5f, bool bClosed = false)
+static void MakeMesh(const TCHAR* Name, const FShape& Shape, bool bLeaves = false, const TCHAR* Folder = TEXT(""), const TCHAR* Material = TEXT("M_Art"), float Field = 1.5f, bool bClosed = false, const rv::art::SoftBody* Soft = nullptr)
 {
 	UPackage* Package = CreatePackage(*FString::Printf(TEXT("/Game/Generated/%s%s"), Folder, Name));
 	Package->FullyLoad();
@@ -1167,6 +1251,7 @@ static void MakeMesh(const TCHAR* Name, const FShape& Shape, bool bLeaves = fals
 	FMeshDescription* D = Mesh->CreateMeshDescription(0);
 	FStaticMeshAttributes A(*D);
 	A.Register();
+	if (Soft) A.GetVertexInstanceUVs().SetNumChannels(4); // The bones of each corner and their weights, for M_ArtSoft.
 	const FPolygonGroupID Group = D->CreatePolygonGroup();
 	A.GetPolygonGroupMaterialSlotNames()[Group] = TEXT("Model");
 	const bool bGrass = FCString::Strncmp(Name, TEXT("SM_Grass"), 8) == 0; // Its V is a height, for the wind: see M_GrassWind.
@@ -1186,6 +1271,13 @@ static void MakeMesh(const TCHAR* Name, const FShape& Shape, bool bLeaves = fals
 			V[k] = D->CreateVertexInstance(Id);
 			A.GetVertexInstanceNormals()[V[k]] = T.N[Order[k]];
 			A.GetVertexInstanceUVs().Set(V[k], 0, FVector2f(T.C.Kind, bGrass ? FMath::Max(P.Z * 0.01f, 0.f) : bLeaves && T.C.Grain == 0 ? -0.02f : T.C.Grain)); // -0.02: the wood of a plant, see Rough in M_Art.
+			if (Soft)
+			{
+				const rv::art::SoftCorner& S = Soft->corners[&T - Shape.Tris.GetData()][Order[k]];
+				A.GetVertexInstanceUVs().Set(V[k], 1, FVector2f(S.bone[0], S.bone[1]));
+				A.GetVertexInstanceUVs().Set(V[k], 2, FVector2f(S.bone[2], float(S.weight[0])));
+				A.GetVertexInstanceUVs().Set(V[k], 3, FVector2f(float(S.weight[1]), 0));
+			}
 			/* The engine stores these as sRGB bytes. */
 			const FLinearColor Col(T.C.RGB.X, T.C.RGB.Y, T.C.RGB.Z, T.C.Rough);
 			A.GetVertexInstanceColors()[V[k]] = FVector4f(Col);
@@ -1524,6 +1616,12 @@ static void MakePieces()
 		const rv::art::Piece Piece = rv::art::PieceAt(i);
 		bHere |= First == UTF8_TO_TCHAR(Piece.name.c_str());
 		if (!bHere) continue;
+		if (rv::art::IsSoft(i))
+		{
+			const rv::art::SoftBody Body = rv::art::MakeSoft(i);
+			MakeMesh(*(TEXT("SM_") + FString(UTF8_TO_TCHAR(Piece.name.c_str()))), ShapeOf(i), false, TEXT("Art/"), TEXT("M_ArtSoft"), 1.5f, false, &Body);
+			continue;
+		}
 		MakeMesh(*(TEXT("SM_") + FString(UTF8_TO_TCHAR(Piece.name.c_str()))), ShapeOf(i), Piece.leaves, TEXT("Art/"), i == rv::art::piece::LIGHT_BEAM || i == rv::art::piece::HEAD_BEAM ? TEXT("M_Beam") : i == rv::art::piece::LIGHT_POOL ? TEXT("M_Pool") : i == rv::art::piece::LIGHT_AHEAD ? TEXT("M_PoolAhead") : TEXT("M_Art"), bFine ? 1.5f : float(rv::art::LightScale(rv::art::MakePiece(i))));
 	}
 }
