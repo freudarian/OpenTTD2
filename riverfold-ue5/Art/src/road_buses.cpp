@@ -143,9 +143,7 @@ void Cricket(Shape &s)
 	for (int i = 0; i < 6; i++) s.Box({-1.69, .62 - i * .26 - .15, 2.63}, {-1.675, .62 - i * .26, i % 3 == 1 ? 2.76 : 2.80}, Ivory, .003);
 	s.Bar({-1.72, -1.06, 3.12}, {-1.72, 1.06, 3.12}, .018, .018, 8, Brass);
 	for (int i = 0; i < 5; i++) for (double k : {-1.0, 1.0}) if (i < 4 || k < 0) Bench(s, {-2.35 - i * .78, k * .58, 2.50}, .38, 1);
-	Person(s, {-2.35, .62, 2.93}, Made(Surface::Cloth, 0xB8473A, .9), Made(Surface::Cloth, 0xE8D9B0, .9), false);
-	Person(s, {-3.91, -.60, 2.93}, Made(Surface::Cloth, 0x6A8F5A, .9), Made(Surface::Cloth, 0x3A3A44, .9), true);
-	Person(s, {-3.91, .45, 2.93}, Made(Surface::Cloth, 0xD9A441, .9), Made(Surface::Cloth, 0x8A3B52, .9), false);
+	for (int i = 0; i < 5; i++) for (double k : {-1.0, 1.0}) if (i < 4 || k < 0) for (double y : {.40, .76}) OpenSeat(s, {-2.35 - i * .78, k * y, 2.93});
 	for (double k : {-1.0, 1.0}) { RoundLamp(s, {-6.02, k * .85, .92}, .05, .08, Brass, Red, true); }
 	PlateNumber(s, {-6.77, -.45, .52}, true);
 	s.Bar({-3.2, .3, .50}, {-6.5, .5, .45}, .03, .03, 8, Black);

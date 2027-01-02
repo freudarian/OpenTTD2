@@ -367,6 +367,7 @@ public:
 	TArray<FVector> ShownOf(int32 Piece, const FVector2D& Near, double Far) const; ///< For checks: where the graphics card was told to draw this moving piece, in metres.
 	TArray<FVector> DeerSeen;                ///< Those of the pack in this frame, in metres.
 	void UpdateBoarding(double Now); ///< People who get on and off, and who carry goods: RvBoarding.cpp.
+	void PoseBoard(double Fill, uint64 Id, const FVector& At, std::vector<rv::art::Placement>& Parts); ///< Who is on board of a vehicle at `At`: after its pieces, before SitIn.
 	rv::art::LifeView PeopleView(double Far); ///< For all people near the camera in this frame.
 	uint64 PeopleFrame = 0;
 	TMap<uint32, std::vector<rv::art::Placement>> StopCrowds; ///< For each stop of buses near the camera: the places of all who can ever wait there.

@@ -94,7 +94,7 @@ void Duckling(Shape &s)
 	const Keel k{.length = 23.6, .beam = 5.6, .draught = 1.1, .edge = 1.4, .bow = .55, .stern = .5, .rake = .8, .over = .8, .fore = 7, .aft = 7, .closed = 1, .wall = .5, .full = .2};
 	k.Skin(s, {.boot = .22, .line_high = .12, .top_high = .18});
 	k.Strake(s, -10.8, 10.8, .3, .08, colour::Oak);
-	for (int i = 0; i < 8; i++) { const double x = -7.0 + i * 1.75; SeatedRow(s, {x, 1.3, .9}, .85, i % 2 ? 1 : -1, r, .7); SeatedRow(s, {x, -1.3, .9}, .85, i % 2 ? 1 : -1, r, .7); }
+	for (int i = 0; i < 8; i++) { const double x = -7.0 + i * 1.75; SeatedRow(s, {x, 1.3, .9}, .85, i % 2 ? 1 : -1, r); SeatedRow(s, {x, -1.3, .9}, .85, i % 2 ? 1 : -1, r); }
 	Awning(s, -8.2, 7.4, 2.55, 3.05, .9, .28, 2.55);
 	s.Box({-1.9, -.5, 3.18}, {4.0, .5, 3.38}, Teak, .03); s.Box({1.2, -1.3, 3.2}, {4.1, 1.3, 3.42}, White, .03);
 	Bridge(s, 1.5, 3.7, 1.1, 3.40, 1.90, 0, Trim);
@@ -139,8 +139,8 @@ void Puffin(Shape &s)
 	/* The deck above, with benches. */
 	for (double e : {1.0, -1.0}) { std::vector<V3> rail; for (int i = 0; i <= 18; i++) rail.push_back({-15.4 + i * 27.0 / 18, e * 3.0, 4.42}); Railing(s, rail, 1.0, White); }
 	{ std::vector<V3> rail; for (int i = 0; i <= 5; i++) rail.push_back({-16.6, -2.0 + i * .8, 4.42}); Railing(s, rail, 1.0, White); for (V3 &v : rail) v.x = 12.8; Railing(s, rail, 1.0, White); }
-	for (int i = 0; i < 5; i++) for (double e : {1.0, -1.0}) SeatedRow(s, {-14.6 + i * 1.8, e * 1.35, 4.44}, 1.05, i % 2 ? 1 : -1, r, .55);
-	for (int i = 0; i < 2; i++) for (double e : {1.0, -1.0}) SeatedRow(s, {8.6 + i * 1.9, e * 1.3, 4.44}, 1.0, 1, r, .6);
+	for (int i = 0; i < 5; i++) for (double e : {1.0, -1.0}) SeatedRow(s, {-14.6 + i * 1.8, e * 1.35, 4.44}, 1.05, i % 2 ? 1 : -1, r);
+	for (int i = 0; i < 2; i++) for (double e : {1.0, -1.0}) SeatedRow(s, {8.6 + i * 1.9, e * 1.3, 4.44}, 1.0, 1, r);
 	Awning(s, -15.6, -6.0, 2.75, 6.85, 4.42, .3, 2.35);
 	Bridge(s, 3.4, 5.8, 1.5, 4.45, 2.4, 1.75, colour::Oak);
 	Funnels(s, p);
@@ -159,7 +159,7 @@ void SunDeck(Shape &s, double x0, double x1, double half, double z, Random &r)
 	constexpr uint32_t PARASOLS[] = {0xD8433C, 0xF2C230, 0x3D7A9E, 0x4E9A5B};
 	for (double x = x0; x < x1; x += 2.6) for (double y = -half; y <= half + .01; y += 2 * half / std::max(1.0, std::floor(2 * half / 2.8))) {
 		const double way = r.Chance(.5) ? 1 : -1;
-		SeatedRow(s, {x, y, z}, .8, way, r, .6);
+		SeatedRow(s, {x, y, z}, .8, way, r);
 		if (!r.Chance(.6)) continue;
 		const Paint one = Made(Surface::Cloth, PARASOLS[r.Below(4)], .8), two = Made(Surface::Cloth, 0xFBF6EA, .8);
 		const V3 c{x + 1.0, y, z};

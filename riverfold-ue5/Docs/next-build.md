@@ -347,6 +347,19 @@ Code only, no new assets, not built in Unreal yet; strict check clean. What it i
 - Planters on platforms now stand along the platform; they stood across it.
 - Speed: a large station with 150 people at Medium and Ultra, beside the same with `-RvNoCrowds`. At most five (one at Medium) of each place have arms and legs, as before.
 
+## Version 49: who is on board
+
+Not built in Unreal yet; strict check clean. 1999 pieces, no materials. What it is: [near.md](near.md), "Who is on board". Switch `-RvNoAboard`: nobody on board and empty seats. Only these need making:
+
+```
+Scripts/dev.sh assets "-RvOnly=SM_Cricket+SM_Duckling+SM_Puffin+SM_Gannet+SM_Albatross+SM_Petrel+SM_Paper_Boat+SM_Teacup_Ferry+SM_Hood_Cricket+SM_Hood_Duckling+SM_Hood_Puffin+SM_Hood_Gannet+SM_Hood_Albatross+SM_Hood_Petrel+SM_Hood_Paper_Boat+SM_Hood_Teacup_Ferry+SM_Dock_Shelter+SM_Sitter_Hat+SM_Sitter_Cap+SM_Window_Folk+SM_Window_Folk_Cap"
+```
+
+- Look at: a Cricket, a ferry with an open deck, a coach of a train, a modern bus and an aircraft, each empty, half full and full. What they should be like: project files, `riverfold-plan-49/people/made/board-*.png`. A bus with nobody on board has only its driver, and a ferry that carries mail shows nobody.
+- The shapes lie 12 mm before the glass. From 100 m and more they must not flicker.
+- From the driver's place nobody may sit in the way, with a full Cricket and a full Duckling.
+- Speed: a main station with five long full trains at Medium and Ultra, beside the same with `-RvNoAboard`.
+
 ## Version 49, so far
 
 On top of 1.0 (8ff1d657b). Joris chose eight points and the hedges on airports, all in one update. Saves are version 19 and games of 1.0 (version 18) open: `save_rich` plays on in one.

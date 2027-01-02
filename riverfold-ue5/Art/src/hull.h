@@ -80,6 +80,9 @@ void Wiper(Shape &s, const Hull &h, double u, double z, double lean, double high
 void Mirror(Shape &s, V3 at, double k, double size);
 /** Person that sits, with the seat at the origin, looking along x. */
 void Person(Shape &s, V3 at, const Paint &coat, const Paint &hat, bool cap);
+/** An empty seat on an open deck, for who comes on board: see board.h. `at` is where Person would sit, and `way` 1 or -1 along x. */
+void OpenSeat(const Shape &s, V3 at, double way = 1);
+extern thread_local std::vector<Frame> *open_seats; ///< Where OpenSeat writes them down, while FindBoard looks.
 /* Of trucks and vans. */
 void Letter(Shape &s, const Hull &h, double k, double x, double z, double size);
 void BackDoors(Shape &s, const Hull &h, double half, double z0, double z1, const Paint &paint, bool windows);

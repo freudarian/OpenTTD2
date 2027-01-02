@@ -342,6 +342,9 @@ void Person(Shape &s, V3 at, const Paint &coat, const Paint &hat, bool cap)
 	else s.Lathe({.01, 0, .77}, {{.17, 0}, {.17, .015}, {.105, .02}, {.10, .11}, {0, .12}}, 18, hat);
 }
 
+thread_local std::vector<Frame> *open_seats = nullptr;
+void OpenSeat(const Shape &s, V3 at, double way) { if (open_seats) open_seats->push_back(way > 0 ? s.at.Moved(at) : s.at.Moved(at).Turned(Pi)); }
+
 void Bench(Shape &s, V3 at, double half, double way)
 {
 	s.Box(at + V3{-.21, -half, .36}, at + V3{.21, half, .43}, Floor, .015);

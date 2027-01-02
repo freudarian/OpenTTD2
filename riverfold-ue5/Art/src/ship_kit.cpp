@@ -363,13 +363,12 @@ void DeckStairs(Shape &s, V3 low, V3 high, double wide, const Paint &paint)
 	for (double k : {-1.0, 1.0}) { const V3 o = side * (k * wide / 2); s.Beam(low + o, high + o, side, .05, .22, paint, .008); s.Bar(low + o, low + o + V3{0, 0, .95}, .022, .022, 6, paint); s.Bar(high + o, high + o + V3{0, 0, .95}, .022, .022, 6, paint); s.Bar(low + o + V3{0, 0, .95}, high + o + V3{0, 0, .95}, .028, .028, 7, colour::Oak); }
 }
 
-void SeatedRow(Shape &s, V3 at, double half, double way, Random &r, double taken)
+void SeatedRow(Shape &s, V3 at, double half, double way, Random &r)
 {
 	Bench(s, at, half, way);
-	constexpr uint32_t COATS[] = {0xC6503F, 0x3F6FA0, 0xE0B04A, 0x5C8A5A, 0x8C5A86, 0xEDE3CF, 0x4B5563, 0xD98A5A};
 	const int seats = std::max(1, static_cast<int>(2 * half / .62));
 	const Placed p(s, way > 0 ? s.at.Moved(at) : s.at.Moved(at).Turned(Pi));
-	for (int i = 0; i < seats; i++) { const bool there = r.Chance(taken); const Paint coat = Made(Surface::Cloth, COATS[r.Below(8)], .85), hat = Made(Surface::Cloth, COATS[r.Below(8)], .85); const bool cap = r.Chance(.3); if (there) Person(s, {-.05, (i - (seats - 1) / 2.0) * .62, .42}, coat, hat, cap); }
+	for (int i = 0; i < seats; i++) { OpenSeat(s, {-.05, (i - (seats - 1) / 2.0) * .62, .42}); for (int k = 0; k < 4; k++) r.Bits(); } // As many numbers as when people were part of the model, so that the rest stays as it was.
 }
 
 void Tyres(Shape &s, const Keel &keel, double x0, double x1, double step, double z)
