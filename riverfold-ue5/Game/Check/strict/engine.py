@@ -229,7 +229,7 @@ H('eos_common.h','''
 #define EOS_INVALID_NOTIFICATIONID ((EOS_NotificationId)0)
 #define EOS_PRODUCTUSERID_MAX_LENGTH 32
 typedef int32_t EOS_Bool; typedef uint64_t EOS_NotificationId; typedef struct EOS_ProductUserIdDetails* EOS_ProductUserId; typedef struct EOS_ContinuanceTokenDetails* EOS_ContinuanceToken;
-enum class EOS_EResult : int32_t { EOS_Success, EOS_NoConnection, EOS_InvalidCredentials, EOS_InvalidUser, EOS_InvalidAuth, EOS_AccessDenied, EOS_InvalidParameters, EOS_NotFound, EOS_NotConfigured, EOS_TimedOut, EOS_LimitExceeded, EOS_DuplicateNotAllowed };
+enum class EOS_EResult : int32_t { EOS_Success, EOS_NoConnection, EOS_InvalidCredentials, EOS_InvalidUser, EOS_InvalidAuth, EOS_AccessDenied, EOS_InvalidParameters, EOS_NotFound, EOS_NotConfigured, EOS_TimedOut, EOS_LimitExceeded, EOS_DuplicateNotAllowed, EOS_MissingPermissions, EOS_ClientPolicyMissingAction };
 enum class EOS_EExternalCredentialType : int32_t { EOS_ECT_DEVICEID_ACCESS_TOKEN = 10 };
 enum class EOS_ELoginStatus : int32_t { EOS_LS_NotLoggedIn, EOS_LS_UsingLocalProfile, EOS_LS_LoggedIn };
 const char* EOS_EResult_ToString(EOS_EResult); EOS_Bool EOS_EResult_IsOperationComplete(EOS_EResult);
@@ -243,8 +243,40 @@ H('eos_sdk.h',API('EOS_PLATFORM_OPTIONS')+'''
 typedef struct EOS_PlatformHandle* EOS_HPlatform; typedef struct EOS_ConnectHandle* EOS_HConnect; typedef struct EOS_P2PHandle* EOS_HP2P;
 struct EOS_Platform_ClientCredentials { const char* ClientId; const char* ClientSecret; };
 struct EOS_Platform_Options { int32_t ApiVersion; void* Reserved; const char* ProductId; const char* SandboxId; EOS_Platform_ClientCredentials ClientCredentials; EOS_Bool bIsServer; const char* EncryptionKey; const char* DeploymentId; uint64_t Flags; const char* CacheDirectory; uint32_t TickBudgetInMilliseconds; };
-EOS_HConnect EOS_Platform_GetConnectInterface(EOS_HPlatform); EOS_HP2P EOS_Platform_GetP2PInterface(EOS_HPlatform);
+void EOS_Platform_Tick(EOS_HPlatform); struct EOS_SessionsHandle* EOS_Platform_GetSessionsInterface(EOS_HPlatform); EOS_HConnect EOS_Platform_GetConnectInterface(EOS_HPlatform); EOS_HP2P EOS_Platform_GetP2PInterface(EOS_HPlatform);
 ''','eos_common.h')
+H('eos_sessions.h',API('EOS_SESSIONS_CREATESESSIONSEARCH','EOS_SESSIONS_ATTRIBUTEDATA','EOS_SESSIONSEARCH_SETPARAMETER','EOS_SESSIONSEARCH_FIND','EOS_SESSIONS_DESTROYSESSION','EOS_SESSIONS_UPDATESESSIONMODIFICATION','EOS_SESSIONS_CREATESESSIONMODIFICATION','EOS_SESSIONMODIFICATION_SETHOSTADDRESS','EOS_SESSIONMODIFICATION_SETPERMISSIONLEVEL','EOS_SESSIONMODIFICATION_ADDATTRIBUTE','EOS_SESSIONS_UPDATESESSION','EOS_SESSIONDETAILS_COPYSESSIONATTRIBUTEBYKEY','EOS_SESSIONDETAILS_COPYINFO','EOS_SESSIONSEARCH_GETSEARCHRESULTCOUNT','EOS_SESSIONSEARCH_COPYSEARCHRESULTBYINDEX')+'''
+#define EOS_SESSIONS_MAX_SEARCH_RESULTS 200
+#define EOS_SESSIONS_SEARCH_BUCKET_ID "bucket"
+typedef struct EOS_SessionsHandle* EOS_HSessions; typedef struct EOS_SessionSearchHandle* EOS_HSessionSearch; typedef struct EOS_SessionModificationHandle* EOS_HSessionModification; typedef struct EOS_SessionDetailsHandle* EOS_HSessionDetails;
+enum class EOS_EAttributeType : int32_t { EOS_AT_BOOLEAN, EOS_AT_INT64, EOS_AT_DOUBLE, EOS_AT_STRING }; typedef EOS_EAttributeType EOS_ESessionAttributeType;
+enum class EOS_EComparisonOp : int32_t { EOS_CO_EQUAL, EOS_CO_NOTEQUAL }; typedef EOS_EComparisonOp EOS_EOnlineComparisonOp;
+enum class EOS_EOnlineSessionPermissionLevel : int32_t { EOS_OSPF_PublicAdvertised, EOS_OSPF_JoinViaPresence, EOS_OSPF_InviteOnly };
+enum class EOS_ESessionAttributeAdvertisementType : int32_t { EOS_SAAT_DontAdvertise, EOS_SAAT_Advertise };
+struct EOS_Sessions_AttributeData { int32_t ApiVersion; const char* Key; union { int64_t AsInt64; double AsDouble; EOS_Bool AsBool; const char* AsUtf8; } Value; EOS_ESessionAttributeType ValueType; };
+struct EOS_Sessions_CreateSessionSearchOptions { int32_t ApiVersion; uint32_t MaxSearchResults; };
+struct EOS_SessionSearch_SetParameterOptions { int32_t ApiVersion; const EOS_Sessions_AttributeData* Parameter; EOS_EOnlineComparisonOp ComparisonOp; };
+struct EOS_SessionSearch_FindOptions { int32_t ApiVersion; EOS_ProductUserId LocalUserId; };
+struct EOS_SessionSearch_FindCallbackInfo { EOS_EResult ResultCode; void* ClientData; };
+struct EOS_SessionSearch_GetSearchResultCountOptions { int32_t ApiVersion; }; struct EOS_SessionSearch_CopySearchResultByIndexOptions { int32_t ApiVersion; uint32_t SessionIndex; };
+struct EOS_Sessions_DestroySessionOptions { int32_t ApiVersion; const char* SessionName; }; typedef EOS_Sessions_DestroySessionOptions EOS_Sessions_UpdateSessionModificationOptions;
+struct EOS_Sessions_DestroySessionCallbackInfo { EOS_EResult ResultCode; void* ClientData; };
+struct EOS_Sessions_CreateSessionModificationOptions { int32_t ApiVersion; const char* SessionName; const char* BucketId; uint32_t MaxPlayers; EOS_ProductUserId LocalUserId; EOS_Bool bPresenceEnabled; const char* SessionId; EOS_Bool bSanctionsEnabled; const uint32_t* AllowedPlatformIds; uint32_t AllowedPlatformIdsCount; };
+struct EOS_SessionModification_SetHostAddressOptions { int32_t ApiVersion; const char* HostAddress; }; struct EOS_SessionModification_SetPermissionLevelOptions { int32_t ApiVersion; EOS_EOnlineSessionPermissionLevel PermissionLevel; };
+struct EOS_SessionModification_AddAttributeOptions { int32_t ApiVersion; const EOS_Sessions_AttributeData* SessionAttribute; EOS_ESessionAttributeAdvertisementType AdvertisementType; };
+struct EOS_Sessions_UpdateSessionOptions { int32_t ApiVersion; EOS_HSessionModification SessionModificationHandle; }; struct EOS_Sessions_UpdateSessionCallbackInfo { EOS_EResult ResultCode; void* ClientData; const char* SessionName; const char* SessionId; };
+struct EOS_SessionDetails_Attribute { int32_t ApiVersion; EOS_Sessions_AttributeData* Data; EOS_ESessionAttributeAdvertisementType AdvertisementType; }; struct EOS_SessionDetails_CopySessionAttributeByKeyOptions { int32_t ApiVersion; const char* AttrKey; };
+struct EOS_SessionDetails_CopyInfoOptions { int32_t ApiVersion; }; struct EOS_SessionDetails_Info { int32_t ApiVersion; const char* SessionId; const char* HostAddress; uint32_t NumOpenPublicConnections; const void* Settings; EOS_ProductUserId OwnerUserId; const char* OwnerServerClientId; };
+EOS_EResult EOS_Sessions_CreateSessionSearch(EOS_HSessions, const EOS_Sessions_CreateSessionSearchOptions*, EOS_HSessionSearch*); EOS_EResult EOS_SessionSearch_SetParameter(EOS_HSessionSearch, const EOS_SessionSearch_SetParameterOptions*);
+void EOS_SessionSearch_Find(EOS_HSessionSearch, const EOS_SessionSearch_FindOptions*, void*, void (*)(const EOS_SessionSearch_FindCallbackInfo*)); uint32_t EOS_SessionSearch_GetSearchResultCount(EOS_HSessionSearch, const EOS_SessionSearch_GetSearchResultCountOptions*);
+EOS_EResult EOS_SessionSearch_CopySearchResultByIndex(EOS_HSessionSearch, const EOS_SessionSearch_CopySearchResultByIndexOptions*, EOS_HSessionDetails*); void EOS_SessionSearch_Release(EOS_HSessionSearch); void EOS_SessionDetails_Release(EOS_HSessionDetails);
+void EOS_Sessions_DestroySession(EOS_HSessions, const EOS_Sessions_DestroySessionOptions*, void*, void (*)(const EOS_Sessions_DestroySessionCallbackInfo*)); void EOS_Sessions_UpdateSession(EOS_HSessions, const EOS_Sessions_UpdateSessionOptions*, void*, void (*)(const EOS_Sessions_UpdateSessionCallbackInfo*));
+EOS_EResult EOS_Sessions_CreateSessionModification(EOS_HSessions, const EOS_Sessions_CreateSessionModificationOptions*, EOS_HSessionModification*); EOS_EResult EOS_Sessions_UpdateSessionModification(EOS_HSessions, const EOS_Sessions_UpdateSessionModificationOptions*, EOS_HSessionModification*);
+EOS_EResult EOS_SessionModification_SetHostAddress(EOS_HSessionModification, const EOS_SessionModification_SetHostAddressOptions*); EOS_EResult EOS_SessionModification_SetPermissionLevel(EOS_HSessionModification, const EOS_SessionModification_SetPermissionLevelOptions*);
+EOS_EResult EOS_SessionModification_AddAttribute(EOS_HSessionModification, const EOS_SessionModification_AddAttributeOptions*); void EOS_SessionModification_Release(EOS_HSessionModification);
+EOS_EResult EOS_SessionDetails_CopySessionAttributeByKey(EOS_HSessionDetails, const EOS_SessionDetails_CopySessionAttributeByKeyOptions*, EOS_SessionDetails_Attribute**); void EOS_SessionDetails_Attribute_Release(EOS_SessionDetails_Attribute*);
+EOS_EResult EOS_SessionDetails_CopyInfo(EOS_HSessionDetails, const EOS_SessionDetails_CopyInfoOptions*, EOS_SessionDetails_Info**); void EOS_SessionDetails_Info_Release(EOS_SessionDetails_Info*);
+''','eos_sdk.h')
 H('IEOSSDKManager.h','''
 class IEOSPlatformHandle { public: virtual ~IEOSPlatformHandle() = default; operator EOS_HPlatform() const { return nullptr; } };
 using IEOSPlatformHandlePtr = TSharedPtr<IEOSPlatformHandle, ESPMode::ThreadSafe>;
@@ -267,8 +299,10 @@ void EOS_Connect_CreateUser(EOS_HConnect, const EOS_Connect_CreateUserOptions*, 
 EOS_NotificationId EOS_Connect_AddNotifyAuthExpiration(EOS_HConnect, const EOS_Connect_AddNotifyAuthExpirationOptions*, void*, void (*)(const EOS_Connect_AuthExpirationCallbackInfo*));
 void EOS_Connect_RemoveNotifyAuthExpiration(EOS_HConnect, EOS_NotificationId); EOS_ELoginStatus EOS_Connect_GetLoginStatus(EOS_HConnect, EOS_ProductUserId);
 ''','eos_sdk.h')
-H('eos_p2p.h',API('EOS_P2P_SOCKETID','EOS_P2P_SENDPACKET','EOS_P2P_RECEIVEPACKET','EOS_P2P_CLOSECONNECTION','EOS_P2P_CLOSECONNECTIONS','EOS_P2P_ACCEPTCONNECTION','EOS_P2P_SETPACKETQUEUESIZE','EOS_P2P_ADDNOTIFYPEERCONNECTIONREQUEST','EOS_P2P_ADDNOTIFYPEERCONNECTIONCLOSED')+'''
+H('eos_p2p.h',API('EOS_P2P_SETRELAYCONTROL','EOS_P2P_SOCKETID','EOS_P2P_SENDPACKET','EOS_P2P_RECEIVEPACKET','EOS_P2P_CLOSECONNECTION','EOS_P2P_CLOSECONNECTIONS','EOS_P2P_ACCEPTCONNECTION','EOS_P2P_SETPACKETQUEUESIZE','EOS_P2P_ADDNOTIFYPEERCONNECTIONREQUEST','EOS_P2P_ADDNOTIFYPEERCONNECTIONCLOSED')+'''
 #define EOS_P2P_MAX_PACKET_SIZE 1170
+enum class EOS_ERelayControl : int32_t { EOS_RC_NoRelays, EOS_RC_AllowRelays, EOS_RC_ForceRelays };
+struct EOS_P2P_SetRelayControlOptions { int32_t ApiVersion; EOS_ERelayControl RelayControl; }; EOS_EResult EOS_P2P_SetRelayControl(EOS_HP2P, const EOS_P2P_SetRelayControlOptions*);
 enum class EOS_EPacketReliability : int32_t { EOS_PR_UnreliableUnordered, EOS_PR_ReliableUnordered, EOS_PR_ReliableOrdered };
 enum class EOS_EConnectionClosedReason : int32_t { EOS_CCR_Unknown, EOS_CCR_ClosedByLocalUser };
 struct EOS_P2P_SocketId { int32_t ApiVersion; char SocketName[33]; };

@@ -116,5 +116,5 @@ private:
 	std::map<uint64, std::vector<uint8_t>> SavePictures;
 };
 
-/** Epic's relay, for playing together where no router lets anybody in. Null: this game was built without the codes for it. RvEpic.cpp. */
-std::unique_ptr<rv::online::Bridge> RvRelay();
+/** Gives it Epic's relay, for playing together where no router lets anybody in, and the public list of games. Nothing happens when this game was built without the codes for it. RvEpic.cpp. */
+void RvRelay(rvui::Together& Together);

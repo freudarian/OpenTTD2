@@ -90,7 +90,7 @@ void URvEvening::Init()
 	Program = Setup.version;
 	bStopped = RvBeginBox(Setup.version, bTest) && !bTest;
 	Game = std::make_unique<rvui::GameLoop>(std::move(Setup));
-	Game->together.bridge = RvRelay();
+	RvRelay(Game->together);
 	Game->together.leaving = [this] { if (Leaving) Leaving(); };
 	Game->together.done = [this](const Command&, const Result& R, bool) { bDone = true; Tiles.insert(Tiles.end(), R.tiles.begin(), R.tiles.end()); };
 	Game->turned = [this](const std::vector<int>& Land) { bTurned = bDone = true; Tiles.insert(Tiles.end(), Land.begin(), Land.end()); if (Turning) Turning(); UE_LOG(LogTemp, Display, TEXT("Riverfold: behind the menu %s, %d pieces of land differ"), Game->Shows() ? TEXT("a copy of the world goes on") : TEXT("the show is over"), int32(Land.size())); };
