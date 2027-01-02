@@ -3179,7 +3179,6 @@ void ARvWorld::Tick(float Delta)
 		MeasureFrame(Real); // By the clock: Delta is not longer than the engine allows.
 		Before = Clock;
 	}
-	Evening->Tick(Delta);
 	if (IsGone()) { Breathe(Delta); return; }
 	Frame++;
 	/* With -RvSlow the log names the part of a frame that took long. */
