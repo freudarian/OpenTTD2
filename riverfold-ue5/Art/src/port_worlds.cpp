@@ -244,8 +244,8 @@ void Coach(Shape &s, int world, bool garage)
 		if (world) { Skin(s, look, -.08, half, 0, EAVES, top, wall, std::abs(at.x.y) > .5, r); return; }
 		std::vector<V3> o{{0, -half, 0}, {0, half, 0}, {0, half, EAVES}}; if (top > EAVES) o.push_back({0, 0, top}); o.push_back({0, -half, EAVES}); s.Plate(o, -T, 0, wall);
 	};
-	constexpr double MID = -D / 2 - .05, LONG = D / 2 - .08; // Their ends lie behind the posts and before the back wall.
-	side(Frame{{MID, H - .01, 0}, {0, 1, 0}, {-1, 0, 0}}, LONG, 0); side(Frame{{MID, -H + .01, 0}, {0, -1, 0}, {1, 0, 0}}, LONG, 0);
+	constexpr double MID = -D / 2 - .05, LENGTH = D / 2 - .08; // Their ends lie behind the posts and before the back wall.
+	side(Frame{{MID, H - .01, 0}, {0, 1, 0}, {-1, 0, 0}}, LENGTH, 0); side(Frame{{MID, -H + .01, 0}, {0, -1, 0}, {1, 0, 0}}, LENGTH, 0);
 	side(Frame{{-D, 0, 0}, {-1, 0, 0}, {0, -1, 0}}, H, ridge);
 	/* The front: two posts, a beam, and what closes the gable. */
 	for (double k : {-1.0, 1.0}) {
