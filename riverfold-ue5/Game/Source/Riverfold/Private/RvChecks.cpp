@@ -22,7 +22,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
-#include "rv/scene.h"
+#include "rv/test/scene.h"
 #include "rvui/bars.h"
 #include "rvui/quality.h"
 #include "rvui/select.h"

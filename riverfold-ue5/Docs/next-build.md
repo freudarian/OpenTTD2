@@ -320,7 +320,13 @@ No new assets, saves of 48, the same worlds: after 2,500 steps of a full world o
 - `Scripts/dev.sh look 49-lights`: traffic lights at a crossing, `49-lights-1` before and `49-lights-2` after a street is built onto it with its tool (the lighter clicks of d764caa23 only look again at the lights of roads that changed). Three lights must become four, all at the edge of the asphalt, and those of the crossing behind it stay where they are.
 - Look at, with and without `-RvLooseLit`, at Medium: below a bus and a train by day on light ground, a street at night, a tunnel mouth, people at a stop. If something looks as if it floats, leave this out again: that one line in `RvShowScreen`.
 
-## Version 48, so far
+## Version 49, so far
+
+On top of 1.0 (8ff1d657b). Joris chose eight points and the hedges on airports, all in one update. Saves are version 19 and games of 1.0 (version 18) open: `save_rich` plays on in one.
+
+What only tests ask stands in `Sim/include/rv/test` and is left out of the name of the rules, which players compare before they play together (`Riverfold.Build.cs`, `Sim/tools/rules_name.cpp`).
+
+## Version 48
 
 This is 1.0. On top of 47, compiled on the PC in steps. Saves are version 18 (towns in groups); games of 46 and 47 still open.
 
