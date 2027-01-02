@@ -1,5 +1,6 @@
 // Riverfold: tests of the windows for towns, buildings, districts, industries and news.
 #include "look.h"
+#include "rvui/tools.h"
 #include "rvui/vehicles.h"
 #include "../src/garage.h"
 #include "../src/places.h"
@@ -207,30 +208,32 @@ static void TestPlaces()
 		Press(w, ButtonOf(Make(w, ask), 101), ask, "sharing stations");
 		Check(w.Stops()->MayStop(at, 1) && ButtonOf(Make(w, ask), 101)->pressed, "the other may stop there now");
 	}
-	ask = For(Window::Towns);
-	bool founded = false;
-	for (int k = 0; k < 400 && !founded; k++) {
-		Given g;
-		g.place = {(k * 977 % 7000) - 3500.0, (k * 1693 % 7000) - 3500.0};
-		const Sheet s = Make(w, ask);
-		const Act a = ButtonOf(s, 22)->Do(g);
-		const Result r = w.Do(a.commands.at(0), Threads);
-		if (r.ok) { founded = true; Ask then = *a.go; then.about = r.id; Look(w, then, "new-town", false); }
-	}
-	Check(founded, "founding a town");
-	ask = For(Window::NewIndustry);
-	bool built = false;
-	for (int k = 0; k < 400 && !built; k++) {
-		const Sheet s = Make(w, ask);
-		Given g;
-		g.place = {(k * 977 % 7000) - 3500.0, (k * 1693 % 7000) - 3500.0};
-		const Button &b = s.parts.at(1).rows.at(size_t(k) % s.parts[1].rows.size()).buttons.at(0);
-		if (!b.enabled) continue;
-		const Act a = b.Do(g);
-		const Result r = w.Do(a.commands.at(0), Threads);
-		if (r.ok) { built = true; Ask then = *a.go; then.about = r.id; Look(w, then, "new-works", false); }
-	}
-	Check(built, "founding an industry");
+	/* The button gives a tool, a click with it founds, and the tool goes away. */
+	const auto click = [&](const Ask &tool, int k) {
+		const Hand h = Take(w, tool);
+		const Vec2 at{(k * 977 % 7000) - 3500.0, (k * 1693 % 7000) - 3500.0};
+		return Use(w, Use(w, h, {at, true, false}).hand, {at, true, true}).act; // The press does it.
+	};
+	const auto found = [&](Window list, Window tool, const char *name, const std::function<const Button *(const Sheet &, int)> &button) {
+		for (int k = 0; k < 400; k++) {
+			const Button *b = button(Make(w, For(list)), k);
+			if (!b || !b->enabled) continue;
+			const Act open = b->Do({});
+			if (!open.go || open.go->window != tool) { Check(false, std::string(name) + ": its button gives the tool"); return false; }
+			const Act a = click(*open.go, k);
+			if (a.commands.empty()) continue;
+			const Result r = w.Do(a.commands.at(0), Threads);
+			if (!r.ok) { Check(false, std::string(name) + " was possible before the click: " + r.message); return false; }
+			Check(a.put_away == tool && a.go && a.about_new, std::string(name) + ": the tool goes away and the window of the new one opens");
+			Ask then = *a.go; then.about = r.id;
+			Look(w, then, name, false);
+			return true;
+		}
+		return false;
+	};
+	Sheet kept; // Buttons point into it.
+	Check(found(Window::Towns, Window::PlaceTown, "new-town", [&](const Sheet &s, int) { kept = s; return ButtonOf(kept, 22); }), "founding a town");
+	Check(found(Window::NewIndustry, Window::PlaceIndustry, "new-works", [&](const Sheet &s, int k) { kept = s; const auto &rows = kept.parts.at(1).rows; return &rows.at(size_t(k) % rows.size()).buttons.at(0); }), "founding an industry");
 	/* Shops with twice as much as they can sell. */
 	if (const std::vector<Cargo> kinds = w.Money()->ShopCargo(); !kinds.empty()) {
 		for (int m = 0; m < 12; m++) { w.Service()->Got(id, me, kinds[0], w.Cities()->ShopNeed(*town) / 6, w.Money()->clock.day); w.Service()->Month(id, w.Money()->clock.day); }

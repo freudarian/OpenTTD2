@@ -338,17 +338,7 @@ struct FFinder
 		{
 			FRvThingPtr T = Want(ERvNear::Head, H.Company, H.P, Join(H.Size * 2 + H.bLanding, uint32(H.Year < 1955)), Headquarters::HALF);
 			if (!T) continue;
-			art::HeadArt Art;
-			Art.size = H.Size; Art.seed = H.Company; Art.landing = H.bLanding; Art.year = H.Year;
-			if (RvStreetWorlds()) { Art.clime = RvClimeOf(Now.Map.get()); Art.dry = RvDryAt(Land, {H.P.X, H.P.Y}); }
-			Art.frame.o = {H.P.X, H.P.Y, H.P.Z};
-			Art.frame = Art.frame.Turned(H.Turn);
-			Art.colours[0] = RvPaint(H.Company);
-			Art.ground = Seen_(Art.frame);
-			double Lowest = 0;
-			for (double X : {-13.0, 0.0, 13.0}) for (double Y : {-13.0, 0.0, 13.0}) Lowest = FMath::Min(Lowest, Art.ground(X, Y));
-			Art.base = 0.5 - Lowest;
-			Look(*T, art::BuildHead(Art));
+			Look(*T, RvHeadLook(Land, Now.Map.get(), H));
 		}
 	}
 

@@ -186,7 +186,7 @@ static Preview TreeWork(const Ground &g, const Terrain &, const Hand &h)
 {
 	const double radius = std::clamp(Or(h.ask, 1, 30), 5, 200);
 	const bool fell = h.ask.tab == 1;
-	const int now = g.around->woods->Count(h.at, radius);
+	const int now = g.around->woods->Count({Metres(Mm(h.at.x)), Metres(Mm(h.at.y))}, radius); // A tree on the edge counts as in the command.
 	Preview p;
 	p.shown = true; p.what = fell ? "Fell trees" : "Plant trees"; p.marks = {Round(h.at, radius, fell ? Tone::Bad : Tone::Good)};
 	p.facts = {Fact("Trees here", Number(now, Measure::Count))};
@@ -408,10 +408,15 @@ static Preview ObjectWork(const Ground &g, const Terrain &land, const Hand &h)
 	Preview p;
 	p.shown = true;
 	p.what = SpecOf(c.kind).name;
-	p.marks = {Round(h.at, SpecOf(c.kind).room, plan.ok ? Tone::Good : Tone::Warning)};
-	if (!plan.ok) { p.problem = plan.problem; return p; }
-	p.facts.push_back(Fact("Height", Number(SpecOf(c.kind).height, Measure::Metres)));
-	Finish(g, p, plan.cost, false);
+	auto ghost = std::make_shared<Ghost>();
+	ghost->company = g.company; ghost->mark = plan.mark;
+	ghost->mark->kind = c.kind; ghost->mark->p = h.at; ghost->mark->turn = c.turn / 1000.0; ghost->mark->z = land.Height(h.at.x, h.at.y);
+	if (ghost->mark->height <= 0) ghost->mark->height = SpecOf(c.kind).height;
+	p.ghost = ghost;
+	if (plan.ok) { p.facts.push_back(Fact("Height", Number(SpecOf(c.kind).height, Measure::Metres))); Finish(g, p, plan.cost, false); }
+	else p.problem = plan.problem;
+	p.tone = p.ok ? Tone::Good : p.lacks ? Tone::Warning : Tone::Bad;
+	p.marks = {Round(h.at, SpecOf(c.kind).room, p.tone)};
 	p.commands = {By(h.ask, c)};
 	return p;
 }
@@ -446,11 +451,13 @@ static Preview HouseWork(const Ground &g, const Terrain &land, const Hand &h)
 	Preview p;
 	p.shown = p.ok = true;
 	p.what = std::string(spec.name) + (town ? " in " + town->name : "");
-	Mark m;
-	m.shape = Mark::Shape::Area; m.tone = Tone::Good;
-	const Vec2 front = b.Front() * (b.depth / 2), side = b.Front().Left() * (b.width / 2);
-	for (const Vec2 q : {b.p.XY() + front - side, b.p.XY() + front + side, b.p.XY() - front + side, b.p.XY() - front - side}) m.points.push_back({q.x, q.y, land.Height(q.x, q.y)});
-	p.marks.push_back(std::move(m));
+	auto ghost = std::make_shared<Ghost>();
+	ghost->house = std::make_shared<const rv::Building>(b);
+	const Vec2 front = b.Front() * (b.depth / 2), side = b.Front().Left() * (b.width / 2), at = b.p.XY() + front;
+	for (const Vec2 q : {b.p.XY() + front - side, b.p.XY() + front + side, b.p.XY() - front + side, b.p.XY() - front - side}) ghost->outline.corners.push_back({q.x, q.y, land.Height(q.x, q.y)});
+	ghost->outline.front = {at.x, at.y, b.p.z}; ghost->outline.way = b.Front();
+	p.ghost = ghost;
+	Frame(land, ghost->outline, p);
 	p.facts.push_back(Fact("Floors", Number(b.floors, Measure::Count)));
 	if (spec.homes) p.facts.push_back(Fact("Homes on each floor", Number(spec.homes, Measure::Count)));
 	if (spec.jobs) p.facts.push_back(Fact("Jobs on each floor", Number(spec.jobs, Measure::Count)));

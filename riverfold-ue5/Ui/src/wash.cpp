@@ -41,6 +41,7 @@ const WashSpec &SpecOf(Wash wash)
 		{"Locked", "Where you may drive", "What your depots are joined to, and which tracks are closed to you"},
 		{"Scenic", "Beautiful land", "Where passengers enjoy the view, and pay up to 30% more for the ride"},
 		{"Money", "Profit", "Which of your lines earn money and which lose it, this year and last"},
+		{"Dock", "Depth for ships of today", "Where the water is deep enough for the ships that are on sale this year"},
 	};
 	static_assert(std::size(all) == size_t(Wash::COUNT));
 	return all[wash < Wash::COUNT ? size_t(wash) : 0];
@@ -74,6 +75,7 @@ const std::vector<MapKey> &KeysOf(Wash wash)
 		{{"Joined to a depot of yours", GOOD}, {"Open to you, but not joined to one", FAIR}, {"Closed to you", BAD}},
 		{{"Beautiful: passengers pay the most", GOOD}, {"Nice: they pay something more", FAIR}, {"Plain: nothing extra", QUIET}},
 		{{"Earns well: twice what it costs, or more", WELL}, {"Earns a little", LITTLE}, {"Loses money: a broken line", LOSS}, {"Too new to tell", FRESH}},
+		{{"Deep enough for every ship on sale", GOOD}, {"Only for some of them", FAIR}, {"Too shallow for all of them", BAD}},
 	};
 	return all[wash < Wash::COUNT ? size_t(wash) : 0];
 }
@@ -233,6 +235,13 @@ int ShipsAt(uint8_t depth, uint8_t head)
 	return 0;
 }
 
+std::vector<ShipModel> ShipsNow(const World &world)
+{
+	std::vector<ShipModel> out;
+	if (world.Money()) for (const ShipModel &m : ShipModels()) if (OnSale(m, world.Money()->Today().year, world.Money()->settings[Setting::Climate])) out.push_back(m);
+	return out;
+}
+
 /** For each edge: whether a train, bus, truck or tram from a depot of this company comes there. */
 static std::vector<bool> FromDepots(const World &world, uint8_t company)
 {
@@ -285,24 +294,31 @@ Washed WashLand(const World &world, Wash wash, Vec2 middle, double half, uint8_t
 	const Layout *layout = plan.get();
 	const ChartPtr chart = world.Fleet() ? world.Fleet()->Water() : nullptr;
 
-	if (wash == Wash::Noise || wash == Wash::Ships) {
+	if (wash == Wash::Noise || wash == Wash::Ships || wash == Wash::Docks) {
 		out.field = FieldAround(middle, half);
 		WashField &f = out.field;
 		const Vec2 reach = world.land.Reach();
+		const std::vector<ShipModel> sold = wash == Wash::Docks ? ShipsNow(world) : std::vector<ShipModel>();
+		auto suits = [&](uint8_t depth, uint8_t head) -> int { // For the ladder below: 4 every ship on sale, 2 some, 0 none.
+			size_t n = 0;
+			for (const ShipModel &m : sold) n += depth >= m.size.draught + KEEL_ROOM && head >= (m.size.height + MAST_ROOM + 4) / 5;
+			return n == sold.size() ? 4 : n ? 2 : 0;
+		};
 		const Quiet quiet(world, middle, wash == Wash::Noise ? half : 0);
 		for (int y = 0; y < f.across; y++) for (int x = 0; x < f.across; x++) {
 			const Vec2 p{f.low.x + (x + 0.5) * f.side, f.low.y + (y + 0.5) * f.side};
 			if (std::abs(p.x) > reach.x || std::abs(p.y) > reach.y) continue;
 			uint32_t &c = f.cells[size_t(y * f.across + x)];
 			if (wash == Wash::Noise) { if (!chart || chart->Depth(p) == 0) c = LADDER[quiet.Largest(p)] | THIN; continue; }
-			if (!chart) break;
+			if (!chart || (wash == Wash::Docks && sold.empty())) break;
 			/* A bridge is narrower than a square seen from far away, and must still be seen. */
 			int open = -1, below = 9;
 			const int n = std::max(1, int(std::ceil(f.side / Chart::CELL)));
 			for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) {
 				const int at = chart->IndexOf({f.low.x + (x + (i + 0.5) / n) * f.side, f.low.y + (y + (j + 0.5) / n) * f.side});
 				if (at < 0 || !chart->depth[size_t(at)]) continue;
-				const int fits = ShipsAt(chart->depth[size_t(at)], chart->head[size_t(at)]);
+				const uint8_t deep = chart->depth[size_t(at)], head = chart->head[size_t(at)];
+				const int fits = wash == Wash::Docks ? suits(deep, head) : ShipsAt(deep, head);
 				if (chart->head[size_t(at)] == Chart::OPEN) open = std::max(open, fits); else below = std::min(below, fits);
 			}
 			if (below < 9) c = LADDER[below] | THICK; else if (open >= 0) c = LADDER[open] | THIN;

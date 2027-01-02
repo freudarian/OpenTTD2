@@ -119,7 +119,8 @@ static std::set<std::string> IconNames()
 			const std::string row = where + " row " + std::to_string(r.key);
 			if ((p.kind == Part::Kind::Table || p.kind == Part::Kind::Strip) && !keys.insert(r.key).second) say("a key twice: " + row);
 			if (p.kind == Part::Kind::Table && r.cells.size() != p.columns.size()) say("cells and columns: " + row);
-			if (p.kind == Part::Kind::Facts && r.cells.size() != 2) say("not two cells: " + row);
+			if (p.kind == Part::Kind::Facts && r.cells.size() != 2 && !(r.cells.size() == 1 && (r.cells[0].rgb >= 0 || r.cells[0].colour >= 0))) // One cell: a colour and what it means.
+				 say("not two cells: " + row);
 			if (p.kind == Part::Kind::Text && r.cells.size() != 1) say("not one cell: " + row);
 			std::set<int32_t> own;
 			for (const Button &b : r.buttons) button(b, own, row);
