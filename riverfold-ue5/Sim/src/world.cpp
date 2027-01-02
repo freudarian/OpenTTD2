@@ -1388,6 +1388,7 @@ Result World::Run(uint8_t player, const PaintGround &c, const Parallel &)
 	Result r;
 	if (!GoodCircle(this->map.get(), c.x, c.y, c.radius, r)) return r;
 	if (!this->Creative()) { r.message = "The ground can only be painted in Creative."; return r; }
+	if (!Known(c.paint)) return r; // The list of colours in map_view.cpp and the loader of saved games know no others.
 	const Vec2 p{c.x / 1000.0, c.y / 1000.0};
 	const double radius = c.radius / 1000.0;
 	const auto old = this->map->Repainted();
