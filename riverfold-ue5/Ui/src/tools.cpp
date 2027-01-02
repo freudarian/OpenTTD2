@@ -66,7 +66,13 @@ static std::shared_ptr<const Ground> Moment(const World &w, const Hand &h, const
 		g->no_site = FoundingNo(w, c.kind);
 		if (Known(c.kind)) g->site = e.Plan(c.kind, c.x, c.y, w.Here(), c.turn, true);
 	}
-	if (h.ask.window == Window::PlaceTown) { g->town_rules = w.Cities()->rules; g->districts = w.Cities()->districts; g->next_town = w.Cities()->next_town; }
+	if (h.ask.window == Window::PlaceTown) {
+		/* As World::Found sees it: for no company, and with the towns as large as they are now. */
+		g->around = w.Around(0);
+		g->towns.clear();
+		for (auto &[id, t] : w.Cities()->list) g->towns.push_back({id, t.name, t.Centre(), t.Radius(), t.people});
+		g->town_rules = w.Cities()->rules; g->districts = w.Cities()->districts; g->next_town = w.Cities()->next_town;
+	}
 	if (h.ask.window == Window::Houses) g->house = w.Try(PutOf(h), g->no_house);
 	if (h.ask.window == Window::Draw) if (const rv::Kept *k = DrawingOf(w, h.ask)) g->drawing = *k;
 	if (h.ask.window == Window::Signs) for (auto &[id, s] : w.Signs()) if ((!s.own || s.company == h.ask.company) && (Vec2{Metres(s.x), Metres(s.y)} - h.at).Length() < 600 + h.far * 2) g->signs[id] = s;

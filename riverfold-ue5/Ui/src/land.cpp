@@ -186,7 +186,7 @@ static Preview TreeWork(const Ground &g, const Terrain &, const Hand &h)
 {
 	const double radius = std::clamp(Or(h.ask, 1, 30), 5, 200);
 	const bool fell = h.ask.tab == 1;
-	const int now = g.around->woods->Count(h.at, radius);
+	const int now = g.around->woods->Count({Metres(Mm(h.at.x)), Metres(Mm(h.at.y))}, radius); // A tree on the edge counts as in the command.
 	Preview p;
 	p.shown = true; p.what = fell ? "Fell trees" : "Plant trees"; p.marks = {Round(h.at, radius, fell ? Tone::Bad : Tone::Good)};
 	p.facts = {Fact("Trees here", Number(now, Measure::Count))};

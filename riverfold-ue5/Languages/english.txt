@@ -11818,11 +11818,11 @@ en Another kind of depot, stop or signal
 # to
 en Keep apart
 # to
-en What you place becomes a station of its own, and joins none beside it
+en What you place becomes a station of its own
 # to
 en Deepen the water
 # to
-en A dock or shipyard digs the water before it deep enough for the ships of today
+en Digs the water before a dock deep enough for ships
 # to
 en About the tool in your hand, or the window in front
 # to
