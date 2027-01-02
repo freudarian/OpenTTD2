@@ -217,6 +217,80 @@ static void TestLine()
 	Check(r.ok && left, "now everybody can drive on the left " + r.message + why);
 }
 
+/** Two stops side by side become one, with everything that goes there. */
+static void TestJoined()
+{
+	World w = NewWorld(29, 4);
+	std::string why;
+	Bus b = Connect(w);
+	Check(b.ok, "two stops and a depot in a town " + b.why);
+	if (!b.ok) return;
+	const uint32_t first = Buy(w, b);
+	Result near;
+	for (const EdgePtr &e : w.Net()->edges) {
+		if (!e || e->kind != Kind::Road || near.ok) continue;
+		for (double at = 15; at < e->Length() - 15 && !near.ok; at += 10) for (int side : {1, -1}) if (const Vec2 p = e->path.At(at); (p - b.b).Length() < 90 && !near.ok) near = w.Do(StopAt(p + e->path.Direction(at).Left() * (5.0 * side)), Threads);
+	}
+	Check(near.ok && near.id != b.to, "a third stop beside the second " + near.message);
+	if (!near.ok) return;
+	Bus c = b;
+	c.to = near.id;
+	const uint32_t second = Buy(w, c);
+	w.Do({0, EconomyCommand{StartCompany{}}, 0}, Threads);
+	w.Do({1, StationCommand{ShareStations{2}}, 1}, Threads);
+	Result shed;
+	for (const EdgePtr &e : w.Net()->edges) {
+		if (!e || e->kind != Kind::Road || e->Length() < 40 || (e->path.At(e->Length() / 2) - b.centre).Length() > 900) continue;
+		Command yard = Work(RoadTool::Yard, e->path.At(e->Length() / 2) + e->path.Direction(e->Length() / 2).Left() * 5);
+		yard.company = 2;
+		if ((shed = w.Do(yard, Threads)).ok) break;
+	}
+	const Result guest = w.Do({1, TrafficCommand{BuyRoad{shed.id, BusOf(w.Money()->Today().year)}}, 2}, Threads);
+	Order there, back;
+	there.target = c.to; back.target = c.from;
+	w.Do({1, TrafficCommand{SetOrders{guest.id, {there, back}}}, 2}, Threads);
+	w.Do({1, TrafficCommand{RunTrain{guest.id, true}}, 2}, Threads);
+	Check(shed.ok && guest.ok && Run(w, 20000, why), "three buses drive, one of a friend " + why);
+
+	auto join = [&](uint32_t into, uint32_t from, uint8_t company = 1) { return w.Do({1, StationCommand{JoinStations{into, from}}, company}, Threads); };
+	Result r = join(b.from, b.to);
+	Check(!r.ok, "stations far from each other stay two: " + r.message);
+	Check(!join(b.to, near.id, 2).ok && !join(b.to, b.to).ok && !join(b.to, 9999).ok, "and those of somebody else, or of nobody");
+	there.target = b.to; back.target = near.id;
+	w.Do({1, TrafficCommand{SetOrders{second, {there, back}}}}, Threads);
+	r = join(b.to, near.id);
+	Check(!r.ok && r.message == w.CannotJoin(1, b.to, near.id), "nor when a line goes from one to the other: " + r.message);
+	there.target = near.id; back.target = b.from;
+	w.Do({1, TrafficCommand{SetOrders{second, {there, back}}}}, Threads);
+	Check(Run(w, 3000, why), "they drive on " + why);
+
+	auto people = [&] {
+		int64_t sum = 0;
+		for (auto &[id, s] : w.Stops()->all) { for (const Packet &p : s.waiting.packets) sum += p.amount; for (auto &[kind, x] : s.rated) for (const auto pile : x.piles) sum += pile; }
+		for (auto &[id, v] : w.Roads()->vehicles) for (const Hold &h : v.holds) for (const Packet &p : h.load.packets) sum += p.amount;
+		return sum;
+	};
+	const int64_t before = people(), earned = w.Stops()->all.at(b.to).earned + w.Stops()->all.at(near.id).earned;
+	const std::string name = w.Stops()->all.at(b.to).name;
+	const uint32_t part = w.Stops()->PartFor(near.id, 2);
+	Check(part != 0, "the friend has a part of its own there");
+	r = join(b.to, near.id);
+	const Stations &s = *w.Stops();
+	Check(r.ok && !s.all.contains(near.id) && !s.all.contains(part) && !s.Plan()->owners.contains(near.id) && s.PartFor(b.to, 2), "they become one " + r.message);
+	Check(s.all.at(b.to).name == name && s.all.at(b.to).earned == earned, "with the name of the first, and the money of both");
+	Check(people() <= before && people() * 10 >= before * 9, "nobody is lost who still has to travel", double(before - people()));
+	bool clean = true;
+	for (auto &[id, v] : w.Roads()->vehicles) for (const Order &o : w.Roads()->lists.at(v.list).orders) clean &= o.target != near.id;
+	for (auto &[id, x] : s.all) for (const Packet &p : x.waiting.packets) clean &= p.goal != near.id && p.goal != part;
+	Check(clean, "nothing names the other any more");
+	Check(Healthy(w, why) && SameCopy(w, why), "every line and everybody goes there now, saved and loaded " + why);
+	std::map<uint32_t, int64_t> money;
+	for (uint32_t id : {first, second, guest.id}) money[id] = w.Roads()->vehicles.at(id).earned + w.Roads()->vehicles.at(id).earned_before;
+	Check(Run(w, 20000, why), "the buses go on " + why);
+	for (auto &[id, was] : money) Check(w.Roads()->vehicles.at(id).earned + w.Roads()->vehicles.at(id).earned_before > was, "and each one earns", double(w.Roads()->vehicles.at(id).earned + w.Roads()->vehicles.at(id).earned_before - was) / 100);
+	Check(Healthy(w, why) && SameCopy(w, why), "saved and loaded again " + why);
+}
+
 /** A road of another company between two streets, with a stop on it: buses and cars pay there. */
 /** A bus of one company at the stops of another. */
 static void TestShare()
@@ -476,7 +550,7 @@ static void TestHouses()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"share", TestShare}, {"toll", TestToll}, {"ring", TestRing}, {"houses", TestHouses}, {"wild1", [] { Wilder(1, 300, Threads, true); }}, {"wild2", [] { Wilder(2, 300, Threads, true); }}, {"wild3", [] { Wilder(3, 300, Threads, true); }}, {"more1", [] { for (uint32_t seed = 10; seed < 12; seed++) Wilder(seed, 250, Threads, true); }}, {"more2", [] { for (uint32_t seed = 12; seed < 14; seed++) Wilder(seed, 250, Threads, true); }}, {"more3", [] { for (uint32_t seed = 14; seed < 16; seed++) Wilder(seed, 250, Threads, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"share", TestShare}, {"joined", TestJoined}, {"toll", TestToll}, {"ring", TestRing}, {"houses", TestHouses}, {"wild1", [] { Wilder(1, 300, Threads, true); }}, {"wild2", [] { Wilder(2, 300, Threads, true); }}, {"wild3", [] { Wilder(3, 300, Threads, true); }}, {"more1", [] { for (uint32_t seed = 10; seed < 12; seed++) Wilder(seed, 250, Threads, true); }}, {"more2", [] { for (uint32_t seed = 12; seed < 14; seed++) Wilder(seed, 250, Threads, true); }}, {"more3", [] { for (uint32_t seed = 14; seed < 16; seed++) Wilder(seed, 250, Threads, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

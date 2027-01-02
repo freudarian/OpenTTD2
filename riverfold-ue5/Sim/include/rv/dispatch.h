@@ -233,6 +233,7 @@ public:
 	int32_t Best(const Unit &unit, const Economy &economy) const { return this->BestOf(unit, economy.Today().year, economy.clock.day); } ///< The best reliability that a service still gives, in millionths.
 	struct Board { uint32_t train; int64_t tick; int32_t late; bool leaves; uint32_t to; };
 	/** Every vehicle and its place, in order of id. */
+	void StationsJoined(const std::map<uint32_t, uint32_t> &moved); ///< What Stations::Join gave: in orders, loads and calls.
 	void LookAll(const SafeFunction<void(const Unit &, Vec3)> &visit) const { this->Each([&](const Unit &u) { visit(u, this->PlaceOf(u)); }); }
 	bool Due(const Unit &unit, const Economy &economy, int32_t times = 1) const; ///< For a visit to a depot. Times 3: it has waited three times as long as it should.
 	virtual bool Stale(const Unit &unit, const Economy &economy) const = 0; ///< A depot would put a new vehicle in the place of it, or of a part of it.

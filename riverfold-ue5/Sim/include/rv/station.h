@@ -215,6 +215,12 @@ LayoutPtr FollowJoin(const LayoutPtr &layout, const std::map<uint32_t, MovedTo> 
 bool HoldsStop(const Layout &layout, uint32_t edge); ///< The edge cannot be removed.
 /** Takes away landings on roofs whose headquarters is gone or has moved. The same pointer when nothing changes. Call it whenever a headquarters is built, moved or gone. */
 LayoutPtr WithRoofs(const LayoutPtr &layout, const std::vector<std::pair<uint8_t, Vec2>> &heads);
+/** Why two stations of a company cannot become one: they lie too far apart, for example. Empty: they can. */
+std::string CannotJoin(const Layout &layout, uint8_t company, uint32_t into, uint32_t from);
+/** Where a road ends that is drawn to a dock, an airport or a railway station: before the side where people come in. */
+struct Forecourt { bool found = false; Vec2 p, out; bool level = false; double z = 0; }; ///< Out: away from the building. Level: its ground is made at z, whatever the land does.
+/** @param p Where the player points: on the building, or close to a dock. @param side From the middle of the road to its edge. Only for stations of @p company. */
+Forecourt ForecourtAt(const Layout &layout, uint8_t company, Vec2 p, double side);
 bool OnPlatform(const Layout &layout, Vec2 p, double room); ///< For roads, tracks and houses that may not come through.
 
 /* ---------------------------------------------------------------- Vehicles, as a station sees them */
@@ -354,7 +360,9 @@ struct SetStyle { uint32_t station = 0; StationStyle style = StationStyle::Villa
 struct GoalRule { Cargo kind = Cargo::People; bool real = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.real); } }; ///< Whether this cargo has a real destination. Only for the host.
 /** The vehicles of this company may stop at all stations of the one that gives the command. Each has its own rating there, and people change between both. */
 struct ShareStations { uint8_t company = 0; bool on = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.company, s.on); } };
-using StationCommand = std::variant<NameStation, MoveLabel, ServeOnly, SetStyle, GoalRule, ShareStations>;
+/** Two stations that stand side by side become one, with the name and the place of `into`. Lines, loads and waiting people go along. It can't be undone. */
+struct JoinStations { uint32_t into = 0, from = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.into, s.from); } };
+using StationCommand = std::variant<NameStation, MoveLabel, ServeOnly, SetStyle, GoalRule, ShareStations, JoinStations>;
 
 class Stations {
 public:
@@ -377,6 +385,8 @@ public:
 	Answer Do(uint8_t company, const StationCommand &command, const Economy &economy);
 	void Step(Economy &economy, const Place &place);
 	void Merged(uint8_t from, uint8_t to);
+	/** The data of two stations, before SetLayout gets the layout in which they are one. Gives the new number of each part of the old one. */
+	std::map<uint32_t, uint32_t> Join(uint32_t into, uint32_t from, Economy &economy);
 
 	/* For Outside. */
 	void Claims(const Party &party, Cargo kind, std::vector<Claim> &out) const;

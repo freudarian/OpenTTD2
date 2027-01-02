@@ -59,7 +59,7 @@ static CoachYard Free(const Place &place, const Surroundings &around, const std:
 		}
 		return false;
 	};
-	if (spots([&](Vec2 p, double) { for (const BuildingPtr &o : near) if (o->id != b.id && o->Closer(p, GAP)) return true; return false; })) return {};
+	if (spots([&](Vec2 p, double) { for (const BuildingPtr &o : near) if (o->Closer(p, o->id == b.id ? 0.1 : GAP)) return true; return false; })) return {};
 	const Edge &e = *place.net.GetEdge(y.edge);
 	/* The road: on the ground, without anything that stops there. */
 	for (double d : {-FREE_ROAD, 0.0, FREE_ROAD}) if (e.On(y.s + d) != Bed::Ground) return {};

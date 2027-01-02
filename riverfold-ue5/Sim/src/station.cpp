@@ -375,6 +375,67 @@ Answer Stations::Do(uint8_t company, const StationCommand &command, const Econom
 	return answer;
 }
 
+std::map<uint32_t, uint32_t> Stations::Join(uint32_t into, uint32_t from, Economy &economy)
+{
+	/* A friend can have a part of its own in both. */
+	std::map<uint32_t, uint32_t> moved{{from, into}};
+	this->EachPart(from, [&](uint32_t id, const Station &s) {
+		uint32_t to = this->PartFor(into, s.company);
+		if (!to || to == into) { to = into; do to += PART_STEP; while (this->all.contains(to) || std::any_of(moved.begin(), moved.end(), [&](const auto &m) { return m.second == to; })); }
+		moved[id] = to;
+	});
+	auto now = [&](uint32_t id) { const auto m = moved.find(id); return m == moved.end() ? id : m->second; };
+	for (auto &[old, to] : moved) {
+		Station b = std::move(rv::ItemOf(this->all, old));
+		this->all.erase(old);
+		auto found = this->all.find(to);
+		if (found == this->all.end()) { b.id = to; b.part_of = into; this->all.emplace(to, std::move(b)); continue; }
+		Station &a = found->second;
+		for (auto &[kind, r] : b.rated) {
+			auto [it, fresh] = a.rated.try_emplace(kind, r);
+			if (fresh) continue;
+			Station::Rated &w = it->second;
+			/* The rating counts for what came to each of them. */
+			const int64_t here = int64_t(w.in) + w.in_month + 1, there = int64_t(r.in) + r.in_month + 1;
+			w.rating = int32_t((w.rating * here + r.rating * there) / (here + there));
+			if (r.last > w.last) { w.last = r.last; w.kmh = r.kmh; w.age = r.age; }
+			w.in += r.in; w.in_month += r.in_month; w.gone += r.gone; w.gone_month += r.gone_month; w.part += r.part;
+			for (size_t i = 0; i < std::min(w.piles.size(), r.piles.size()); i++) w.piles[w.piles.size() - 1 - i] += r.piles[r.piles.size() - 1 - i];
+		}
+		for (Packet &p : b.waiting.packets) a.waiting.Add(std::move(p));
+		a.here.merge(b.here);
+		for (auto &[home, people] : b.back) a.back[home] += people;
+		a.arrived |= b.arrived; a.boost = std::max(a.boost, b.boost); a.boost_until = std::max(a.boost_until, b.boost_until); a.statue |= b.statue;
+		if (a.only != b.only) a.only = 0;
+		a.earned += b.earned; a.earned_before += b.earned_before;
+		a.looked = false;
+	}
+	/* Everything that names one of them. Who wanted to go from one to the other is there. */
+	for (auto &[id, s] : this->all) {
+		std::map<uint32_t, int32_t> back;
+		for (auto &[home, people] : s.back) if (now(home) != id) back[now(home)] += people;
+		s.back = std::move(back);
+		Load waiting;
+		for (Packet &p : s.waiting.packets) {
+			p.goal = now(p.goal); p.station = now(p.station);
+			if (p.goal && PlaceOf(p.goal) == PlaceOf(id)) economy.Lose(p); else waiting.Add(std::move(p));
+		}
+		s.waiting = std::move(waiting);
+	}
+	for (auto &[id, l] : this->lines) for (uint32_t &stop : l.stops) stop = now(stop);
+	std::map<Way, Flow> along;
+	for (auto &[way, f] : this->flows) {
+		const Way w{now(way.from), now(way.to), way.kind};
+		if (w.from == w.to) continue;
+		along[w].now += f.now; along[w].month += f.month;
+	}
+	this->flows = std::move(along);
+	/* The ways of travellers to it, and past it, are found again in the next ticks. */
+	std::erase_if(this->ways, [&](const auto &w) { return w.first / 64 == from || w.first / 64 == into; });
+	for (auto &[key, w] : this->ways) for (size_t i = w.from.size(); i-- > 0;) if (moved.contains(w.from[i])) { w.from.erase(w.from.begin() + std::ptrdiff_t(i)); w.ticks.erase(w.ticks.begin() + std::ptrdiff_t(i)); }
+	return moved;
+}
+
 void Stations::Merged(uint8_t from, uint8_t to)
 {
 	auto now = std::make_shared<Layout>(*this->layout);
