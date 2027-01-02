@@ -1152,6 +1152,20 @@ static void Ports(Climate climate)
 	Keep(save, w);
 }
 
+/** An open meadow with a pasture that was mown. The place belongs to this map: found with Game/Check/far, which draws the same land. Another seed or size needs another place. */
+static void Meadow()
+{
+	MapChoices c;
+	c.seed = 7; c.width = c.depth = 16; c.first_year = 1960;
+	NewGame g;
+	g.map = MapPlan::Make(c, Threads);
+	g.settings[Setting::FirstYear] = 1960; g.settings[Setting::Rivals] = 0; g.settings[Setting::Disasters] = 0;
+	const World w(g, Threads);
+	Shot("look-meadow", "48-meadow-150", {700, 970}, 90, 283, -32, "clean", "a meadow from 150 m: a mown pasture in the middle with lighter and darker lanes, patches and tufts around it, no green sheet, and no pattern that repeats");
+	Shot("look-meadow", "48-meadow-400", {780, 950}, 90, 650, -38, "clean", "the same meadow from 400 m: soft patches as large as a house or a field, the lanes of the mown pasture, and a river behind it. Nothing like the spots of an army tent");
+	Keep("look-meadow", w);
+}
+
 /** A cart from close by, and none drawn is a failure. There is one cart for about two hundred people in 1925, so a picture of any street mostly shows none: this one waits where one comes by. */
 static void Carts()
 {
@@ -1273,7 +1287,7 @@ int main(int count, char **args)
 		{{"44-street-north"}, [] { Regions(Climate::North); }}, {{"44-street-desert", "44-street-rainforest", "45-lane"}, [] { Regions(Climate::South); }},
 		{{"46-deck-street", "46-deck-switch", "46-deck-cross"}, OnDecks},
 		{{"46-try-lane", "46-try-beside", "46-try-over", "46-try-airport", "46-try-dock", "46-try-refused"}, Tools}, {{"46-mail-van"}, Mail},
-		{{"47-driver-", "48-driver-", "48-ride-"}, Drivers}, {{"48-colours-"}, Paints}, {{"48-book-"}, Seventy}, {{"48-cart-"}, Carts},
+		{{"47-driver-", "48-driver-", "48-ride-"}, Drivers}, {{"48-colours-"}, Paints}, {{"48-book-"}, Seventy}, {{"48-cart-"}, Carts}, {{"48-meadow-"}, Meadow},
 		{{"48-depot-rail-north", "48-depot-road-north", "48-airport-north"}, [] { Ports(Climate::North); }},
 		{{"48-depot-rail-desert", "48-depot-road-desert", "48-airport-desert", "48-depot-rail-rainforest", "48-depot-road-rainforest", "48-airport-rainforest"}, [] { Ports(Climate::South); }},
 		{{"39-edge-small"}, [] { Coast(8); }}, {{"39-edge-large"}, [] { Coast(32); }},
