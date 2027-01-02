@@ -351,6 +351,7 @@ Scripts/dev.sh cheap crowd-medium -RvCrowd=400 -RvOnly=stiff+nobody -RvQuality=1
 
 The 400 people are now all 19 bodies in turns, so this also says what 34 kinds cost in place of one.
 
+- Who waits stands in loose groups (code only, no assets): at a harbour nobody stands in a row along the rail any more, and the way along the quay is free.
 - People now walk like ten real ones (recordings, [near.md](near.md)). Only `T_People` changes for it, and two new files must compile: `ArtWalkData.cpp` in both modules. Look whether feet stay in place and arms hang naturally.
 - Look at the pictures of `soft-near` again: arms and shoulders swing as recorded, only a small tie is seen on the chest, and hats, hair and faces differ. Skirts give way for the legs and don't tear.
 - In a street in winter, in summer and of offices: everybody is there, those with short sleeves have bare arms of the colour of their face.

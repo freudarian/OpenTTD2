@@ -301,9 +301,10 @@ WorksLook BuildDock(const DockArt &d, const Frame &f)
 	}
 	if (d.wait) {
 		/* Below the roof before its bench, and around it. */
-		std::erase_if(taken, [&](const Box &b) { return std::ranges::any_of(roofs, [&](const V3 &q) { return b.x0 == q.x - 3 && b.y0 == q.y - 5; }); });
+		const double edge = CranesOf(d) > 0 ? 3.2 : 1.6; // Without cranes also on this side of the way along the quay, but not where ships are tied up.
+		std::erase_if(taken, [&](const Box &b) { return (CranesOf(d) == 0 && b.x0 == -3.2 && b.x1 == 0) || std::ranges::any_of(roofs, [&](const V3 &q) { return b.x0 == q.x - 3 && b.y0 == q.y - 5; }); });
 		const auto room = [&](double x, double y, double q) {
-			if (!free(x, y, q) || std::abs(y) > half - .5 - q || x < -d.deep + .5 + q || x > -3.2 - q) return false;
+			if (!free(x, y, q) || std::abs(y) > half - .5 - q || x < -d.deep + .5 + q || x > -edge - q || std::hypot(x + 2.2, std::abs(y) - half + 2.2) < 1.5 + q) return false; // The last: the lights at its ends.
 			for (const V3 &v : roofs) { const double u = x - v.x, w = std::abs(y - v.y); if (w < 4.5 + q && std::abs(u) < 2.0 + q) { if (u < .1 + q || u > 1.1 - q || w > 3.5 - q) return false; } } // On its floor: neither on the bench nor at the columns.
 			for (size_t i = before_goods; i < s.size(); i++) if (const double wide = RoomOf(s[i].piece); wide > 0) { const V3 v = s[i].frame.o - f.At({x, y, 0}); if (std::hypot(v.x, v.y) < wide + q) return false; }
 			return std::ranges::none_of(out.crew, [&](const Crew &c) { const V3 v = c.at.o - f.At({x, y, 0}); return std::hypot(v.x, v.y) < .8 + q; });

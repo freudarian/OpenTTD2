@@ -3283,7 +3283,7 @@ static void Crowds()
 		DockArt d; d.size = size; d.length = size == 1 ? 60 : size == 2 ? 130 : 240; d.shore = size == 1 ? 14 : size == 2 ? 22 : 34; d.deep = d.shore + pier; d.seed = seed; d.life = d.wait = true;
 		const WorksLook l = BuildDock(d, {});
 		look(("harbour " + std::to_string(size)).c_str(), l.still, l.people, 100);
-		for (const Placement &p : l.people) CHECK(p.frame.o.x < -2.5 && p.frame.o.x > -d.deep && std::abs(p.frame.o.y) < d.length / 2, "somebody waits in the water: %.1f %.1f of %.0f x %.0f", p.frame.o.x, p.frame.o.y, d.deep, d.length);
+		for (const Placement &p : l.people) CHECK(p.frame.o.x < -1.5 && p.frame.o.x > -d.deep && std::abs(p.frame.o.y) < d.length / 2, "somebody waits in the water: %.1f %.1f of %.0f x %.0f", p.frame.o.x, p.frame.o.y, d.deep, d.length);
 		for (const WorksWay &w : l.ways) for (const Placement &p : l.people) for (int q = 0; q <= 60; q++) { const V3 v = Mix(w.line.front(), w.line.back(), q / 60.0) - p.frame.o; CHECK(std::hypot(v.x, v.y) > .5, "somebody waits in the way of goods"); }
 	}
 	for (int size = 0; size < 8; size++) for (int world = 0; world < 4; world++) {
