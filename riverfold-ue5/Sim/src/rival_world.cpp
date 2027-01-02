@@ -535,7 +535,7 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 		double score = scored();
 		if ((ship || air) && (nature != r.nature || r.lines.size() < 3)) score /= 1 + 2 * failed[size_t(line.kind)];
 		else if (ship || air) score /= 1 + 1.5 * failed[size_t(line.kind)]; // Who loves them goes on looking, but between that it builds something else.
-		else if (rail && nature == r.nature) score /= 1 + failed[size_t(line.kind)] / 20.0;
+		else if (rail && nature == r.nature) score /= 1 + failed[size_t(line.kind)] / 8.0; // Otherwise it looks at nothing else for years, and stays small.
 		else if (rail && least < 0.14) score /= 1 + failed[size_t(line.kind)] / 2.0; // In a land full of roads and towns hardly any railway finds a way.
 		if ((ship || air) && r.lines.empty() && failed[size_t(line.kind)]) score /= 10; // After one failure anything else comes first.
 		const uint32_t mood = r.skill == 0 ? 900 : r.skill == 1 ? 500 : 200;
@@ -1750,8 +1750,7 @@ void World::LookAfter(Rival &r, RivalLine &l)
 		/* The track is most of the price of a railway. So first it tries with one train less, and gives that two years. */
 		if (day - l.bought < 2 * YEAR) return;
 		if (l.vehicles.size() == 1) { close(); return; }
-		this->Tell(r, l.kind, SendToDepot{l.vehicles.back(), true});
-		l.bought = day;
+		if (this->Tell(r, l.kind, SendToDepot{l.vehicles.back(), true}).ok) l.bought = day; // Not while it is in the depot for its service: then next month.
 		return;
 	}
 	won = AtFirst(*this->economy, won);
