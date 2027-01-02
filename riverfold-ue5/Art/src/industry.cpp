@@ -1467,13 +1467,12 @@ public:
 		this->Lamp(f, {p.width * .42, p.depth * .40, 3.4}, 10);
 	}
 
-	/** A cow that lies down, or grazes on its feet. Cows are only outside when the farm works. */
+	/** A cow on its feet: one that lies there looks from above, and above all from behind, as if it had fallen. Cows are only outside when the farm works. */
 	void Cow(const Frame &at, int least)
 	{
 		const V3 coat = Rgb(COWS[(this->works.seed / 3 + (this->r.Chance(.25) ? 1 : 0)) % 4]);
-		const bool lies = this->r.Chance(.28);
 		const double phase = this->r.In(0, 50), size = this->r.In(.92, 1.06);
-		this->out.moving.push_back({Mover::Way::Swing, {lies ? piece::COW_LYING : piece::COW, at, size, coat, {1, 1, 1}}, 0, 0, phase, least});
+		this->out.moving.push_back({Mover::Way::Swing, {piece::COW, at, size, coat, {1, 1, 1}}, 0, 0, phase, least});
 	}
 
 	void Paddock(const WorksPart &p, const Frame &f)
@@ -1501,7 +1500,7 @@ public:
 		}
 		this->Add(piece::TROUGH, f.Moved({-p.width * .34, front ? -p.depth * .34 : p.depth * .34, 0}).Turned(Pi / 2));
 		this->Add(piece::HAY, f.Moved({p.width * .33, front ? -p.depth * .32 : p.depth * .32, 0}).Turned(this->r.Around(.3)));
-		const Frame pump = f.Moved({-p.width * .5 - 1.9, front ? -p.depth * .3 : p.depth * .3, 0});
+		const Frame pump = f.Moved({-p.width * .5 - 2.8, front ? -p.depth * .3 : p.depth * .3, 0}); // Its legs reach 1.7 m, and a path's width of grass stays between them and the fence.
 		if (this->Free(pump.o, 1.6, &p)) this->Pump(pump);
 		const int kind = !this->Varied() ? 0 : this->r.Below(3); // Cows, sheep or pigs.
 		if (kind > 0) this->Flock(p, f, kind == 2); else for (int i = 0; i < 6; i++) {
@@ -1695,7 +1694,7 @@ void PoseStock(const Mover &m, double seconds, std::vector<Placement> &out, std:
 	/* It grazes or pecks for a while and then looks up, each at its own time. */
 	auto soft = [](double u) { u = std::clamp(u, 0.0, 1.0); return u * u * (3 - 2 * u); };
 	auto beat = [&](double speed) { return std::sin(2 * Pi * (seconds * speed + m.phase)); };
-	const bool lies = body == piece::COW_LYING || (pack != nullptr && pig && kind < .3);
+	const bool lies = body == piece::COW_LYING;
 	const double turn = r.In(18, 34), share = r.In(.5, .85), at = seconds / turn + r.Unit(), now = at - std::floor(at), down = lies ? 0 : soft(now / .06) * soft((share - now) / .06), size = p.scale;
 	const Frame f = p.frame;
 	if (pack) {
@@ -1705,7 +1704,7 @@ void PoseStock(const Mover &m, double seconds, std::vector<Placement> &out, std:
 		/* The pack has a black and a brown cow; a brown, a salmon and a pink pig; a white, a grey and a brown sheep; a white and a brown goat; an orange, a white and a brown hen. */
 		d.coat = cow ? light > .08 : pig ? (light > .85 ? 1 : light > .5 ? 2 : 0) : !sheep ? (light > .7 ? 1 : light > .3 ? 0 : 2) : d.beast == Beast::Goat ? light < .5 : light > .85 ? 0 : light > .5 ? 1 : 2;
 		d.size = PACK_BEASTS[static_cast<int>(d.beast)].size * size; d.tint = p.tint;
-		d.at = f.Moved({0, 0, lies ? (cow ? .10 : .07) * size : 0}); // They lie that deep in the ground.
+		d.at = f.Moved({0, 0, lies ? .10 * size : 0}); // It lies that deep in the ground.
 		d.graze = down; d.lies = lies; d.seconds = seconds + m.phase * 7;
 		pack->push_back(d);
 		return;
