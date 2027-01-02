@@ -69,7 +69,7 @@ void Together::PartOfAddOns(Sheet &s, const Ask &ask)
 		sure.need = Need::Sure; sure.question = "Get " + std::to_string(many) + (many == 1 ? " file" : " files") + " (" + Megabytes(size) + ") from this host? Only do this with a host that you trust.";
 		p.buttons.push_back(Press(60, "Load", "Get them, " + Megabytes(size), "Get the pictures and sounds from the host, while you play. The game works without them too", sure, [this](const Given &) { return Run([this] { return this->Take(); }); }));
 	} else p.rows.push_back(Sentence(this->inside ? "The host does not have them either, or does not give them." : "The game works without them. Put the folder of the add-on with the others to see and hear everything.", Tone::Dim));
-	p.buttons.push_back(FindMore(ask, 61, FindKind::AddOn));
+	if (finds_on_web) p.buttons.push_back(FindMore(ask, 61, FindKind::AddOn));
 	s.parts.push_back(std::move(p));
 }
 
