@@ -544,7 +544,7 @@ Piece PieceAt(int i)
 	static_assert(std::size(LARGE) * std::size(WORLDS) == piece::GARDEN_LAWN - piece::GLASS_MAIN);
 	if (i == piece::GARDEN_LAWN) return {"Garden_Lawn"};
 	if (i >= piece::GLASS_MAIN && i < piece::GARDEN_LAWN) { const int k = i - piece::GLASS_MAIN; return {std::string(LARGE[k / 5]) + "_" + WORLDS[k % 5] + (k / 5 == 14 || k / 5 == 15 ? "_Left" : "")}; }
-	if (i >= piece::SITTER_HAT && i < piece::COUNT) return {std::array{"Sitter_Hat", "Sitter_Cap", "Window_Folk", "Window_Folk_Cap"}[i - piece::SITTER_HAT]};
+	if (i >= piece::SITTER_HAT && i < piece::COUNT) return {std::array{"Sitter_Hat", "Sitter_Cap", "Window_Folk", "Window_Folk_Cap", "Coach_House", "Coach_House_Log", "Coach_House_Clay", "Coach_House_Hut", "Coach_House_Toy", "Garage", "Garage_Log", "Garage_Clay", "Garage_Hut", "Garage_Toy", "Coach_Way"}[i - piece::SITTER_HAT]};
 	if (i >= piece::SOFT_GENT && i < piece::SITTER_HAT) return {"Soft_Gent"};
 	if (i >= piece::BODY_CHEST && i < piece::SOFT_GENT) return {PieceAt(piece::BodyOf((i - piece::BODY_CHEST) % piece::BODY_KINDS)).name + (i < piece::BODY_HEAD ? "_Chest" : "_Head")};
 	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
@@ -632,6 +632,7 @@ bool LiesFlat(int i)
 
 int DetailOf(int i)
 {
+	if (i >= piece::COACH_HOUSE) return i == piece::COACH_WAY ? 2 : 1;
 	if (i == piece::TRACK_POLE || i == piece::TRACK_SPAN) return i == piece::TRACK_POLE ? 2 : 3;
 	if (i >= piece::TERMINAL_FOLD && i <= piece::TERMINAL_WAVE_END) return 0;
 	if (i >= piece::SPARROW && i <= piece::GEAR_SIX) return i <= piece::PARTRIDGE || (i >= piece::PELICAN_LEFT && i <= piece::DOVE_NOSE) ? 0 : 1;

@@ -214,6 +214,7 @@ namespace piece {
 		SOFT_GENT = BODY_HEAD + BODY_KINDS, ///< People of one piece that bends: see soft.h.
 		SITTER_HAT = SOFT_GENT + SOFT_KINDS, SITTER_CAP, ///< Somebody who sits, in one piece: on open decks from far away. The origin is on the seat, and x is where they look.
 		WINDOW_FOLK, WINDOW_FOLK_CAP, ///< Somebody behind a window: flat, 1 m high, on the glass, which looks to x. See board.h.
+		COACH_HOUSE, GARAGE = COACH_HOUSE + 5, COACH_WAY = GARAGE + 5, ///< See CoachArt in yard.h. Each five: the mild world, and then as PortLook().
 		COUNT
 	};
 	/** Foundation for a wall that shows `down` metres above the land. From 1.3 m it is still over two pixels where small things end at Low, 1,750 m away. */

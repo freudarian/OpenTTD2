@@ -892,4 +892,32 @@ std::vector<Placement> SampleQuarter(bool rich, uint64_t seed, Clime clime, int 
 	return out;
 }
 
+std::vector<Placement> BuildCoach(const CoachArt &a)
+{
+	std::vector<Placement> out;
+	Random r(a.seed * 3 + 41);
+	const int look = a.clime == Clime::Cold ? 1 : a.clime == Clime::Hot ? (a.dry ? 2 : 3) : a.clime == Clime::Toy ? 4 : 0;
+	const bool garage = a.year >= COACH_GARAGE;
+	constexpr double LIFT = .03, MOST = .35; // The floor lies so much above what drives there, or as much more as the land does.
+	const auto over = [&](V3 p) { return a.ground ? std::clamp(a.ground(p.x, p.y) - p.z + LIFT, LIFT, MOST) : LIFT; };
+	double floor = LIFT;
+	for (double x = -.2; x > -COACH_DEEP; x -= 1) for (double y : {-1.5, 0.0, 1.5}) floor = std::max(floor, over(a.door.At({x, y, 0})));
+	const auto pick = [&](std::initializer_list<uint32_t> all) { return Rgb(all.begin()[r.Below(static_cast<int>(all.size()))]); };
+	const V3 paint = look == 0 ? (garage ? pick({0xF1E9D8, 0xE7D3B0, 0xD8DDD2, 0xEBCFBD}) : pick({0xC4694A, 0xB45B42, 0xCF7F58})) : look == 1 ? pick({0x9E3B2E, 0xC58A4A, 0x6E4A33, 0x5F7A78}) : look == 2 ? pick({0xF1D9AC, 0xE3B987, 0xF4E8D2})
+		: look == 3 ? pick({0x9FD0C2, 0xE8C26A, 0xE79A7C, 0xA9C98A}) : pick({0xF25C54, 0x4F9BE0, 0xFFD166, 0x6CC08B});
+	out.push_back({(garage ? piece::GARAGE : piece::COACH_HOUSE) + look, a.door.Moved({0, 0, floor}), 1, paint, {1, 1, 1}});
+	/* The way, in pieces of about a metre that follow the land. */
+	const V3 to = a.door.o; const double length = Len(to - a.start);
+	const int n = std::max(1, static_cast<int>(std::lround(length / 1.2)));
+	const V3 gravel = look == 2 ? Rgb(0xD9B98A) : look == 3 ? Rgb(0xB5734A) : look == 4 ? Rgb(0xF2B8C6) : garage ? Rgb(0xB9B4AA) : Rgb(0xB49A78);
+	V3 p = a.start; p.z += over(p);
+	for (int i = 1; i <= n; i++) {
+		V3 q = Mix(a.start, to, static_cast<double>(i) / n); q.z += i == n ? floor : over(q);
+		Frame f = a.door; f.o = Mix(p, q, .5); f.x = Norm(p - q); f.z = Norm(Cross(f.x, f.y));
+		out.push_back({piece::COACH_WAY, f, 1, gravel, {Len(p - q), 1, 1}});
+		p = q;
+	}
+	return out;
+}
+
 } // namespace rv::art

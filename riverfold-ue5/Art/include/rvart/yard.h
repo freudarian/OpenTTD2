@@ -75,6 +75,20 @@ constexpr double LANE_FREE = 4.5;     ///< Free for buses and trucks below cloth
 /** Lamps on the walls, jars, cloth for shade from wall to wall, and now and then an arch. */
 std::vector<Placement> BuildLane(const LaneArt &art);
 
+/** The coach house beside a house, a garage since COACH_GARAGE, and the way to it. */
+constexpr int COACH_GARAGE = 1925;
+constexpr double COACH_DEEP = 8, COACH_WIDE = 3.6, COACH_OPEN = 2.9, COACH_HIGH = 2.8; ///< Outside, and the gate, which always stands open.
+struct CoachArt {
+	Frame door;                       ///< The middle of the gate on its floor, upright, with x to the street.
+	V3 start;                         ///< Where the way begins, at the pavement.
+	int year = 1900;                  ///< In which the house was built.
+	Clime clime = Clime::Mild;
+	bool dry = true;                  ///< Only for Hot: false where jungle grows.
+	uint64_t seed = 0;
+	SafeFunction<double(double x, double y)> ground; ///< Height of the land in the world: no grass comes through the floor. Empty when it is flat.
+};
+std::vector<Placement> BuildCoach(const CoachArt &art);
+
 /** A bit of free ground at a corner of two streets, or between two houses. */
 struct PatchArt {
 	Frame frame;                      ///< Its middle on the land, with x to the largest street.
