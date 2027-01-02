@@ -1047,6 +1047,15 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add({0.1, [] {}, [=, this] { Check(Shows(rvui::Window::News), TEXT("a button opens the news")); }});
 		Steps.Add(Tap(EKeys::Escape));
 		Steps.Add({0.2, [] {}, [=, this] { Check(!bUi && !Window.bIsValid, TEXT("Esc closes the window")); }});
+		/* The history book and the achievements. A test earns no medals. */
+		ClickButton(ERvAct::Show, int32(rvui::Window::History));
+		Steps.Add({0.3, [] {}, [=, this] { Check(Shows(rvui::Window::History) && FrontUi() && FrontUi()->tab == 0, TEXT("a button opens the history book")); }});
+		ClickUi([](const rvui::Act& Act) { return Act.go && Act.go->window == rvui::Window::History && Act.go->tab == 1; }, TEXT("the next page of the book"));
+		Steps.Add({0.3, [] {}, [=, this] { Check(FrontUi() && FrontUi()->window == rvui::Window::History && FrontUi()->tab == 1, TEXT("an arrow turns the page")); }});
+		ClickUi([](const rvui::Act& Act) { return Act.go && Act.go->window == rvui::Window::Medals; }, TEXT("the achievements, below the book"));
+		Steps.Add({0.3, [] {}, [=, this] { Check(Shows(rvui::Window::Medals), TEXT("a button of the book opens the achievements")); CloseUi(); }});
+		ClickButton(ERvAct::Show, int32(rvui::Window::Medals));
+		Steps.Add({0.3, [] {}, [=, this] { Check(Shows(rvui::Window::Medals), TEXT("and so does the medal at the top")); CloseUi(); }});
 		/* What is here: a button, and then a click on the land. */
 		Steps.Add({1.2, [this] { WantedFocus = FVector(Building.X, Building.Y + 300, 0); WantedDistance = 500; WantedYaw = -90; WantedPitch = -55; }, [] {}}); // The place of the click must be in view, and free of windows.
 		ClickButton(ERvAct::Show, int32(rvui::Window::Here));
