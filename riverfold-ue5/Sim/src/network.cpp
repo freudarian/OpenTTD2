@@ -765,6 +765,7 @@ struct Planner {
 	double spacing = 1;
 	std::vector<uint8_t> wet;    ///< For each point: water, so this must be a bridge.
 	std::vector<double> lowest;  ///< For each point: the lowest height above the water.
+	Forecourt court_a, court_b;  ///< Of the station that a road is drawn to.
 
 	struct Cross { double s; uint32_t edge; double other; Vec2 p; bool level; double above = 0; }; ///< Above: how high it wanted to pass over this, and had to come down to it.
 	std::vector<Cross> crosses;
@@ -938,6 +939,10 @@ struct Planner {
 			if (ahead > 0 && std::abs(w.Cross(b - a)) < std::min(1.5, 0.026 * ahead) && std::abs(w.Cross(this->plan.b.p.XY() - a)) > 4.3) { this->plan.b = {}; break; }
 		}
 		if (this->plan.b.type) b = this->plan.b.p.XY();
+		if (this->Road() && this->around && this->around->layout) {
+			if (!this->plan.a.type) if (this->court_a = ForecourtAt(*this->around->layout, this->around->company, a, this->rules.side); this->court_a.found) a = this->court_a.p;
+			if (!this->plan.b.type) if (this->court_b = ForecourtAt(*this->around->layout, this->around->company, b, this->rules.side); this->court_b.found) b = this->court_b.p;
+		}
 		if (this->Road() && d.road == RoadKind::Highway && !d.one_way) for (const Snap *snap : {&this->plan.a, &this->plan.b}) {
 			if (snap->type != Snap::AtNode || d.one_way) continue;
 			const std::vector<uint32_t> &there = this->net.GetNode(snap->id)->edges;
@@ -953,6 +958,8 @@ struct Planner {
 
 		std::vector<Vec2> from = WaysOn(this->net, d.kind, this->plan.a), to = WaysOn(this->net, d.kind, this->plan.b);
 		if (d.straight && this->Road()) { from.clear(); to.clear(); }
+		if (this->court_a.found) from = {this->court_a.out};
+		if (this->court_b.found) to = {this->court_b.out};
 		if (from.empty() && d.has_dir) {
 			Vec2 pull = Vec2{d.dx / 1000.0, d.dy / 1000.0} - a;
 			if (pull.Length() > 1) from.push_back(pull.Unit());
@@ -1062,8 +1069,10 @@ struct Planner {
 	void AddWater(Vec2 q)
 	{
 		double ground = this->plan.ground.back(), level = this->land.Map() ? this->land.Water(q.x, q.y, ground) : 0;
-		this->wet.push_back(ground < 0.8 && level < 0.8 ? 1 : level > ground);
-		this->lowest.push_back((level == Terrain::NO_WATER ? 0 : level) + this->rules.water);
+		/* A beach is land for whoever builds a road there, and not for the streets of towns. To a harbour a road comes down as low as the quay. */
+		const bool dry = this->Road() && level == Terrain::NO_WATER && this->around && this->around->company;
+		this->wet.push_back(dry ? 0 : ground < 0.8 && level < 0.8 ? 1 : level > ground);
+		this->lowest.push_back(dry && (this->court_a.level || this->court_b.level) ? tune::DOCK_TOP : (level == Terrain::NO_WATER ? 0 : level) + this->rules.water);
 	}
 
 	/** The lowest height of the line on the ground of point i. */
@@ -1187,7 +1196,7 @@ struct Planner {
 		wish.spacing = this->spacing;
 		wish.limit = this->rules.grade;
 		wish.soft = this->rules.soft;
-		auto end = [&](const Snap &snap, int i, int32_t up) { return snap.type ? snap.p.z : this->OnGround(i) + up / 1000.0; };
+		auto end = [&](const Snap &snap, int i, int32_t up) { const Forecourt &court = i ? this->court_b : this->court_a; return snap.type ? snap.p.z : court.level ? court.z : this->OnGround(i) + up / 1000.0; };
 		double za = end(p.a, 0, p.draft.a_up), zb = end(p.b, this->Last(), p.draft.b_up);
 		double ua = p.a.type ? za - this->OnGround(0) : p.draft.a_up / 1000.0, ub = p.b.type ? zb - this->OnGround(this->Last()) : p.draft.b_up / 1000.0;
 		for (int i = 0; i <= this->Last(); i++) wish.ground.push_back(this->OnGround(i) + Lerp(ua, ub, double(i) / this->Last()));
