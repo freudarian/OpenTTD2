@@ -336,6 +336,7 @@ void Write(Writing &p, Topic topic)
 		case Together:
 			p.Line("Host", "Click on Play together in the game menu, and then on Open. Now others can join your game.");
 			p.Line("Copy", "Send them the invitation that you copy there. Games at home are found without it.");
+			p.Line("Search", "Play together also has a list of public games, which everybody can join. Your own game is only there when you choose Open to everybody.");
 			p.Line("Companies", "Each player can have a company, or several build together in one.");
 			p.Line("Chat", "Write to everybody or to your company, and show a place on the map.");
 			p.Line("Pause", "Who opened the game decides about pause, speed and rules.");
