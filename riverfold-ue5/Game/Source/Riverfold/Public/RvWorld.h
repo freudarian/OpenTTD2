@@ -314,7 +314,7 @@ public:
 	void SetAllDrawn(bool bOn);
 	void SetDeckAnew(bool bOn);
 	void SetTreesFixed(bool bOn);
-	void SetLooseUnlit(bool bOn); ///< To measure: what drives and moves gives no soft light and no soft shade.
+	void SetLooseUnlit(bool bOn); ///< What drives and walks gives no soft light and no soft shade: below Ultra, FRvRichness::bLooseLit.
 	static void KeepShadow(UPrimitiveComponent* C, EShadowCacheInvalidationBehavior How);
 	int64 Sent = 0, Spared = 0;      ///< Things sent again to the graphics card, and those that were left alone.
 	bool bStill = FParse::Param(FCommandLine::Get(), TEXT("RvNoWind")); ///< Grass does not move.
@@ -399,6 +399,7 @@ public:
 		rv::art::V3 Ahead;
 		rv::art::Wipers Wipers;
 	} Driven;
+	double MastAhead() const; ///< Metres from the eyes of the driver, along the track, to the next mast of the overhead line. -1: none.
 	void SitIn(const rv::art::Seat& Seat, const rv::art::Frame& Is, const rv::art::V3& Company, double Speed, double Fill, float Delta, std::vector<rv::art::Placement>& Parts); ///< Changes the pieces of the vehicle into what its driver sees.
 	void LightCab();
 	UPROPERTY() TObjectPtr<class UPointLightComponent> CabLight;

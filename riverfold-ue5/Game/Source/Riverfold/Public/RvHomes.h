@@ -143,6 +143,7 @@ struct FRvRichness
 	double Detail = 1;         ///< Times the distances up to which small things are shown.
 	bool bWind = true;         ///< Grass moves near the camera.
 	bool bFar = false;         ///< Buildings farther than 1.3 km (times Detail) are one simple shape for each square, instead of hundreds of parts: art::JoinFar. At no level: in a full world these shapes are 6 GB, 3 MB for each square of a town, and they won no time (Docs/quality.md).
+	bool bLooseLit = true;     ///< What drives and walks counts in the soft light of Lumen. Only from Ultra on, see RvShowScreen: sending it there anew in each picture holds up the drawing thread in a large town.
 	bool operator==(const FRvRichness&) const = default;
 
 	/** Both from 0 Low to 3 Ultra, and 4 for the most. */

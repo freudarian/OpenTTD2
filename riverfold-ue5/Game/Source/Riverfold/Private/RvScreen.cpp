@@ -50,6 +50,9 @@ void RvShowScreen()
 	static const double Asked = [] { float V = 1; FParse::Value(FCommandLine::Get(), TEXT("RvDetail="), V); return FMath::Clamp(double(V), 0.3, 3.0); }();
 	ARvWorld::ChosenRichness = FRvRichness::Of(int32(Want.reach), int32(Want.shadows));
 	ARvWorld::ChosenRichness.Detail *= Asked;
+	/* -RvLooseLit: at every level, as until version 48. To compare. */
+	static const bool bLit = FParse::Param(FCommandLine::Get(), TEXT("RvLooseLit"));
+	ARvWorld::ChosenRichness.bLooseLit = bLit || Want.glow >= rvui::Display::Level::Ultra;
 	if (Want.sharp != GShown.sharp || bLevels) Set(TEXT("r.ScreenPercentage"), Want.sharp);
 	/* How exact the shapes are, in pixels. DefaultScalability.ini may not say this one. */
 	static constexpr float SHAPES[] = {2, 1.5f, 1, 1};

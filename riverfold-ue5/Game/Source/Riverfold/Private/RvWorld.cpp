@@ -2656,6 +2656,7 @@ void ARvWorld::TakeRichness()
 	const bool bFar = TakenRichness.bFar != ChosenRichness.bFar;
 	TakenRichness = Showing = ChosenRichness;
 	RvSetFar(Showing.bFar);
+	SetLooseUnlit(!Showing.bLooseLit);
 	for (auto& [Key, C] : HomeCells) { C.Next = 0; if (bFar) C.Wanted++; } // UpdateHomes looks at each piece again.
 	for (auto& [Key, C] : Cells) C.bStale = true;
 }

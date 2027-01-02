@@ -85,6 +85,20 @@ void ARvWorld::ShowLoose()
 	}
 }
 
+double ARvWorld::MastAhead() const
+{
+	if (!Driven.Is) return -1;
+	const FVector Eye = ToV(Driven.Is->At(Driven.Seat.eye)), X = ToV(Driven.Is->x), Y = ToV(Driven.Is->y);
+	double Next = 1e9;
+	for (const auto& [Key, C] : HomeCells) for (const FTransform& T : C.In().Where[art::piece::MAST])
+	{
+		const FVector To = T.GetLocation() / 100 - Eye;
+		const double Far = To | X;
+		if (Far > 0 && Far < Next && FMath::Abs(To | Y) < 4) Next = Far; // Farther to the side it is that of another track.
+	}
+	return Next < 1e9 ? Next : -1;
+}
+
 TArray<FVector> ARvWorld::ShownOf(int32 Piece, const FVector2D& Near, double Far) const
 {
 	TArray<FVector> Out;

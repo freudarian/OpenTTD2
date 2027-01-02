@@ -906,6 +906,7 @@ void ARvPlayer::PressChecks(float Delta)
 					GRvTaste.wash = Usual.wash; GRvTaste.from = Usual.from; GRvTaste.display = Usual.display; GRvTaste.first_line = Usual.first_line;
 					if (bLevel) RvShowScreen();
 					HeldAt.Reset(); PoseInTest.Reset(); bHelpInTest = World->bTame = false;
+					World->SetPace(1); World->SetLooseUnlit(!World->Showing.bLooseLit); // After "mast".
 					bHidden = Act == TEXT("clean") || Act == TEXT("near") || Act == TEXT("quality") || Act == TEXT("follow") || Act == TEXT("mist") || Act == TEXT("hour") || Act == TEXT("birds"); // Only the land.
 				});
 				auto Open = [this](rvui::Window Which, uint32 About = 0, uint8 Sort = 0, int32 Tab = 0) {
@@ -1017,11 +1018,11 @@ void ARvPlayer::PressChecks(float Delta)
 					});
 					LookAt([] { return Run().Mark; }, Far, Slope);
 				}
-				else if (Act == TEXT("follow") || Act == TEXT("drive"))
+				else if (Act == TEXT("follow") || Act == TEXT("drive") || Act == TEXT("mast"))
 				{
 					const bool bInside = Scene[1] == TEXT("inside"); // In its depot one looks from outside.
 					if (!bInside) Until(40, [this, Id = uint32(Number(10))] { FVector P, F; return World->TrainAt(Id, P, F); }); // It may still stand in its depot.
-					Do([this, Check, Name, Turn, bInside, bDrives = Act == TEXT("drive"), Id = uint32(Number(10)), Weather = int32(Number(11))] {
+					Do([this, Check, Name, Turn, bInside, bDrives = Act != TEXT("follow"), Id = uint32(Number(10)), Weather = int32(Number(11))] {
 						FVector P(0, 0, 0), F(1, 0, 0);
 						const bool bThere = World->TrainAt(Id, P, F) || bInside;
 						Check(bThere, Name + TEXT(": it is on its way"));
@@ -1032,6 +1033,26 @@ void ARvPlayer::PressChecks(float Delta)
 						if (const rvui::Way Ride = rvui::Way::Ride; bDrives) RideAlong(&Ride);
 					});
 					Until(12, [this] { return World->IsComplete(); });
+					/* Stops the world when a mast is so close that the shadow of its arm lies on the bonnet, and takes everything twice from exactly the same place: with what drives in the soft light, and without. First from the seat, then from outside. */
+					if (Act == TEXT("mast"))
+					{
+						Do([this] { rvui::Photo Photo; Photo.sky = rvui::Photo::Sky::Fine; PoseInTest = Photo; });
+						Until(60, [this] { const double Far = World->MastAhead(); if (Far < 6.8 || Far > 8.2) return false; World->SetPace(0); return true; });
+						Wait(1);
+						Do([this, Check, Note, Name] { const double Far = World->MastAhead(); Note(FString::Printf(TEXT("the mast is %.1f m ahead"), Far)); Check(Far > 6 && Far < 9, Name + TEXT(": it stands before a mast")); });
+						auto Both = [this, Do, Wait, Snap, Name](const TCHAR* From) {
+							for (const bool bLit : {true, false})
+							{
+								Do([this, bLit] { World->SetLooseUnlit(!bLit); });
+								Wait(4); // The light needs some frames.
+								Snap(*(Name + From + (bLit ? TEXT("-lit") : TEXT("-unlit"))));
+							}
+						};
+						Both(TEXT("-seat"));
+						LookAt([this, Id = uint32(Number(10)), Turn] { FVector P(0, 0, 0), F(1, 0, 0); World->TrainAt(Id, P, F); return FVector(P.X, P.Y, FMath::RadiansToDegrees(FMath::Atan2(F.Y, F.X)) + Turn); }, Far, Slope);
+						Both(TEXT("-outside"));
+						return [] { return true; };
+					}
 					/* The bars for building are away too. */
 					if (Act == TEXT("drive")) return [this, bInside] { return IsDriving() && World->Driven.Is.IsSet() != bInside && !Buttons.ContainsByPredicate([](const FRvButton& B) { return B.Act == ERvAct::Bar; }); };
 				}
