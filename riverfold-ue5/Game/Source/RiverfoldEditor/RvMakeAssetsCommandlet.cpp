@@ -7,6 +7,7 @@
 #include "Factories/SoundFactory.h"
 #include "Sound/SoundWave.h"
 #include "HAL/FileManager.h"
+#include "Math/Float16.h"
 #include "Misc/FileHelper.h"
 #include "Materials/MaterialExpressionTextureObject.h"
 #include "Materials/MaterialExpressionTime.h"

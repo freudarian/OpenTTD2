@@ -196,6 +196,7 @@ H('Materials/MaterialExpressionTextureObject.h','class UMaterialExpressionTextur
 H('Materials/MaterialExpressionTextureSampleParameter2D.h','class UMaterialExpressionTextureSampleParameter2D : public UMaterialExpressionTextureBase { public: FExpressionInput Coordinates; FName ParameterName; };','Materials/MaterialExpressionTextureBase.h')
 Expression('PreviousFrameSwitch','FExpressionInput CurrentFrame, PreviousFrame;')
 Expression('VertexInterpolator','FExpressionInput Input;')
+H('Math/Float16.h','struct FFloat16 { uint16 Encoded = 0; FFloat16() = default; FFloat16(float) {} };')
 H('Materials/MaterialExpressionLocalPosition.h','enum class EPositionIncludedOffsets { IncludeOffsets, ExcludeOffsets }; class UMaterialExpressionLocalPosition : public UMaterialExpression { public: EPositionIncludedOffsets IncludedOffsets; };','Materials/MaterialExpression.h')
 Expression('TextureCoordinate','int32 CoordinateIndex; float UTiling, VTiling;')
 H('Materials/MaterialExpressionCollectionParameter.h','class UMaterialExpressionCollectionParameter : public UMaterialExpression { public: TObjectPtr<UMaterialParameterCollection> Collection; FName ParameterName; FGuid ParameterId; };','Materials/MaterialExpression.h','Materials/MaterialParameterCollection.h')
