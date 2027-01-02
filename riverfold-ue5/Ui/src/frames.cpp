@@ -1,5 +1,6 @@
 // Riverfold: windows that open where the player left them.
 #include "rvui/frames.h"
+#include "rvui/follow.h"
 #include "rv/safe.h"
 #include <algorithm>
 #include <cmath>
@@ -8,6 +9,8 @@
 namespace rvui {
 
 static constexpr double STEP = 32, LEAST_WIDE = 160, LEAST_HIGH = 80, FARTHEST = 20000;
+/** The place of the window that follows the player, whatever it shows. */
+static constexpr uint32_t FOLLOWS = 65535;
 
 Box Inside(Box b, const Screen &s)
 {
@@ -55,19 +58,20 @@ std::optional<Size> Frames::SizeOf(const Ask &ask) const
 Box Frames::Where(const Ask &ask, Size usual, const Screen &s, const std::vector<Box> &open, bool is) const
 {
 	Box b{0, 0, usual.wide, usual.high};
-	const auto known = this->kept.find(uint32_t(ask.window));
+	const bool follows = !Stands(ask.window);
+	const auto known = this->kept.find(follows ? FOLLOWS : uint32_t(ask.window));
 	const bool own = known != this->kept.end() && (!ask.taste || ask.taste->frames);
 	const double low = s.top, middle = (s.top + s.high - s.bottom) / 2, bottom = s.high - s.bottom;
 	if (own) {
 		const Spot &k = known->second;
-		if (k.wide > 0 && !is) { b.wide = k.wide; b.high = k.high; }
+		if (const auto size = is ? std::nullopt : this->SizeOf(ask)) { b.wide = size->wide; b.high = size->high; }
 		b.x = k.across < 0 ? k.x : k.across > 0 ? s.wide - b.wide - k.x : s.wide / 2 - b.wide / 2 + k.x;
 		b.y = k.down < 0 ? low + k.y : k.down > 0 ? bottom - b.high - k.y : middle - b.high / 2 + k.y;
 	} else { b.x = 24; b.y = low + 24; }
 	b = Inside(b, s);
-	/* Beside the others, where there is room: from the left to the right, in rows. Only for windows without a place of their own. */
+	/* Beside the others, where there is room: from the left to the right, in rows. Also when one that is pinned has the place of the window that follows. */
 	auto free = [&](const Box &t) { return std::none_of(open.begin(), open.end(), [&](const Box &o) { return t.x < o.x + o.wide && o.x < t.x + t.wide && t.y < o.y + o.high && o.y < t.y + t.high; }); };
-	if (!own && !free(b)) {
+	if ((!own || follows) && !free(b)) {
 		std::vector<double> across{b.x}, down{b.y};
 		for (const Box &o : open) { across.push_back(o.x + o.wide + 8); down.push_back(o.y + o.high + 8); }
 		std::sort(across.begin(), across.end()); std::sort(down.begin(), down.end());
@@ -100,6 +104,7 @@ void Frames::Put(const Ask &ask, const Box &box, const Screen &s, bool sized)
 	};
 	side(b.x, s.wide - b.x - b.wide, k.across, k.x);
 	side(b.y - s.top, s.high - s.bottom - b.y - b.high, k.down, k.y);
+	if (!Stands(ask.window)) this->kept[FOLLOWS] = k;
 	if (sized) { k.wide = b.wide; k.high = b.high; } else { k.wide = wide; k.high = high; }
 }
 

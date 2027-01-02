@@ -205,7 +205,7 @@ void ARvPlayer::ShowShelf(rvui::Window Which, bool bToggle)
 	RvReadShelf();
 	rvui::Ask Next;
 	Next.window = Which; Next.company = RvMe(); Next.player = RvSeat();
-	OpenUi(Next, -2, false, true); // -2: the window for a new game stays open beside it.
+	OpenUi(Next, -2, false, true);
 }
 
 /** What a window of the shelf shows after a click in it. The choice counts at once. */

@@ -115,7 +115,25 @@ int32 ARvPlayer::FrontPane(int32 Index)
 	return Panes.Num() - 1;
 }
 
-/** Opens a window, or changes the one that the click came from. A window that is open already comes to the front. */
+bool ARvPlayer::BackUi(int32 Index)
+{
+	if (!Panes.IsValidIndex(Index)) return false;
+	if (const std::optional<rvui::Trail::Step> Was = Panes[Index].Trail.Back())
+	{
+		Panes[Index].Ask = Was->ask; Panes[Index].bShelf = Was->shelf; Panes[Index].Scroll = float(Was->scroll);
+		if (bUiAsked && UiAskedSlot == Panes[Index].Slot) bUiAsked = false;
+		SendUi(Index);
+		return true;
+	}
+	bool bFresh = false;
+	const TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> Is = Panes[Index].bShelf ? Panes[Index].Own : World->UiSheet(bFresh, Panes[Index].Slot);
+	if (!Is || !Is->back || Panes[Index].bTool) return false;
+	const rvui::Ask Home = *Is->back;
+	OpenUi(Home, Index, true);
+	return true;
+}
+
+/** Opens a window. One window follows the player (rvui/follow.h): what a click asks for takes its place, unless it is pinned. A window that is open already comes to the front. */
 void ARvPlayer::OpenUi(const rvui::Ask& Wanted, int32 From, bool bInPlace, bool bShelf)
 {
 	rvui::Ask Ask = Wanted;
@@ -143,8 +161,32 @@ void ARvPlayer::OpenUi(const rvui::Ask& Wanted, int32 From, bool bInPlace, bool 
 		SendUi(FrontPane(Index));
 		return;
 	}
-	if (Panes.IsValidIndex(From) && !Panes[From].bTool && !Panes[From].bBar && (bInPlace || Panes[From].Ask.window == Ask.window)) { Panes[From].Ask = Ask; Panes[From].bShelf = bShelf; SendUi(From); return; }
-	for (int32 i = 0; i < Panes.Num(); i++) if (!Panes[i].bTool && !Panes[i].bBar && Panes[i].bShelf == bShelf && Panes[i].Ask.window == Ask.window && (Panes[i].Ask.about == Ask.about || Ask.window == rvui::Window::Help) && Panes[i].Ask.kind == Ask.kind && (Ask.window != rvui::Window::View || Ask.about || Panes[i].Ask.filter == Ask.filter)) { Panes[i].Ask = Ask; SendUi(FrontPane(i)); return; }
+	auto Show = [&](int32 Index) {
+		FPane& Pane = Panes[Index];
+		if (Pane.Ask.window != Ask.window) { Pane.Scroll = 0; Pane.bRolled = false; }
+		if (bUiAsked && UiAskedSlot == Pane.Slot) bUiAsked = false; // What it asked is gone with it.
+		Pane.Ask = Ask; Pane.bShelf = bShelf;
+		bUi = true;
+		SendUi(Index);
+	};
+	if (Panes.IsValidIndex(From) && !Panes[From].bTool && !Panes[From].bBar && (bInPlace || Panes[From].Ask.window == Ask.window)) 
+	{
+		if (!bInPlace && !(bShelf && bSame)) Panes[From].Trail.Leave({Panes[From].Ask, Panes[From].bShelf, Panes[From].Scroll}, Ask); // A choice in a window of the shelf is no step.
+		Show(From);
+		return;
+	}
+	for (int32 i = 0; i < Panes.Num(); i++) if (!Panes[i].bTool && !Panes[i].bBar && Panes[i].bShelf == bShelf && Panes[i].Ask.window == Ask.window && (Panes[i].Ask.about == Ask.about || Ask.window == rvui::Window::Help) && Panes[i].Ask.kind == Ask.kind && (Ask.window != rvui::Window::View || Ask.about || Panes[i].Ask.filter == Ask.filter)) { Show(FrontPane(i)); return; }
+	if (From != -3)
+	{
+		std::vector<rvui::Opened> Open;
+		for (const FPane& P : Panes) Open.push_back({P.Ask.window, !P.bTool && !P.bBar && !P.bPinned});
+		if (const int32 Heir = rvui::Heir(Open, Ask.window, From, World->Evening->Now.bMenu); Heir >= 0)
+		{
+			Panes[Heir].Trail.Leave({Panes[Heir].Ask, Panes[Heir].bShelf, Panes[Heir].Scroll}, Ask);
+			Show(FrontPane(Heir));
+			return;
+		}
+	}
 	/* The last place is for a tool. When all others are taken, the oldest window goes. */
 	auto Count = [this] { int32 N = 0; for (const FPane& P : Panes) N += !P.bTool && !P.bBar; return N; };
 	while (Count() >= RV_PANES - 2)
@@ -507,7 +549,8 @@ void ARvPlayer::PressUi(int32 Value)
 {
 	/* A click in another window: never mind the choice that was open. What was typed stays. */
 	if (bUiAsked && !OnMap() && !rvui::Field::Types(UiAsked.input) && Value <= -1000000 && UiAskedSlot != (Value <= -2000000 ? -2000000 - Value : -1000000 - Value)) GiveUi(-1);
-	/* A click on a window brings it to the front, and a press on its head pulls it along. */
+	/* The arrow and the pin. Below: a click on a window brings it to the front, and a press on its head pulls it along. */
+	if (Value <= -4000000) { if (const int32 Index = PaneOf(-4000000 - Value); Index >= 0) BackUi(FrontPane(Index)); return; }
 	if (Value <= -3000000) { if (const int32 Index = PaneOf(-3000000 - Value); Index >= 0) Panes[Index].bPinned = !Panes[Index].bPinned; return; }
 	/* Two clicks on a title roll the window up, or down again. */
 	if (Value <= -2000000)

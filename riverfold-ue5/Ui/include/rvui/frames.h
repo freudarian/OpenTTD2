@@ -25,7 +25,8 @@ Size Fitting(Size wanted, double usual, const Screen &screen);
 
 class Frames {
 public:
-	/** @param usual How large this window is by itself. @param is That is how large it is now, with SizeOf() in it already: only its place is asked. */
+	/** One place for the window that follows the player (follow.h), whatever it shows, and one for each of those that stand on their own.
+	 *  @param usual How large this window is by itself. @param is That is how large it is now, with SizeOf() in it already: only its place is asked. */
 	Box Where(const Ask &ask, Size usual, const Screen &screen, const std::vector<Box> &open, bool is = false) const;
 	void Put(const Ask &ask, const Box &box, const Screen &screen, bool sized);
 	void Resize(const Ask &ask, Size size); ///< Only for a window that has a place already.

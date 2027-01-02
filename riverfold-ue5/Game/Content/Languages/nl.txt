@@ -23443,6 +23443,9 @@ to Je kunt bomen en huizen doorzichtig maken, zodat je ziet wat erachter ligt.
 
 # to
 
+en The next thing you open takes the place of that window. The arrow in its title goes back, and the pin keeps the window there.
+to Wat je daarna opent, komt op de plaats van dat venster. De pijl in de titel gaat terug, en met de punaise blijft het venster staan.
+
 en Click on anything to open its window: a town, a station, a vehicle.
 to Klik op iets om het venster ervan te openen: een stad, een station, een voertuig.
 
@@ -31164,13 +31167,13 @@ to Uitleg hierover
 
 # to
 
-en Let it go: closing all windows closes this one too
-to Losmaken: bij Alle vensters sluiten gaat dit venster ook dicht
+en Let it go: the next window takes its place
+to Losmaken: het volgende venster komt op deze plaats
 
 # to
 
-en Pin it: closing all windows leaves this one
-to Vastzetten: bij Alle vensters sluiten blijft dit venster open
+en Pin it: this window stays, and the next one opens beside it
+to Vastzetten: dit venster blijft staan, en het volgende opent ernaast
 
 # to
 
