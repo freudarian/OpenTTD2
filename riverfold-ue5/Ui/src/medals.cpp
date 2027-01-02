@@ -169,12 +169,6 @@ static Sheet Show(const World *w, const Ask &ask)
 	if (!no.empty()) { rule.rows.push_back(Sentence(no, Tone::Warning)); rule.rows.back().cells[0].icon = "Info"; }
 	rule.rows.push_back(Sentence("Medals belong to you and stay on this computer, whatever happens to a company or a saved game. Point at one to read what it asks.", Tone::Dim));
 	s.parts.push_back(std::move(rule));
-	if (w) {
-		Part more;
-		more.kind = Part::Kind::Buttons;
-		more.buttons.push_back(Press(1, "Story", "History book", "What your company did, year after year", Go(Open(ask, Window::History))));
-		s.parts.push_back(std::move(more));
-	}
 	return s;
 }
 Sheet MakeMedals(const World &w, const Ask &ask) { return Show(&w, ask); }

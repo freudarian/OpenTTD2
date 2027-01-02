@@ -140,7 +140,7 @@ static void TestTongue(const std::filesystem::path &file, const std::vector<Text
 	marked.Read(signs, wrong);
 	std::vector<std::string> longest(names.begin(), names.end());
 	std::sort(longest.begin(), longest.end(), [](const std::string &a, const std::string &b) { return a.size() > b.size(); });
-	static const std::regex OWN("[A-Za-z0-9.]+\\.(txt|png|dat|example)|https?://\\S+|\\b(km/h|km|m|t|kW|kN|ha|ms|GB|MB|fps|PNG|MP3|CC0|CC|BY|Ctrl|Shift|Alt|UTC|[A-Z])\\b");
+	static const std::regex OWN("[A-Za-z0-9.]+\\.(txt|png|dat|example)|https?://\\S+|\\b(km/h|km|m|t|kW|kN|ha|ms|GB|MB|fps|PNG|MP3|CC0|CC|BY|Ctrl|Shift|Alt|UTC|F[0-9]+|[A-Z])\\b");
 	std::map<std::string, int> english;
 	for (const TextAt &f : texts) {
 		std::string said = marked.Say(f.text, f.place.c_str());
@@ -180,7 +180,7 @@ static void TestFit(const std::filesystem::path &file, const std::vector<std::pa
 	for (const auto &[window, sheet] : windows) {
 		std::map<std::string, std::string> said;
 		PageLook look;
-		look.wide = WideOf(window); look.tall = 900;
+		look.wide = WideOf(window, sheet); look.tall = 900;
 		auto dots = [&] { std::vector<std::string> out; for (const Element &i : Lay(sheet, look, atlas).items) if (i.kind == Element::Kind::Text && i.text.size() > 3 && i.text.ends_with("...")) out.push_back(i.text.substr(0, i.text.size() - 3)); return out; };
 		const std::vector<std::string> usual = dots();
 		look.say = [&](const std::string &s) { auto is = known.find(s); if (is == known.end()) is = known.emplace(s, l.Say(s)).first; said.emplace(is->second, s); return is->second; };

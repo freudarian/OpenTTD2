@@ -211,6 +211,7 @@ static std::vector<Part> Likes(const Ask &ask, bool songs)
 	static const char *const NAMES[] = {"Vehicles", "Surroundings", "Weather", "Events", "Building"}, *const ICONS[] = {"Train", "Industries", "Rain", "News", "Track"};
 	static const char *const TIPS[] = {"Volume of engines, wheels and horns", "Volume of industries, towns and nature", "Volume of rain, wind and thunder", "Volume of arrivals, money and warnings", "Volume of building and clicks"};
 	static_assert(std::size(NAMES) == size_t(SoundGroup::COUNT));
+	sounds.buttons.push_back(loud(39, "Sound", "Everything", "Volume of all sounds together", now.all_loud, [](Taste &t, int32_t v) { t.all_loud = v; }));
 	for (size_t i = 0; i < std::size(NAMES); i++) sounds.buttons.push_back(loud(40 + int32_t(i), ICONS[i], NAMES[i], TIPS[i], now.loud[i], [i](Taste &t, int32_t v) { t.loud[i] = v; }));
 
 	for (const bool dark : {false, true}) {

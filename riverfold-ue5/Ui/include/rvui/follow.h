@@ -22,11 +22,18 @@ struct Opened {
  *  @param open The last one lies on top. @param from The one that was clicked in. -1: the land, a bar or a key. @param menu In the main menu: there one window is enough for everything. */
 int Heir(const std::vector<Opened> &open, Window wanted, int from, bool menu = false);
 
+/** The pages of a window: itself and what belongs to it. Empty: it stands alone. Each one that opens another window is for the same place.
+ *  @param sheet Made already: whose thing it shows counts. @param menu In the main menu, where there is no company. */
+std::vector<Button> PagesOf(const Ask &ask, const Sheet &sheet, bool menu = false);
+
+Window TopOf(Window window);               ///< Under which button at the top of the screen it is: Fleet, Towns, Company, Game or itself.
+
 /** What a window showed before, for the arrow in its title. */
 class Trail {
 public:
 	struct Step { Ask ask; bool shelf = false; double scroll = 0; };
 	void Leave(Step now, const Ask &next); ///< Call it before the window changes. Another page or another order of the same list is no step, and who goes to the last step goes back.
+	void Turn(const Ask &page);            ///< Another page of the same strip is no step either. But who turns to where the last step was, has gone back.
 	std::optional<Step> Back();
 	bool Empty() const { return this->steps.empty(); }
 	static constexpr size_t MOST = 20;     ///< The oldest is forgotten.

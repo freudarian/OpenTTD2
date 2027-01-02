@@ -4,16 +4,17 @@
 #include "rvui/bars.h"
 #include "rvui/game.h"
 #include "rvui/keys.h"
+#include "rvui/opening.h"
 #include "rvui/vehicles.h"
 #include <deque>
 
 namespace rvui {
 
-/** What the game itself has a button for: RvPlayer.cpp (DrawBar), RvWindows.cpp (DrawMenu, DrawSheet), RvEyes.cpp (DrawCamera). Change it there first, then here. */
+/** What the game itself has a button for: RvPlayer.cpp (DrawBar), RvWindows.cpp (DrawMenu), RvEyes.cpp (DrawCamera). Change it there first, then here. */
 static std::vector<Window> InSight()
 {
 	using enum Window;
-	std::vector<Window> out = {Fleet, Company, Books, Towns, Industries, Stations, News, League, Here, Map, Keys, Settings, Story, Rivals, Creative, Scenario, Scripts, AddOns, Languages, Scores, Photo, SeeThrough, Music, NewGame, Saves, Play, Tools, Help};
+	std::vector<Window> out = {Map, Fleet, Towns, Company, News, Here, Game, Help, Photo, SeeThrough, Music};
 	for (const BarLook &b : Bars()) out.push_back(b.bar);
 	return out;
 }
@@ -24,7 +25,7 @@ static bool Elsewhere(Window w)
 	switch (w) {
 		case Players: case Chat: case HouseRules: return true; // Together::Make.
 		case Final: case Advice: return true;                  // They come when it is time.
-		case Reports: case Scores: case Finds: return true;    // From the shelf or the web. Scores: after a bad end by itself.
+		case Reports: case Scores: case Finds: case NewGame: case Languages: case Credits: return true;    // From the shelf or the web. Scores: after a bad end by itself.
 		case Inspect: case Speeds: return true;                // For makers, after a switch in the settings.
 		default: return false;
 	}
@@ -51,7 +52,9 @@ static std::map<Window, Path> Reach(const World &w, const std::vector<Ask> &begi
 		todo.pop_front();
 		const Sheet s = Make(w, n.ask);
 		if (s.gone) continue;
-		auto act = [&](const Act &a, const std::string &by) { if (a.go) add(*a.go, {n.way.text + (n.way.text.empty() ? "" : " > ") + s.title + ": " + by, n.way.presses + 1}); };
+		auto act = [&](const Act &a, const std::string &by) {
+			if (a.start_at == Start::Saves) { Ask to = n.ask; to.window = Window::Saves; to.about = 0; add(to, {s.title + ": " + by, n.way.presses + 1}); }
+			 if (a.go) add(*a.go, {n.way.text + (n.way.text.empty() ? "" : " > ") + s.title + ": " + by, n.way.presses + 1}); };
 		auto press = [&](const Button &b) {
 			if (!b.enabled) return;
 			const std::string name = b.text.empty() ? std::string(b.icon) : b.text;
@@ -61,6 +64,7 @@ static std::map<Window, Path> Reach(const World &w, const std::vector<Ask> &begi
 			if (b.input.need == Need::Pick) { for (const Option &o : b.input.options) if (o.enabled) { g.number = o.value; act(b.then(g), name); } }
 			else if (b.input.need != Need::File && b.input.need != Need::Vehicle && b.input.need != Need::Station) act(b.then(g), name);
 		};
+		for (const Button &b : s.pages) act(b.act, "page " + b.tip);
 		for (const Part &p : s.parts) {
 			for (const Button &b : p.buttons) press(b);
 			int rows = 0;

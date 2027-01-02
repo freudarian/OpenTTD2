@@ -443,6 +443,23 @@ Not built in Unreal. One new file of the game, `UiFollow.cpp`, no assets. The ru
 | Something wider takes the place at the right edge of the screen | the window moves to the left, so that all of it is seen |
 | Tests | `dev.sh` keys and checks: the list of vehicles is pinned before the orders open; everything else stays as it was |
 
+## Version 48, pages in one window, and the build bar as a row
+
+Not built in Unreal. Pictures without the mouse: `Scripts/dev.sh look 48-windows` makes eight (one window after three steps, a pinned one beside another, pages, company, game, bar, bar with its tool, camera). No new files of the game, no assets, no rules. "Pages in one window" in [windows.md](windows.md), and [bars.md](bars.md). The panel "Game" that the game drew itself is gone (`DrawSheet`, `RvGame`): the window `Game` of the library does all of it.
+
+| What | How to see it |
+| --- | --- |
+| Eight buttons at the top | map, vehicles, places, company, news, what is here, game, help. Each is lit while a page of it is open. On 1280 x 720 they stay beside the money |
+| Pages | towns, industries, stations, waypoints: one click on an icon at the left side of the window, which stays where it is. The same with the company, one vehicle, and the game. In a pinned window too |
+| The window "Game" | save now, all saved games, new game, main menu, goals, rivals, play together, more tools, creative, scenario editor, scripts, add-ons. With "For makers" in the settings: console and inspector. Escape closes it |
+| Volume of everything | Settings, Sounds, the first slider. It was only in the old panel. Move it, start the game again: it is as it was |
+| The main menu | "Sound, music and choices" opens the settings, with pages for language, keys, add-ons, high scores, achievements, credits and help |
+| The build bar | a row of icons above the buttons at the bottom, in the middle. The title names the icon below the mouse. "Plain track" opens its choices above the row, and the row stays where it is. Another bar takes the same place. Pull it away: it comes back there, whichever bar is opened |
+| What stood there before | the strip with help for a new player, refusals, the newspaper, the music player and other windows stay above the row. Close the bar: they come down again |
+| The window of a tool | at the right side, where the bar was |
+| Narrow and large | 1280 x 720 with 150 per cent: the row has two lines, and nothing is cut off |
+| Tests that changed | keys: industries, stations and the history book are found as pages. checks: `language`, `stocks`, `host` and `guest` press buttons of the window "Game". Clicks on the land of the tests that build may now lie below the row: then move the camera there |
+
 ## Version 48, lessons and scenarios
 
 Not built in Unreal. New files `UiLessons.cpp` and `UiTales.cpp`; `SimTales.cpp` of the maps thread; five pictures `Tale*.png` for `Game/Content/Choices`, copied by `dev.sh`. [lessons.md](lessons.md), [scenarios.md](scenarios.md).

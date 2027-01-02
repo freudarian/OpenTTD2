@@ -92,7 +92,7 @@ void ARvHud::DrawPaper(ARvPlayer& P, float S)
 	const float W = 460 * S, X = Canvas->ClipX - W - 14 * S, Pw = W - 40 * S, Ph = !bNews ? 0 : Is.land ? Pw * PRESS_HIGH / PRESS_WIDE : 150 * S;
 	const TArray<FString> Head = Wrap(RvOwn(PressText(P.Paper->headline)), W - 40 * S, Font, 1.6f * S), Lines = Wrap(RvOwn(PressText(P.Paper->text)), W - 40 * S, Font, 1.05f * S);
 	const float High = (128 + Head.Num() * 31 + Lines.Num() * 22) * S + (bNews ? Ph + (Is.name.empty() ? 12 : 32) * S : 0);
-	float Y = FMath::Max(60 * S, Canvas->ClipY - 130 * S - High);
+	float Y = FMath::Max(60 * S, Canvas->ClipY - 130 * S - High - RowHigh(P, S, X, X + W));
 	auto Middle = [&](const FString& T, float Size, const FLinearColor& Colour) { float Tw = 0, Th = 0; GetTextSize(T, Tw, Th, Font, Size * S); WriteText(T, Colour, X + (W - Tw) / 2, Y, Font, Size * S); };
 	DrawRect(FLinearColor(0, 0, 0, 0.4f), X + 5 * S, Y + 5 * S, W, High);
 	DrawRect(Sheet, X, Y, W, High);

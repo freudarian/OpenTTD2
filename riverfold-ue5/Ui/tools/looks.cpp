@@ -162,6 +162,28 @@ static void InTown()
 	Shot(save, "38-settings", t.Centre(), -55, 420, -32, Open(Window::Settings), "the settings with the part \"The picture\": Low, Medium, High and Ultra, with Ultra or the own choice pressed. All words fit on their buttons");
 	Shot(save, "39-house-wishes", middle, TurnOf(front * -1) + 25, 110, -18, Open(Window::Building, (*high)->id), "the window of a building says what it needs to grow");
 	Shot(save, "37-songs", t.Centre(), -55, 420, -32, "songs", "the small music player says \"Put MP3 files in the folder MP3 of the game.\" and has the button \"Open the folder\" (unless there are songs in that folder)");
+	/* How the windows follow each other: step by step as a click does it, see "windows" in RvChecks.cpp. */
+	if (!w.Roads()->vehicles.empty()) {
+		const auto step = [&](const char *how, Window window, uint32_t about = 0, int kind = 0, int tab = 0) {
+			rvui::Ask ask; ask.window = window; ask.about = about; ask.company = 1; ask.kind = uint8_t(kind); ask.tab = tab;
+			if (window != Window::Game) Check(!rvui::Make(w, ask).gone, "windows: there is something to show in window " + std::to_string(int(window))); // That one is made by the shelf.
+			char s[80]; std::snprintf(s, sizeof s, " %s:%d:%u:%d:%d", how, int(window), about, kind, tab);
+			return std::string(s);
+		};
+		const uint32_t bus = w.Roads()->vehicles.begin()->first;
+		constexpr int ROAD = int(rvui::Kind::Road);
+		const auto shows = [&](const char *name, const std::string &steps, const char *what) { Shot(save, std::string("48-windows-") + name, t.Centre(), -55, 420, -32, "windows " + steps, what); };
+		const std::string to_bus = step("open", Window::Town, t.id) + step("link", Window::Station, stops[1]) + step("link", Window::Vehicle, bus, ROAD);
+		const std::string top = ". At the top of the screen are eight buttons, and the one that it belongs to is lit";
+		shows("follow", "1" + to_bus, "one window, although a town, a station and a bus were opened after each other: the bus, with an arrow in its title that goes back to the station, and at its left side the pages of a bus");
+		shows("pinned", "2" + step("open", Window::Town, t.id) + " pin" + step("link", Window::Station, stops[1]) + step("link", Window::Vehicle, bus, ROAD), "two windows: the town with its pin in, and beside it the bus with an arrow back. They don't lie over each other");
+		shows("pages", "1" + step("open", Window::Towns) + step("page", Window::Industries), ("one window with the list of industries. At its left side are the pages for towns, industries, stations and waypoints, with the second one lit, and there is no arrow" + top).c_str());
+		shows("company", "1" + step("open", Window::Company) + step("page", Window::Books), ("the income and costs of the company, with seven pages at the left side and the second one lit" + top).c_str());
+		shows("game", "1" + step("open", Window::Game), ("the window of the game: save now, saved games, new game, main menu, goals, rivals and playing together, with its pages at the left side" + top).c_str());
+		shows("bar", "1 bar:0", "the build bar for railways: one row of icons in the middle, right above the landscapes at the lower edge, with its name in the title. Nothing of it is cut off, and the land above it is free");
+		shows("tool", "2 track", "the same row with the button for track lit, and the window with the choices for track at the right side. They don't lie over each other");
+		shows("camera", "1" + step("open", Window::View, bus, ROAD, int(rvui::Way::Beside)), "a small window with its own camera that looks at a bus, sharp and with the same light as the land behind it");
+	}
 	Keep(save, w);
 	int waits = 0;
 	while (waits < 240 * 20 && !Happened(w, "stands", at[1])) { w.Step(); waits++; }
@@ -1290,7 +1312,7 @@ int main(int count, char **args)
 	if (count > 2) wanted = args[2];
 	/* The words in the names of their pictures, so that only the worlds are made that are needed. */
 	struct { std::vector<const char *> names; std::function<void()> make; } const all[] = {
-		{{"37-windows-near", "37-windows-far", "37-songs", "38-paths", "38-depot-corner", "38-steps", "38-quality", "38-settings", "39-house-wishes", "41-"}, InTown},
+		{{"37-windows-near", "37-windows-far", "37-songs", "38-paths", "38-depot-corner", "38-steps", "38-quality", "38-settings", "39-house-wishes", "41-", "48-windows-"}, InTown},
 		{{"38-shops-empty", "38-shops-full", "38-shops-window", "42-pigeons", "42-offices", "42-village", "42-worn", "43-city", "43-offices", "43-village", "43-hedges"}, Shops},
 		{{"37-works-ways", "38-works-grow", "39-fields"}, AtWork},
 		{{"37-view-drawn", "37-view-colours", "37-banks", "37-lookout", "37-stripes"}, Lines},

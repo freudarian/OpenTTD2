@@ -65,6 +65,7 @@ enum class Window : uint16_t {
 	Help = 350,                            ///< Pages to look things up: see help.h.
 	Lessons = 351, Tales = 352,            ///< To begin a lesson or a scenario: see lessons.h. Only from GameLoop::Make, as Saves.
 	/* And the game itself. See game.h. */
+	Game = 227,                            ///< The game itself: saved games, goals, rivals, and the main menu.
 	Settings = 207, Here = 208, Story = 209, Page = 210, Scripts = 211, Rivals = 212, Scenario = 213, GoalMaker = 214, PageMaker = 215, AddOns = 216, Languages = 217, Creative = 218,
 	/* Looking. See camera.h. */
 	View = 219, Photo = 220, SeeThrough = 221,
@@ -147,6 +148,7 @@ struct Taste {
 	bool music = true;
 	int32_t music_loud = 5;                ///< From 0 to LOUDEST.
 	std::vector<int32_t> own;              ///< Only these of rv::Songs(), in order. Empty: all. For MusicWish::own.
+	int32_t all_loud = 10;                 ///< Of all sounds together, the music not.
 	std::array<int32_t, size_t(rv::SoundGroup::COUNT)> loud{10, 10, 10, 10, 10}; ///< Of each group of sounds.
 	int32_t save_every = 10;               ///< Minutes between saving by itself. 0: only when a game is left. For GameLoop::Likes().
 	int32_t save_slots = 3;                ///< So many of those are kept, 1 to 10.
@@ -247,6 +249,11 @@ struct Keep {
 	std::string name, text;
 };
 
+/** What the signs of the main menu do, and some buttons of the window Game: the numbers of ARvPlayer::PressSheet. */
+enum class Start : int32_t { Continue = 0, New = 1, Choices = 2, SaveAndQuit = 3, Back = 4, Quit = 5, Saves = 6, Together = 7, Leave = 8, Languages = 10, Credits = 13, Scores = 16, Help = 17, Tales = 18, Lessons = 19, Finds = 20, Agree = 21, Medals = 23,
+	/* Only in the window Game, while one is played. */
+	Menu = 9, Console = 14, Inspect = 15, Save = 24 };
+
 /** What a click does. All of it, in this order. */
 struct Act {
 	std::vector<rv::Command> commands;     ///< When one is refused, tell its message, and do nothing more.
@@ -276,8 +283,9 @@ struct Act {
 	std::string web;                       ///< Show this page in the browser of the computer. It begins with https://.
 	struct Show { Window bar = Window::None; uint32_t item = 0; }; ///< A build bar, and the BarItem on it. 0: only the bar.
 	std::optional<Show> show;              ///< Open this bar, and put a soft light around that button for some seconds: see Pointer() in help.h.
+	std::optional<Start> start_at;         ///< What a sign of the main menu does: the game itself does it.
 	bool frames_back = false;              ///< Frames::Clear(), and put the open windows where they usually are.
-	bool Nothing() const { return !this->frames_back && !this->show && this->copy.empty() && this->web.empty() && this->commands.empty() && !this->go && !this->look && !this->close && !this->run && !this->keep && !this->taste && !this->shoot && !this->next_song && !this->last_song && !this->pause_song && !this->open_music && this->reports == Reports::No && !this->map && !this->start; }
+	bool Nothing() const { return !this->frames_back && !this->start_at && !this->show && this->copy.empty() && this->web.empty() && this->commands.empty() && !this->go && !this->look && !this->close && !this->run && !this->keep && !this->taste && !this->shoot && !this->next_song && !this->last_song && !this->pause_song && !this->open_music && this->reports == Reports::No && !this->map && !this->start; }
 };
 
 /** What must be asked before a button can do its work. */
@@ -428,6 +436,8 @@ struct Sheet {
 	bool gone = false;                     ///< What it was about no longer exists: close it, or go to `back`.
 	std::optional<Ask> back;               ///< The window before it. None: only close.
 	std::optional<Ask> help;               ///< The page of help about it, for the question mark in its title. Finish() fills it in.
+	bool row = false;                      ///< A build bar: all its buttons as icons beside each other, as wide as they are together. The title says what the one below the mouse is.
+	std::vector<Button> pages;             ///< The windows that belong together, for a strip of icons at its side: see PagesOf() in follow.h. A click opens one in the same place, also when the window is pinned.
 	std::vector<Part> parts;
 	int32_t from = 0;                      ///< Ask::from as it really is, when the list became shorter. Put it in your Ask.
 	std::optional<Ask> is;                 ///< The window has found what it is about: put this in the place of your Ask, so that it stays with it.

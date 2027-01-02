@@ -1,6 +1,6 @@
 # The build bars
 
-One small window for each kind of transport: railway, roads, trams, water, air, and land. A bar stays open while the player builds. Each button takes a tool, and the tool has a small window with a picture for each choice. `rvui/bars.h`, `Ui/src/{bars,place,draw}.cpp`. How the original does it: project file `riverfold-rules/19-building-menus.md`.
+One row of icons for each kind of transport: railway, roads, trams, water, air, and land. It stands above the buttons at the bottom of the screen (`Sheet::row`, `Writer::Icons` in page.cpp), and goes on a second line when the screen is narrow. Its title says what the icon below the mouse is, and otherwise what is in the hand. A bar stays open while the player builds. Each button takes a tool, and the tool has a small window with a picture for each choice. `rvui/bars.h`, `Ui/src/{bars,place,draw}.cpp`. How the original does it: project file `riverfold-rules/19-building-menus.md`.
 
 **Tried:** with GCC and Clang, in worlds with companies at work (`Ui/tests/bars.cpp`). **Not tried:** in Unreal.
 
@@ -10,7 +10,7 @@ One small window for each kind of transport: railway, roads, trams, water, air, 
 Bench bench;                                   // Keep it as long as the game runs.
 bench.Open(world, me, Window::RailBar);        // A button of the main bar: see Bars(). Again: closed.
 if (bench.bar.window != Window::None) draw(Make(world, bench.bar));   // Set bench.bar.taste with bench.Remember(taste).
-if (bench.hand) draw(Make(world, bench.hand->ask));                   // The small window, beside the bar.
+if (bench.hand) draw(Make(world, bench.hand->ask));                   // The small window, at the right side of the screen.
 if (!bench.Click(world, act, in_bar)) DoUi(act);                      // in_bar: the click was in the bar, not in the small window.
 ```
 

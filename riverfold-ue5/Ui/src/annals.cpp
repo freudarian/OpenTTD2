@@ -238,7 +238,6 @@ Sheet MakeHistory(const World &w, const Ask &given)
 		for (auto &[n, o] : e.companies) { Option one{n, "", o.name}; one.colour = o.colours[0]; one.now = n == id; who.options.push_back(one); }
 		more.buttons.push_back(Grey(Press(5, "Rivals", "Other companies", "Each company writes its own book", who, [ask](const Given &g) { Ask a = ask; a.about = uint32_t(g.number); a.tab = 0; return Go(a); }), who.options.empty() ? "There are no companies." : ""));
 	}
-	more.buttons.push_back(Press(6, "Medal", "Achievements", "The medals that you have earned", Go(Open(ask, Window::Medals))));
 	s.parts.push_back(std::move(more));
 	return s;
 }

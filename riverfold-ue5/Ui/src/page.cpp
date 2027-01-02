@@ -19,6 +19,8 @@ using K = Element::Kind;
 using W = Hit::What;
 
 static constexpr double PAD = 16, TITLE = 40, HIGH = 36, STEP = 6, ROW = 36, LINE = 22;
+static constexpr double ICON = 48;           ///< A tool on a build bar.
+static constexpr double PAGE = 42, PAGES = PAGE + 12; ///< An icon of the strip with pages, and how much wider a window is that has them.
 
 static bool Is(const char *a) { return a && *a; }
 static void DrawMedal(Pen &pen, const char *icon, int level, double middle, double top, int32_t accent);
@@ -842,18 +844,68 @@ private:
 		}
 		return y + (tabs ? 4 : 12);
 	}
+	void Pages(double pitch);
+	/** All buttons of a build bar. Only a choice keeps its words: its icon would not say what is chosen. Returns where they end, and in `wide` how far they came. */
+	double Icons(double x, double y, double w, double &wide, const Button *&about)
+	{
+		double at = x;
+		wide = 0;
+		for (const Part &p : this->sheet.parts) {
+			if (at > x) at += 12;
+			for (const Button &b : p.buttons) {
+				const bool words = b.input.need == Need::Pick;
+				const double bw = words ? std::min(w, this->Size(b, ICON)) : ICON;
+				if (at > x && at + bw > x + w) { at = x; y += ICON + STEP; }
+				if (words) this->One(b, at, y, bw, ICON, false);
+				else {
+					this->ListenTo(b, at, y, bw, ICON, false);
+					this->pen.Skin(Felt(this->SkinOf(b), this->pen.Hovers() && b.enabled, this->look.down), at, y, bw, ICON);
+					this->pen.Icon(b.icon, at + 6, y + 6, ICON - 12, b.badge, b.enabled ? 1 : .35);
+					if (!b.key.empty()) this->pen.Text(b.key, at + bw - 5, y + 9, 11, b.pressed ? Ink::OnAmber : Ink::Soft, false, 'r');
+				}
+				if (this->pen.Hovers() || (b.pressed && !about)) about = &b;
+				wide = std::max(wide, at + bw - x);
+				at += bw + STEP;
+			}
+		}
+		return y + ICON;
+	}
 	void Question();
 	using Row_ = rvui::Row;
 };
 
+/** The pages at the left: one icon for each, and the one that is open on amber. They don't scroll with the rest. */
+void Writer::Pages(double pitch)
+{
+	const double side = std::min(PAGE, pitch - 4);
+	double y = TITLE + 10;
+	for (const Button &b : this->sheet.pages) {
+		const double x = 8 + (PAGE - side) / 2;
+		Hit &hit = this->pen.Listen(W::Page, x, y, side, side);
+		hit.button = &b; hit.id = b.id; hit.enabled = b.enabled; hit.tip = this->Say(b.tip);
+		this->pen.Skin(b.pressed ? Skin::ButtonOn : Felt(Skin::Button, this->pen.Hovers(), this->look.down), x, y, side, side);
+		this->pen.Icon(b.icon, x + side * .12, y + side * .1, side * .76);
+		y += pitch;
+	}
+	this->pen.Rule(PAGE + 15, TITLE + 10, 1, this->page.high - TITLE - 20, Ink::Line);
+}
+
 void Writer::Work()
 {
-	const double w = this->look.wide;
+	double w = this->look.wide;
+	const Button *about = nullptr;
+	const int pages = this->look.rolled ? 0 : int(this->sheet.pages.size());
+	const double left = pages ? PAGES : 0, pitch = pages ? std::min(PAGE + 6, (std::max(this->look.tall, 200.0) - TITLE - 14) / pages) : 0;
 	this->accent = this->pen.PaintOf(this->sheet.company ? this->sheet.company : this->look.own);
 	this->page.wide = w;
 	this->pen.Listen(W::Window, 0, 0, w, 0);                                  // Its height comes at the end.
 	this->pen.body = true;
-	double end = this->look.rolled ? TITLE + 3 : this->Parts(PAD, TITLE + PAD, w - 2 * PAD) + 2;
+	double end = TITLE + 3;
+	if (this->sheet.row && !this->look.rolled) {
+		end = this->Icons(PAD, TITLE + 12, w - 2 * PAD, w, about) + 14;
+		this->page.hits[0].w = this->page.wide = w = std::max(w + 2 * PAD, 420.0);
+	}
+	else if (!this->look.rolled) end = std::max(this->Parts(PAD + left, TITLE + PAD, w - 2 * PAD - left) + 2, TITLE + 14 + pages * pitch);
 	this->pen.body = false;
 	const double top = TITLE + 2, high = this->look.rolled ? end : std::min(end, std::max(this->look.tall, 200.0));
 	this->page.high = high; this->page.top = top; this->page.bottom = high - 3;
@@ -872,11 +924,19 @@ void Writer::Work()
 	this->page.items.insert(this->page.items.begin(), frame.begin(), frame.end());
 	this->pen.layer = 1;
 	this->pen.Skin(Skin::Title, 1, 1, w - 2, TITLE, this->accent);
+	if (pages) this->Pages(pitch);
 	double tx = 14;
 	if (Is(this->sheet.icon)) { this->pen.Icon(this->sheet.icon, 10, 6, 30, "", 1, this->accent); tx = 48; }
 	const bool back = this->sheet.back || this->look.back;
 	const double help = w - 72 - (back ? 34 : 0), pin = help - (this->sheet.help ? 34 : 0), right = pin + 30 - (this->look.pins ? 34 : 0);
-	this->pen.Text(this->pen.Cut(this->Say(this->sheet.title), right - tx - 6, 19, true), tx, 21, 19, Ink::OnPaint, true);
+	tx += this->pen.Text(this->pen.Cut(this->Say(this->sheet.title), right - tx - 6, 19, true), tx, 21, 19, Ink::OnPaint, true) + 16;
+	if (about) {
+		const std::string name = this->Say(about->text);
+		if (const double used = this->pen.Wide(name, 17, true); used < right - tx - 6) {
+			this->pen.Text(name, tx, 21, 17, Ink::OnPaint, true);
+			this->pen.Text(this->pen.Cut(this->Say(about->enabled || about->why.empty() ? about->tip : about->why), right - tx - used - 18, 15), tx + used + 12, 21, 15, Ink::OnPaint);
+		}
+	}
 	Hit &head = this->pen.Listen(W::Title, 0, 0, w, TITLE);
 	if (this->look.pins) head.tip = this->Say(this->look.rolled ? "Two clicks: the whole window" : "Two clicks: only its title");
 	auto corner = [&](W what, const char *icon, double x, const char *tip) {
@@ -908,7 +968,7 @@ void Writer::Question()
 {
 	const Button &b = *this->look.asked;
 	const Input &in = b.input;
-	const double w = this->look.wide;
+	const double w = this->page.wide;
 	this->pen.layer = 2;
 	const int count = int(in.options.size());
 	const bool files = in.need == Need::File, picks = in.need == Need::Pick || (files && count > 0);
@@ -1024,10 +1084,12 @@ double WideOf(Window window)
 		case Window::Advice: return 480;
 		case Window::Help: return 760;
 		case Window::PlaceDepot: case Window::PlaceStation: case Window::PlaceStop: case Window::PlaceSignals: case Window::PlaceDock: case Window::PlaceAirport: case Window::Mould: case Window::Draw: return 460;
-		case Window::Beside: case Window::Airfield: case Window::RailBar: case Window::RoadBar: case Window::TramBar: case Window::WaterBar: case Window::AirBar: case Window::LandBar: return 620;
+		case Window::Beside: case Window::Airfield: return 620;
 		default: return IsTool(window) ? 520 : 720;
 	}
 }
+
+double WideOf(Window window, const Sheet &sheet) { return sheet.row ? 4000 : WideOf(window) + (sheet.pages.empty() ? 0 : PAGES); }
 
 static void DrawMedal(Pen &pen, const char *icon, int level, double middle, double top, int32_t accent)
 {

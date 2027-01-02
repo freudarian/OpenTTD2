@@ -283,7 +283,6 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 	}
 	if (mine) {
 		work.buttons.push_back(Press(3, "Orders", "Orders", sharing > 1 ? Count(sharing) + " " + Word(kind, true) + " share these orders" : "Where it goes, and what it does there", Go(About(ask, Window::Orders, kind, u.id))));
-		work.buttons.push_back(Press(4, "Timetable", "Timetable", "Times, and distances between the vehicles of a line", Go(About(ask, Window::Times, kind, u.id))));
 		const bool inside = u.state == TrainState::InDepot;
 		const std::string shed = ShedWord(kind);
 		const std::string in = inside ? "It is in a " + shed + " already." : "";

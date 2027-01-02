@@ -19,8 +19,7 @@ const std::vector<OpeningTip> &OpeningTips(); ///< Each is a sentence of a help 
 /** The strip of paper below: a tip, what the game does now, and how far it is. `also`: another sentence behind that, such as how to stop it. */
 Page OpeningCard(const OpeningTip &tip, const std::string &doing, const std::string &also, double done, const PageLook &look, Kit &kit);
 
-/** What a button of the main menu does. The numbers stand in ARvPlayer::PressSheet. */
-enum class Start : int32_t { Continue = 0, New = 1, Choices = 2, SaveAndQuit = 3, Back = 4, Quit = 5, Saves = 6, Together = 7, Leave = 8, Languages = 10, Credits = 13, Scores = 16, Help = 17, Tales = 18, Lessons = 19, Finds = 20, Agree = 21, Medals = 23 };
+/** What the signs offer: each one is a Start (sheet.h). */
 struct StartMenu {
 	bool can_continue = false, can_go_back = false, guest = false; ///< As GameLoop::Menu.
 	std::string company, date;             ///< Of the newest saved game, in the language of the player already. Empty: there is none.

@@ -157,6 +157,7 @@ struct Mix {
 		this->Put(uint64_t(a.commands.size())); this->Put(uint64_t(a.about_new) | uint64_t(a.close) << 1 | uint64_t(a.go.has_value()) << 2 | uint64_t(a.look.has_value()) << 3 | uint64_t(a.keep.has_value()) << 4 | uint64_t(a.taste.has_value()) << 5 | uint64_t(a.next_song) << 6 | uint64_t(a.shoot.has_value()) << 7 | uint64_t(a.last_song) << 8 | uint64_t(a.pause_song.has_value()) << 9 | uint64_t(a.pause_song.value_or(false)) << 10);
 		for (const rv::Command &c : a.commands) this->Put(uint64_t(c.what.index()));
 		if (a.go) this->Put(*a.go);
+		if (a.start_at) this->Put(uint64_t(*a.start_at) + 1);
 		if (a.look) this->Put(uint64_t(a.look->follow)); // Not the place: that changes all the time for a vehicle, and is not to be seen.
 	}
 	void Put(const std::optional<Act> &a) { this->Put(uint64_t(a.has_value())); if (a) this->Put(*a); }
@@ -184,9 +185,10 @@ struct Mix {
 uint64_t DigestOf(const Sheet &s)
 {
 	Mix m;
-	m.Put(s.title); m.Put(s.icon); m.Put(uint64_t(s.company) | uint64_t(s.gone) << 8); m.Put(uint64_t(s.from));
+	m.Put(s.title); m.Put(s.icon); m.Put(uint64_t(s.company) | uint64_t(s.gone) << 8 | uint64_t(s.row) << 9); m.Put(uint64_t(s.from));
 	if (s.back) m.Put(*s.back);
 	if (s.help) m.Put(*s.help);
+	for (const Button &b : s.pages) m.Put(b);
 	for (const Part &p : s.parts) {
 		m.Put(uint64_t(p.kind)); m.Put(p.title); m.Put(p.empty); m.Put(p.picture); m.Put(uint64_t(p.from)); m.Put(uint64_t(p.total)); m.Put(uint64_t(p.measure) | uint64_t(p.bars) << 8);
 		if (p.kind == Part::Kind::View || p.kind == Part::Kind::Book) { m.Put(uint64_t(p.faded)); m.Put(uint64_t(p.subject.kind) | uint64_t(p.subject.id) << 8 | uint64_t(p.way) << 40); m.Put(p.subject.p.x); m.Put(p.subject.p.y); m.Put(p.subject.far); }
@@ -265,7 +267,8 @@ std::string Json(const Sheet &s)
 	static const char *const KINDS[] = {"text", "facts", "buttons", "table", "strip", "graph", "view"}, *const TONES[] = {"normal", "dim", "title", "good", "bad", "warning", "company"};
 	Text t;
 	t.Object(nullptr, [&] {
-		t.Put("title", s.title); t.Put("icon", s.icon); t.Put("company", s.company); t.Yes("gone", s.gone); t.Yes("back", s.back.has_value());
+		t.Put("title", s.title); t.Put("icon", s.icon); t.Put("company", s.company); t.Yes("gone", s.gone); t.Yes("row", s.row); t.Yes("back", s.back.has_value());
+		t.List("pages", s.pages, [&](const Button &b) { t.One(b); });
 		t.List("parts", s.parts, [&](const Part &p) { t.Object(nullptr, [&] {
 			t.Put("kind", KINDS[size_t(p.kind)]); t.Put("title", p.title); t.Put("empty", p.empty);
 			t.List("buttons", p.buttons, [&](const Button &b) { t.One(b); });

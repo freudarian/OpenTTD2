@@ -5,6 +5,7 @@
 #include "rvui/camera.h"
 #include "rvui/company.h"
 #include "rvui/tools.h"
+#include "rvui/follow.h"
 #include "rvui/game.h"
 #include "rvui/help.h"
 #include "rvui/keys.h"
@@ -49,6 +50,7 @@ Sheet Make(const rv::World &world, const Ask &ask)
 		part.buttons.push_back(Press(INSPECT, "Search", "Inspect", "All that the game knows about this, for makers", Go(*to)));
 		s.parts.push_back(std::move(part));
 	}
+	s.pages = PagesOf(ask, s);
 	return Finish(std::move(s), ask);
 }
 Sheet Finish(Sheet s, const Ask &ask)
