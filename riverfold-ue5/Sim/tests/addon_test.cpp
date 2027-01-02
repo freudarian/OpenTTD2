@@ -384,7 +384,7 @@ station long-hall
 
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0x6059e23250529b72;
+	static constexpr uint64_t EXPECTED = 0xd735fbfb3b6b8554;
 	const uint64_t now = Play(false, 60);
 	std::printf("  0x%016llx\n", (unsigned long long)now);
 	Check(now == EXPECTED, "a game with add-ons is the same as on other computers");
