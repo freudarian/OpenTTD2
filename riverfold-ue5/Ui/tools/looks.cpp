@@ -726,6 +726,43 @@ static void Tools()
 	Keep(save, w);
 }
 
+/** A road that is built onto a crossing with traffic lights, and another such crossing beside it that stays as it is. */
+static void Lights()
+{
+	World w = Begin(6, Climate::Mild, 1990);
+	Months(w, 5); // No snow.
+	const std::string save = "look-lights";
+	const Vec2 reach = w.Map()->Half() - Vec2{600, 600}, next{0, 110}; // The camera looks along y, so the other crossing is behind the first one.
+	const auto street = [&](Vec2 a, Vec2 b) { Draft d; d.kind = Kind::Road; d.road = RoadKind::Street; d.ax = Mm(a.x); d.ay = Mm(a.y); d.bx = Mm(b.x); d.by = Mm(b.y); return w.Do({1, Build{d}}, Threads).ok; };
+	const auto lights = [&](Vec2 p) { return w.Do({1, BuildRoads{{RoadTool::Rule, Mm(p.x), Mm(p.y), Rule::Lights}}}, Threads).ok; };
+	bool good = false;
+	for (int k = 0; k < 20000 && !good; k++) {
+		const Vec2 p{(Hash01(k, 1, 53) * 2 - 1) * reach.x, (Hash01(k, 2, 53) * 2 - 1) * reach.y}, far{260, 260};
+		if (!w.Homes()->Near(p - far, p + far).empty() || !w.Net()->Near(p.x - 260, p.y - 260, p.x + 260, p.y + 260).empty() || w.Trees()->Count(p, 130) > 3) continue;
+		double low = 1e9, high = -1e9;
+		for (int i = -2; i <= 4; i++) for (int j = -2; j <= 2; j++) { const double z = w.land.Height(p.x + j * 45, p.y + i * 45); low = std::min(low, z); high = std::max(high, z); if (w.land.Water(p.x + j * 45, p.y + i * 45) != Terrain::NO_WATER) high = 1e9; }
+		if (high - low > 4) continue;
+		if (!street(p - Vec2{0, 90}, p + Vec2{0, 220}) || !street(p, p - Vec2{90, 0}) || !street(p + next, p + next - Vec2{90, 0}) || !lights(p) || !lights(p + next)) continue;
+		const Parallel threads = Threads;
+		for (int i = 0; i < 400; i++) { w.Step(&threads); w.changed.clear(); } // Every 200 steps the game looks where lights are wanted.
+		const std::vector<Vec2> at{p + Vec2{50, 0}, p};
+		if (!Happened(w, "lamps3", p) || !Happened(w, "lamps3", p + next)) continue;
+		const Result r = Uses(w, rvui::Window::RoadBar, rvui::BarItem::Road, 100, at);
+		good = r.ok && Happened(w, "lamps4", p) && Happened(w, "lamps3", p + next);
+		if (r.ok) w.Do({1, Undo{}}, Threads);
+		if (!good || !Happened(w, "lamps3", p)) { good = false; continue; }
+		int number = 0;
+		while (rvui::Bars()[size_t(number)].bar != rvui::Window::RoadBar) number++;
+		std::string first = "try " + std::to_string(number) + " " + std::to_string(int(rvui::BarItem::Road)) + " 100 built";
+		for (const Vec2 q : at) { char t[60]; std::snprintf(t, sizeof t, " %.2f %.2f", q.x, q.y); first += t; }
+		const auto both = [&](const std::string &name, const char *what, const std::string &does, const std::string &shows) { if (name.find(wanted) != std::string::npos) Picture(save, what, p, 90, 75, -24, 10, name, does, shows); };
+		both("49-lights-1", "lamps3", "clean", "a street with a side street to one side, and traffic lights at each of the three arms. Behind it a second crossing like it");
+		both("49-lights-2", "lamps4", first, "the same place after a street was built onto the other side: now four arms, and lights at each of them, at the edge of the asphalt and not in the road or in the air. Those of the crossing behind it stand where they stood");
+	}
+	Check(good, "lights: a street built onto a crossing with traffic lights");
+	Keep(save, w);
+}
+
 /** A van takes letters at a stop of the buses. */
 static void Mail()
 {
@@ -1329,7 +1366,7 @@ int main(int count, char **args)
 		{{"44-square-1", "44-square-2", "44-square-3", "44-station-1900", "44-station-1970", "44-station-1998", "44-station-2012", "44-renewed-part", "44-renewed-whole", "44-river"}, StationsOfTimes},
 		{{"44-street-north"}, [] { Regions(Climate::North); }}, {{"44-street-desert", "44-street-rainforest", "45-lane"}, [] { Regions(Climate::South); }},
 		{{"46-deck-street", "46-deck-switch", "46-deck-cross"}, OnDecks},
-		{{"46-try-lane", "46-try-beside", "46-try-over", "46-try-airport", "46-try-dock", "46-try-refused"}, Tools}, {{"46-mail-van"}, Mail},
+		{{"46-try-lane", "46-try-beside", "46-try-over", "46-try-airport", "46-try-dock", "46-try-refused"}, Tools}, {{"46-mail-van"}, Mail}, {{"49-lights-"}, Lights},
 		{{"47-driver-", "48-driver-", "48-ride-", "49-mast-"}, Drivers}, {{"48-colours-"}, Paints}, {{"48-book-"}, Seventy}, {{"48-cart-"}, Carts}, {{"48-meadow-"}, Meadow},
 		{{"48-depot-rail-north", "48-depot-road-north", "48-airport-north"}, [] { Ports(Climate::North); }},
 		{{"48-depot-rail-desert", "48-depot-road-desert", "48-airport-desert", "48-depot-rail-rainforest", "48-depot-road-rainforest", "48-airport-rainforest"}, [] { Ports(Climate::South); }},
