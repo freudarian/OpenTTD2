@@ -8,7 +8,6 @@
 #include "rvui/wash.h"
 #include "rv/airfield.h"
 #include "rv/harbour.h"
-#include "../src/toolkit.h"
 
 namespace rvui {
 
@@ -219,7 +218,7 @@ static void TestStand()
 			if (x.window == Window::PlaceDock || x.tab == 3) { for (int i = 0; i < 200 && w->land.Water(at.x, at.y) == Terrain::NO_WATER; i++) at = {double(random.Below(7000)) - 3500, double(random.Below(7000)) - 3500}; }
 			else if (x.window == Window::PlaceDepot || x.window == Window::PlaceStop) for (int i = 0; i < 300; i++) if (const Edge *e = w->Net()->GetEdge(random.Below(uint32_t(w->Net()->edges.size()))); e && (e->owner == who || !e->owner) && e->kind == (x.window == Window::PlaceDepot && !x.tab ? rv::Kind::Track : rv::Kind::Road)) { at = Middle(*e) + Vec2{9, 7}; break; }
 			const Preview p = see(a, at);
-			if (!p.shown || p.act) continue;
+			if (!p.shown || (p.ok && p.commands.empty())) continue; // A click on a depot that stands there opens it.
 			int arrows = 0, lines = 0;
 			for (const Mark &m : p.marks) { arrows += m.shape == Mark::Shape::Arrow; lines += m.shape == Mark::Shape::Area && m.edge && !m.dashed && m.tone == p.tone; }
 			if (p.ok) {
@@ -230,13 +229,14 @@ static void TestStand()
 				if (p.tone != Tone::Good && p.tone != Tone::Warning) wrong["fits, and is red"]++;
 			} else {
 				refused++;
-				if (p.ghost) seen++;
+				if (lines) seen++;
 				if (p.ghost && !p.lacks && (p.tone != Tone::Bad || !lines)) wrong["refused, and not red"]++;
 				if (p.problem.empty()) wrong["refused without words"]++;
 			}
 			if (p.ok && !turned) {
-				const Kit &k = *KitOf(x.window);
-				const Preview one = see(a.With(size_t(k.turn), 1), at), other = see(a.With(size_t(k.turn), 7), at);
+				Ask to = a; // The button Turn, once and then six times more.
+				const auto turn = [&](int times) { for (int i = 0; i < times; i++) { const Sheet s = Make(*w, to); to = *ButtonOf(s, 80)->act.go; } return see(to, at); };
+				const Preview one = turn(1), other = turn(6);
 				if (one.ghost && other.ghost && !one.ghost->outline.corners.empty() && !other.ghost->outline.corners.empty()) { turned = true; if (std::abs(one.ghost->outline.way.Dot(other.ghost->outline.way)) > 0.01) wrong["turned by 90 degrees, and its front is not"]++; }
 			}
 			if (p.ok && !built && p.sure.empty()) {
@@ -258,8 +258,9 @@ static void TestStand()
 	/* A harbour that is too shallow for some ships: in amber, with their names. Dug deeper with it, or later in the window of its station, every ship that is not too long can come. */
 	Ask plain = With(who, Window::PlaceDock), dug;
 	plain.filter = {4}; dug = plain.With(4, 2);
+	const auto creative = [&](int on) { w->Do({1, EconomyCommand{ChangeSetting{Setting::Creative, on}}}, Threads); };
 	int amber = 0;
-	bool with = false, later = false, by_hand = false;
+	bool with = false, later = false, by_hand = false, dearer = false;
 	const auto shallow = [&](uint32_t station) {
 		int left = 0;
 		for (auto &[id, b] : w->Stops()->Plan()->berths) if (b.station == station && b.kind == StopKind::Dock) for (const ShipModel &m : ShipsNow(*w)) left += m.length / 10.0 <= DockLength(b) && DepthAt(*w->Fleet()->Water(), b, m.size.beam / 10.0) < NeedOf(m.size);
@@ -273,7 +274,8 @@ static void TestStand()
 		amber++;
 		if (p.tone != Tone::Warning) { Check(false, "too shallow for some: in amber"); break; }
 		const Preview deep = see(dug, at);
-		if (!deep.ok || has(deep, "Too shallow for") || *deep.cost <= *p.cost) continue;
+		if (!deep.ok || has(deep, "Too shallow for")) continue;
+		if (!with) { creative(0); dearer = *see(dug, at).cost > *see(plain, at).cost && std::any_of(p.facts.begin(), p.facts.end(), [](const Row &r) { return r.cells[0].text.starts_with("Deepened to "); }); creative(1); }
 		const bool now = !with;
 		const Result r = w->Do((now ? deep : p).commands.at(0), Threads);
 		if (!r.ok) continue;
@@ -290,6 +292,7 @@ static void TestStand()
 	}
 	std::printf("     %d harbours were too shallow for some\n", amber);
 	Check(with && later, "a harbour that stands is dug deeper with one button, and then the button is gone");
+	Check(dearer, "digging costs more, and the panel says how much before it is chosen");
 	Check(by_hand, "the tool to lower land says what is still to dig");
 }
 
