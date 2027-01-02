@@ -299,7 +299,7 @@ static void AtWork()
 	int farms = 0;
 	for (auto &[id, i] : e.industries) if (i.kind == Works::Farm && farms < 3) for (const WorksSite::Part &p : i.site->parts) if (p.kind == PartKind::Yard) {
 		const std::string name = "49-farm-" + std::to_string(++farms);
-		Shot(save, name + "-near", p.p.XY(), 40, 30, -24, "hour 11", "the meadow of a busy farm: cows, sheep with goats among them, or pigs, those of the pack. Each has a head, a tail, a coat and four feet on the grass; some graze, some look around, some lie. None is upside down, smeared or sunk");
+		Shot(save, name + "-near", p.p.XY(), 40, 30, -24, "hour 11", "the meadow of a busy farm: cows, sheep with goats among them, or pigs, those of the pack. Each has a head, a tail, a coat and four feet on the grass; some graze, some look around, none lies there as if it had fallen, and none is upside down, smeared or sunk. The wind pump stands free of the fence");
 		if (farms == 1) Shot(save, name + "-far", p.p.XY(), 40, 210, -24, "hour 11", "the same meadow from 210 m: our own animals, in the same colours and places. None is a white lump");
 		break;
 	}

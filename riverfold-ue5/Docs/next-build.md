@@ -409,7 +409,7 @@ Joris, after playing 1.0: farms had "this white lump of meat", and no deer were 
 
 1. **First `Scripts/dev.sh animals`, which must now end with "90 of 90 files"**, and git must see 0 of them. Without it the package stops.
 2. The log must say `Riverfold deer: those of the pack, and its horses, donkeys and oxen before carts, and its farm animals, read in … ms`, before "loading is done" (370 ms in 42 for the deer alone).
-3. `Scripts/dev.sh look 49-farm`: three meadows from close by, and one from 210 m. Look: every animal has a head, a tail and a coat, stands on the grass, and none is smeared or upside down. The same with `-RvNoPackFarm`: our own.
+3. `Scripts/dev.sh look 49-farm`: three meadows from close by, and one from 210 m. Look: every animal has a head, a tail and a coat, stands on the grass, and none is smeared, upside down or lying there. The wind pump stands free of the fence. The same with `-RvNoPackFarm`: our own.
 4. `Scripts/dev.sh look 49-forest`: woods from 700 and 250 m, with deer.
 5. **To measure**, both in Shipping or both in the test build, in turns, at 3440 x 1440 at Low, Medium and Ultra (`-RvQuality=0`, `1`, `3`):
    - farm: `look 49-farm-1-near -RvHold=20`, with and without `-RvNoPackFarm`;

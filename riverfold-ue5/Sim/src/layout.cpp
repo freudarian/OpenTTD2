@@ -1139,10 +1139,10 @@ std::string CannotJoin(const Layout &layout, uint8_t company, uint32_t into, uin
 	std::vector<Vec2> ends;
 	for (auto &[id, o] : layout.berths) if (o.station == into || o.station == from) for (Vec2 p : {o.line.front(), o.line.back()}) ends.push_back(p);
 	for (Vec2 p : ends) for (Vec2 q : ends) wide = std::max(wide, (p - q).Length());
-	char text[140] = "";
-	if (apart > JOIN_NEAR) std::snprintf(text, sizeof text, "These stations are %.0f m apart. At most %.0f m is possible.", apart, JOIN_NEAR);
-	else if (wide > STATION_SPREAD) std::snprintf(text, sizeof text, "Together they would be %.0f m long, and at most %.0f m is possible.", wide, STATION_SPREAD);
-	return text;
+	char text[120];
+	if (apart > JOIN_NEAR) { std::snprintf(text, sizeof text, "These stations are %.0f m apart. At most %.0f m is possible.", apart, JOIN_NEAR); return text; }
+	if (wide > STATION_SPREAD) { std::snprintf(text, sizeof text, "Together they would be %.0f m long, and at most %.0f m is possible.", wide, STATION_SPREAD); return text; }
+	return "";
 }
 
 Forecourt ForecourtAt(const Layout &layout, uint8_t company, Vec2 p, double side)
