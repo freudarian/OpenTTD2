@@ -1254,7 +1254,7 @@ std::vector<Corridor> World::PadsNear(Vec2 low, Vec2 high) const
 	if (this->map) for (const Landmark *l : MarksIn(*this->map, this->lands.get(), low, high)) for (Corridor &c : PadsOf(*this->map, *l)) { c.old = true; out.push_back(std::move(c)); }
 	for (auto &[id, c] : this->economy->companies) if (c.head.built) add(SiteOf(c));
 	for (auto &[id, s] : this->stations->Plan()->slabs) {
-		const Vec2 p = s.line.front(), far{tune::PLATFORM_MOST, tune::PLATFORM_MOST};
+		const Vec2 p = s.line.front(), far{LongOf(s), LongOf(s)};
 		if (p.x < low.x - far.x || p.y < low.y - far.y || p.x > high.x + far.x || p.y > high.y + far.y) continue;
 		for (Corridor &c : PadsOf(s)) { c.old = true; out.push_back(std::move(c)); }
 	}
