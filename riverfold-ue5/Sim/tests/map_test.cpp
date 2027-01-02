@@ -292,6 +292,12 @@ static void TestGroups()
 	Check(m->Towns().size() == 21 && m->Sites().size() > 34 && m->Sites().size() <= 40, "as many towns and industries as were asked for", double(m->Sites().size()));
 	c.town_number = MapChoices::MOST_TOWNS + 1;
 	Check(!c.Problem().empty(), "too many towns are refused");
+	c = {}; c.names = NameStyle::Indonesia;
+	Check(c.Problem().empty(), "the last kind of names is there");
+	c.names = NameStyle::COUNT;
+	Check(!c.Problem().empty(), "and none after it");
+	c = {}; c.spread = Spread(9);
+	Check(!c.Problem().empty(), "nor another way to spread towns");
 }
 
 static void TestLarge()

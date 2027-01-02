@@ -1263,7 +1263,7 @@ bool World::Prepare(Rival &r)
 			if (!l.stops[0]) l.at[0] = {};
 		}
 		/* An oil rig has its landing already. */
-		if ((l.stops[1] = this->RigStop(l.to))) for (auto &[id, slab] : this->stations->Plan()->slabs) if (slab.station == l.stops[1]) l.at[1] = slab.At(slab.Length() / 2).XY();
+		if (const uint32_t rig = this->RigStop(l.to)) for (auto &[id, slab] : this->stations->Plan()->slabs) if (slab.station == rig) { l.stops[1] = rig; l.at[1] = slab.At(slab.Length() / 2).XY(); }
 		/* An airport of another line of its own needs no place and no price. */
 		for (int n = 0; n < 2 && turn % each == 0; n++) if (const auto [own, side] = this->OwnStop(r, n ? l.to : l.from, l.kind); own && !l.stops[n]) {
 			if (FieldOf(own->size).length < FieldOf(l.size).length && BestPlane(*this->economy, own->size, (a - b).Length(), l.cargo) < 0) continue;
@@ -1750,8 +1750,7 @@ void World::LookAfter(Rival &r, RivalLine &l)
 		/* The track is most of the price of a railway. So first it tries with one train less, and gives that two years. */
 		if (day - l.bought < 2 * YEAR) return;
 		if (l.vehicles.size() == 1) { close(); return; }
-		this->Tell(r, l.kind, SendToDepot{l.vehicles.back(), true});
-		l.bought = day;
+		if (this->Tell(r, l.kind, SendToDepot{l.vehicles.back(), true}).ok) l.bought = day; // Not while it is in the depot for its service: then next month.
 		return;
 	}
 	won = AtFirst(*this->economy, won);
@@ -1907,11 +1906,19 @@ void World::Think(Rival &r)
 	const bool whole = rail || ship || air; // Its places were planned to the metre.
 	RivalLine &l = r.plan;
 	r.next = int64_t(this->tick) + PACE[r.skill];
-	/* To find the way for a railway can take a year. Its lines are looked after every month all the same, or its trains would stand in the depot for that long. Not while it plans a tram: a new depot for buses would get rails. */
+	/* To find the way for a railway can take a year. Its lines are looked after every month all the same, or its trains would stand in the depot for that long. Not while it plans a tram: a new depot for buses would get rails. After the last one 28 days are for the plan, or a company with many lines would never build again. */
 	if ((r.stage == Stage::Looks || r.stage == Stage::Checks || r.stage == Stage::Saves) && l.kind != RivalLine::Kind::Tram) {
-		if (r.turn < r.lines.size()) { RivalLine &line = r.lines[r.turn++]; this->LookAfter(r, line); return; }
+		if (r.turn < r.lines.size()) { RivalLine &line = r.lines[r.turn++]; if (r.turn == r.lines.size()) r.looked = day; this->LookAfter(r, line); return; }
 		if (day - r.looked >= 28) { r.looked = day; r.turn = 0; this->KeepHouse(r); return; }
 	}
+	/* Half a line is worth nothing, so it waits for the money. */
+	auto wait = [&](int64_t cost, uint32_t &times) {
+		const Company &me = rv::ItemOf(this->economy->companies, r.company);
+		const int64_t need = (cost - me.cash + tune::LOAN_STEP - 1) / tune::LOAN_STEP * tune::LOAN_STEP;
+		this->Act(r, EconomyCommand{Borrow{std::min(need, (this->economy->MostLoan() - me.loan) / tune::LOAN_STEP * tune::LOAN_STEP)}});
+		r.next += 300;
+		if (++times > 30) this->GiveUp(r, YEAR);
+	};
 	switch (r.stage) {
 		case Stage::Rests: {
 			/* What a closed line leaves behind goes before anything new. Its last vehicle may have gone while the company planned. */
@@ -2066,7 +2073,18 @@ void World::Think(Rival &r)
 				done = this->NearRoad(r, l.at[n], 0, l.kind == RivalLine::Kind::Truck ? 190 : 120, r.tries, false, at);
 				if (done.ok) l.at[n] = at;
 			}
-			if (!done.ok) { if (whole || ++r.tries > 3) this->GiveUp(r, YEAR); return; }
+			if (!done.ok) {
+				int64_t cost = MulDiv(2 * tune::STOP_PRICE, this->economy->costs_index, 1000000);
+				if (whole) {
+					const Vec2 most = this->land.Reach();
+					const StationPlan plan = PlanStation(this->Here(), this->stations->Plan(), r.company, this->EndDraft(l, l.at[n], r.ways[n]), {-most.x, -most.y, most.x, most.y}, this->LookAround({std::shared_ptr<void>(), this->woods.get()}, r.company).get());
+					cost = plan.ok ? plan.cost : 0;
+				}
+				if (!this->economy->CannotPay(r.company, cost).empty()) { wait(cost, r.part); return; }
+				if (whole || ++r.tries > 3) this->GiveUp(r, YEAR);
+				return;
+			}
+			r.part = 0;
 			l.stops[n] = done.id;
 			if (n == 1 && l.cargo != Cargo::People) if (const Station &s = rv::ItemOf(this->stations->all, done.id); s.looked && !(s.accepts >> int(l.cargo) & 1)) { this->GiveUp(r, 3 * YEAR); return; }
 			r.tries = 0;
@@ -2088,12 +2106,7 @@ void World::Think(Rival &r)
 			if (!done.ok) {
 				const Plan plan = MakePlan(this->land, *this->net, *this->houses, d, this->LookAround({std::shared_ptr<void>(), this->woods.get()}, r.company).get());
 				if (plan.ok && !this->economy->CannotPay(r.company, plan.cost).empty()) {
-					/* Half a road is worth nothing, so it waits for the money. */
-					const Company &me = rv::ItemOf(this->economy->companies, r.company);
-					const int64_t need = (plan.cost - me.cash + tune::LOAN_STEP - 1) / tune::LOAN_STEP * tune::LOAN_STEP;
-					this->Act(r, EconomyCommand{Borrow{std::min(need, (this->economy->MostLoan() - me.loan) / tune::LOAN_STEP * tune::LOAN_STEP)}});
-					if (++r.tries > 30) this->GiveUp(r, YEAR);
-					r.next += 300;
+					wait(plan.cost, r.tries);
 					return;
 				}
 				if (!r.joined || ++r.tries > 3 || !this->GoOnFrom(r)) this->GiveUp(r, YEAR);
@@ -2306,7 +2319,7 @@ void World::StepRivals()
 	auto searches = [](const Rival &r) { return r.stage == Rival::Stage::Looks && r.part > 0 && (r.plan.kind == RivalLine::Kind::Train || r.plan.kind == RivalLine::Kind::Ship); };
 	/* To look after a line is little work, so that has steps of its own too. With many rivals, or many lines, there would be no time left to build. */
 	auto waits = [&](const Rival &r) { const auto c = this->economy->companies.find(r.company); return c != this->economy->companies.end() && c->second.by_hand; };
-	auto cares = [](const Rival &r) { return r.stage == Rival::Stage::Rests && r.turn < r.lines.size(); };
+	auto cares = [](const Rival &r) { return (r.stage == Rival::Stage::Rests || (r.stage >= Rival::Stage::Looks && r.stage <= Rival::Stage::Saves && r.plan.kind != RivalLine::Kind::Tram)) && r.turn < r.lines.size(); };
 	auto next = [&](bool search) {
 		Rival *one = nullptr;
 		for (auto &[id, r] : all.all) if (searches(r) == search && !cares(r) && !waits(r) && r.next <= int64_t(this->tick) && (!one || r.next < one->next)) one = &r;

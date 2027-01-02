@@ -2776,6 +2776,10 @@ en A map has at most {1} towns.
 # to
 en A map has at most {1} places for industries.
 # to
+en There is no such way to spread the towns.
+# to
+en These names for towns are not here. An add-on may be missing.
+# to
 en This map was made by a newer version of Riverfold.
 # to
 en The picture must be from 2 to 16,384 points wide and high.

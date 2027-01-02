@@ -66,8 +66,8 @@ void Stations::Opens(uint32_t line, uint64_t carries, int32_t kmh, Economy &econ
 			int32_t n = int32_t(std::min<int64_t>(int64_t(s.homes) * (kind == Cargo::People ? TRIPS : LETTERS) * RATE_START / 1000000, FIRST_WAIT));
 			int32_t &had = this->early[s.town * 256 + s.company][kind == Cargo::Mail];
 			n = std::min(n, FIRST_YEAR - had);
-			had += std::max(n, 0);
 			for (const int32_t group = std::max(2, (n + 7) / 8); n > 0; n -= group) this->Arrive(id, economy.Make(kind, std::min(n, group), {Party::Type::Town, s.town}), economy);
+			had += r.in; // Not those who found no goal and stayed at home.
 		}
 	}
 }

@@ -22,6 +22,8 @@ std::string MapChoices::Problem() const
 	if (this->roughness > 100 || this->variety > 100 || this->sea > 100 || this->snow > 100 || this->desert > 100) return "A share must be from 0 to 100.";
 	if (this->town_number > MOST_TOWNS) return "A map has at most " + std::to_string(MOST_TOWNS) + " towns.";
 	if (this->site_number > MOST_SITES) return "A map has at most " + std::to_string(MOST_SITES) + " places for industries.";
+	if (!Known(this->spread)) return "There is no such way to spread the towns.";
+	if (!Known(this->names)) return "These names for towns are not here. An add-on may be missing.";
 	if (this->rules < 1 || this->rules > RULES) return "This map was made by a newer version of Riverfold.";
 	if (this->picture) {
 		const HeightPicture &p = *this->picture;
