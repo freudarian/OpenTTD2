@@ -27,6 +27,8 @@ struct LifeView {
 	bool cold = false, warm = false;                 ///< In winter there are coats, and no straw hats. In summer short sleeves.
 	bool wardrobe = true;                            ///< Clothes follow the decade and the season.
 	double fine = 0;                                 ///< Metres from the camera within which people have elbows, feet and a head that turns: about 13 pieces for each, instead of 7. 0: nobody.
+	bool soft = true;                                ///< People of one soft piece, for the bodies that have one: see soft.h.
+	double passed = 0;                               ///< Seconds since the picture before, in the same time as `seconds`.
 	SafeFunction<double(double seconds)> hour;       ///< 0 to 24. It is asked for the moment when somebody leaves, so nobody changes clothes in the street. Without it always noon.
 };
 
@@ -45,6 +47,8 @@ struct Pavement {
 /** People at work who go up and down a way of an industry. */
 Pavement WalkOn(const WorksWay &way, uint64_t seed);
 void PoseWalkers(const Pavement &pavement, const LifeView &view, std::vector<Placement> &out);
+/** So many people in rows who walk over a field, and every fifth stands: only to measure them. All have a body that is soft already. */
+void PoseCrowd(V3 middle, int people, const SafeFunction<double(double x, double y)> &ground, const LifeView &view, std::vector<Placement> &out);
 /** On a cycle path. `from` and `to` as in Pavement, for example -1 and 1. */
 void PoseCyclists(const Pavement &path, const LifeView &view, std::vector<Placement> &out);
 

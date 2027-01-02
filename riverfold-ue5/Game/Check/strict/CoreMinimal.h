@@ -178,7 +178,7 @@ template <class T> RvVec3<T> operator*(T, const RvVec3<T>& v) { return v; }
 template <class T> RvVec2<T>::RvVec2(const RvVec3<T>& v) : X(v.X), Y(v.Y) {}
 typedef RvVec3<double> FVector; typedef RvVec3<float> FVector3f; typedef RvVec2<double> FVector2D; typedef RvVec2<float> FVector2f;
 struct FVector4 { double X = 0, Y = 0, Z = 0, W = 0; FVector4() = default; FVector4(double a, double b, double c, double d) : X(a), Y(b), Z(c), W(d) {} };
-struct FLinearColor; struct FVector4f { float X = 0, Y = 0, Z = 0, W = 0; FVector4f() = default; explicit FVector4f(const FLinearColor&) {} FVector4f(float a, float b, float c, float d) : X(a), Y(b), Z(c), W(d) {} };
+struct FFloat16 { uint16 Encoded = 0; FFloat16() = default; explicit FFloat16(float) {} }; struct FLinearColor; struct FVector4f { float X = 0, Y = 0, Z = 0, W = 0; FVector4f() = default; explicit FVector4f(const FLinearColor&) {} FVector4f(float a, float b, float c, float d) : X(a), Y(b), Z(c), W(d) {} };
 struct FQuat;
 struct FRotator { double Pitch = 0, Yaw = 0, Roll = 0; FRotator() = default; FRotator(double a, double b, double c) : Pitch(a), Yaw(b), Roll(c) {} static const FRotator ZeroRotator; FVector Vector() const { return {}; } FVector RotateVector(const FVector&) const { return {}; } FQuat Quaternion() const; bool operator==(const FRotator&) const = default; };
 inline const FRotator FRotator::ZeroRotator;

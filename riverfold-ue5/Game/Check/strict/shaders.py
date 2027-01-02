@@ -32,7 +32,7 @@ while i < len(S):
 	j = skip(i)
 	if S.startswith('R"(', i) and j - i - 5 > 8000: bad += 1; print('RvMakeAssetsCommandlet.cpp:%d: error: a text of %d characters; cut it in two with )") TEXT(R"(' % (line(i), j - i - 5))
 	i = j
-TYPES = {'WP': 'FWSVector3', 'Cam': 'FWSVector3', 'P': 'FWSVector3', 'A': 'float', 'Mouse': 'float4', 'Kind': 'float'}
+TYPES = {'WP': 'FWSVector3', 'Cam': 'FWSVector3', 'P': 'FWSVector3', 'A': 'float', 'Mouse': 'float4', 'Kind': 'float', 'Rest': 'float3', 'Inward': 'float3', 'Motion': 'float3', 'BonesA': 'float2', 'BonesB': 'float2', 'BonesC': 'float2'}
 def kind(name, value, text):
 	"""What Unreal passes for this input."""
 	if name == 'VC': return 'float3' if 'VertexColor>' in value else 'float4' # Joined with the alpha.
