@@ -1100,12 +1100,12 @@ static void Ports(Climate climate)
 	for (const char *word : climate == Climate::South ? std::vector<const char *>{"desert", "rainforest"} : std::vector<const char *>{"north"}) {
 		const bool dry = word[0] == 'd';
 		int k = 0;
-		/* The next place of this kind of land, as the game tells them apart. */
+		/* The next place of this kind of land, as the game tells them apart. The game asks this again where the building stands. */
+		const auto here = [&](Vec2 p) { const Cover c = w.land.CoverAt(p.x, p.y, w.land.Height(p.x, p.y)); return climate != Climate::South || (c.jungle <= c.desert) == dry; };
 		const auto place = [&] {
 			for (;; k++) {
 				const Vec2 p{(Hash01(k, 3, 9) * 2 - 1) * reach.x, (Hash01(k, 4, 9) * 2 - 1) * reach.y};
-				const Cover c = w.land.CoverAt(p.x, p.y, w.land.Height(p.x, p.y));
-				if (climate == Climate::South && (c.jungle <= c.desert) != dry) continue;
+				if (!here(p) || !here(p + Vec2{140, 0})) continue;
 				k++;
 				return p;
 			}
@@ -1119,6 +1119,7 @@ static void Ports(Climate climate)
 			RailDraft d; d.tool = RailTool::Depot; d.ax = d.bx = Mm(track.end.x > p.x ? track.end.x : p.x); d.ay = d.by = Mm(p.y);
 			if (!w.Do({1, BuildRails{d}}, Threads).ok) continue;
 			const Depot &made = w.Rail()->Map()->rails->depots.rbegin()->second;
+			if (!here(made.p.XY())) continue;
 			rail = true;
 			Shot(save, std::string("48-depot-rail-") + word, made.p.XY() + made.in * 12, TurnOf(made.in) + 40, 60, -18, "hour 11", "a depot for trains" + own + "its own walls and roof, no gap between them, and the track goes in through the gate");
 		}
@@ -1128,6 +1129,7 @@ static void Ports(Climate climate)
 			const uint32_t id = Shed(w, p + Vec2{70, 8});
 			if (!id) continue;
 			const Yard &made = w.Roads()->Map()->streets->yards.at(id);
+			if (!here(made.p.XY())) continue;
 			road = true;
 			Shot(save, std::string("48-depot-road-") + word, made.p.XY() + made.in * 10, TurnOf(made.in) + 40, 48, -18, "hour 11", "a depot for buses and trucks" + own + "its own walls and roof, and its gate at the road");
 		}
@@ -1175,8 +1177,20 @@ static void Carts()
 	constexpr double NEAR = 35;
 	const auto step = [&] { w.Step(&threads); w.changed.clear(); };
 	const auto near = [&](Vec2 p) { for (auto &[id, c] : w.Roads()->cars) if (c.Cart()) if (Vec3 q; w.Roads()->Point(c, 0, q) && (q.XY() - p).Length() < NEAR) return true; return false; };
+	/* The picture goes to where the cart is by then, so along the whole piece of street the camera must look past the houses, and not from within one. */
+	constexpr double FAR = 22, SLOPE = -32, SIDE = 8;
+	const auto free = [&](const Edge &e, double s, double turn) {
+		const Vec2 back = Vec2{Cos(turn / DEGREES), Sin(turn / DEGREES)} * (FAR * Cos(SLOPE / DEGREES));
+		const auto all = w.Homes()->Near(e.path.At(s) - Vec2{100, 100}, e.path.At(s) + Vec2{100, 100});
+		for (double k = -NEAR; k <= NEAR; k += 5) for (int j = 0; j <= 6; j++) {
+			const Vec2 eye = e.path.At(s + k) - back * (j / 6.0);
+			for (const BuildingPtr &b : all) { const Vec2 d = eye - b->p.XY(), front = b->Front(); if (std::abs(d.Dot(front)) < b->depth / 2 + 1.5 && std::abs(d.Dot(front.Left())) < b->width / 2 + 1.5) return false; }
+		}
+		return true;
+	};
 	/* One that trots in the middle of a straight street. */
-	Vec2 at, way;
+	double turn = 0;
+	Vec2 at;
 	bool found = false;
 	int tick = 0;
 	for (; tick < 20 * 600 && !found; tick++) {
@@ -1187,15 +1201,17 @@ static void Carts()
 			const Hit h = w.Net()->Nearest(q.XY(), 12, Kind::Road);
 			if (!h.edge) continue;
 			const Edge &e = *w.Net()->GetEdge(h.edge);
-			if (h.s < 30 || h.s > e.Length() - 30 || e.On(h.s) != Bed::Ground || e.path.Direction(h.s - 30).Dot(e.path.Direction(h.s + 30)) < .98) continue;
-			at = e.path.At(h.s); way = e.path.Direction(h.s); found = true;
+			if (h.s < NEAR || h.s > e.Length() - NEAR || e.On(h.s) != Bed::Ground || e.path.Direction(h.s - NEAR).Dot(e.path.Direction(h.s + NEAR)) < .98) continue;
+			at = e.path.At(h.s);
+			for (double side : {SIDE, -SIDE, 180 + SIDE, 180 - SIDE}) if (!found && free(e, h.s, TurnOf(e.path.Direction(h.s)) + side)) { turn = TurnOf(e.path.Direction(h.s)) + side; found = true; }
+			if (!found) continue;
 			break;
 		}
 	}
 	Check(found, "carts: one in a street of a town", tick * World::STEP);
 	if (!found) return;
 	/* Along the street: it goes on for three seconds before the picture is taken. */
-	Shot("look-carts", "48-cart-near", at, TurnOf(way) + 20, 20, -14, "birds " + art::PieceAt(art::piece::CART_SHAFTS).name + " 11 1 35", "a horse and cart in a street of 1925, from close by: one animal before the cart, feet and wheels on the street, the shafts at its sides");
+	Shot("look-carts", "48-cart-near", at, turn, FAR, SLOPE, "birds " + art::PieceAt(art::piece::CART_SHAFTS).name + " 11 1 35", "a horse and cart in a street of 1925, from close by: one animal before the cart, feet and wheels on the street, the shafts at its sides");
 	Keep("look-carts", w);
 	/* The game waits 90 seconds for it, and after that the picture needs about three. */
 	int longest = 0, now = 0;
