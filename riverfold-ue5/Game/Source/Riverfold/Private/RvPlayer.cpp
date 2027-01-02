@@ -2083,12 +2083,13 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	DrawBar(*P, S);
 	if (!bStart || Evening.bSaving) DrawTicker(*P, S); else P->TickerBox = FBox2D(ForceInit);
 	if (!bStart) DrawMenu(*P, S);
+	DrawPaper(*P, S, true);
 	DrawUi(*P, S);
 	if (!bStart) DrawFirstLight(*P, S);
 	DrawMusic(*P, S);
 	DrawCameras(*P, S);
 	DrawChart(*P, S);
-	DrawPaper(*P, S);
+	DrawPaper(*P, S, false);
 	DrawLoad(*P, S);
 	DrawConsole(*P, S);
 	/* A small sign while something is loaded beside the game. "Saving" stands in the line at the lower edge. */

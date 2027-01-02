@@ -382,7 +382,8 @@ public:
 	double PaperUntil = 0;
 	struct FPress { rvui::PressPicture Is; FVector Eye = FVector::ZeroVector, At = FVector::ZeroVector; double Waited = 0; int32 Frames = 0, Taken = 0; }; ///< The picture on it. Metres.
 	FPress Shown;
-	bool bPageNew = false;
+	bool bPageNew = false, bPaperBehind = false;              ///< Behind: no place beside the windows is free.
+	FVector2D PaperAt = FVector2D::ZeroVector;
 	void OpenPage();                   ///< Looks up what belongs on the new page.
 	void MovePress(float Delta);       ///< Takes its picture of the land, once.
 	FBox2D Window = FBox2D(ForceInit);
@@ -558,7 +559,7 @@ private:
 	bool DrawEyes(ARvPlayer& P, float S);         ///< Darkness, the edges of a photo, and the name of what the camera shows. True: nothing else belongs on the screen.
 	void DrawCameras(ARvPlayer& P, float S);      ///< The small window of the camera.
 	void DrawView(ARvPlayer& P, int32 Slot, const rvui::Part& Part, const FBox2D& Box, const FBox2D& Uv, bool bCovered); ///< The land through a camera of its own, inside a window. Uv: which part of the picture is seen when the window is scrolled.
-	void DrawPaper(ARvPlayer& P, float S);
+	void DrawPaper(ARvPlayer& P, float S, bool bBehind);
 	void DrawConsole(ARvPlayer& P, float S);
 	void DrawPointed(const ARvPlayer& P, float S);
 	/* Every text of the game itself: in the language of the player, in the letters of the windows, and measured in both. Not named DrawText, because Windows has a macro of that name. */

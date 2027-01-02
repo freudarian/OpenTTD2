@@ -382,7 +382,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 	const rvui::Sheet& Sheet = *Used;
 	const bool bBefore = Drawn.Sheet.Get() == Used.Get();
 	FRvDrawn::FKey Key;
-	Key.Sheet = Used.Get(); Key.Wide = Wide; Key.Tall = Pane.Size.wide > 0 ? FMath::Min(Pane.Size.high, (Floor - Roof) / U) : (Floor - Roof) / U; Key.Scroll = Pane.Scroll; Key.Scale = U; Key.bDark = GRvTaste.dark; Key.bClear = GRvTaste.clear; Key.Tongue = RvTongue();
+	Key.Sheet = Used.Get(); Key.Wide = Wide; Key.Tall = Pane.Size.wide > 0 ? FMath::Min(Pane.Size.high, (Floor - Roof) / U) : (Floor - Roof) / U - (Pane.bBar || bMenu ? 0 : 24); /* A long page fits at the usual place, so that the window stays where it is when pages are turned. */ Key.Scroll = Pane.Scroll; Key.Scale = U; Key.bDark = GRvTaste.dark; Key.bClear = GRvTaste.clear; Key.Tongue = RvTongue();
 	Key.bPulls = P.Dragging(); Key.bAsked = bMine; Key.bRolled = Pane.bRolled && !bMine; Key.bPinned = Pane.bPinned; Key.bBack = !Pane.Trail.Empty(); Key.bPins = !Pane.bTool && !Pane.bBar && !Pane.bShelf;
 	if (bMine)
 	{
