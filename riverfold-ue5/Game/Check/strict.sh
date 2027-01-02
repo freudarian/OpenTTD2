@@ -42,6 +42,8 @@ grep -rhoE '^#include "[./]*Art/src/\w+\.cpp' Game/Source/Riverfold | sed 's/.*A
 if [ -z "$MAC" ]; then # nm cannot read files for a Mac.
 rm -f "$OUT/RvMakeAssetsCommandlet.o"; nm -C --defined-only "$OUT"/*.o | sed -n 's/^\w* [A-Za-z] //p' | sort -u > "$OUT/there"
 nm -C -u "$OUT"/*.o | sed -n 's/^ *U \(rv::art::\)/\1/p' | sort -u | comm -23 - "$OUT/there" | sed 's/^/only the editor builds: /'
+# What another file calls and no file defines, or only inside a nameless namespace, stops at linking too, as RvPortCrowd did in 49. The patches of land are not built here.
+nm -C -u "$OUT"/*.o | sed -nE 's/^ *U ([UAFS]?Rv\w*(::|\().*)/\1/p' | sort -u | comm -23 - "$OUT/there" | grep -vE "^(FRvGpuMesh|FRvTriangles|URvPatchComponent|RvVec3)" | sed 's/^/defined nowhere: /'
 fi
 # C4800: a number becomes a bool by itself. The small files of the rules and the windows turn it off, the models have to be clean. In a template clang-tidy doesn't see it.
 grep -rlE '^#include "[./]*(Sim|Ui)/src/' Game/Source | xargs grep -L "disable:.*4800" | sed 's/$/: has no line "disable: 4800"/'
