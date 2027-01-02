@@ -33,6 +33,7 @@ struct AirportArt {
 	Clime clime = Clime::Mild;   ///< Its buildings are those of its world: see PortLook().
 	bool dry = true;             ///< Only for Hot: false where jungle grows.
 	bool life = false;            ///< People at work, things along the walls and in hangars, and wear on the concrete.
+	bool wait = false;            ///< Also the places of people who wait, in `people` of the look.
 	bool local = false;           ///< Hangars and larger terminals belong to their region: see local.h.
 	bool squares = false;         ///< A grass runway in bright squares, as until version 35.
 };

@@ -370,6 +370,8 @@ public:
 	void UpdateBoarding(double Now); ///< People who get on and off, and who carry goods: RvBoarding.cpp.
 	rv::art::LifeView PeopleView(double Far); ///< For all people near the camera in this frame.
 	uint64 PeopleFrame = 0;
+	TMap<uint32, std::vector<rv::art::Placement>> StopCrowds; ///< For each stop of buses near the camera: the places of all who can ever wait there.
+	rv::LayoutPtr StopCrowdsOf; std::shared_ptr<const rv::Network> StopCrowdsOn; ///< They are right for these.
 	double PeopleSeconds = 0, PeoplePassed = 0; ///< When that frame was, and how long after the one before.
 	rv::art::Folk FolkAt(double X, double Y); ///< RvFolkAt for the square of 64 m around it, which is remembered.
 	int32 WaitersWhole() const; ///< See FRvNearPose::Whole: for each platform or stop.

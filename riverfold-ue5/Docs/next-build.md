@@ -338,6 +338,15 @@ Each of the last two takes about five minutes, without the mouse. 400 people wal
 - All stand stiffly and in one pose: `T_People` is not read, or the numbers 4 to 6 of the instance don't arrive. Everybody gone or torn apart: the bones in UV 1 to 3 of `SM_Soft_Gent` did not survive Nanite (then `Nanite.bEnabled = false` for that one piece tells).
 - The names of Epic that are new here, should the compiler stop: `UMaterialExpressionLocalPosition::IncludedOffsets`, `UMaterialExpressionPreviousFrameSwitch`, `UMaterialExpressionVertexInterpolator`, `UMaterial::MaxWorldPositionOffsetDisplacement`, `TRANSFORMSOURCE_Instance`, `TSF_RGBA16F`.
 
+## Version 49: everybody who waits
+
+Code only, no new assets, not built in Unreal yet; strict check clean. What it is: [near.md](near.md), "Everybody who waits". Switch `-RvNoCrowds`.
+
+- Look at: a harbour and an airport with some 70 people waiting, a bus stop with 40, all three from about 30 m. The pictures they should be like: project files, `riverfold-plan-49/people/made/`.
+- Look at a stop where only mail or goods wait: nobody. And at a truck stop where only people wait: no boxes.
+- Planters on platforms now stand along the platform; they stood across it.
+- Speed: a large station with 150 people at Medium and Ultra, beside the same with `-RvNoCrowds`. At most five (one at Medium) of each place have arms and legs, as before.
+
 ## Version 49, so far
 
 On top of 1.0 (8ff1d657b). Joris chose eight points and the hedges on airports, all in one update. Saves are version 19 and games of 1.0 (version 18) open: `save_rich` plays on in one.

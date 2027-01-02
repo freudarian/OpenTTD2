@@ -99,6 +99,8 @@ rv::art::Frame FrameAt(const rv::Vec3& P, rv::Vec2 Way);
 /** A dock with its place: the middle of the side where ships lie. */
 struct FRvDock { rv::art::DockArt Art; rv::art::Frame Frame; };
 FRvDock RvDockOf(const rv::Slab& S, const rv::art::V3& Paint);
+/** Where people wait at a harbour or an airport: the first ones first. Safe on any thread. */
+std::vector<rv::art::Placement> RvPortCrowd(const rv::Terrain& Land, const rv::Slab& S, const FRvMoment& Now);
 rv::art::LandmarkArt RvLandmarkOf(const rv::MapPlan& Map, const rv::Landmark& Mark, const rv::Terrain& Land);
 /** How much larger or smaller than the model of the game this one is drawn, so that it is as high as its numbers say. */
 double RvLandmarkSize(const rv::Landmark& Mark);
