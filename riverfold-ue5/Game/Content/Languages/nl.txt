@@ -42404,6 +42404,9 @@ en Nothing waits yet. People and mail come when a first vehicle sets out for thi
 to Er wacht nog niets. Reizigers en post komen zodra er een voertuig naar deze halte vertrekt, andere lading zodra er hier een laadt.
 
 
+en Riverfold is made by Cooler Sheep.
+to Riverfold is gemaakt door Cooler Sheep.
+
 en What the game is made with
 to Waarmee het spel gemaakt is
 

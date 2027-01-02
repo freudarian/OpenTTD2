@@ -1,4 +1,4 @@
-// Riverfold: who made what comes from others. Their licences ask that they are named in the game: title, maker, licence and source of each, and what was changed. See Docs/opening.md, "The credits".
+// Riverfold: who made the game, and what comes from others. Their licences ask that they are named in the game: title, maker, licence and source of each, and what was changed. See Docs/opening.md, "The credits".
 #include "rvui/game.h"
 #include "rvui/opening.h"
 #include <algorithm>
@@ -28,6 +28,9 @@ Column Head(std::string title, bool grows = false) { Column c; c.title = std::mo
 
 void OfRiverfold(Sheet &s)
 {
+	Part maker;
+	maker.rows = {Sentence("Riverfold is made by Cooler Sheep.", Tone::Title)}; // The public name of the maker, the same in every language.
+	s.parts.push_back(std::move(maker));
 	/* Word for word as Epic asks in its terms for Unreal ("Proprietary Notices and Attribution"). The year: that of the version. */
 	Part engine;
 	engine.rows = {Exactly("Riverfold uses Unreal\u00AE Engine. Unreal\u00AE is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere."),

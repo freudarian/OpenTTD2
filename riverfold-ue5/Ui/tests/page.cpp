@@ -238,6 +238,7 @@ static void TestCredits()
 		for (const std::string &what : {link(cells[3]), link(cells[4])}) if (links.find(what + "\n") == std::string::npos) { lost++; std::printf("     no link: %s\n", what.c_str()); }
 	}
 	Check(works > 30 && !lost, "each work of others with its maker, licence and source, also in Dutch", works);
+	Check(seen.find("Riverfold is gemaakt door Cooler Sheep.") != std::string::npos, "who made the game");
 	Check(seen.find("Riverfold uses Unreal") != std::string::npos && seen.find("All rights reserved.") != std::string::npos, "and what Epic asks for");
 	for (const rv::Song &song : rv::Songs()) Check(seen.find(song.title) != std::string::npos, song.title);
 }

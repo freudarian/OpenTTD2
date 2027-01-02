@@ -8694,6 +8694,8 @@ en Older lines. Page Down goes back
 # to
 
 # Ui credits
+en Riverfold is made by Cooler Sheep.
+# to
 en Letters in windows
 # to
 en Nunito
