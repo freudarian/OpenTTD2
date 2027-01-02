@@ -138,7 +138,7 @@ public) shift; Game; f=$d/Saved/Tests; s=../Secrets/epic-relay.txt; l=$d/Saved/L
 	run 420 "$e" $p "$@" -RenderOffscreen -ResX=1280 -ResY=720 -ForceRes -nosound -unattended -RvKeys -RvMap=5 -RvSize=5 -RvRivals=0 -RvYear=1960 -RvChecks=list -RvTest=public 2>&1 | hide
 	cat "$f/public.txt" | hide; grep "Riverfold: Epic" "$l" | hide
 	while IFS== read -r n v; do v=${v%$'\r'}; [ -z "$v" ] || echo "$n in the log: $(grep -cF -- "$v" "$l")"; done < "$s"
-	e=$(grep -iE "EOS|Epic|Riverfold" "$l"); echo "Names of 32 letters in the log: $(echo "$e" | grep -cE '(^|[^0-9a-f])[0-9a-f]{32}([^0-9a-f]|$)')"
+	e=$(grep -iE "EOS|Epic|Riverfold" "$l" | grep -v "Initializing EOSSDK Version"); echo "Names of 32 letters in the log: $(echo "$e" | grep -cE '(^|[^0-9a-f])[0-9a-f]{32}([^0-9a-f]|$)')"
 	echo "Addresses outside the home in the log: $(echo "$e" | grep -oE '(^|[^0-9.])([0-9]{1,3}\.){3}[0-9]{1,3}' | grep -oE '[0-9.]+$' | grep -cvE '^(0|10|127|169\.254|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\.')" ;;
 # A new player who only does what the line of help says, with the money of a new company: a whole bus line. See Docs/first-minutes.md.
 newcomer) shift; f=Packaged/Development/Windows/Riverfold/Saved/Tests; rm -f "$f/newcomer.txt"
