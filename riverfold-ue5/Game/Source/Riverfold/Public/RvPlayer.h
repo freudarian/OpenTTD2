@@ -22,6 +22,7 @@
 #include "rvui/page.h"
 #include "rvui/ticker.h"
 #include "rvui/frames.h"
+#include "rvui/follow.h"
 #include "rvui/pace.h"
 #include <deque>
 #include <filesystem>
@@ -178,7 +179,7 @@ public:
 	uint32 Chosen = 0;                 ///< The vehicle that was looked at last: the camera follows this one.
 	TArray<FRvButton> Buttons;
 	/* The windows that the library Ui describes. See RvSheets.cpp. */
-	struct FPane { rvui::Ask Ask; int32 Slot = 0; FVector2D At = FVector2D::ZeroVector; float High = 300; FBox2D Box = FBox2D(ForceInit); bool bTool = false, bBar = false, bShelf = false, bRolled = false, bPinned = false; float Scroll = 0, Most = 0, TableTop = 0, TableEnd = 0; rvui::Size Size; rvui::Window SizeOf = rvui::Window::None; rvui::Screen Screen; TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> Own; }; ///< Size: what the player made of it, in units. Wide 0: as it is by itself. ///< bShelf: from the shelf and not from a world, and then what it shows is in Own. Scroll and most: units, when it is higher than the screen. Table: where the long list is, on the screen.
+	struct FPane { rvui::Ask Ask; int32 Slot = 0; FVector2D At = FVector2D::ZeroVector; float High = 300; FBox2D Box = FBox2D(ForceInit); bool bTool = false, bBar = false, bShelf = false, bRolled = false, bPinned = false; float Scroll = 0, Most = 0, TableTop = 0, TableEnd = 0; rvui::Size Size; rvui::Window SizeOf = rvui::Window::None; rvui::Screen Screen; TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> Own; rvui::Trail Trail; }; ///< Size: what the player made of it, in units. Wide 0: as it is by itself. ///< bShelf: from the shelf and not from a world, and then what it shows is in Own. Scroll and most: units, when it is higher than the screen. Table: where the long list is, on the screen.
 	struct FUiAct { rvui::Act Act; int32 Slot = -1; bool bInPlace = false; rvui::Clicked On; };
 	TArray<FPane> Panes;                     ///< The open windows. The last one lies on top.
 	bool bUi = false, bUiAsked = false;      ///< A window is open. A button waits for an answer.
@@ -229,7 +230,8 @@ public:
 	bool OnMap() const { const rvui::Need N = UiAsked.input.need; return bUiAsked && (N == rvui::Need::Place || N == rvui::Need::Vehicle || N == rvui::Need::Station || N == rvui::Need::Area); }
 	int32 PaneOf(int32 Slot) const { return Panes.IndexOfByPredicate([Slot](const FPane& P) { return P.Slot == Slot; }); }
 	const rvui::Ask* FrontUi() const { return Panes.Num() ? &Panes.Last().Ask : nullptr; }
-	void OpenUi(const rvui::Ask& Ask, int32 From = -1, bool bInPlace = false, bool bShelf = false);
+	void OpenUi(const rvui::Ask& Ask, int32 From = -1, bool bInPlace = false, bool bShelf = false); ///< From: the window that was clicked in. -1: none, and the tool is put away. -2: none, and the tool stays. -3: it comes by itself, so it takes no place of another one.
+	bool BackUi(int32 Index);                ///< To what that window showed before. False: there is nothing.
 	void CloseUi(bool bPinned = true);       ///< False: those that are pinned stay.
 	double HeadClick = 0;                    ///< When the title of a window was clicked last, and which one.
 	int32 HeadSlot = -1;

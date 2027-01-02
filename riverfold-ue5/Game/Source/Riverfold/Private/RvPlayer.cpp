@@ -311,7 +311,7 @@ void ARvPlayer::TakeEvening()
 	Evening.Said.Reset();
 	std::vector<rvui::Ask> Windows;
 	Windows.swap(Evening.Windows);
-	for (const rvui::Ask& Ask : Windows) OpenUi(Ask, -2);
+	for (const rvui::Ask& Ask : Windows) OpenUi(Ask, -3);
 	/* Another game, or none any more: what still waited for the host of the old one is not meant for this one. */
 	if (WasVisit != Evening.Visit) { WasVisit = Evening.Visit; UiWaits.clear(); UiLater.clear(); HandLater.Reset(); }
 	std::vector<URvEvening::FAnswer> Answers;
@@ -877,7 +877,7 @@ void ARvPlayer::PressKeys(float Delta)
 		/* Two windows at once, and the order window of the library with its tool "Add stops". */
 		Steps.Add({1.5, [this] {
 			WantedFocus = FVector(Building.X + 265, Building.Y - 250, 0); WantedDistance = 900; WantedYaw = -90; WantedPitch = -55;
-			rvui::Ask Fleet; Fleet.window = rvui::Window::Fleet; OpenUi(Fleet);
+			rvui::Ask Fleet; Fleet.window = rvui::Window::Fleet; OpenUi(Fleet); Panes.Last().bPinned = true; // So the next one opens beside it.
 			rvui::Ask Orders; Orders.window = rvui::Window::Orders; Orders.kind = uint8(rvui::Kind::Train); Orders.about = World->Now().Fleet.Num() ? World->Now().Fleet[0].Id : 0;
 			OpenUi(Orders, -2);
 		}, [=, this] { bool bFresh = false; const auto Made = Panes.Num() == 2 ? World->UiSheet(bFresh, Panes[1].Slot) : nullptr; Check(Made && !Made->gone && !Made->parts.empty(), TEXT("two windows are open at once, and one is the order window")); const FRvTrainInfo* T = World->Now().Fleet.Num() ? Info(World->Now().Fleet[0].Id) : nullptr; OldCount = T ? int32(T->Orders.size()) : -1; }});
