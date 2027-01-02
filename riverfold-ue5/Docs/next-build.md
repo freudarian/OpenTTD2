@@ -339,6 +339,13 @@ Each of the last two takes about five minutes, without the mouse. 400 people wal
 - The names of Epic that are new here, should the compiler stop: `UMaterialExpressionLocalPosition::IncludedOffsets`, `UMaterialExpressionPreviousFrameSwitch`, `UMaterialExpressionVertexInterpolator`, `UMaterial::MaxWorldPositionOffsetDisplacement`, `TRANSFORMSOURCE_Instance`, `TSF_RGBA16F`.
 
 ## Version 48, so far
+## Version 49, so far
+
+On top of 1.0 (8ff1d657b). Joris chose eight points and the hedges on airports, all in one update. Saves are version 19 and games of 1.0 (version 18) open: `save_rich` plays on in one.
+
+What only tests ask stands in `Sim/include/rv/test` and is left out of the name of the rules, which players compare before they play together (`Riverfold.Build.cs`, `Sim/tools/rules_name.cpp`).
+
+## Version 48
 
 This is 1.0. On top of 47, compiled on the PC in steps. Saves are version 18 (towns in groups); games of 46 and 47 still open.
 

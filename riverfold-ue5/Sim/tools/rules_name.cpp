@@ -1,5 +1,5 @@
 // Riverfold: writes the name of the rules into a header: rules_name SIM HEADER
-// Programs can only play together when their rules are the same, and the game and the server are two programs. So the name is made from the text of the rules.
+// Programs can only play together when their rules are the same, and the game and the server are two programs. So the name is made from the text of the rules. What only tests ask stands in include/rv/test and doesn't count.
 // Game/Source/Riverfold/Riverfold.Build.cs makes the same name for the game: change both together.
 #include <algorithm>
 #include <cstdint>
