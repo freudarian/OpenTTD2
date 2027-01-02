@@ -144,6 +144,7 @@ H('RHIGPUReadback.h','struct FResolveRect; class FRHIGPUTextureReadback { public
 H('RenderingThread.h','#define ENQUEUE_RENDER_COMMAND(Type) [](auto&& Do) { FRHICommandListImmediate List; Do(List); }','RHICommandList.h')
 H('RHIGlobals.h','inline FString GRHIAdapterName, GRHIAdapterUserDriverVersion;')
 H('DynamicRHI.h','inline uint32 RHIGetGPUFrameCycles(uint32 = 0) { return 0; }')
+H('ShaderCompiler.h','class FShaderCompilingManager { public: bool IsCompiling() const { return false; } int32 GetNumRemainingJobs() const { return 0; } }; extern FShaderCompilingManager* GShaderCompilingManager;')
 H('RenderUtils.h','class FTexture; extern FTexture* GWhiteTexture;')
 H('RenderTimer.h','inline uint32 GGameThreadTime, GRenderThreadTime, GRHIThreadTime;')
 H('RawIndexBuffer.h','namespace EIndexBufferStride { enum Type : int { Force16Bit, Force32Bit, AutoDetect }; } class FRawStaticIndexBuffer { public: void SetIndices(const TArray<uint32>&, EIndexBufferStride::Type) {} };')

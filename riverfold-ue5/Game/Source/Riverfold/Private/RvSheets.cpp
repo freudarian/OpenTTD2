@@ -786,7 +786,7 @@ UTexture2D* ARvHud::Choice(const char* Name, bool& bComes, int32 Wide)
 	return Made;
 }
 
-static FLinearColor SeenColour(rvui::Tone Tone, uint8 Company)
+FLinearColor RvToneColour(rvui::Tone Tone, uint8 Company)
 {
 	return Tone == rvui::Tone::Bad ? UiBad : Tone == rvui::Tone::Warning ? UiGold : Tone == rvui::Tone::Company ? RvPaintColour(Company) : Tone == rvui::Tone::Dim ? UiDim : Tone == rvui::Tone::Good ? GRvTaste.clear ? FLinearColor(0.35f, 0.7f, 1) : UiGood : UiInk;
 }
@@ -796,7 +796,7 @@ void ARvHud::DrawMark(const ARvPlayer& P, const rvui::Mark& M, float S, bool bLi
 {
 	UFont* Font = GEngine->GetMediumFont();
 	auto Place = [&](const rv::Vec3& At, bool bHangs) { return Project(FVector(At.x, At.y, (bHangs ? At.z : P.World->Surface(At.x, At.y)) + 0.5) * 100); };
-	const FLinearColor Is = SeenColour(M.tone, M.company);
+	const FLinearColor Is = RvToneColour(M.tone, M.company);
 	const int32 N = int32(M.points.size());
 	if (!N) return;
 	if (M.shape == rvui::Mark::Shape::Circle)
@@ -813,11 +813,24 @@ void ARvHud::DrawMark(const ARvPlayer& P, const rvui::Mark& M, float S, bool bLi
 	else if (M.shape == rvui::Mark::Shape::Arrow && N > 1)
 	{
 		/* Where its front is. White with a dark edge, and never so small that one could miss it. */
-		const FVector A = Place(M.points[0], M.hangs), B = Place(M.points[1], M.hangs);
-		if (A.Z <= 0 || B.Z <= 0) return;
-		const FVector2D From(A), Way = (FVector2D(B) - From).GetSafeNormal(), Side(-Way.Y, Way.X);
-		if (Way.IsNearlyZero()) return;
-		const double Long = FMath::Clamp(FVector2D::Distance(FVector2D(B), From), 34.0 * S, 120.0 * S), Half = Long * 0.27, Neck = Long * 0.52;
+		FVector2D From(0, 0), Way(0, 0);
+		double Long = 0;
+		const FBox2D Free(FVector2D(10, 64) * S, FVector2D(Canvas->ClipX - 10 * S, Canvas->ClipY - 112 * S));
+		ArrowBox = FBox2D(ForceInit);
+		for (int32 i = 0; i + 1 < N && !ArrowBox.bIsValid; i += 2)
+		{
+			const FVector A = Place(M.points[i], M.hangs), B = Place(M.points[i + 1], M.hangs);
+			From = FVector2D(A); Way = (FVector2D(B) - From).GetSafeNormal();
+			if (A.Z <= 0 || B.Z <= 0 || Way.IsNearlyZero()) continue;
+			Long = FMath::Clamp(FVector2D::Distance(FVector2D(B), From), 56.0 * S, 130.0 * S);
+			FBox2D Box(ForceInit);
+			Box += From; Box += From + Way * Long;
+			Box = Box.ExpandBy(Long * 0.3);
+			if (Free.IsInside(Box) && !(HandyBox.bIsValid && HandyBox.Intersect(Box)) && !P.Panes.ContainsByPredicate([&](const ARvPlayer::FPane& Pane) { return Pane.Box.bIsValid && Pane.Box.Intersect(Box); })) ArrowBox = Box;
+		}
+		if (!ArrowBox.bIsValid) return;
+		const FVector2D Side(-Way.Y, Way.X);
+		const double Half = Long * 0.27, Neck = Long * 0.52;
 		for (const double Edge : {2.5 * S, 0.0})
 		{
 			const FLinearColor Ink = Edge > 0 ? FLinearColor(0.02f, 0.03f, 0.02f) : FLinearColor::White;
@@ -906,19 +919,19 @@ void ARvHud::DrawMark(const ARvPlayer& P, const rvui::Mark& M, float S, bool bLi
 	}
 }
 
-/** What a click with the tool in the hand would do: marks on the land, and beside the mouse what it is, the price, and why not. */
+/** What a click with the tool in the hand would do: marks on the land. Before the bars are drawn, so that no line runs over them. DrawTip says the rest. */
 void ARvHud::DrawSeen(const ARvPlayer& P, float S)
 {
 	const rvui::Preview& Seen = P.Seen;
+	ArrowBox = FBox2D(ForceInit);
 	if (!Seen.shown) return;
 	const bool bFresh = P.World->HasFresh();
 	/* The new road or track itself lies on the land already, with its bridges. */
 	for (const rvui::Mark& M : Seen.marks) DrawMark(P, M, S, bFresh && M.shape == rvui::Mark::Shape::Line && M.hangs && (M.tone == rvui::Tone::Good || M.tone == rvui::Tone::Warning));
 	if (Seen.where) if (const FVector Q = Project(FVector(Seen.where->x, Seen.where->y, Seen.where->z + 0.5) * 100); Q.Z > 0) { AHUD::DrawLine(Q.X - 9 * S, Q.Y - 9 * S, Q.X + 9 * S, Q.Y + 9 * S, UiBad, 3 * S); AHUD::DrawLine(Q.X - 9 * S, Q.Y + 9 * S, Q.X + 9 * S, Q.Y - 9 * S, UiBad, 3 * S); }
-	DrawTip(P, Seen, S);
 }
 
-/** Beside the mouse: what it is, the price, the measurements, and why not. */
+/** Beside the mouse: what it is, the price, the measurements, and why not. Of a building: beside its ground, so that one can see it. */
 void ARvHud::DrawTip(const ARvPlayer& P, const rvui::Preview& Seen, float S)
 {
 	if (!Seen.shown || !Look) return;
@@ -934,7 +947,21 @@ void ARvHud::DrawTip(const ARvPlayer& P, const rvui::Preview& Seen, float S)
 		Help.cells[1].text = "Ctrl + scroll: turn, or the other side. Right button: ready"; Help.cells[1].tone = rvui::Tone::Dim;
 		Told.facts.push_back(Help);
 	}
-	DrawWordsAtMouse(rvui::NotePage(Told, PaperLook(), Look->Atlas), 26 * S, 26 * S);
+	const rvui::Page Page = rvui::NotePage(Told, PaperLook(), Look->Atlas);
+	std::vector<std::vector<rv::Vec2>> Grounds;
+	for (const rvui::Mark& M : Seen.marks) if (M.edge && M.points.size() > 2)
+	{
+		std::vector<rv::Vec2> Ground;
+		for (size_t i = 0; i < M.points.size(); i += M.points.size() / 24 + 1) { const rv::Vec3& At = M.points[i]; if (const FVector Q = Project(FVector(At.x, At.y, At.z) * 100); Q.Z > 0) Ground.push_back({Q.X, Q.Y}); }
+		if (Ground.size() > 2) Grounds.push_back(std::move(Ground));
+	}
+	if (Grounds.empty() || Page.items.empty()) { DrawWordsAtMouse(Page, 26 * S, 26 * S); return; }
+	std::vector<rvui::Box> Taken;
+	auto Take = [&](const FBox2D& Box) { if (Box.bIsValid) Taken.push_back({Box.Min.X, Box.Min.Y, Box.GetSize().X, Box.GetSize().Y}); };
+	for (const ARvPlayer::FPane& Pane : P.Panes) Take(Pane.Box);
+	Take(ArrowBox); Take(HandyBox);
+	const rvui::Box At = rvui::BesideGround({Page.wide * Look->Unit, Page.high * Look->Unit}, {Mx, My}, {Canvas->ClipX, Canvas->ClipY, 56.0 * S, 108.0 * S}, Grounds, Taken, 12.0 * S);
+	DrawSmall(Page, FMath::RoundToFloat(At.x), FMath::RoundToFloat(At.y));
 }
 
 /** What turns the tool in the hand, or keeps a station apart: large, at the bottom in the middle, because nobody looks for it in the window of the tool. */
@@ -951,6 +978,7 @@ void ARvHud::DrawHandy(ARvPlayer& P, float S)
 	const double X = (Canvas->ClipX - Page.wide * U) / 2;
 	const FVector2D At(FMath::RoundToDouble(X), FMath::RoundToDouble(Canvas->ClipY - 114 * S - RowHigh(P, S, X, X + Page.wide * U) - Page.high * U));
 	const FBox2D Box(At, At + FVector2D(Page.wide, Page.high) * U);
+	HandyBox = Box;
 	float Mx = -1, My = -1;
 	GetOwningPlayerController()->GetMousePosition(Mx, My);
 	/* A window that lies over it takes its clicks. */
@@ -1001,7 +1029,8 @@ void ARvHud::DrawUi(ARvPlayer& P, float S)
 			P.Panes[Index].At = To;
 		}
 	}
-	if (P.HasHand()) DrawSeen(P, S);
+	if (P.HasHand()) DrawTip(P, P.Seen, S);
+	HandyBox = FBox2D(ForceInit);
 	for (int32 Index = 0; Index < P.Panes.Num(); Index++) if (!DrawPane(P, S, Index)) return;
 	/* The window under the mouse takes the wheel and keeps clicks from the land. Between two windows the land is free. */
 	for (const ARvPlayer::FPane& Pane : P.Panes) if (Pane.Box.bIsValid && (Pane.Box.IsInside(FVector2D(Mx, My)) || P.UiOver < 0))

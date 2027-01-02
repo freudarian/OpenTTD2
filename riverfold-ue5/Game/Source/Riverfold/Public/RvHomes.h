@@ -81,6 +81,7 @@ struct FRvGhost
 	TArray<FPart> Parts;
 	TSharedPtr<FRvGpuMesh> Bodies;
 	bool bUploaded = false;
+	rvui::Tone Tone = rvui::Tone::Good;        ///< Of the line around it.
 };
 /** Runs on any thread. */
 TSharedPtr<FRvGhost> RvGhostOf(const rvui::Preview& Seen, const rv::Terrain& Land, const FRvMoment* Moment); ///< Null when there is none, or with -RvNoGhost.
@@ -140,6 +141,7 @@ rv::art::V3 RvPaint(uint8 Company, rv::Livery Kind = rv::Livery::COUNT);
 /** For a vehicle: both colours in one, see art::BothPaints, when the second one is another one. Only for paint on models. */
 rv::art::V3 RvPaints(uint8 Company, rv::Livery Kind);
 FLinearColor RvPaintColour(uint8 Company); ///< For the screen.
+FLinearColor RvToneColour(rvui::Tone Tone, uint8 Company = 0); ///< Of what a tool shows: for the screen.
 /** Takes the colours over from the rules: on their thread. */
 void RvTakePaints(const rv::Economy& Money);
 uint32 RvPaintTurn(); ///< Another number when a company has another colour: what stands still must be made again.

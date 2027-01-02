@@ -42672,6 +42672,8 @@ en There is no water here.
 to Hier is geen water.
 en Water can be made {1} to {2} m deep.
 to Je kunt water {1} tot {2} m diep maken.
+en There is land where the ship must lie. Choose a place with wider water.
+to Er ligt land op de plek waar het schip moet liggen. Kies een plek met breder water.
 en The water stays too shallow further out. Make a way to deep water first.
 to Verderop blijft het water te ondiep. Maak eerst een vaargeul naar diep water.
 en This station has no dock.
@@ -42690,18 +42692,18 @@ en Deepen the water
 to Water uitdiepen
 en Digs the water before a dock deep enough for ships
 to Maakt het water bij je aanlegplaats diep genoeg
-en Digs the water before it so deep that every ship on sale that fits can come. The panel beside the mouse has the price
-to Maakt het water ervoor zo diep dat elk schip dat past en te koop is kan komen. De prijs staat naast de muis
+en Digs the water before it as deep as the ships on sale need, when deep water leads to it. The panel beside the mouse has the price
+to Maakt het water ervoor zo diep als de schepen van nu nodig hebben, als er diep water naartoe loopt. De prijs staat naast de muis
 en Too shallow for
 to Te ondiep voor
 en Too small for
 to Te klein voor
 en Deepen to {1} m
 to Uitdiepen tot {1} m
-en The water before it is {1} m deep now. After this every ship on sale that fits can come.
-to Het water ervoor is nu {1} m diep. Hierna kan elk schip komen dat past en te koop is.
-en The water before it is {1} m deep now. After this every ship on sale that fits can come. It costs {2}
-to Het water ervoor is nu {1} m diep. Hierna kan elk schip komen dat past en te koop is. Het kost {2}
+en The water before it is {1} m deep now. After this more ships can come.
+to Het water ervoor is nu {1} m diep. Hierna kunnen er meer schepen komen.
+en The water before it is {1} m deep now. After this more ships can come. It costs {2}
+to Het water ervoor is nu {1} m diep. Hierna kunnen er meer schepen komen. Het kost {2}
 en The water is deeper now
 to Het water is nu dieper
 en Deepened to {1} m
@@ -42724,3 +42726,21 @@ en Still to dig
 to Nog te graven
 en nothing: it is deep enough
 to niets: het is diep genoeg
+en Red on the land
+to Rood op het land
+en houses
+to huizen
+en industries
+to industrieën
+en roads or tracks
+to wegen of sporen
+en water
+to water
+en land
+to land
+en slopes
+to hellingen
+en land of others
+to land van anderen
+en other things
+to andere dingen

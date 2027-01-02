@@ -221,6 +221,11 @@ static void TestStand()
 			if (!p.shown || (p.ok && p.commands.empty())) continue; // A click on a depot that stands there opens it.
 			int arrows = 0, lines = 0;
 			for (const Mark &m : p.marks) { arrows += m.shape == Mark::Shape::Arrow; lines += m.shape == Mark::Shape::Area && m.edge && !m.dashed && m.tone == p.tone; }
+			for (const Mark &m : p.marks) if (m.shape == Mark::Shape::Arrow) for (size_t i = 0; i < m.points.size(); i += 2) {
+				/* Each place for the arrow points out of the front. */
+				const Vec2 to = m.points.at(i + 1).XY() - m.points.at(i).XY(), first = m.points.at(1).XY() - m.points.at(0).XY();
+				if (m.points.size() % 2 || m.points.size() < 20 || (to - first).Length() > 0.01 || to.Length() < 13) { wrong["an arrow that points elsewhere"]++; break; }
+			}
 			if (p.ok) {
 				fits++;
 				if (!p.ghost || !p.ghost->Any()) { wrong["fits, without its building"]++; continue; }

@@ -411,6 +411,7 @@ private:
 			const Cell &a = r.cells[0], empty, &c = r.cells.size() > 1 ? r.cells[1] : empty;
 			const double from = x + (Is(a.icon) ? 34 : 2), begin = y;
 			if (c.act || r.act || !c.tip.empty() || !a.tip.empty()) this->Act(c.act ? &*c.act : r.act ? &*r.act : a.act ? &*a.act : nullptr, x - 4, y, w + 8, 28, c.tip.empty() ? a.tip : c.tip, r.key, c.key);
+			if (r.cells.size() == 1 && HasSpot(a)) { const double wide = this->Spot(a, from, y + 14); this->pen.Text(this->pen.Cut(this->Say(a), x + w - 4 - from - wide, 16), from + wide, y + 14, 16, Ink::Ink); y += 26; continue; } // Of a legend.
 			this->pen.Icon(a.icon, x, y + 1, 26);
 			if (c.face) { this->pen.Text(this->pen.Cut(this->Say(c), w - 8, 21, true), from, y + 14, 21, Ink::Ink, true); y += 30; continue; }
 			const std::string name = this->Say(a.text);

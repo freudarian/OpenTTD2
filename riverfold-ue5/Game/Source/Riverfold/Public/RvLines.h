@@ -92,5 +92,7 @@ TSharedPtr<FRvPreview> MakeSite(const std::vector<std::vector<rv::Vec3>>& Lines,
 /** Colours on the land: ribbons over roads and tracks, and squares on the ground. See rvui/wash.h. */
 TSharedPtr<FRvPreview> MakeWash(const rvui::Washed& Washed, const rv::Terrain& Land, bool bClear = false); ///< Clear: for who is colour-blind.
 TSharedPtr<FRvPreview> MakeFresh(const rv::Network& After, const std::vector<uint32_t>& Edges, const rv::Terrain& Land, bool bOk, bool bShort = false, const std::vector<rv::Vec3>& Beyond = std::vector<rv::Vec3>());
+/** What is in the way of a building, red: areas on the land, and a box around a house. Like the new roads it shows through everything. */
+TSharedPtr<FRvPreview> MakeBlocked(const std::vector<rv::Hindrance>& All, const rv::Terrain& Land);
 /** A ribbon over an existing road or track. */
 TSharedPtr<FRvPreview> MakeMark(const rv::Edge& Edge);

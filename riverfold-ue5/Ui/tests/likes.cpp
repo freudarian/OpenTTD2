@@ -424,6 +424,20 @@ static void TestFrames()
 	const Screen full{1920, 1080, 60, 130};
 	const auto left = Beside(page, full, {{1200, 60, 700, 700}}), under = Beside({1500, 400, 400, 200}, full, {{0, 60, 1900, 600}});
 	Check(Beside(page, full, {{20, 60, 700, 800}})->x == 1500 && left && left->x == 792 && left->y == 400 && under && under->y == 668 && !Beside(page, full, {{100, 60, 1700, 800}}), "the newspaper goes beside the windows, or says that there is no room");
+	{
+		/* The words about a building, as in the first pictures of 49: they lay over it, over the arrow or under the buttons. */
+		const auto hits = [](const Box &p, const Box &q) { return p.x < q.x + q.wide && q.x < p.x + p.wide && p.y < q.y + q.high && q.y < p.y + p.high; };
+		const Screen s{1920, 1080, 56, 108};
+		const Box window{1447, 72, 458, 640}, buttons{704, 892, 510, 74}, arrow{810, 385, 80, 80};
+		const std::vector<Vec2> head{{768, 506}, {1008, 442}, {1160, 578}, {900, 664}}, airport{{-900, 0}, {332, 12}, {1900, 640}, {2400, 1300}, {1216, 1080}, {454, 576}, {0, 268}};
+		const Box beside = BesideGround({340, 110}, {960, 560}, s, {head}, {window, buttons, arrow}), low = BesideGround({490, 245}, {960, 560}, s, {airport}, {window, buttons});
+		Check(!hits(beside, {768, 442, 392, 222}) && !hits(beside, arrow) && !hits(beside, buttons) && std::abs(beside.x - 960) < 500, "the words about a building stand near it, and not over it, its arrow or its buttons");
+		Check(!hits(low, window) && !hits(low, buttons) && low.x + low.wide < 800 && low.y > 500 && low.y + low.high <= 972, "beside a large airport they go to the free corner of the screen");
+		const Box full = BesideGround({400, 200}, {960, 540}, s, {{{-500, -500}, {3000, -500}, {3000, 3000}, {-500, 3000}}}, {window});
+		Check(full.x >= 0 && full.x + 400 <= 1920 && full.y >= 56 && !hits(full, window) && !hits(full, {955, 535, 10, 10}), "and when the ground fills the screen they stand beside the mouse");
+		const Box tiny = BesideGround({4000, 3000}, {NAN, 540}, {300, 200, 56, 108}, {{}}, {window});
+		Check(std::isfinite(tiny.x) && std::isfinite(tiny.y), "a screen that is too small breaks nothing");
+	}
 	const Box one = f.Where(a, {400, 300}, small, {}), two = f.Where(a, {400, 300}, small, {one});
 	Check(std::abs(one.x - two.x) > 10, "a second one of the same sort does not cover the first");
 	Taste no;

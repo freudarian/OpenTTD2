@@ -857,6 +857,39 @@ TSharedPtr<FRvPreview> MakeFresh(const Network& After, const std::vector<uint32_
 	return Out;
 }
 
+TSharedPtr<FRvPreview> MakeBlocked(const std::vector<Hindrance>& All, const Terrain& Land)
+{
+	auto Out = MakeShared<FRvPreview>();
+	FStrip Strip;
+	bool bAny = false;
+	for (const Hindrance& Each : All)
+	{
+		const size_t N = Each.corners.size();
+		if (N < 3) continue;
+		if (!bAny) Strip.Origin = Out->Origin = Cm(Each.corners[0]);
+		bAny = true;
+		/* Rings around the middle. The outermost one is the bright edge of the material. */
+		Vec3 Middle;
+		double Wide = 0;
+		for (const Vec3& P : Each.corners) Middle = Middle + P * (1.0 / double(N));
+		for (const Vec3& P : Each.corners) Wide = FMath::Max(Wide, (P.XY() - Middle.XY()).Length());
+		const int32 Rings = FMath::Clamp(FMath::CeilToInt32(Wide / 16), 1, 6);
+		auto Put = [&](const Vec3& P, double U, double Up) { return Strip.Add(Cm({P.x, P.y, FMath::Max3(P.z, Land.Height(P.x, P.y), Land.Water(P.x, P.y)) + 0.3 + Up}), FVector3f(0, 0, 1), U, 8, WRONG); };
+		for (size_t i = 0; i < N; i++)
+		{
+			const Vec3 &A = Each.corners[i], &B = Each.corners[(i + 1) % N];
+			for (int32 k = 0; k < Rings; k++)
+			{
+				const double In = double(k) / Rings, To = double(k + 1) / Rings;
+				Strip.Quad(Put(Middle + (A - Middle) * In, In, Each.high), Put(Middle + (A - Middle) * To, To, Each.high), Put(Middle + (B - Middle) * To, To, Each.high), Put(Middle + (B - Middle) * In, In, Each.high));
+			}
+			if (Each.high > 0) Strip.Quad(Put(A, 0, 0), Put(B, 0, 0), Put(B, 0, Each.high), Put(A, 0, Each.high));
+		}
+	}
+	if (bAny) Out->Mesh = Strip.Make();
+	return Out;
+}
+
 TSharedPtr<FRvPreview> MakeWash(const rvui::Washed& Washed, const Terrain& Land, bool bClear)
 {
 	auto Look = [bClear](uint32 C, int32 I, int32 J) { if (bClear) C = rvui::ClearAt(C, I, J); return FColor(uint8(C >> 16 & 255), uint8(C >> 8 & 255), uint8(C & 255), uint8(C >> 24)); };
