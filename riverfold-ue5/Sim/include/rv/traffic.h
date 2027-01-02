@@ -48,10 +48,10 @@ struct Strip {
 	Lane to;                               ///< Of a turn and of the way out: where it goes.
 	uint32_t yard = 0;
 	double from = 0, end = 0;              ///< Along the lane, in the direction of travel. For the others 0 and the length.
-	uint32_t court = 0, bay = 0;           ///< In a yard with bays: the slab, and the berth. The last part of the way out has no bay.
+	uint32_t court = 0, bay = 0;           ///< In a yard with bays: the slab, and the berth. The last part of the way out has no bay. In the yard of a house: 0, and the building.
 	double across = 0;                     ///< In a yard with bays, when it crosses the road to or from the other lane: how many metres that lane is further away.
 	struct Spot : Vec3 { template <class S, class A> static void Fields(S &s, A &a) { a(s.x, s.y, s.z); } };
-	std::vector<Spot> line;                ///< The way through it, with points at equal distances.
+	std::vector<Spot> line;                ///< The way through a yard with bays or that of a house, with points at equal distances.
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.type, s.lane, s.to, s.yard, s.from, s.end, s.court, s.bay, s.line); a.Since(2, s.across); }
 	double Length() const { return this->end - this->from; }
 	/* These follow from the lanes. */
@@ -257,6 +257,10 @@ private:
 	bool MayJoin(const Mover &mover, const Lane &lane, double at) const; ///< Room between the others for its body with its front there.
 	bool LetIn(Mover &mover, const Lane &lane, double at, int64_t tick); ///< Whether it may join. After some time the next one behind that place stops for it.
 	bool Borrow(Mover &mover, const Lane &lane, double from, double to);
+	const RoadVehicle *Chased(const Mover &cart) const;
+	bool Meets(const Lane &lane, double at) const;
+	bool Free(const Lane &lane, double from, double to, double seconds) const;
+	bool Sees(const Lane &lane, double from, double to) const;
 	bool Across(Mover &tram, double run);  ///< Has all lanes for itself while it goes over to the other side of the road, with up to `run` metres behind it.
 	void GiveBack(Mover &mover);
 	/* Driving */
@@ -270,6 +274,7 @@ private:
 	void ChangeLane(Mover &mover, double stop_at);
 	void Overtake(Mover &mover, double leader_gap, const Mover &leader);
 	void Passing(Mover &mover);
+	Strip HouseWay(const struct CoachYard &yard, const Place &place, bool out) const;
 	void Trim(Mover &mover, int64_t tick);
 	void Tolls(Scene &scene);
 	bool MayUse(const Mover &mover, uint32_t edge) const;

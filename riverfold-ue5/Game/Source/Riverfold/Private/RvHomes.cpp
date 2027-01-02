@@ -7,6 +7,7 @@
 #include "rvart/yard.h"
 #include "rv/coach.h"
 #include "rvart/head.h"
+#include "rv/coach.h"
 #include "rv/economy.h"
 #include "RvLines.h"
 #include "RvNear.h"
