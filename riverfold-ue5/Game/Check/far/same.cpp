@@ -22,7 +22,7 @@ int main()
 			WhichWorld = Old_WhichWorld = float(i % 4); Autumn = Old_Autumn = i % 3 == 1 ? u(r) : 0; Bare = Old_Bare = i % 3 == 2 ? u(r) : 0; GrassNow = Old_GrassNow = i % 3 ? -std::max(Autumn * .55f, Bare) : i % 2 ? u(r) : 0;
 			const float white = i % 5 == 4 ? u(r) : 0;
 			for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++) (void)0;
-			if (i % 500 == 0 || i % 5 >= 3) for (auto &row : WeatherPicture) { for (auto &c : row) for (float &v : c) v = white; if (i % 500) break; }
+			if (i % 500 == 0 || i % 5 >= 3) for (auto &row : WeatherPicture) { for (auto &c : row) { for (float &v : c) v = white; c[2] = 1; } /* Blue 1: no snow line, or everything is white and equal. */ if (i % 500) break; }
 			std::memcpy(Old_WeatherPicture, WeatherPicture, i % 500 ? sizeof WeatherPicture[0] : sizeof WeatherPicture);
 			const float d = f.from + (f.to - f.from) * u(r), turn = 6.283f * u(r), lean = .05f + .9f * u(r), high = d * lean, flat = d * std::sqrt(1 - lean * lean);
 			const float x = (u(r) - .5f) * 30000, y = (u(r) - .5f) * 30000, z = u(r) < .5f ? u(r) * 120 : u(r) * 500 - 5;

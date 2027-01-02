@@ -674,6 +674,7 @@ What is left of the growth is nearly all trees, paths and hedges on lawns and tr
 | 1 | `-RvTry=five` | a little sharpness of shadows and edges | `five` |
 | 2 | `-RvNoWind` | grass stands still | `still` |
 | 3 | `-RvNoStreetWear` | patches, covers and drains in streets, below 110 m | `streets` |
+| | `-RvNoMeadows` | patches, tufts and lanes of a mower on grass between 70 m and 5 km | `meadows` |
 | 4 | `-RvNoSlopes` | brambles, walls and steps on banks | `slopes` |
 | 5 | `-RvNoWindowDress` | curtains and plants in large buildings: 3% of the pieces of a city | `windows` |
 | 6 | `-RvNoVerges`, `-RvNoDitches` | wild grass and ditches beside roads | two flights |

@@ -3,6 +3,7 @@
 #include "rvart/safe.h"
 #include "kit.h"
 #include <algorithm>
+#include <array>
 
 namespace rv::art {
 

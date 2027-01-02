@@ -50,6 +50,7 @@ void ARvWorld::Leave(ELeave What)
 	/* Lamps and pools of light never throw one, so only those that do may change. */
 	for (UInstancedStaticMeshComponent* Part : Loose.Parts) if (Part && (Shadeless.Contains(Part) || (What == ELeave::LooseShadows && Part->CastShadow))) Shade(Part, What == ELeave::LooseShadows);
 	bPlainStreets = What == ELeave::StreetWear;
+	bPlainMeadows = What == ELeave::Meadows;
 	bNoSlopes = What == ELeave::Slopes; // They go and come within a second: the search near the camera makes them.
 	/* The land in one colour without any work: what is left out is what the colours of M_Land cost. */
 	static bool bPlain = false;
@@ -186,6 +187,7 @@ namespace
 		{TEXT("as in version 36: windows of large buildings all alike"), ELeave::WindowDress, nullptr, 0, 0, false, 0, TEXT("windows")},
 		{TEXT("as in version 36: bare banks beside tracks and roads"), ELeave::Slopes, nullptr, 0, 0, false, 0, TEXT("slopes")},
 		{TEXT("as in version 36: streets without patches, covers and drains"), ELeave::StreetWear, nullptr, 0, 0, false, 0, TEXT("streets")},
+		{TEXT("as in version 47: meadows without patches, tufts and lanes of a mower"), ELeave::Meadows, nullptr, 0, 0, false, 0, TEXT("meadows")},
 		{TEXT("five of these together: history, rays, coarse, shapes, leaves"), ELeave::Nothing, TEXT("r.TSR.History.ScreenPercentage=100;r.Shadow.Virtual.SMRT.RayCountDirectional=4;r.Shadow.Virtual.SMRT.SamplesPerRayDirectional=4;r.Shadow.Virtual.MarkCoarsePagesDirectional=0;r.Nanite.MaxPixelsPerEdge=1.5;r.Lumen.Reflections.MaxRoughnessToTraceForFoliage=0"), 0, 0, false, 0, TEXT("five")},
 	};
 	constexpr int32 TRIES = UE_ARRAY_COUNT(Tries), BLOCK = 4; // The usual picture comes back after every fourth, or after each of the cheaper ones, so that a graphics card that gets warm is seen.

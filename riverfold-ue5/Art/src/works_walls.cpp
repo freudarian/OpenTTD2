@@ -2,6 +2,7 @@
 #include "side.h"
 #include "rvart/industry.h"
 #include "rvart/safe.h"
+#include <array>
 
 namespace rv::art {
 

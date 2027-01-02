@@ -6,6 +6,7 @@
 #include "rvart/local.h"
 #include "rvart/wait.h"
 #include <algorithm>
+#include <array>
 
 namespace rv::art {
 
