@@ -127,6 +127,7 @@ void ARvWorld::UpdateMovers(float Delta)
 	/* In a large town fewer of them, everywhere: 150 fires fill most of the 1,000 puffs. */
 	const double Fires = !bHearths || Showing.bCalm ? 0 : FMath::Min(150.0 / FMath::Max(1, HearthsNear), FMath::Clamp((13 - Sky.degrees) / 13, 0.0, 1.0) * (0.35 + 0.45 * FMath::Max(Early, Late)) * (Showing.Detail < 0.8 ? 0.5 : 1));
 	int32 Hearths = 0;
+	TArray<TPair<double, const art::Mover*>> Stock; ///< Farm animals, and how far away they are.
 	if (Moment->Life) for (auto& [Key, C] : HomeCells)
 	{
 		if (C.Level < 1 || (C.In().Movers.IsEmpty() && C.In().Smoke.IsEmpty())) continue;
@@ -142,6 +143,7 @@ void ARvWorld::UpdateMovers(float Delta)
 			{
 				/* Flags, lifts and fountains of a town. */
 				if (Far > 600) continue;
+				if (art::IsStock(M.Mover.part.piece)) { Stock.Emplace(EyesTo(ToV(M.Mover.part.frame.o)), &M.Mover); continue; }
 				art::Placement P = M.Mover.part;
 				P.frame = art::MovedAt(M.Mover, Seconds);
 				Loose.Add(P);
@@ -155,6 +157,7 @@ void ARvWorld::UpdateMovers(float Delta)
 				Run = Runs.FindOrAdd(Last) += Delta * Busy / 100.0;
 			}
 			if (Busy < M.Mover.least) continue;
+			if (art::IsStock(M.Mover.part.piece)) { Stock.Emplace(EyesTo(ToV(M.Mover.part.frame.o)), &M.Mover); continue; }
 			art::Placement P = M.Mover.part;
 			P.frame = art::MovedAt(M.Mover, Run);
 			Loose.Add(P);
@@ -190,6 +193,13 @@ void ARvWorld::UpdateMovers(float Delta)
 		}
 	}
 	HearthsNear = Hearths;
+	/* Farm animals near the camera are those of the pack, the nearest first. Further away, for more than these and in the toy world ours are shown. */
+	int32 Left = Stock.Num() && RvClimeOf(Moment->Map.get()) != art::Clime::Toy && PackFarm() ? (Showing.bCalm ? 12 : Showing.Detail < 0.8 ? 20 : Showing.Detail < 0.95 ? 30 : 40) : 0;
+	const double Reach = 130 * FMath::Min(Showing.Detail, 1.2);
+	if (Left) Stock.Sort([](const auto& A, const auto& B) { return A.Key < B.Key; });
+	std::vector<art::Placement> Parts;
+	for (const auto& [Off, M] : Stock) art::PoseStock(*M, Seconds, Parts, Off < Reach && Left-- > 0 ? &Pullers : nullptr);
+	for (const art::Placement& P : Parts) Loose.Add(P);
 }
 
 static art::V3 GoodsColour(Cargo Kind)
@@ -925,11 +935,12 @@ void ARvWorld::UpdateTraffic(float Delta)
 		std::vector<art::Placement> Out;
 		if (B.kind == StopKind::Bus)
 		{
-			/* Looking for free places takes time, so each stop does it once. */
-			if (StopCrowdsOf != Moment->Layout || StopCrowdsOn != Moment->Net) { StopCrowds.Reset(); StopCrowdsOf = Moment->Layout; StopCrowdsOn = Moment->Net; }
-			std::vector<art::Placement>* All = StopCrowds.Find(Id);
-			if (!All) { All = &StopCrowds.Add(Id); art::PoseWaiting(Art, art::CROWD_MOST, *All); }
-			Out.assign(All->begin(), All->begin() + std::min(All->size(), size_t(There)));
+			/* Looking for free places takes time, so each stop does it once, and again when something about it changed. */
+			const art::V3 A = Art.along(-15).o, M = Art.along(0).o, E = Art.along(15).o;
+			const std::array<double, 15> Now{A.x, A.y, A.z, M.x, M.y, M.z, E.x, E.y, E.z, Art.pavement, Art.kerb, Art.length, Art.room, Art.forward ? 1.0 : 0.0, double(art::ShelterOf(Art.year, Art.clime, Art.dry))};
+			FStopCrowd& Crowds = StopCrowds.FindOrAdd(Id);
+			if (Crowds.Of != Now) { Crowds.Of = Now; Crowds.All.clear(); art::PoseWaiting(Art, art::CROWD_MOST, Crowds.All); }
+			Out.assign(Crowds.All.begin(), Crowds.All.begin() + std::min(Crowds.All.size(), size_t(There)));
 		}
 		else art::PoseWaiting(Art, There, Out);
 		if (B.kind == StopKind::Bus && WaitersWhole() >= 0)

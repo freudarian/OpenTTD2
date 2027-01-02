@@ -192,11 +192,11 @@ struct Repay { int64_t cents = 0; template <class S, class A> static void Fields
 struct NameCompany { std::string name, manager; template <class S, class A> static void Fields(S &s, A &a) { a(s.name, s.manager); } };    ///< Empty: stays the same.
 struct Paint { uint8_t first = 0, second = 0; Livery kind = Livery::COUNT; bool reset = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.first, s.second); a.OrNone(s.kind, Livery::COUNT); a(s.reset); } }; ///< Livery::COUNT: the whole company.
 struct SetFace { std::array<uint8_t, FACE_PARTS> face{}; bool random = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.face, s.random); } };
-struct PlaceHead { int32_t x = 0, y = 0; int32_t turn = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.x, s.y, s.turn); } }; ///< Millimetres, thousandths of a degree.
+struct PlaceHead { int32_t x = 0, y = 0; int32_t turn = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.x, s.y, s.turn); } }; ///< Millimetres, thousandths of a degree. -1: towards the nearest road.
 struct BuyCompany { uint8_t company = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.company); } };
 struct GiveMoney { uint8_t company = 0; int64_t cents = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.company, s.cents); } };
 struct AskToShare { uint8_t company = 0; bool stations = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.company, s.stations); } }; ///< A question to another company, in its news: may we use your tracks, or your stations?
-struct FoundIndustry { Works kind = Works::CoalMine; int32_t x = 0, y = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.x, s.y); } };
+struct FoundIndustry { Works kind = Works::CoalMine; int32_t x = 0, y = 0; int32_t turn = -1; template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.x, s.y); a.Since(19, s.turn); } }; ///< Turn as in PlaceHead. -1: as it suits the place.
 struct SearchIndustry { Works kind = Works::CoalMine; template <class S, class A> static void Fields(S &s, A &a) { a(s.kind); } };
 struct ChangeSetting { Setting setting = Setting::Industries; int32_t value = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.setting, s.value); } }; ///< Only for the host.
 struct CloseCompany { uint8_t company = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.company); } }; ///< Its property disappears. Only for the host.
@@ -208,7 +208,7 @@ struct Answer {
 	int64_t cost = 0;
 	uint32_t id = 0;         ///< The new company or industry.
 };
-struct HeadPlan { bool ok = false; std::string problem; int64_t cost = 0; double z = 0; };
+struct HeadPlan { bool ok = false; std::string problem; int64_t cost = 0; double z = 0; double turn = 0; Outline outline; };
 struct Score { uint8_t company; std::string name, manager; int32_t rating; int64_t value; const char *title; };
 
 /* ---------------------------------------------------------------- The economy */
@@ -276,8 +276,8 @@ public:
 
 	/* To look at. */
 	SitesPtr Sites() const { return this->sites; } ///< Take a copy of the pointer before using it on another thread.
-	SitePlan Plan(Works kind, int32_t x, int32_t y, const Place &place) const;
-	HeadPlan PlanHead(uint8_t company, int32_t x, int32_t y, const Outside &outside) const;
+	SitePlan Plan(Works kind, int32_t x, int32_t y, const Place &place, int32_t turn = -1, bool show = false) const; ///< As PlanSite.
+	HeadPlan PlanHead(uint8_t company, int32_t x, int32_t y, const Outside &outside, int32_t turn = -1) const; ///< Turn: thousandths of a degree. -1: towards the nearest road.
 	std::string StatusOf(const Industry &industry) const; ///< "Has iron ore, waits for coal."
 	int32_t RoomFor(const Industry &industry, int slot) const; ///< So much of this supply it takes now.
 	bool Crowded(const Industry &industry, int slot) const; ///< Vehicles hardly get rid of this kind here.

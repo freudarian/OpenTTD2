@@ -175,6 +175,23 @@ struct Place {
 /** The towns of a new map, with numbers from 1. */
 std::vector<TownSpot> TownsOf(const MapPlan &map);
 
+/** The ground that a building takes. Plans fill it as soon as the place is known, also when they are refused. */
+struct Outline {
+	std::vector<Vec3> corners;   ///< In order around it. Empty: not even the place is known.
+	Vec3 front;                  ///< The middle of its front, or of its forecourt.
+	Vec2 way;                    ///< The direction out of the front.
+	std::vector<Vec2> water;     ///< Of a dock or a shipyard: the corners of the water that must be deep.
+	/** A rectangle that looks along @p way. */
+	static Outline Of(Vec2 middle, Vec2 way, double wide, double deep, double z)
+	{
+		const Vec2 w = way.Left() * (wide / 2), d = way * (deep / 2);
+		Outline o;
+		for (Vec2 p : {middle - w - d, middle + w - d, middle + w + d, middle - w + d}) o.corners.push_back({p.x, p.y, z});
+		o.front = {middle.x + d.x, middle.y + d.y, z}; o.way = way;
+		return o;
+	}
+};
+
 /** What a new industry would be. The preview and the command use the same plan. */
 struct SitePlan {
 	bool ok = false;
@@ -182,10 +199,11 @@ struct SitePlan {
 	Vec3 where;              ///< The place of the problem.
 	int64_t cost = 0;
 	WorksSite site;
+	Outline outline;
 };
 /** Where the world may be used, in metres. */
 struct Area { double x0 = -REGION_HALF, y0 = -REGION_HALF, x1 = REGION_HALF, y1 = REGION_HALF; };
-SitePlan PlanSite(const Place &place, const std::vector<SitePtr> &sites, const Area &area, Works kind, int32_t x, int32_t y, uint32_t seed);
+SitePlan PlanSite(const Place &place, const std::vector<SitePtr> &sites, const Area &area, Works kind, int32_t x, int32_t y, uint32_t seed, int32_t turn = -1, bool show = false); ///< Turn: thousandths of a degree, or -1: as it suits the place. Show: for the picture, the site has its buildings also when the plan is refused.
 
 /** Ground that must be flat, as short lines for Terrain::Shape. */
 std::vector<Corridor> PadsOf(const WorksSite &site);

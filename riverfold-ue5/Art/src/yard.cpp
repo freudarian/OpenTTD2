@@ -696,12 +696,13 @@ std::vector<Placement> Greener::Run()
 			this->Shade(-R * .6, R * .5, .85);
 			break;
 		}
-		case Green::Paddock: { // Somebody still keeps a cow, or some hens.
+		case Green::Paddock: { // Somebody still keeps a cow, or two sheep, and some hens. What is listed of an animal is its body: PoseStock.
 			const double h = R * .66;
 			this->Put(piece::TROUGH, h - 1.4, h - 1.8, 1.1, 0);
 			this->Put(piece::HAY, -h + 2.2, h - 2.2, 1.7, this->r.In(0, 6), .8);
 			this->Put(piece::GARDEN_SHED, -h + 1.8, -h + 1.9, 1.7, 0, 1, Rgb(SHEDS[this->r.Below(5)]));
-			if (!cold && R > 7) { this->Put(piece::COW_LYING, h * .2, -h * .5, 1.2, this->r.In(0, 6)); }
+			if (!cold && R > 7) this->Put(piece::COW_LYING, h * .2, -h * .5, 1.2, this->r.In(0, 6));
+			else for (double k : {-.45, .25}) this->Put(piece::SHEEP, h * k, -h * .4, .7, this->r.In(0, 6), .95);
 			for (int i = 0; i < 6; i++) this->Put(piece::HEN, this->r.Around(h * .8), this->r.Around(h * .8), .3, this->r.In(0, 6));
 			this->Fence(h, h, hot ? piece::MUD_WALL : piece::PICKETS, Rgb(hot ? 0xDDB88C : 0xB88B5C));
 			break;
@@ -796,8 +797,7 @@ std::vector<Placement> SampleGreens(Clime clime, int year)
 		a.clime = clime; a.year = year; a.radius = k < 3 ? 6 : 11;
 		a.frame.o = {(k / 4 - 1) * -27., (k % 4 - 1.5) * 27., 0};
 		for (a.seed = 1; a.seed < 4000; a.seed++) { a.city = a.seed % 2 != 0; if (GreenOf(a) == static_cast<Green>(k == 0 ? 11 : k)) break; }
-		const std::vector<Placement> one = BuildGreen(a);
-		out.insert(out.end(), one.begin(), one.end());
+		for (const Placement &p : BuildGreen(a)) if (IsStock(p.piece)) PoseStock(StockOf(p), 0, out); else out.push_back(p);
 	}
 	return out;
 }

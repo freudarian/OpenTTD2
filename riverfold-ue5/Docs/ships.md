@@ -79,3 +79,6 @@ Canals are too narrow for the chart, so they are a second kind of way beside it 
 The same in the whole world: `fleet_test canal`.
 
 Known: the first search for a long way over water takes about 10 ms, and up to 40 ms for 50 km on a large map. The result is kept. When land, a road or a bridge changes, `Sea::After` renews only what changed around it (`Sea::Make` looks at the whole map, 25 ms at 32 km).
+
+## Depth, and making water deeper
+`ShipsAt` tells for every ship on sale how much water it needs, how much there is at the docks of a station, and whether it fits. A shore where only the water is too shallow has a plan with its outline and the reason in numbers. `StationDraft::deepen` and `HarbourDraft::deepen` (decimetres) build and dig in one click for one price, and the command `Deepen` does it for docks and shipyards that stand. It digs the whole quay and 40 m before it, or further until the water is deep enough, at most 200 m (`DIG_FAR`). Of a river or a bay beyond that the player uses the tool for rivers. Undo fills it again. Test: `place_test ships` and `deepen`.

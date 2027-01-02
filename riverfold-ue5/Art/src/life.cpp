@@ -1335,8 +1335,9 @@ std::vector<Herd> AnimalsIn(int x, int y, const LifeSpot &s)
 	} else if (s.dry > .6) {
 		if (pick < .14) add(Animal::Camels, 22, 3 + few); else if (pick < .20) add(Animal::Fox, 24, 1);
 	} else if (s.trees > .05) {
-		/* The edge of a wood is where they come out. */
-		if (pick < (s.trees < .6 ? .30 : .12)) add(Animal::Deer, 11, 4 + few); else if (pick < .40) add(Animal::Fox, 26, 1); else if (pick < .58) add(Animal::Rabbits, 9, 3 + few);
+		/* The edge of a wood is where they come out. Seen from 800 m, five to six herds on a square kilometre are enough, half as many as until 48: the other half of those squares is empty. */
+		const double deer = s.trees < .6 ? .30 : .12;
+		if (pick < deer / 2) add(Animal::Deer, 11, 4 + few); else if (pick < deer) {} else if (pick < .40) add(Animal::Fox, 26, 1); else if (pick < .58) add(Animal::Rabbits, 9, 3 + few);
 	} else if (pick < .16) add(Animal::Rabbits, 10, 3 + few);
 	for (Herd &h : out) h.young = always || (s.month >= 5 && s.month <= 9);
 	if (s.night || s.water > .5) return out;

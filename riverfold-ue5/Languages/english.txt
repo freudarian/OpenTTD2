@@ -2152,11 +2152,29 @@ en Put this at the shore.
 # to
 en The water is not deep enough here for ships.
 # to
+en The water is {1} m deep here, and ships need at least {2} m.
+# to
 en A house is in the way. Choose another place, or remove the house first.
 # to
 en Another part of a station is in the way.
 # to
 en {1} is in the way. Choose another place.
+# to
+en There is no water here.
+# to
+en Water can be made {1} to {2} m deep.
+# to
+en The water stays too shallow further out. Make a way to deep water first.
+# to
+en This shipyard no longer exists.
+# to
+en This station has no dock.
+# to
+en This shipyard belongs to another company.
+# to
+en That station belongs to another company.
+# to
+en The water is that deep already.
 # to
 en There is another shipyard here.
 # to
@@ -2173,8 +2191,6 @@ en There is a buoy here already.
 en Too close to a dock.
 # to
 en Buoy
-# to
-en This shipyard belongs to another company.
 # to
 en There is no shipyard or buoy here.
 # to
@@ -2545,8 +2561,6 @@ en Another platform is in the way.
 en Another track is in the way.
 # to
 en This station no longer exists.
-# to
-en That station belongs to another company.
 # to
 en Too far away: a station can be at most {1} m long.
 # to
@@ -3637,6 +3651,8 @@ en stops a train
 en sends a train to a depot
 # to
 en changes something about trains
+# to
+en makes the water deeper
 # to
 en builds a shipyard
 # to
@@ -6038,7 +6054,11 @@ en its shipyard
 # to
 en The dock at {1} is too short for this ship.
 # to
-en The water at the dock of {1} is too shallow for this ship.
+en {1} has {2} m of water, and a {3} needs {4} m.
+# to
+en The dock at {1}
+# to
+en This ship has no room to turn before the dock at {1}.
 # to
 en There is no way by water from {1} to {2} for this ship.
 # to
@@ -6833,8 +6853,6 @@ en Waiting at a crossing for {1} seconds.
 
 # Sim voyages
 en {1} has waited three months for a dock, because {2} lies there until it is full. A second dock helps, or an order that does not wait for a full load.
-# to
-en This shipyard no longer exists.
 # to
 en The water at this shipyard is too shallow or too narrow for a {1}.
 # to

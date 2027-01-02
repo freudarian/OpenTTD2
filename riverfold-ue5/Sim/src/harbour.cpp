@@ -1,9 +1,11 @@
 // Riverfold: docks, shipyards and buoys.
 #include "rv/around.h"
 #include "rv/bays.h"
+#include "rv/canal.h"
 #include "rv/harbour.h"
 #include "rv/tuning.h"
 #include <algorithm>
+#include <cstdio>
 #include <set>
 
 namespace rv {
@@ -24,7 +26,8 @@ const DockSpec &DockOf(int size)
 
 Quay FindQuay(const Place &place, Vec2 p, Vec2 want, double length, double yard, int32_t depth)
 {
-	Quay best;
+	Quay best, near; ///< Near: the nearest place where only the water is too shallow.
+	double nearest = 1e9;
 	best.problem = "Put this at the shore.";
 	if (!place.chart) return best;
 	const Chart &chart = *place.chart;
@@ -53,6 +56,21 @@ Quay FindQuay(const Place &place, Vec2 p, Vec2 want, double length, double yard,
 		const Vec2 wet = edge + out * (2 * STEP);
 		const double ground = place.Height(wet), level = place.land ? place.land->Water(wet.x, wet.y, ground) : place.map->Water(wet.x, wet.y, ground);
 		if (level == Terrain::NO_WATER || high - level > DOCK_HILL) continue;
+		const double shallow = (edge - p).Length() * 0.5 + (high - level) * 3;
+		if (shallow < nearest) {
+			const Vec2 front = edge + out * (5 * STEP); // Room to dig below the deck.
+			int32_t least = 255;
+			bool open = true;
+			for (double side : {-length / 2, 0.0, length / 2}) for (double s : {7.0, 19.0, 38.0}) {
+				const int i = chart.IndexOf(front + out * s + along * side);
+				open &= i >= 0 && chart.head[size_t(i)] == Chart::OPEN;
+				least = std::min(least, i < 0 ? 0 : int32_t(chart.depth[size_t(i)]));
+			}
+			if (open && place.Wet(front + out * 7) && place.Wet(front + out * 19)) {
+				nearest = shallow;
+				near.known = true; near.out = out; near.shore = yard; near.level = level; near.depth = least; near.front = front; near.back = back;
+			}
+		}
 		/* Out until the water is deep enough for its whole length. */
 		for (double far = 2 * STEP; far <= DOCK_FAR; far += STEP) {
 			int32_t least = 255;
@@ -65,13 +83,19 @@ Quay FindQuay(const Place &place, Vec2 p, Vec2 want, double length, double yard,
 			const double cost = far + std::max(0, depth - least) * 4 + (edge - p).Length() * 0.5 + (high - level) * 3;
 			if (cost < lowest) {
 				lowest = cost;
-				best.ok = true; best.problem.clear();
+				best.ok = best.known = true; best.problem.clear();
 				best.out = out; best.shore = yard; best.level = level; best.depth = least;
 				best.front = edge + out * far; best.back = back;
 			}
 			if (least >= depth) break;
 		}
 		if (!best.ok) best.problem = "The water is not deep enough here for ships.";
+	}
+	if (!best.ok && near.known) {
+		char text[120];
+		std::snprintf(text, sizeof text, "The water is %.1f m deep here, and ships need at least %.1f m.", near.depth / 10.0, (SHALLOWEST + 1) / 10.0);
+		near.problem = text;
+		return near;
 	}
 	return best;
 }
@@ -82,21 +106,41 @@ Mooring MooringAt(const Berth &b, double middle, double beam, double body)
 	const Vec2 along = (b.line.back() - b.line.front()).Unit(), out = along.Left() * b.side, at = b.line.front() + along * middle;
 	return {at + out * (beam / 2 + 1.5), at + out * (beam / 2 + std::max(MOOR_ASIDE, body / 2 + MOOR_TURN)), along};
 }
+int32_t NeedOf(const ShipSize &size) { return size.draught + KEEL_ROOM; }
+int32_t DepthAt(const Chart &chart, const Berth &b, double beam)
+{
+	const double length = DockLength(b);
+	int32_t least = 255;
+	for (double s = 0; s <= length + 0.1; s += std::min(length / 4, 15.0)) {
+		const Mooring m = MooringAt(b, s, beam);
+		const int i = chart.IndexOf(m.at + (m.before - m.at).Unit() * 6);
+		least = std::min(least, i < 0 ? 0 : int32_t(chart.depth[size_t(i)]));
+	}
+	return least;
+}
 bool DockFits(const Sea &sea, const Berth &b, double body)
 {
 	const double length = DockLength(b), beam = sea.size.beam / 10.0;
-	const int deep = sea.size.draught + KEEL_ROOM;
-	for (double s = 0; s <= length + 0.1; s += std::min(length / 4, 15.0)) {
-		const Mooring m = MooringAt(b, s, beam);
-		const int i = sea.chart->IndexOf(m.at + (m.before - m.at).Unit() * 6);
-		if (i < 0 || sea.chart->depth[size_t(i)] < deep) return false;
-	}
+	if (DepthAt(*sea.chart, b, beam) < NeedOf(sea.size)) return false;
 	for (double s : {body / 2, length / 2, length - body / 2}) {
 		const Mooring m = MooringAt(b, s, beam, body);
 		if (!sea.Straight(m.before, m.at + (m.before - m.at).Unit() * (Chart::CELL + beam / 2))) return false;
 	}
 	return true;
 }
+
+/** From the quay so far out that ships can turn away from it. */
+static std::vector<Vec2> WaterBefore(Vec2 quay, Vec2 out, double wide)
+{
+	const Vec2 along = out.Left() * (wide / 2), far = out * DOCK_WATER;
+	return {quay - along, quay + along, quay + along + far, quay - along + far};
+}
+std::vector<Vec2> WaterOf(const Slab &dock)
+{
+	const Vec2 out = dock.Direction(0).Left();
+	return WaterBefore(dock.At(dock.Length() / 2).XY() + out * (dock.width / 2), out, DockOf(dock.dock).length + 16);
+}
+std::vector<Vec2> WaterOf(const Shipyard &yard) { return WaterBefore(yard.Gate() - yard.out * 24, yard.out, 2 * Shipyard::HALF + 16); }
 
 LayoutPtr WithRigs(const LayoutPtr &layout, const std::vector<SitePtr> &sites)
 {
@@ -170,6 +214,89 @@ std::string Blocked(const Place &place, const Surroundings *around, Vec2 back, V
 	return "";
 }
 
+/* ---------------------------------------------------------------- Deeper water */
+
+DeepenPlan DigBefore(const Place &place, const Surroundings *around, const std::vector<Vec2> &water, double deck, double level, int32_t depth)
+{
+	DeepenPlan plan;
+	const Vec2 side = water[1] - water[0], along = side.Unit(), out = along.Left() * -1, quay = (water[0] + water[1]) * 0.5;
+	const double half = side.Length() / 2, bed = level - depth / 10.0 - 0.3;
+	auto fail = [&](Vec2 p, const std::string &why) { plan.ok = false; plan.problem = why; plan.where = {p.x, p.y, level}; return plan; };
+	if (!place.chart) return fail(quay, "There is no water here.");
+	if (depth <= SHALLOWEST || depth > RIVER_DEEPEST) return fail(quay, "Water can be made " + std::to_string(SHALLOWEST / 10 + 1) + " to " + std::to_string(RIVER_DEEPEST / 10) + " m deep.");
+	/* As far out as it is too shallow, or to the other bank. */
+	double far = DOCK_WATER;
+	for (;; far += Chart::CELL) {
+		if (far > DIG_FAR) return fail(quay + out * DIG_FAR, "The water stays too shallow further out. Make a way to deep water first.");
+		int deep = 0, all = 0;
+		bool land = false;
+		for (double w = -half; w <= half + 0.1; w += half / 4) {
+			const Vec2 p = quay + along * w + out * far;
+			const int i = place.chart->IndexOf(p);
+			all++; deep += i >= 0 && place.chart->depth[size_t(i)] >= depth;
+			land |= !place.Wet(p);
+		}
+		if (deep == all || land) break;
+	}
+	/* Everything in squares of 4 m: how much earth, and what is in the way. */
+	double earth = 0;
+	for (double d = 2; d < far; d += 4) for (double w = 2 - half; w < half; w += 4) {
+		const Vec2 p = quay + along * w + out * d;
+		const double ground = place.Height(p);
+		if (ground <= bed + 0.05) continue;
+		earth += (ground - bed) * 16;
+		if (!around) continue;
+		if (around->ForeignLand(p)) return fail(p, "This land belongs to another company.");
+		if (const char *what = around->InTheWay({p.x, p.y, level}, 2); what && !OnHarbour(*around->harbours, p, 2)) return fail(p, std::string(what) + " is in the way.");
+	}
+	const Vec2 middle = quay + out * (far / 2);
+	const double round = half + far / 2 + 12;
+	for (uint32_t id : place.net.Near(middle.x - round, middle.y - round, middle.x + round, middle.y + round)) {
+		const Edge &e = *place.net.GetEdge(id);
+		for (size_t i = 0; i < e.line.size(); i++) {
+			const Vec2 to = e.line[i] - quay;
+			if (!e.bridge[i] && to.Dot(out) > -4 && to.Dot(out) < far + 8 && std::abs(to.Dot(along)) < half + 8) return fail(e.line[i], e.kind == Kind::Road ? "A road is in the way." : e.kind == Kind::Canal ? "A canal is in the way." : "A track is in the way.");
+		}
+	}
+	plan.ok = true;
+	if (earth < 1) return plan;
+	/* The chart asks for the least depth around each of its points, so the flat bed goes a little further. */
+	const double back = std::clamp(deck - 5, 0.0, 12.0), wide = (back + far + Chart::CELL) / 2 + 4, line = half + 4; // Below the deck too, but not below its yard.
+	Channel c;
+	const int steps = std::max(1, int(std::ceil(line)));
+	for (int i = 0; i <= steps; i++) c.points.push_back({quay + out * (wide - 4 - back) + along * (line * (2.0 * i / steps - 1)), level, bed, wide, true, false, level, 0.5});
+	plan.channels.push_back(std::move(c));
+	plan.dug.push_back({water[0], water[1], water[1] + out * far, water[0] + out * far});
+	plan.cost = std::llround(earth * EARTH_PRICE * RIVER_EARTH);
+	return plan;
+}
+
+DeepenPlan PlanDeepen(const Place &place, const Harbours &harbours, uint8_t company, const Deepen &what, const Surroundings *around)
+{
+	DeepenPlan plan;
+	plan.problem = what.yard ? "This shipyard no longer exists." : "This station has no dock.";
+	auto add = [&](const std::vector<Vec2> &water, double deck, double level) {
+		DeepenPlan one = DigBefore(place, around, water, deck, level, what.depth);
+		if (!one.ok) { if (plan.ok || plan.dug.empty()) plan = std::move(one); return false; }
+		plan.ok = true; plan.problem.clear();
+		plan.where = {water[0].x, water[0].y, level};
+		plan.cost += one.cost;
+		plan.dug.insert(plan.dug.end(), one.dug.begin(), one.dug.end());
+		plan.channels.insert(plan.channels.end(), one.channels.begin(), one.channels.end());
+		return true;
+	};
+	if (const auto y = harbours.yards.find(what.yard); what.yard && y != harbours.yards.end()) {
+		if (y->second.company != company) { plan.problem = "This shipyard belongs to another company."; return plan; }
+		if (!add(WaterOf(y->second), y->second.slip - 24, y->second.z - YARD_TOP)) return plan;
+	} else if (!what.yard && place.layout) {
+		if (const auto o = place.layout->owners.find(what.station); o != place.layout->owners.end() && o->second != company) { plan.problem = "That station belongs to another company."; return plan; }
+		for (auto &[id, s] : place.layout->slabs) if (s.station == what.station && s.dock && !s.rig && !add(WaterOf(s), s.width - s.shore, s.z - DOCK_TOP)) return plan;
+	}
+	if (plan.ok && plan.channels.empty()) { plan.ok = false; plan.problem = "The water is that deep already."; }
+	if (around) plan.cost = plan.cost / 1000 * around->rate / 1000;
+	return plan;
+}
+
 /* ---------------------------------------------------------------- Shipyards and buoys */
 
 std::vector<Corridor> PadsOf(const Shipyard &y)
@@ -194,6 +321,7 @@ struct HarbourBuilder {
 	uint8_t company;
 	const HarbourDraft &draft;
 	const Surroundings *around;
+	bool show;
 	HarbourPlan plan;
 	std::shared_ptr<Harbours> now;
 
@@ -213,12 +341,24 @@ struct HarbourBuilder {
 	bool Yard(Vec2 mouse)
 	{
 		const Quay q = FindQuay(this->place, mouse, {}, Shipyard::HALF * 2, Shipyard::BACK, 95);
-		if (!q.ok) return this->Fail(mouse, q.problem);
+		if (!q.known) return this->Fail(mouse, q.problem);
 		Shipyard y;
-		y.id = this->now->next++; y.company = this->company; y.out = q.out; y.z = q.level + 1.2;
+		y.id = this->now->next++; y.company = this->company; y.out = q.out; y.z = q.level + YARD_TOP;
 		/* The hall stands on land, and the gate lies where the water is deep. */
 		y.p = q.back + q.out * Shipyard::BACK;
 		y.slip = (q.front - y.p).Length() + 24;
+		const double deep = y.slip - 12 + Shipyard::BACK; // With the slipway.
+		this->plan.outline = Outline::Of(y.p + y.out * (deep / 2 - Shipyard::BACK), y.out, Shipyard::HALF * 2, deep, y.z);
+		this->plan.outline.water = WaterOf(y);
+		this->plan.fresh = y.id; this->plan.depth = q.depth;
+		this->plan.cost = SHIPYARD_PRICE;
+		if (this->show) this->now->yards[y.id] = y;
+		if (!q.ok && !this->draft.deepen) return this->Fail(q.front, q.problem);
+		if (this->draft.deepen > q.depth) {
+			DeepenPlan dug = DigBefore(this->place, this->around, this->plan.outline.water, y.slip - 24, q.level, this->draft.deepen);
+			if (!dug.ok) return this->Fail(dug.where.XY(), dug.problem);
+			this->plan.dig = std::move(dug.channels); this->plan.cost += dug.cost; this->plan.depth = this->draft.deepen;
+		}
 		for (auto &[id, o] : this->old.yards) if ((o.p - y.p).Length() < 110) return this->Fail(y.p, "There is another shipyard here.");
 		if (this->place.layout) for (auto &[id, b] : this->place.layout->berths) if (b.kind == StopKind::Dock && b.Distance(y.Gate()) < 90) return this->Fail(y.p, "Too close to a dock: ships need room to turn.");
 		if (LeafWithin(this->place.net, y.Gate(), LEAF_DOCK)) return this->Fail(y.p, "This is too close to a bridge that opens for ships. They need room to wait before it.");
@@ -226,10 +366,8 @@ struct HarbourBuilder {
 		if (std::string why = Blocked(this->place, this->around, y.p - y.out * Shipyard::BACK, y.out, Shipyard::HALF * 2, Shipyard::BACK + y.slip - 12, where); !why.empty()) return this->Fail(where, why);
 		y.name = this->NameFor(y.p, "Shipyard");
 		this->now->yards[y.id] = y;
-		this->plan.fresh = y.id; this->plan.depth = q.depth;
 		this->plan.where = {y.p.x, y.p.y, y.z};
 		this->plan.pads = PadsOf(y);
-		this->plan.cost = SHIPYARD_PRICE;
 		return true;
 	}
 	bool PutBuoy(Vec2 mouse)
@@ -262,12 +400,12 @@ struct HarbourBuilder {
 	}
 };
 
-HarbourPlan PlanHarbours(const Place &place, const HarboursPtr &harbours, uint8_t company, const HarbourDraft &draft, const Surroundings *around)
+HarbourPlan PlanHarbours(const Place &place, const HarboursPtr &harbours, uint8_t company, const HarbourDraft &draft, const Surroundings *around, bool show)
 {
-	HarbourBuilder b{place, *harbours, company, draft, around, {}, std::make_shared<Harbours>(*harbours)};
+	HarbourBuilder b{place, *harbours, company, draft, around, show, {}, std::make_shared<Harbours>(*harbours)};
 	const Vec2 mouse{draft.x / 1000.0, draft.y / 1000.0};
 	b.plan.ok = draft.tool == HarbourTool::Shipyard ? b.Yard(mouse) : draft.tool == HarbourTool::Buoy ? b.PutBuoy(mouse) : b.Remove(mouse);
-	if (b.plan.ok) b.plan.harbours = b.now;
+	if (b.plan.ok || show) b.plan.harbours = b.now;
 	if (around) b.plan.cost = b.plan.cost / 1000 * around->rate / 1000;
 	return b.plan;
 }

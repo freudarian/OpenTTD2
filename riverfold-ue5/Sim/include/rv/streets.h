@@ -174,6 +174,7 @@ struct RoadPlan {
 	uint32_t fresh = 0;                    ///< The new depot or waypoint.
 	std::vector<Corridor> pads;            ///< Ground under a depot.
 	std::vector<BuildingPtr> houses;       ///< That have to go. Also filled when they are the only reason that it is refused, so that the player can be asked.
+	Outline outline;                       ///< Of a depot.
 };
 /** The preview and the building use the same plan. Safe on any thread. */
 RoadPlan PlanStreets(const Place &place, const LanesPtr &lanes, const LayoutPtr &stations, uint8_t company, const RoadDraft &draft, const Surroundings *around = nullptr);

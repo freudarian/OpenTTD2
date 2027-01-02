@@ -1904,7 +1904,7 @@ TSharedPtr<FRvNearFound> FindNear(const Terrain& Land, const FRvNearAsk& Ask)
 void PoseNear(const FRvThing& T, const FRvMoment& Now, const FRvNearPose& Pose, std::vector<art::Placement>& Out)
 {
 	const double Far = FVector::Dist(T.Middle, FVector(Pose.View.eye.x, Pose.View.eye.y, Pose.View.eye.z));
-	if (Far < 700) for (const art::Mover& M : T.Moving) { art::Placement P = M.part; P.frame = art::MovedAt(M, Pose.Seconds); Out.push_back(P); }
+	if (Far < 700) for (const art::Mover& M : T.Moving) art::PoseMover(M, Pose.Seconds, Out);
 	if (Far < 500 && !T.Machines.machines.empty() && !Pose.bNight) art::PoseMachines(T.Machines, Pose.View.seconds, T.Seed, Out);
 	if (!T.People.empty() && Far < 600)
 	{
