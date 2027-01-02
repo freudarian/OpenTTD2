@@ -10514,6 +10514,10 @@ en Trees and houses can become glass, so that you see what lies behind them.
 # to
 en Click on anything to open its window: a town, a station, a vehicle.
 # to
+en Pinned
+# to
+en The next thing you open takes the place of that window. The arrow in its title goes back, and the pin keeps the window there.
+# to
 en See through
 # to
 en What becomes glass, and colours on the land
@@ -13796,11 +13800,9 @@ en Back to the window before
 # to
 en Help about this
 # to
-en Let it go: closing all windows closes this one too
+en Let it go: the next window takes its place
 # to
-en Pin it: closing all windows leaves this one
-# to
-en Pinned
+en Pin it: this window stays, and the next one opens beside it
 # to
 en Cancel
 # to

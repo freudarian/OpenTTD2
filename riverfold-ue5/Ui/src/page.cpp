@@ -874,26 +874,25 @@ void Writer::Work()
 	this->pen.Skin(Skin::Title, 1, 1, w - 2, TITLE, this->accent);
 	double tx = 14;
 	if (Is(this->sheet.icon)) { this->pen.Icon(this->sheet.icon, 10, 6, 30, "", 1, this->accent); tx = 48; }
-	const double help = w - 72 - (this->sheet.back ? 34 : 0), pin = help - (this->sheet.help ? 34 : 0), right = pin + 30 - (this->look.pins && this->look.pinned ? 34 : 0);
+	const bool back = this->sheet.back || this->look.back;
+	const double help = w - 72 - (back ? 34 : 0), pin = help - (this->sheet.help ? 34 : 0), right = pin + 30 - (this->look.pins ? 34 : 0);
 	this->pen.Text(this->pen.Cut(this->Say(this->sheet.title), right - tx - 6, 19, true), tx, 21, 19, Ink::OnPaint, true);
 	Hit &head = this->pen.Listen(W::Title, 0, 0, w, TITLE);
 	if (this->look.pins) head.tip = this->Say(this->look.rolled ? "Two clicks: the whole window" : "Two clicks: only its title");
-	bool over = this->pen.Hovers();
 	auto corner = [&](W what, const char *icon, double x, const char *tip) {
 		this->pen.Listen(what, x, 6, 30, 30).tip = this->Say(tip);
 		if (this->pen.Hovers()) this->pen.Skin(Skin::ButtonOver, x, 6, 30, 30);
 		this->pen.Icon(icon, x + 2, 8, 26);
 	};
 	corner(W::Close, "Close", w - 38, "Close this window");
-	over |= this->pen.Hovers();
-	if (this->sheet.back) { corner(W::Back, "Back", w - 72, "Back to the window before"); over |= this->pen.Hovers(); }
-	if (this->sheet.help) { corner(W::Help, "Help", help, "Help about this"); over |= this->pen.Hovers(); }
-	/* The pin only shows while the mouse is on the title, or when it holds. */
+	if (back) corner(W::Back, "Back", w - 72, "Back to the window before");
+	if (this->sheet.help) corner(W::Help, "Help", help, "Help about this");
+	/* Faint until it holds. */
 	if (this->look.pins) {
-		this->pen.Listen(W::Pin, pin, 6, 30, 30).tip = this->Say(this->look.pinned ? "Let it go: closing all windows closes this one too" : "Pin it: closing all windows leaves this one");
+		this->pen.Listen(W::Pin, pin, 6, 30, 30).tip = this->Say(this->look.pinned ? "Let it go: the next window takes its place" : "Pin it: this window stays, and the next one opens beside it");
 		const bool here = this->pen.Hovers();
 		if (here) this->pen.Skin(Skin::ButtonOver, pin, 6, 30, 30);
-		if (here || over || this->look.pinned) this->pen.Icon("Pinned", pin + 2, 8, 26, "", this->look.pinned || here ? 1.f : .5f);
+		this->pen.Icon("Pinned", pin + 2, 8, 26, "", this->look.pinned || here ? 1.f : .5f);
 	}
 	if (this->page.most > 0) {
 		const double h = this->page.bottom - top - 6, size = std::max(30.0, h * h / (h + this->page.most));

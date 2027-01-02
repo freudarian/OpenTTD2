@@ -317,6 +317,7 @@ void Write(Writing &p, Topic topic)
 			p.Line("Map", "The map shows all the land. A click brings you there.");
 			p.Line("SeeThrough", "Trees and houses can become glass, so that you see what lies behind them.");
 			p.Line("Info", "Click on anything to open its window: a town, a station, a vehicle.");
+			p.Line("Pinned", "The next thing you open takes the place of that window. The arrow in its title goes back, and the pin keeps the window there.");
 			for (const Deed d : {Deed::Map, Deed::Names, Deed::NorthUp, Deed::Glass, Deed::HideAll, Deed::Here}) p.Key(d);
 			p.Opens(Window::SeeThrough, "SeeThrough", "See through", "What becomes glass, and colours on the land"); p.Opens(Window::Photo, "Camera", "Take a picture", "Of the land, large and without windows");
 			p.more = {Topic::Keys, Time};

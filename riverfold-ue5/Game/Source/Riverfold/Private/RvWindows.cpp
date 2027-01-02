@@ -70,7 +70,7 @@ void ARvPlayer::WatchWorld()
 {
 	const auto Books = World->Now().Books;
 	if (!Books || bTest) return;
-	auto Come = [this](rvui::Window Which) { rvui::Ask Next; Next.window = Which; Next.company = RvMe(); Next.player = RvSeat(); OpenUi(Next, -2); }; // -2: the tool stays in the hand.
+	auto Come = [this](rvui::Window Which) { rvui::Ask Next; Next.window = Which; Next.company = RvMe(); Next.player = RvSeat(); OpenUi(Next, -3); }; // -3: by itself, so what the player is reading stays.
 	/* A page of the story that waits. When the player closes it without an answer, it stays in the window with the goals. */
 	if (Books->StoryPage && int64(Books->StoryPage) != SeenStory) Come(rvui::Window::Page);
 	SeenStory = Books->StoryPage;
@@ -101,7 +101,7 @@ void ARvPlayer::WatchWorld()
 	if (!Shows(rvui::Window::Advice) && !World->Evening->Now.bMenu) if (const auto Is = World->NextAdvice())
 	{
 		rvui::Ask Me; Me.company = RvMe(); Me.player = RvSeat();
-		OpenUi(rvui::AdviceAsk(*Is, Me), -2);
+		OpenUi(rvui::AdviceAsk(*Is, Me), -3);
 	}
 }
 
@@ -558,6 +558,7 @@ void ARvPlayer::ShootSheets(float Delta)
 			Orders.window = rvui::Window::Orders;
 			if (World->Now().Fleet.Num()) { Orders.kind = uint8(rvui::Kind::Train); Orders.about = World->Now().Fleet[0].Id; }
 			else for (const FRvRoadView& V : World->Now().Wheels) if (!V.bCar && V.Company == RvMe()) { Orders.kind = uint8(rvui::Kind::Road); Orders.about = V.Id; break; }
+			Panes.Last().bPinned = true;
 			OpenUi(Orders, -2);
 			if (Shot >= 6) { rvui::Ask Add = Orders; Add.window = rvui::Window::AddOrders; Add.other = 1; OpenUi(Add, -2); }
 		}

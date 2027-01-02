@@ -2,6 +2,7 @@
 #include "look.h"
 #include "rvui/field.h"
 #include "rvui/drag.h"
+#include "rvui/follow.h"
 #include "rvui/frames.h"
 #include "rvui/game.h"
 #include "rvui/likes.h"
@@ -342,6 +343,33 @@ static void TestMouse()
 	Check(PullOf(s, MouseButton::Right) == Pull::Move && PullOf(s, MouseButton::Middle) == Pull::Turn && v.move == 2 && v.wheel == -1 && v.tilt == -1 && v.turn == 1, "or the other way round");
 }
 
+/** One window follows the player: follow.h. */
+static void TestFollow()
+{
+	using W = Window;
+	using All = std::vector<Opened>;
+	auto heir = [](const All &open, W wanted, int from = -1, bool menu = false) { return Heir(open, wanted, from, menu); };
+	Check(heir({}, W::Town) < 0 && heir({{W::Towns}}, W::Town, 0) == 0 && heir({{W::Towns}}, W::Vehicle) == 0, "what a click asks for takes the place of the window that is there");
+	Check(heir({{W::Towns}, {W::Industries, false}}, W::Industry, 1) == 0 && heir({{W::Industries, false}}, W::Industry, 0) < 0, "never of one that is pinned");
+	Check(heir({{W::Fleet}}, W::Groups, 0) < 0 && heir({{W::Shed}}, W::Shop, 0) < 0 && heir({{W::Fleet}, {W::Groups}}, W::Vehicle, 0) == 0 && heir({{W::Fleet}, {W::Groups}}, W::Town) == 1, "the list and the groups stand beside each other, and a depot and its shop");
+	Check(heir({{W::Town}}, W::View, 0) < 0 && heir({{W::Town}, {W::Help}}, W::Towns, 1) == 0 && heir({{W::Chat}}, W::Town) < 0 && heir({{W::RailBar}}, W::Town) < 0 && heir({{W::Station}}, W::Draw) < 0, "a camera, the chat, the help and the bars stand on their own");
+	Check(heir({{W::Settings}}, W::Help, 0, true) == 0 && heir({{W::Help}}, W::Keys, -1, true) == 0, "in the main menu there is one window for everything");
+	auto ask = [](W w, uint32_t about = 0, int tab = 0, uint8_t kind = 0) { Ask a; a.window = w; a.about = about; a.tab = tab; a.kind = kind; return a; };
+	Trail t;
+	t.Leave({ask(W::Fleet, 0, 2, 1), false, 40}, ask(W::Fleet, 0, 2, 2));
+	Check(t.Empty(), "another page of the same list is no step");
+	t.Leave({ask(W::Fleet, 0, 2), false, 40}, ask(W::Vehicle, 7));
+	t.Leave({ask(W::Vehicle, 7), false, 0}, ask(W::Vehicle, 8));
+	t.Leave({ask(W::Vehicle, 8), false, 0}, ask(W::Orders, 8));
+	t.Leave({ask(W::Orders, 8), false, 0}, ask(W::Vehicle, 8)); // A link to where the player came from.
+	const auto one = t.Back(), two = t.Back();
+	Check(one && one->ask.about == 7 && two && two->ask.window == W::Fleet && two->ask.tab == 2 && two->scroll == 40 && !t.Back(), "the arrow goes back step by step, to the same page and place");
+	for (uint32_t i = 1; i < 100; i++) t.Leave({ask(W::Town, i)}, ask(W::Town, i + 1));
+	size_t n = 0;
+	while (t.Back()) n++;
+	Check(n == Trail::MOST, "and does not remember for ever", double(n));
+}
+
 static void TestFrames()
 {
 	Frames f;
@@ -367,6 +395,11 @@ static void TestFrames()
 	Check(at(f.Where(a, {400, 300}, small, {}), 24, 72), "or never keep a place");
 	a.taste.reset();
 	Frames back;
+	f.Put(b, {100, 600, 700, 380}, small, true);
+	Check(at(f.Where(a, {400, 300}, small, {}), 100, 680) && !f.SizeOf(a), "another window opens at the same place, as large as it is by itself");
+	a.window = Window::View;
+	Check(at(f.Where(a, {400, 300}, small, {}), 24, 72), "but not one that stands on its own");
+	a.window = Window::Vehicle;
 	back.Read(f.Text() + "window 7\nwindow -3 0 0 1 1 1 1\nwindow 8 5 0 1 1 1 1\nwindow 9 0 0 1 1 99999999 1\nrubbish\n");
 	Check(back.Text() == f.Text() && !back.Empty(), "kept as text");
 	/* By chance: always on the screen. */
@@ -461,7 +494,7 @@ int main(int count, char **words)
 	if (part.empty() || part == "settings") rvui::TestSettings();
 	if (part.empty() || part == "quality") rvui::TestQuality();
 	if (part.empty() || part == "mouse") rvui::TestMouse();
-	if (part.empty() || part == "frames") rvui::TestFrames();
+	if (part.empty() || part == "frames") { rvui::TestFollow(); rvui::TestFrames(); }
 	std::printf("%d failed\n", failures);
 	return failures != 0;
 }

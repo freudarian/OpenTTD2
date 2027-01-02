@@ -427,6 +427,20 @@ Not built in Unreal. No new files of the game, no assets. Another font inside th
 | The speed in the corner is off for a new player | delete `GameUserSettings.ini`, start and begin a game: no speed in the corner; "Show the speed" in Settings brings it back. With settings of 47 or older, and never switched off: it stays |
 | Sizes | 3440 x 1440, 1920 x 1080 and 1280 x 720, with 100, 150 and 200 per cent: nothing is cut off, the logo gets smaller and then goes |
 
+## Version 48, one window follows
+
+Not built in Unreal. One new file of the game, `UiFollow.cpp`, no assets. The rules, saved games and digests are untouched. "One window follows" in [windows.md](windows.md).
+
+| What | How to see it |
+| --- | --- |
+| A click goes on in the same window | vehicles, one of them, its orders, its timetable: one window at the same place, and the arrow goes back through all of them, to the same page and the same place in the list |
+| The pin | it is always in the title. Pin a town, click on a station in it: that opens beside it. Take the pin out, and the next click takes its place |
+| Side by side | list of vehicles and groups, depot and shop. Cameras, chat, help, advice and the music player stay when something else opens |
+| What comes by itself | the books at New Year and the page of a story open beside what is being read |
+| The main menu | settings, keys, language, credits: one window in the middle, without a jump up or down when another one takes its place |
+| Something wider takes the place at the right edge of the screen | the window moves to the left, so that all of it is seen |
+| Tests | `dev.sh` keys and checks: the list of vehicles is pinned before the orders open; everything else stays as it was |
+
 ## Version 48, lessons and scenarios
 
 Not built in Unreal. New files `UiLessons.cpp` and `UiTales.cpp`; `SimTales.cpp` of the maps thread; five pictures `Tale*.png` for `Game/Content/Choices`, copied by `dev.sh`. [lessons.md](lessons.md), [scenarios.md](scenarios.md).
