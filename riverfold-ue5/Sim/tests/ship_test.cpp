@@ -598,7 +598,7 @@ static void TestChange()
 	auto flat = std::make_shared<Chart>(*t.chart);
 	for (size_t i = 0; i < flat->depth.size(); i++) if ((flat->PointOf(int(i)) - to).Length() < 300) flat->depth[i] = std::min<uint8_t>(flat->depth[i], 15);
 	t.sh.SetWater(flat);
-	Check(t.Do(SetOrders{next, both}).message.find("too shallow for this ship") != std::string::npos, t.Do(SetOrders{next, both}).message);
+	Check(t.Do(SetOrders{next, both}).message.find(" has 1.5 m of water, and a Gannet needs ") != std::string::npos, t.Do(SetOrders{next, both}).message);
 	t.sh.SetWater(low);
 	Check(t.Do(SetOrders{next, both}).message.starts_with("There is no way by water"), t.Do(SetOrders{next, both}).message);
 	Check(t.Do(SetOrders{next, {both[0]}}).ok || t.Do(SetOrders{next, {both[1]}}).ok, "one of the docks alone is fine");

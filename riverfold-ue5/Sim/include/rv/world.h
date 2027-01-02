@@ -103,7 +103,7 @@ struct BuildHarbour { HarbourDraft draft; template <class S, class A> static voi
 struct Settle { template <class S, class A> static void Fields(S &, A &) {} };
 
 /** One action, as it is also sent to others. The company pays: several players can work for the same one. */
-struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand, Settle, NewBridge, ChangeRail, Redo, BuildRails, TrainCommand, Clear, BuyLand, PutSign, ChangeRoad, BuildRoads, BuildRing, DriveSide, TrafficCommand, DeepenRiver, BuildHarbour, ShipCommand, StoryCommand, PlaneCommand, ScriptCommand, KeepDrafts, PutMark, PaintGround, FillMap> what; uint8_t company = 1; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.what, s.company); } };
+struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand, Settle, NewBridge, ChangeRail, Redo, BuildRails, TrainCommand, Clear, BuyLand, PutSign, ChangeRoad, BuildRoads, BuildRing, DriveSide, TrafficCommand, DeepenRiver, BuildHarbour, ShipCommand, StoryCommand, PlaneCommand, ScriptCommand, KeepDrafts, PutMark, PaintGround, FillMap, Deepen> what; uint8_t company = 1; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.what, s.company); } };
 /** Changes the rules of the game, or concerns everybody. In multiplayer only the host may do it. */
 bool ForHost(const Command &command);
 
@@ -286,6 +286,7 @@ private:
 	void LetIn(const std::vector<FloodFront> &fronts);
 	void WashAway(uint32_t edge);
 	Result Run(uint8_t player, const DeepenRiver &c, const Parallel &parallel); ///< See river.cpp.
+	Result Run(uint8_t player, const Deepen &c, const Parallel &parallel); ///< See ship_world.cpp.
 	Result Run(uint8_t player, const PaintGround &c, const Parallel &parallel);
 	Result Run(uint8_t player, const FillMap &c, const Parallel &parallel);
 	void Unfill(const Past &p, std::vector<int> &tiles);

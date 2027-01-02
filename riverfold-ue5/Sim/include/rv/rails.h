@@ -158,6 +158,7 @@ struct RailPlan {
 	int single = 0;                        ///< Lines at a junction that got no signal, because two trains could meet on them.
 	bool tight = false;                    ///< The player's own trains are longer than that.
 	std::vector<Corridor> pads;            ///< Ground under a depot.
+	Outline outline;                       ///< Of a depot.
 };
 /** The preview and the building use the same plan. Safe on any thread. @param longest Of the company's own trains, in metres. */
 RailPlan PlanRails(const Place &place, const TracksPtr &tracks, const LayoutPtr &stations, uint8_t company, const RailDraft &draft, double longest = 0, const Surroundings *around = nullptr);

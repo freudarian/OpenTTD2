@@ -394,6 +394,11 @@ struct StreetBuilder {
 		const Vec2 along = e.path.Direction(y.s);
 		y.side = along.Cross(this->Mouse() - e.path.At(y.s)) >= 0 ? 1 : -1;
 		const Vec3 on = e.At(y.s);
+		y.in = along.Left() * y.side;
+		const RoadSpec &spec = SpecOf(e.road);
+		const Vec2 gate = on.XY() + y.in * (spec.half + spec.side);
+		y.p = {gate.x, gate.y, on.z + KERB};
+		this->plan.outline = Outline::Of(gate + y.in * (YARD_DEEP / 2), y.in * -1, YARD_WIDE, YARD_DEEP, y.p.z);
 		if (!this->lanes.LanesOf({y.edge, (y.side == 1) == (this->lanes.Kerb() == 1)})) return this->Fail(on, "On a one-way road vehicles only reach the other side. Put the depot there.");
 		if (std::abs(e.Slope(y.s)) > STOP_SLOPE) return this->Fail(on, "The road is too steep here for a depot.");
 		if (std::abs(e.path.Curve(y.s)) > 1 / 40.0) return this->Fail(on, "The bend is too sharp here for a depot.");
@@ -401,10 +406,6 @@ struct StreetBuilder {
 		for (double c : e.crossings) if (std::abs(c - y.s) < YARD_CLEAR + GATE_ROOM) return this->Fail(on, "Too close to a level crossing.");
 		for (auto &[id, b] : this->stations.berths) if (b.edge == h.edge && b.from < y.s + 9 && b.to > y.s - 9) return this->Fail(on, "Too close to a stop: waiting vehicles would stand before the gate.");
 		for (auto &[id, o] : this->now->yards) if (o.edge == h.edge && std::abs(o.s - y.s) < YARD_WIDE + 1 && o.side == y.side) return this->Fail(on, "There is another depot here.");
-		y.in = along.Left() * y.side;
-		const RoadSpec &spec = SpecOf(e.road);
-		const Vec2 gate = on.XY() + y.in * (spec.half + spec.side);
-		y.p = {gate.x, gate.y, on.z + KERB};
 		/* Ordinary houses can go when the player says so, as for a roundabout: in the middle of a town there is hardly any other place. */
 		std::vector<BuildingPtr> &houses = this->plan.houses;
 		Surroundings rest;

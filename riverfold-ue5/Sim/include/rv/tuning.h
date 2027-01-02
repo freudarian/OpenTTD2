@@ -300,7 +300,10 @@ constexpr int64_t LEAF_PRICE = 3600000, LEAF_METRE = 120000; ///< 36,000 for the
 constexpr int KEEL_ROOM = 5, MAST_ROOM = 5; ///< Decimetres between a ship and the ground, and between it and a bridge.
 constexpr int32_t SHALLOWEST = 16;         ///< Decimetres: less is no place for a dock, a shipyard or a buoy. The smallest boat needs that.
 constexpr double DOCK_FAR = 110;          ///< Metres that a deck may reach out to deep water. Longer ones exist, but the shore is long enough to find a better place.
+constexpr double DOCK_WATER = 40;         ///< Metres of deep water that ships need before a quay.
 constexpr double DOCK_HILL = 7;           ///< Metres that the land behind it may rise above the water: as much as a platform may cut.
+constexpr double DIG_FAR = 200;           ///< So far from a quay the water is made deeper at once, when it is shallow up to there.
+constexpr double YARD_TOP = 1.2;          ///< The floor of a shipyard above the water.
 constexpr double DOCK_TOP = 1.8;          ///< Its deck above the water: waves stay below it.
 constexpr double MOOR_ASIDE = 32;         ///< Metres beside the quay from where a ship moves sideways to it.
 constexpr double MOOR_TURN = 20;          ///< Long ships turn before they come closer: this much more than half their length from the quay, so that they don't touch their neighbours.

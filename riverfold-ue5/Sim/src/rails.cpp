@@ -623,6 +623,7 @@ struct RailBuilder {
 		if (this->tracks.DepotAt(node)) return this->Fail(net.GetNode(node)->p, "There is a depot here already.");
 		Depot d;
 		d.id = this->now->next++; d.company = this->company; d.node = node; d.p = net.GetNode(node)->p; d.in = e.Away(node) * -1;
+		this->plan.outline = Outline::Of(d.p.XY() + d.in * (SHED / 2), d.in * -1, SHED_HALF * 2, SHED, d.p.z);
 		for (auto &[id, b] : this->stations.berths) if (b.edge == e.id && (node == e.a ? b.from < 5 : b.to > e.Length() - 5)) return this->Fail(d.p, "There is a platform here. A depot needs a piece of track of its own.");
 		if (std::abs(e.Slope(node == e.a ? 0 : e.Length() - 0.01)) > 0.02) return this->Fail(d.p, "The track is too steep for a depot.");
 		for (double at = 0; at <= SHED; at += SHED / 8) {

@@ -110,6 +110,24 @@ bool World::FreeForShipyard(const Shipyard &y) const
 	return Blocked(this->Here(), around.get(), y.p - y.out * Shipyard::BACK, y.out, Shipyard::HALF * 2, Shipyard::BACK + y.slip - 12, where).empty();
 }
 
+Result World::Run(uint8_t player, const Deepen &c, const Parallel &parallel)
+{
+	Result r;
+	if (!this->ships) { r.message = "There are no ships here."; return r; }
+	const DeepenPlan plan = PlanDeepen(this->Here(), *this->ships->Harbour(), this->payer, c, this->LookAround({std::shared_ptr<void>(), this->woods.get()}, this->payer).get());
+	if (!plan.ok) { r.message = plan.problem; return r; }
+	if (r.message = this->Council(plan.where.XY(), "digging"); !r.message.empty()) return r;
+	if (r.message = this->CannotPay(plan.cost); !r.message.empty()) return r;
+	Past p;
+	r.end = plan.where;
+	this->Pay(plan.cost, p, r);
+	this->land.Dig(plan.channels, parallel, p.land);
+	for (const LandChange &change : p.land) r.tiles.push_back(change.tile);
+	this->Remember(player, std::move(p));
+	r.ok = true;
+	return r;
+}
+
 Result World::Run(uint8_t player, const BuildHarbour &c, const Parallel &parallel)
 {
 	Result r;
@@ -133,6 +151,7 @@ Result World::Run(uint8_t player, const BuildHarbour &c, const Parallel &paralle
 		FitLand(this->land, *this->net, {}, {}, parallel, p.land, plan.pads);
 		this->Bare(p, plan.pads, true);
 	}
+	if (!plan.dig.empty()) this->land.Dig(plan.dig, parallel, p.land);
 	for (auto &[id, yard] : before->yards) if (!plan.harbours->yards.contains(id)) {
 		this->FreeGround(PadsOf(yard), p.land);
 		this->Bare(p, PadsOf(yard), false);
