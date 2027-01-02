@@ -59,7 +59,7 @@ static CoachYard Free(const Place &place, const Surroundings &around, const std:
 		}
 		return false;
 	};
-	if (spots([&](Vec2 p, double) { for (const BuildingPtr &o : near) if (o->id != b.id && o->Closer(p, GAP)) return true; return false; })) return {};
+	if (spots([&](Vec2 p, double) { for (const BuildingPtr &o : near) if (o->Closer(p, o->id == b.id ? 0.1 : GAP)) return true; return false; })) return {};
 	const Edge &e = *place.net.GetEdge(y.edge);
 	/* The road: on the ground, without anything that stops there. */
 	for (double d : {-FREE_ROAD, 0.0, FREE_ROAD}) if (e.On(y.s + d) != Bed::Ground) return {};
@@ -68,12 +68,15 @@ static CoachYard Free(const Place &place, const Surroundings &around, const std:
 	if (around.streets) for (auto &[id, o] : around.streets->yards) if (o.edge == y.edge && std::abs(o.s - y.s) < FREE_ROAD + 6) return {};
 	/* The ground. */
 	const double rise = STEEP * (y.door - y.kerb);
-	y.low = e.Z(y.s); y.high = std::clamp(place.Height(y.Middle()), y.low - rise, y.low + rise);
+	double top = -1e9; // The floor lies on the highest ground below it, so that no wheel and no floor is in the earth.
+	for (double d = y.door; d <= y.back; d += 1) for (double w : {-1.5, 0.0, 1.5}) { const Vec2 p = y.from + y.in * d + y.in.Left() * w; top = std::max(top, place.Height(p)); }
+	y.low = e.Z(y.s); y.high = std::clamp(top, y.low - rise, y.low + rise);
+	if (top > y.high + 0.3) return {};
 	const Vec2 middle = y.from + y.in * ((y.kerb + y.back) / 2);
 	std::vector<uint32_t> ways = place.net.Near(middle.x - 50, middle.y - 50, middle.x + 50, middle.y + 50);
 	if (spots([&](Vec2 p, double far) {
 		const double z = place.Height(p);
-		if (std::abs(z - y.At(far).z) > UNEVEN || place.Wet(p) || around.InTheWay({p.x, p.y, z}, 0)) return true; // The house itself is at least GAP away, so this finds it only when it stands askew.
+		if (std::abs(z - y.At(far).z) > UNEVEN || place.Wet(p) || around.InTheWay({p.x, p.y, z}, 0)) return true;
 		if (around.layout && OnPlatform(*around.layout, p, 0.5)) return true;
 		for (uint32_t id : ways) if (id != y.edge) {
 			const Edge &o = *place.net.GetEdge(id);

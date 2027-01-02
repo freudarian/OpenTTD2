@@ -233,7 +233,7 @@ constexpr double ROAD_GAP = 2.0;          ///< Metres between two vehicles that 
 constexpr double STOP_LINE = 0.8;         ///< Metres before the crossing where the first one stands.
 constexpr double SIDEWAYS = 1.3;          ///< Metres a second to the side while changing lanes: two and a half seconds.
 constexpr double PASS_CLEAR = 2.3;        ///< Metres to the side where two vehicles no longer touch.
-constexpr double PASS_MOST = 190;         ///< Metres of the other lane that somebody borrows to overtake.
+constexpr double PASS_MOST = 320;         ///< Metres of the other lane that somebody borrows to overtake.
 constexpr double PASS_FASTER = 2.5;       ///< m/s. With less difference nobody overtakes.
 constexpr double ROAD_QUICKEST = 1.6;     ///< m/s2 for getting going, with people standing in the bus.
 constexpr double ROAD_CREEP = 2.0;        ///< m/s. A full truck gets up every hill at walking speed.
@@ -282,10 +282,13 @@ constexpr int PEOPLE_FOR_CAR = 30;        ///< In the end one car is on the road
 constexpr int CARTS_GONE = 1940;          ///< From CARS_FROM until then there are fewer every year. Cars come about as quickly, so the streets stay equally full.
 constexpr int PEOPLE_FOR_CART = 90;       ///< One cart is on the road for so many people, as many as cars in 1925.
 constexpr double CART_LONG = 6.5;         ///< Metres, with the horse. By this length a cart is known, also in a save.
-constexpr int CART_YIELDS = 20;           ///< Ticks: so often its driver looks back, and leaves the street for somebody quicker.
-constexpr double CART_LOOKS = 60;         ///< So many metres back. With 15 m, and only every five seconds, buses earned a sixth less in full streets; so it is a tenth.
+constexpr double CART_LOOKS = 60;         ///< Metres behind it in which its driver sees a bus or a tram coming.
+constexpr double CART_WALK = 1.0;          ///< m/s, while somebody quicker passes it.
 constexpr int CARS_MOST = 2500;           ///< Cars and carts on the whole map, for the speed of the game.
-constexpr double DRIVEWAY_CAR = 4.6;      ///< Metres from the kerb lane to a parking place beside the house.
+constexpr int CAR_GIVES_UP = 1600;        ///< Ticks in a jam, after which a car is taken away. At a crossing it takes any way out before that.
+constexpr double HOUSE_BEND = 5;          ///< Radius of the way from a lane into the yard of a house.
+constexpr double HOUSE_FAR = 30;          ///< Metres from the road to the middle of a house with a yard, at most.
+constexpr int HOUSE_LOOKS = 10;           ///< Ticks: so often who wants to go home looks for the next yard.
 
 /* ---------------------------------------------------------------- Ships and water */
 constexpr double RAPIDS = 0.003;          ///< A river that falls more than 3 m in a kilometre is too fast. Large rivers with ships fall ten times less.

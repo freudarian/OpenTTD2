@@ -687,7 +687,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 				ShowNight(Pose);
 			}
 			PoseBoard(V.Fill, V.Id, Here, Out); // Above 0 only with people.
-			if (V.Id == Driven.Id) SitIn(RvIsOwn(Out) ? art::PlainSeat(art::SeatOf(Art.plane), PlaneModels()[V.Model].length / 20.0) : art::SeatOf(Art.plane), F, Art.company, V.Speed, 0, Delta, Out);
+			if (V.Id == Driven.Id) SitIn(RvIsOwn(Out) ? art::PlainSeat(art::SeatOf(Art.plane), PlaneModels()[V.Model].length / 20.0) : art::SeatOf(Art.plane), F, Art.company, V.Speed, V.Fill, Delta, Out);
 			for (const art::Placement& Q : Out) if (Q.piece >= 0) Loose.Add(Q);
 		}
 		for (const FRvAirWreck& K : Moment->AirWrecks)

@@ -1629,7 +1629,7 @@ bool World::Renews(const Rival &r, RivalLine &l)
 		l.rail = best;
 	}
 	size_t home = 0;
-	for (uint32_t id : l.vehicles) { const Unit &u = *this->UnitOf(r, l.kind, id); if (u.state == TrainState::InDepot && u.stopped) home++; else if (!u.to_depot || !u.stay) this->Tell(r, l.kind, SendToDepot{id, true}); }
+	for (uint32_t id : l.vehicles) { const Unit &u = *this->UnitOf(r, l.kind, id); if (u.state == TrainState::InDepot && u.stopped) home++; else if (u.state == TrainState::InDepot) this->Tell(r, l.kind, RunTrain{id, false}); else if (!u.to_depot || !u.stay) this->Tell(r, l.kind, SendToDepot{id, true}); } // One that is about to leave stays, or it would drive to the other end and back first.
 	if (home < l.vehicles.size()) return true;
 	const rv::Rail was = this->net->GetEdge(track[0])->rail;
 	/* First sold, because trains that stand in the depot could never leave it on a beam, and then the track may not change. */
@@ -1774,6 +1774,8 @@ void World::LookAfter(Rival &r, RivalLine &l)
 		const Outlook now = OutlookOf(l.kind, l.cargo, double(comes), metres, t.room, t.kmh, t.running, PayOf(*this->economy), have), then = OutlookOf(l.kind, l.cargo, double(comes), metres, t.room, t.kmh, t.running, PayOf(*this->economy), have + 1);
 		if (then.count <= now.count || then.profit - now.profit < (t.price + LOOP_PRICE) / 5) return;
 		if (double(won) < t.price * have / 5) return; // And only where those of now are worth their price.
+		/* What came in lately is no promise: a works that others supply stands still for months. So those of now must have won most of what that much cargo would bring. */
+		if (double(won) < now.profit * std::min(YEAR + DateOf(day).day_of_year, day - l.begun) / double(YEAR) * 0.6) return;
 		/* More trains on a track that is there already are the best use of borrowed money. */
 		if (cash < 1000 * K) { if (AtFirst(*this->economy, this->FundsOf(r)) > 1300 * K) this->Act(r, EconomyCommand{Borrow{4 * tune::LOAN_STEP}}); return; }
 		/* An older game can have a place where both tracks go both ways: only for two trains. */
