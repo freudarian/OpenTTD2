@@ -33,6 +33,7 @@ All calls are on the thread of the game, and callbacks come from inside `Update`
 ## What a player sees
 
 - **Play together**: open the own game (name, password, number of players, port), games found at home, an address, and where one has been before. While joining: the password, how far loading is, and why it ended. After a broken line the guest comes back by itself, for five minutes, and sees the last world meanwhile. `Status()` says so, and after four seconds without a word from the host also how long it has been silent. When the host has stopped, there are the buttons "Come back" and "Go on alone". Whoever goes on alone can open that game to the others: each of them, and the first host, finds the own company there.
+- **Public games**, in the same window: "Open to everybody" puts the own game on a list, "Show public games" shows the list (connection.md, "The public list"). Private is the standard.
 - **Players**: who is here, their company and delay. Whisper, mute, invite. For who looks after the game: only watch, remove, ban. Below: companies to join, starting one, watching, and who may join the own company.
 - **Chat**: to everybody, the company or one player, and pointing at a place.
 - **Rules**: pause, speed, saving, limits, empty companies, passwords, banned addresses.
@@ -43,4 +44,4 @@ Joining keeps the own game waiting until the other world is there. Then `keep` i
 
 In the game itself, with two programs, the real mouse and the real keys: `Scripts/dev.sh together`, see "The checks by themselves" in Docs/next-build.md.
 
-`Ui/tests/play_windows.cpp` plays two copies over a real line inside one computer, only with the buttons of these windows: a wrong password, joining, a company with a door, chat, rights, pause, equal worlds, coming back, and going on alone. `play_windows files` starts a host as a program of its own, with an add-on that the guest does not have. Not tried: two real computers, and inside Unreal.
+`Ui/tests/play_windows.cpp` plays two copies over a real line inside one computer, only with the buttons of these windows: a wrong password, joining, a company with a door, chat, rights, pause, equal worlds, coming back, and going on alone. `play_windows files` starts a host as a program of its own, with an add-on that the guest does not have. `play_windows public` opens a game to everybody, with a pretended list, and two strangers find it. Not tried: two real computers, and inside Unreal.
