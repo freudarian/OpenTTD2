@@ -175,19 +175,19 @@ struct Place {
 /** The towns of a new map, with numbers from 1. */
 std::vector<TownSpot> TownsOf(const MapPlan &map);
 
-/** Something that is in the way of a building. */
+/** Something in the way of a building that is refused. It is drawn red. */
 struct Hindrance {
-	enum class Why : uint8_t { House, Works, Way, Station, Water, Land, Steep, Foreign, Other } why; ///< Water: there, or too shallow. Land: where water must be.
-	std::vector<Vec3> corners;   ///< In order around it, without a dent.
-	double high = 0;             ///< Metres that it stands above them. 0: it is flat.
+	enum class Why : uint8_t { House, Works, Way, Station, Water, Land, Steep, Foreign, Other, COUNT } why = Why::Other; ///< Water: too shallow, or none. Land: where water must be.
+	std::vector<Vec3> corners;   ///< In order around it, convex: the footprint of a house, the part of a road that lies inside.
+	double high = 0;             ///< Metres that it stands above them, such as a house. 0: flat.
 };
 /** The ground that a building takes. Plans fill it as soon as the place is known, also when they are refused. */
 struct Outline {
 	std::vector<Vec3> corners;   ///< In order around it. Empty: not even the place is known.
 	Vec3 front;                  ///< The middle of its front, or of its forecourt.
 	Vec2 way;                    ///< The direction out of the front.
+	std::vector<Hindrance> blocked; ///< All that is in the way, when the plan is refused and was asked to show. At most some hundreds.
 	std::vector<Vec2> water;     ///< Of a dock or a shipyard: the corners of the water that must be deep.
-	std::vector<Hindrance> blocked; ///< What is in the way, when the plan is refused and is asked to show it. Empty when the reason has no place, such as money or the year.
 	/** A rectangle that looks along @p way. */
 	static Outline Of(Vec2 middle, Vec2 way, double wide, double deep, double z)
 	{

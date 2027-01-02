@@ -679,15 +679,17 @@ struct Builder {
 		this->plan.outline = OutlineOf(s);
 		this->plan.length = spec.length; this->plan.depth = q.depth; this->plan.reach = spec.reach;
 		if (this->show) { this->now->berths[b.id] = b; this->now->slabs[s.id] = s; }
-		if (!q.ok && !this->draft.deepen) { Shallows(this->place, this->plan.outline.water, this->reds); return this->Fail(q.front, q.problem); }
+		Vec2 where;
+		const auto ground = [&] { return Blocked(this->place, this->around, q.back, q.out, spec.length, deep + 45, where, &this->reds); };
+		if (!q.ok && !this->draft.deepen) { Shallows(this->place, this->plan.outline.water, this->reds); if (this->reds.on) ground(); return this->Fail(q.front, q.problem); }
 		if (this->draft.deepen > q.depth) {
-			DeepenPlan dug = DigBefore(this->place, this->around, this->plan.outline.water, deep - q.shore, q.level, this->draft.deepen);
+			DeepenPlan dug = DigBefore(this->place, this->around, this->plan.outline.water, deep - q.shore, q.level, this->draft.deepen, &this->reds);
+			if (!dug.ok && this->reds.on) ground();
 			if (!dug.ok) return this->Fail(dug.where.XY(), dug.problem);
 			this->plan.dig = std::move(dug.channels); this->plan.cost += dug.cost; this->plan.depth = this->draft.deepen;
 		}
 		for (double part : {-0.5, 0.0, 0.5}) if (LeafWithin(this->place.net, q.front + along * (spec.length * part), LEAF_DOCK)) return this->Fail(mouse, "This is too close to a bridge that opens for ships. They need room to wait before it.");
-		Vec2 where;
-		if (std::string why = Blocked(this->place, this->around, q.back, q.out, spec.length, deep + 45, where, &this->reds); !why.empty()) return this->Fail(where, why);
+		if (std::string why = ground(); !why.empty()) return this->Fail(where, why);
 		if (std::max({std::abs(q.front.x), std::abs(q.back.x)}) > this->area.x1 - 45 || std::max(std::abs(q.front.y), std::abs(q.back.y)) > this->area.y1 - 45) return this->Fail(mouse, "This is too close to the edge of the map.");
 		/* The part on land is levelled. */
 		const Path back = Path::Straight(q.back - along * (spec.length / 2), q.back + along * (spec.length / 2));

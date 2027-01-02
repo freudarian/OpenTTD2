@@ -120,15 +120,15 @@ static void TestDeepen()
 	Random r{11};
 	int shallow = 0, made = 0, refused = 0, later = 0, bad = 0;
 	std::map<std::string, int> why;
-	for (int n = 0; n < 20000 && made < 8; n++) {
+	for (int n = 0; n < 20000 && made < 12; n++) {
 		BuildStation c;
 		StationDraft &d = c.draft;
 		d.kind = StopKind::Dock; d.bays = uint8_t(1 + n % 2); d.ax = int32_t(r.Below(7000000)) - 3500000; d.ay = int32_t(r.Below(7000000)) - 3500000;
 		const auto around = w.Around(1);
 		const StationPlan before = PlanStation(w.Here(), w.Stops()->Plan(), 1, d, all, around.get());
-		if (before.ok || before.outline.corners.empty() || before.problem.find("ships need at least") == std::string::npos) continue;
+		if (before.ok ? before.depth >= (made < 4 ? 35 : 50) : before.outline.corners.empty() || before.problem.find("ships need at least") == std::string::npos) continue;
 		shallow++;
-		d.deepen = 35;
+		d.deepen = std::max(35, before.depth + 3);
 		const StationPlan plan = PlanStation(w.Here(), w.Stops()->Plan(), 1, d, all, around.get());
 		if (!plan.ok) { refused++; why[plan.problem]++; continue; }
 		bad += plan.dig.empty() || PlanStation(w.Here(), w.Stops()->Plan(), 1, d, all).cost <= DockOf(d.bays).price; // Without the surroundings: building costs nothing here.
@@ -138,16 +138,24 @@ static void TestDeepen()
 		if (!a.ok) { bad++; std::printf("%s\n", a.message.c_str()); continue; }
 		const Berth &b = w.Stops()->Plan()->berths.rbegin()->second;
 		const int32_t deep = DepthAt(*w.Here().chart, b, 7);
-		if (deep < 35) { bad++; std::printf("only %d before %d\n", deep, before.depth); }
+		if (deep < d.deepen) { bad++; std::printf("only %d before %d\n", deep, before.depth); }
+		/* A ship of this depth can really come from far away: once a harbour across a brook was sold as deep enough. */
+		const auto sea = Sea::Make(w.Fleet()->SeaFor(ShipModels().front().size)->chart, {d.deepen - tune::KEEL_ROOM, 50, 50});
+		double far = 0;
+		const int at = sea->Nearest(MooringAt(b, DockLength(b) / 2, 5).at, 60), part = at < 0 ? -1 : sea->part[size_t(at)];
+		if (part >= 0) for (size_t i = 0; i < sea->part.size(); i++) if (sea->part[i] == part) far = std::max(far, (sea->chart->PointOf(int(i)) - b.line.front()).Length());
+		if (far < 400) { bad++; std::printf("a ship only gets %.0f m away\n", far); }
 		if (++made % 2) { Check(w.Do({1, Undo{}}, Threads).ok && land() == was, "undo brings the shore back"); continue; }
 		/* Deeper still, when it stands. */
-		const Deepen more{a.id, 0, 60};
-		const DeepenPlan p = PlanDeepen(w.Here(), *w.Fleet()->Harbour(), 1, more, w.Around(1).get());
+		Deepen more{a.id, 0, 60};
+		DeepenPlan p;
+		for (const int32_t depth : {60, 50, 42}) if (!p.ok) { more.depth = depth; p = PlanDeepen(w.Here(), *w.Fleet()->Harbour(), 1, more, w.Around(1).get()); }
 		Check(!PlanDeepen(w.Here(), *w.Fleet()->Harbour(), 2, more).ok && !PlanDeepen(w.Here(), *w.Fleet()->Harbour(), 1, {a.id, 0, 30}).ok, "not for others, and not what is deep already");
+		const int64_t paid = PlanDeepen(w.Here(), *w.Fleet()->Harbour(), 1, more).cost; // Without the surroundings: building costs nothing here.
 		const auto done = w.Do({1, more}, Threads);
-		bad += done.ok != p.ok || (p.ok && (PlanDeepen(w.Here(), *w.Fleet()->Harbour(), 1, {a.id, 0, 70}).cost <= 0 || p.dug.empty() || DepthAt(*w.Here().chart, w.Stops()->Plan()->berths.rbegin()->second, 7) < 60));
+		bad += done.ok != p.ok || (p.ok && (paid <= 0 || p.dug.empty() || DepthAt(*w.Here().chart, w.Stops()->Plan()->berths.rbegin()->second, 7) < more.depth));
 		later += done.ok;
-		if (!done.ok) why[done.message]++; else if (const int32_t now = DepthAt(*w.Here().chart, w.Stops()->Plan()->berths.rbegin()->second, 7); now < 60) std::printf("only %d of 60\n", now);
+		if (!done.ok) why[done.message]++; else if (const int32_t now = DepthAt(*w.Here().chart, w.Stops()->Plan()->berths.rbegin()->second, 7); now < more.depth) std::printf("only %d of %d\n", now, more.depth);
 	}
 	for (auto &[text, count] : why) std::printf("      %d x %s\n", count, text.c_str());
 	Check(bad == 0, "deep enough, and paid", bad);
@@ -247,7 +255,7 @@ static void TestRed()
 	std::map<std::string, std::array<int, 4>> seen; // Plans, refused, without an area, wrong.
 	std::map<int, int> whys;
 	size_t most = 0;
-	double slowest = 0, plain = 0;
+	double more = 0; // All airports together: one plan alone can be slow because of other programs.
 	std::map<std::string, std::pair<double, double>> slow;
 	auto look = [&](const std::string &name, Vec2 mouse, const auto &plan, const auto &shown, const Outline &o, Vec2 where) {
 		auto &n = seen[name];
@@ -283,7 +291,7 @@ static void TestRed()
 			const StationPlan plan = PlanStation(w.Here(), w.Stops()->Plan(), 1, d, all, around.get());
 			const double t1 = Now();
 			const StationPlan shown = PlanStation(w.Here(), w.Stops()->Plan(), 1, d, all, around.get(), true);
-			if (!shown.ok && Now() - t1 > slowest) { slowest = Now() - t1; plain = t1 - t0; }
+			if (d.kind == StopKind::Air) more += (Now() - t1) - (t1 - t0);
 			if (!shown.ok && Now() - t1 > slow[name].second) slow[name] = {t1 - t0, Now() - t1};
 			look(name, p, plan, shown, shown.outline, shown.where.XY());
 		};
@@ -292,10 +300,14 @@ static void TestRed()
 		d = {}; d.kind = StopKind::Bus; station("bus stop", d);
 		d.bays = 4; station("bus station", d);
 		d = {}; d.kind = StopKind::Dock; d.bays = uint8_t(1 + n % 3); station("harbour", d);
+		d.deepen = 60; station("deepened harbour", d); d.deepen = 0;
 		d.kind = StopKind::Air; d.bays = uint8_t(n % 3 ? 4 : 3); station("airport", d);
 		HarbourDraft y; y.tool = HarbourTool::Shipyard; y.x = Mm(p.x); y.y = Mm(p.y);
 		const HarbourPlan yard = PlanHarbours(w.Here(), w.Fleet()->Harbour(), 1, y, around.get()), yards = PlanHarbours(w.Here(), w.Fleet()->Harbour(), 1, y, around.get(), true);
 		look("shipyard", p, yard, yards, yards.outline, yards.where.XY());
+		y.deepen = 60;
+		const HarbourPlan dig = PlanHarbours(w.Here(), w.Fleet()->Harbour(), 1, y, around.get()), digs = PlanHarbours(w.Here(), w.Fleet()->Harbour(), 1, y, around.get(), true);
+		look("deepened shipyard", p, dig, digs, digs.outline, digs.where.XY());
 		RoadDraft depot; depot.tool = RoadTool::Yard; depot.x = Mm(p.x); depot.y = Mm(p.y);
 		const RoadPlan road = PlanStreets(w.Here(), w.Roads()->Map(), w.Stops()->Plan(), 1, depot, around.get()), roads = PlanStreets(w.Here(), w.Roads()->Map(), w.Stops()->Plan(), 1, depot, around.get(), true);
 		look("road depot", p, road, roads, roads.outline, roads.where.XY());
@@ -314,7 +326,7 @@ static void TestRed()
 	for (auto &[name, t] : slow) std::printf("  %s: %.2f ms refused, %.2f ms shown\n", name.c_str(), t.first, t.second);
 	for (auto &[why, n] : whys) std::printf("  kind %d: %d\n", why, n);
 	Check(most <= 200, "never too many areas", double(most));
-	Check(slowest - plain < 60, "milliseconds more for the slowest", slowest - plain);
+	Check(more / 260 < 30, "milliseconds more for an airport", more / 260);
 }
 
 int main(int count, char **names)

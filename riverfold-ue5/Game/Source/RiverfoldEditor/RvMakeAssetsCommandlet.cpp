@@ -1153,13 +1153,31 @@ return col;
 			Ghost->ParameterName = TEXT("Ghost");
 			Ghost->bUseCustomPrimitiveData = true;
 			Ghost->PrimitiveDataIndex = 1;
+			/* It has stripes in the pale colour of the line around it, so that nobody takes it for a building that stands there: its own colours stay between them. */
+			UMaterialExpressionScalarParameter* Look[4];
+			const TCHAR* const Names[] = {TEXT("GhostRed"), TEXT("GhostGreen"), TEXT("GhostBlue"), TEXT("GhostStripe")};
+			for (int32 i = 0; i < 4; i++)
+			{
+				Look[i] = K.Add<UMaterialExpressionScalarParameter>();
+				Look[i]->ParameterName = Names[i];
+				Look[i]->bUseCustomPrimitiveData = true;
+				Look[i]->PrimitiveDataIndex = uint8(2 + i);
+			}
+			auto* Stripe = K.Code(TEXT(R"(
+if (Ghost <= 0) return 0;
+float f = frac(dot(RvD(WP), float3(1, 1, 1)) / max(Wide, 1));
+return smoothstep(0, 0.08, f) * smoothstep(0.5, 0.42, f);
+)"), CMOT_Float1, {{"Ghost", Ghost}, {"Wide", Look[3]}, {"WP", K.Add<UMaterialExpressionWorldPosition>()}});
+			auto* Painted = K.Code(TEXT("return Ghost > 0 ? lerp(Col, float3(Red, Green, Blue), 0.10 + 0.50 * Stripe) : Col;"), CMOT_Float3, {{"Col", nullptr}, {"Ghost", Ghost}, {"Red", Look[0]}, {"Green", Look[1]}, {"Blue", Look[2]}, {"Stripe", Stripe}});
+			Connect(Painted->Inputs[0].Input, C, 0);
+			Connect(E->BaseColor, Painted);
 			auto* Mask = K.Code(TEXT(R"(
-if (Ghost > 0) return Ghost - InterleavedGradientNoise(Parameters.SvPosition.xy, View.StateFrameIndexMod8) - 0.001;
+if (Ghost > 0) return Ghost + 0.06 * Stripe - InterleavedGradientNoise(Parameters.SvPosition.xy, View.StateFrameIndexMod8) - 0.001;
 int kind = int(Kind + 0.5) % 8;
 float left = kind < 4 ? A[kind] : kind == 4 ? B.x : kind == 5 ? B.y : 1;
 float close = Mouse.w > 0 && kind < 3 ? lerp(B.z, 1, saturate(length(RvD(WP).xy - Mouse.xy) / Mouse.w)) : 1;
 return min(left, close) - InterleavedGradientNoise(Parameters.SvPosition.xy, View.StateFrameIndexMod8) - 0.001 + step(0.999, min(left, close));
-)"), CMOT_Float1, {{"Kind", Kind}, {"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"A", K.Glass(TEXT("ShownA"))}, {"B", K.Glass(TEXT("ShownB"))}, {"Mouse", K.Glass(TEXT("Mouse"))}, {"Ghost", Ghost}});
+)"), CMOT_Float1, {{"Kind", Kind}, {"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"A", K.Glass(TEXT("ShownA"))}, {"B", K.Glass(TEXT("ShownB"))}, {"Mouse", K.Glass(TEXT("Mouse"))}, {"Ghost", Ghost}, {"Stripe", Stripe}});
 			Connect(E->OpacityMask, Mask);
 		}
 		K.M->SetUsageByFlag(MATUSAGE_Voxels, true); // For crowns from far away.

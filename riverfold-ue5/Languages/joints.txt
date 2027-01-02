@@ -356,3 +356,14 @@ en theatre
 en villa
 en warehouse
 en workshop
+
+# What is in the way of a building, after "Red on the land": Frame in Ui/src/tools.cpp.
+en houses
+en industries
+en roads or tracks
+en a station
+en water
+en land
+en slopes
+en land of others
+en other things

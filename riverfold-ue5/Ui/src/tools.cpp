@@ -204,6 +204,15 @@ Wash WashFor(const Ask &tool)
 	const bool water = tool.window == Window::PlaceDock || tool.window == Window::River || (tool.window == Window::PlaceDepot && tool.tab == 3) || (tool.window == Window::Mould && tool.tab == 1) || (tool.window == Window::Points && tool.about == uint32_t(BarItem::Buoy));
 	return water ? Wash::Docks : Wash::None;
 }
+static bool Within(const std::vector<Vec3> &corners, Vec2 p)
+{
+	bool in = false;
+	for (size_t i = 0, k = corners.size() - 1; i < corners.size(); k = i++) {
+		const Vec3 &a = corners[i], &b = corners[k];
+		if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) in = !in;
+	}
+	return in;
+}
 /** Metres of water around the mouse, as numbers on it. They stand still while the mouse moves. */
 static void AddDepths(const Ground &g, const Hand &h, Preview &p)
 {
@@ -213,7 +222,7 @@ static void AddDepths(const Ground &g, const Hand &h, Preview &p)
 	for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
 		const Vec2 q{(std::round(h.at.x / step) + x) * step, (std::round(h.at.y / step) + y) * step};
 		const double deep = g.chart->Depth(q);
-		if (deep <= 0) continue;
+		if (deep <= 0 || (p.ghost && Within(p.ghost->outline.corners, q))) continue; // Under the dock itself no water stays.
 		Mark m;
 		m.shape = Mark::Shape::Word; m.tone = Tone::Normal; m.points = {{q.x, q.y, 0}}; m.text = Tenths(deep) + " m";
 		p.marks.push_back(std::move(m));
@@ -558,14 +567,34 @@ Mark Edging(const Terrain &land, const std::vector<Vec3> &corners, Tone tone)
 void Frame(const Terrain &land, const Outline &o, Preview &p, bool warns)
 {
 	p.tone = p.ok ? warns ? Tone::Warning : Tone::Good : p.lacks ? Tone::Warning : Tone::Bad;
+	if (!p.ok && !p.lacks && !o.blocked.empty()) {
+		/* The problem names one reason. Here are all of them, because the red places are. */
+		static const char *const NAMES[] = {"houses", "industries", "roads or tracks", "a station", "water", "land", "slopes", "land of others", "other things"};
+		static_assert(std::size(NAMES) == size_t(Hindrance::Why::COUNT));
+		p.blocked = o.blocked;
+		std::string all;
+		for (size_t i = 0; i < std::size(NAMES); i++) if (std::any_of(o.blocked.begin(), o.blocked.end(), [&](const Hindrance &b) { return size_t(b.why) == i; })) all += (all.empty() ? "" : ", ") + std::string(NAMES[i]);
+		p.facts.push_back(Fact("Red on the land", Say(all, Tone::Bad)));
+	}
 	if (o.corners.size() < 3) return;
 	p.marks.push_back(Edging(land, o.corners, p.tone));
 	if (o.way.Length() < 0.5) return;
-	/* A little away from the building, so that it is seen beside it. */
-	const Vec2 from = o.front.XY() + o.way * 3, to = o.front.XY() + o.way * 17;
-	const double z = std::max({o.front.z, land.Height(from.x, from.y), land.Height(to.x, to.y)}) + 0.5;
+	const Vec2 side = o.way.Left();
+	double left = 0, right = 0, deep = 0;
+	for (const Vec3 &c : o.corners) { const Vec2 to = c.XY() - o.front.XY(); left = std::max(left, to.Dot(side)); right = std::max(right, -to.Dot(side)); deep = std::max(deep, -to.Dot(o.way)); }
+	const double size = std::clamp(0.12 * std::max(left + right, deep), 14.0, 150.0);
 	Mark m;
-	m.shape = Mark::Shape::Arrow; m.tone = Tone::Normal; m.hangs = true; m.points = {{from.x, from.y, z}, {to.x, to.y, z}};
+	m.shape = Mark::Shape::Arrow; m.tone = Tone::Normal; m.hangs = true;
+	const auto add = [&](double along, double away) {
+		const Vec2 from = o.front.XY() + side * along + o.way * away, to = from + o.way * size;
+		const double z = std::max({o.front.z, land.Height(from.x, from.y), land.Height(to.x, to.y)}) + 0.5;
+		m.points.insert(m.points.end(), {{from.x, from.y, z}, {to.x, to.y, z}});
+	};
+	/* A little away from the building, so that it is seen beside it. The front of a large airport is often not on the screen: then elsewhere along it, and at last on its ground. */
+	for (const double away : {3.0, -deep * 0.3, -deep * 0.55, -deep * 0.8}) {
+		add(0, away);
+		for (const double part : {0.2, 0.4, 0.6, 0.8}) { add(left * part, away); add(-right * part, away); }
+	}
 	p.marks.push_back(std::move(m));
 }
 Mark Rect(Vec2 a, Vec2 b, Tone tone) { Mark m; m.shape = Mark::Shape::Area; m.tone = tone; m.points = {{a.x, a.y, 0}, {b.x, a.y, 0}, {b.x, b.y, 0}, {a.x, b.y, 0}}; return m; }
