@@ -357,6 +357,8 @@ Joris, after playing 1.0: farms had "this white lump of meat", and no deer were 
    - forest: `look 49-forest-700 -RvHold=20`, with and without `-RvNoDeer`; `-RvDeer` beside it writes how many of the pack are shown, and their milliseconds on the thread of the game.
    If it costs too much: fewer animals in `UpdateMovers` (the numbers 12 to 40), or a smaller number for deer in `SeenTo`.
 
+**The driver no longer looks back into an unfinished vehicle**, and every cab has a floor. Ten pieces again: `CAB_BRASS` to `CAB_TOY` (`dev.sh assets`). Everything about it: [driver-view.md](driver-view.md). Look: `Scripts/dev.sh look 49-back`, 16 pictures without the mouse. With the mouse: the head slows down at the end of its turn and comes back at once.
+
 ## Version 48
 
 This is 1.0. On top of 47, compiled on the PC in steps. Saves are version 18 (towns in groups); games of 46 and 47 still open.

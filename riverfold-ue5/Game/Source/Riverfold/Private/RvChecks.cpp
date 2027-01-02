@@ -1034,6 +1034,12 @@ void ARvPlayer::PressChecks(float Delta)
 						if (const rvui::Way Ride = rvui::Way::Ride; bDrives) RideAlong(&Ride);
 					});
 					Until(12, [this] { return World->IsComplete(); });
+					/* Behind the weather: how many degrees the head turns to the right, and up. Like the mouse, so it stops where a player's does. */
+					if (Act == TEXT("drive") && (Number(12) != 0 || Number(13) != 0))
+					{
+						Do([this, Right = Number(12), Up = Number(13)] { WantedYaw += Right; WantedPitch += Up; });
+						Wait(1);
+					}
 					/* Stops the world when a mast is so close that the shadow of its arm lies on the bonnet, and takes everything twice from exactly the same place: with what drives in the soft light, and without. First from the seat, then from outside. */
 					if (Act == TEXT("mast"))
 					{

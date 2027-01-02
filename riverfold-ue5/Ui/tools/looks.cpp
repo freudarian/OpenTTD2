@@ -904,6 +904,37 @@ static void Rides(World &w)
 	find("48-ride-shed", {true}, depot(RAIL));
 }
 
+/** From the driver's place, with the head as far to both sides as it goes, and down. */
+static void LookBack(const std::string &save, const std::string &name, Vec2 p, uint32_t id)
+{
+	const std::string drive = "drive " + std::to_string(id) + " 0 ", shows = ". Nothing of the own vehicle hangs in pieces, and no wall of it is missing";
+	Shot(save, name + "-right", p, 0, 60, -20, drive + "200 0", "the driver looks to the right, as far as it goes: a little further than straight to the side" + shows);
+	Shot(save, name + "-left", p, 0, 60, -20, drive + "-200 0", "the same to the left" + shows);
+	Shot(save, name + "-down", p, 0, 60, -20, drive + "40 -60", "the driver looks at the floor beside the seat: a whole floor, without the land or the way below it");
+}
+
+/** The open bus of 1926, which has no wall behind its driver. */
+static void OldBus()
+{
+	World w = Begin(6, Climate::Mild, 1926);
+	std::vector<uint32_t> stops;
+	std::vector<Vec2> at;
+	const uint32_t yard = Stops(w, Largest(w), 2, 300, stops, at);
+	uint32_t bus = 0;
+	const bool runs = yard && stops.size() == 2 && Drive(w, yard, Bus(1926), stops, &bus);
+	Check(runs, "looking back: a bus of 1926");
+	if (!runs) return;
+	const Parallel threads = Threads;
+	int tick = 0;
+	const auto full = [&] { const auto &u = w.Roads()->vehicles.at(bus); int64_t n = 0; for (const Hold &h : u.holds) n += h.load.Amount(); return n > 0 && u.speed > 3; };
+	for (; tick < 20 * 1800 && !full(); tick++) { w.Step(&threads); w.changed.clear(); }
+	Check(full(), "looking back: somebody is on board", tick * World::STEP);
+	const Vec2 p = w.Roads()->HeadOf(w.Roads()->vehicles.at(bus)).XY();
+	Shot("look-back", "49-back-open-ahead", p, 0, 60, -20, "drive " + std::to_string(bus), "from the driver's place of an open bus with people on board: none of them is before the eyes");
+	LookBack("look-back", "49-back-open", p, bus);
+	Keep("look-back", w);
+}
+
 /** From the driver's place, of the vehicles of the rivals after three years. */
 static void Drivers()
 {
@@ -935,6 +966,14 @@ static void Drivers()
 	if (engine) Shot("look-drivers", "49-mast-train", Largest(w).Centre(), 145, 26, -14, "mast " + std::to_string(engine), "an engine from outside, stopped before a mast. Beside it four more: -seat-lit and -seat-unlit from its driver's place, with thin shadows of the arm of the mast over the bonnet in both, and -outside-lit and -outside-unlit. Each two are from the same place, and nothing floats in the second one");
 	drive(w.Fleet()->ships, "47-driver-ship", "a ship, from its bridge", any);
 	drive(w.Air()->planes, "47-driver-plane", "an aircraft", any);
+	const auto back = [&](const auto &list, const std::string &name, auto &&is) {
+		uint32_t id = 0;
+		double most = 2;
+		for (const auto &[i, u] : list) if (u.speed > most && is(u)) { most = u.speed; id = i; }
+		Check(id, name);
+		if (id) LookBack("look-drivers", "49-back-" + name, Largest(w).Centre(), id);
+	};
+	back(w.Roads()->vehicles, "bus", people); back(w.Rail()->trains, "train", any); back(w.Fleet()->ships, "ship", any); back(w.Air()->planes, "plane", any);
 	Keep("look-drivers", w);
 	if (wanted.empty() || wanted.find("48-ride") != std::string::npos || std::string("48-ride-").find(wanted) != std::string::npos) Rides(w);
 }
@@ -1403,7 +1442,7 @@ int main(int count, char **args)
 		{{"44-street-north"}, [] { Regions(Climate::North); }}, {{"44-street-desert", "44-street-rainforest", "45-lane"}, [] { Regions(Climate::South); }},
 		{{"46-deck-street", "46-deck-switch", "46-deck-cross"}, OnDecks},
 		{{"46-try-lane", "46-try-beside", "46-try-over", "46-try-airport", "46-try-dock", "46-try-refused"}, Tools}, {{"46-mail-van"}, Mail}, {{"49-lights-"}, Lights},
-		{{"47-driver-", "48-driver-", "48-ride-", "49-mast-"}, Drivers}, {{"48-colours-"}, Paints}, {{"48-book-"}, Seventy}, {{"48-cart-"}, Carts}, {{"48-meadow-"}, Meadow},
+		{{"47-driver-", "48-driver-", "48-ride-", "49-mast-", "49-back-bus", "49-back-train", "49-back-ship", "49-back-plane"}, Drivers}, {{"49-back-open"}, OldBus}, {{"48-colours-"}, Paints}, {{"48-book-"}, Seventy}, {{"48-cart-"}, Carts}, {{"48-meadow-"}, Meadow},
 		{{"48-depot-rail-north", "48-depot-road-north", "48-airport-north"}, [] { Ports(Climate::North); }},
 		{{"48-depot-rail-desert", "48-depot-road-desert", "48-airport-desert", "48-depot-rail-rainforest", "48-depot-road-rainforest", "48-airport-rainforest"}, [] { Ports(Climate::South); }},
 		{{"39-edge-small"}, [] { Coast(8); }}, {{"39-edge-large"}, [] { Coast(32); }},

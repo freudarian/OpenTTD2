@@ -27,6 +27,7 @@
 #include "rvart/way.h"
 #include "rvart/landmark.h"
 #include "rvart/seat.h"
+#include "../src/cab_plan.h"
 #include "rvart/leaf.h"
 #include "rvart/life.h"
 #include "rvart/soft.h"
@@ -3357,6 +3358,55 @@ static void LocalHalls()
 	d.year = e.year = 2010; const auto now = BuildDepot(d, {}).still; CHECK(std::none_of(now.begin(), now.end(), [](const Placement &p) { return p.piece == piece::SHED_WALL || p.piece == piece::DEPOT_STEEL; }), "a late depot has walls of steel in the cold");
 }
 
+/** As far as the head turns, nobody looks at a wall that has no inside, and nobody through the floor. The corners of the picture end at `seat.side`: see Driver in rvui/camera.h. */
+static void LooksBack(const std::string &name, const Seat &seat, const Frame &at, const std::vector<Placement> &parts, size_t own)
+{
+	constexpr int ACROSS = 61, HIGH = 25; // From one side to the other, and from 74 degrees down to 70 up.
+	struct Ray { V3 to; double far = 1e9; bool hollow = false; };
+	std::vector<Ray> rays(ACROSS * HIGH);
+	const auto turn = [&](int i) { return seat.side * (i * 2.0 / (ACROSS - 1) - 1); };
+	const auto rise = [](int j) { return (j * 6 - 74) * Pi / 180; };
+	for (int i = 0; i < ACROSS; i++) for (int j = 0; j < HIGH; j++) rays[static_cast<size_t>(i * HIGH + j)].to = {std::cos(turn(i)) * std::cos(rise(j)), std::sin(turn(i)) * std::cos(rise(j)), std::sin(rise(j))};
+	const auto from = [&](V3 p) { const V3 d = p - at.o; return V3{Dot(d, at.x), Dot(d, at.y), Dot(d, at.z)} - seat.eye; };
+	const double back = seat.at.x - PlanOf(seat.cab).deep * seat.stretch.x - .2 - seat.eye.x; // Before it stands the cab, and there the body has no walls.
+	const auto add = [&](const Placement &p, int piece, bool cab) {
+		const V3 k = p.stretch * p.scale;
+		for (const Triangle &t : MakePiece(piece).triangles) {
+			if (t.paint.surface == Surface::Glass) continue;
+			V3 w[3]; for (int i = 0; i < 3; i++) w[i] = from(p.frame.At({t.p[i].x * k.x, t.p[i].y * k.y, t.p[i].z * k.z}));
+			const V3 n = Cross(w[1] - w[0], w[2] - w[0]); const double off = Dot(n, w[0]);
+			const bool behind = off >= 0;
+			if ((behind && (cab || std::min({w[0].x, w[1].x, w[2].x}) > back)) || (piece != p.piece && !behind)) continue;
+			/* Only the columns that it can cover. */
+			const double m = std::atan2(w[0].y + w[1].y + w[2].y, w[0].x + w[1].x + w[2].x); double lo = 0, hi = 0;
+			for (const V3 &q : w) { const double d = std::remainder(std::atan2(q.y, q.x) - m, 2 * Pi); lo = std::min(lo, d); hi = std::max(hi, d); }
+			const bool over = hi - lo > 2.5; // Above or below the head.
+			for (int i = 0; i < ACROSS; i++) {
+				if (const double d = std::remainder(turn(i) - m, 2 * Pi); !over && (d < lo - .001 || d > hi + .001)) continue;
+				for (int j = 0; j < HIGH; j++) {
+					Ray &r = rays[static_cast<size_t>(i * HIGH + j)];
+					const double far = off / Dot(n, r.to);
+					if (!(far > .02 && far < r.far) || (behind && r.to.x * far > back)) continue;
+					const double a = Dot(Cross(w[0], w[1]), r.to), b = Dot(Cross(w[1], w[2]), r.to), c = Dot(Cross(w[2], w[0]), r.to);
+					if ((a >= 0 && b >= 0 && c >= 0) || (a <= 0 && b <= 0 && c <= 0)) { r.far = far; r.hollow = behind; }
+				}
+			}
+		}
+	};
+	for (size_t i = 0; i < parts.size(); i++) if (const Placement &p = parts[i]; p.piece >= 0) {
+		add(p, p.piece, i >= own);
+		if (i < own && HoodOf(p.piece) < 0 && p.piece >= piece::DRIVER_HOOD && p.piece < piece::DRIVER_HOOD + piece::DRIVER_HOODS) add(p, BodyOfHood(p.piece), false); // The walls that its hood left out.
+	}
+	int hollow = 0, holes = 0; double first = Pi;
+	for (int i = 0; i < ACROSS; i++) for (int j = 0; j < HIGH; j++) {
+		const Ray &r = rays[static_cast<size_t>(i * HIGH + j)];
+		if (r.hollow) { hollow++; first = std::min(first, std::abs(turn(i))); }
+		holes += j < 4 && r.far > 1e8 && seat.cab != Cab::Brass; // One can lean out of that one.
+	}
+	CHECK(hollow == 0, "%s: %d places where a wall of its own is missing, from %.0f degrees on. Give it a smaller `side` in SeatOf", name.c_str(), hollow, first * 180 / Pi);
+	CHECK(holes == 0, "%s: %d holes in the floor of its cab", name.c_str(), holes);
+}
+
 /** In every vehicle the driver sits in the cab, sees the world through the windscreen, and nothing hangs right before the eyes. */
 static void Seats()
 {
@@ -3386,6 +3436,7 @@ static void Seats()
 		const int free = static_cast<int>(std::count(std::begin(shut), std::end(shut), false));
 		CHECK(free >= least * N * 3, "%s: only %d of %d rays go out of the window", name.c_str(), free, N * 3);
 		CHECK(close > .28, "%s: something %.2f m before the eyes", name.c_str(), close);
+		LooksBack(name, seat, at, parts, own);
 	};
 	for (int i = 0; i < static_cast<int>(Road::End); i++) for (int turned = 0; turned < 2; turned++) {
 		RoadArt a; a.road = static_cast<Road>(i); a.turned = turned; if (turned && !SeatOf(a.road).both) continue;
