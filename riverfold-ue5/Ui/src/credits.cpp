@@ -42,6 +42,7 @@ void OfRiverfold(Sheet &s)
 		{"Letters on signs", "Bevan", "The Bevan Project Authors", "SIL OFL 1.1", "https://openfontlicense.org/", "https://github.com/googlefonts/BevanFont"},
 		{"Secret lines between players", "Monocypher", "Loup Vaillant, Michael Savage, Fabio Scotoni", "CC0 1.0", "https://creativecommons.org/publicdomain/zero/1.0/", "https://monocypher.org/"},
 		{"Names of towns, a selection", "GeoNames", "geonames.org", "CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/", "https://www.geonames.org/"},
+		{"How people walk", "CMU Graphics Lab Motion Capture Database", "Carnegie Mellon University, with funding from NSF EIA-0196217", "Free for all uses", "http://mocap.cs.cmu.edu/info.php", "http://mocap.cs.cmu.edu/"},
 	};
 	Part list;
 	list.kind = Part::Kind::Table; list.title = "Also in the game";

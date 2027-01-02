@@ -69,13 +69,19 @@ Gait GaitOf(int body)
 {
 	using namespace rv::art::piece;
 	switch (body) {
-		case BODY_ELDER: return {.50, .13, .65};
-		case BODY_GRANNY: return {.46, .11, .65};
-		case BODY_LONG: return {.52, 0, .70};
-		case BODY_SMART: return {.54, 0, .85};
-		case BODY_LADY: case BODY_SUMMER: return {.58, 0, .90};
-		case BODY_BOY: case BODY_GIRL: return {.64, 0, 1.15};
-		default: return {.67, 0, 1};
+		case BODY_ELDER: return {.50, .13, 9, 7};
+		case BODY_GRANNY: return {.46, .11, 9, 8};
+		case BODY_LONG: return {.52, 0, 3, 5};
+		case BODY_SMART: return {.54, 0, 5, 2};
+		case BODY_LADY: return {.58, 0, 3, 2};
+		case BODY_SUMMER: return {.58, 0, 8, 3};
+		case BODY_BOY: return {.64, 0, 2, 4};
+		case BODY_GIRL: return {.64, 0, 0, 4};
+		case BODY_WORKER: case BODY_PUFFER: return {.67, 0, 7, 6};
+		case BODY_CASUAL: case BODY_COAT: return {.67, 0, 1, 4};
+		case BODY_PACK: case BODY_SUIT_B: case BODY_STRAW: return {.67, 0, 5, 6};
+		case BODY_TEE: case BODY_SCARF: return {.67, 0, 8, 2};
+		default: return {.67, 0, 0, 4};
 	}
 }
 
@@ -102,13 +108,24 @@ Pose BonesOf(const Gait &body, SoftClip clip, double at, const SoftCoat *coat, b
 	const bool walks = clip < Stands;
 	const bool sits = clip >= Sits && clip <= SitsDrives, rides = clip == Cycles, works = clip >= Hammers;
 	const SoftWork work = works ? WorkOf(clip, at) : SoftWork{};
-	const double stoop = rides ? .18 : .75 * work.bend, on = walks ? 1 : 0, rest = clip >= Stands && clip < Sits ? 1 : 0, step = body.step * (clip == Brisk ? 1.05 : 1), turn = 2 * Pi * at, sways = clip == Brisk ? 1.15 : .9, leans_ = clip == Brisk ? .035 : clip == Cane ? .03 : .01, much = (clip == Brisk ? 1.12 : .95) * body.swing;
-	const Steps steps((40 + 2 * (at - std::floor(at))) * step, 1e9, step); // From far enough that nobody begins or ends.
-	auto swing = [&](double late) { return -std::sin(turn - late) * on; }; // 1 when the left foot is in front.
+	const double stoop = rides ? .18 : .75 * work.bend, rest = clip >= Stands && clip < Sits ? 1 : 0, step = body.step * (clip == Brisk ? 1.05 : 1), turn = 2 * Pi * at, leans_ = clip == Brisk ? .035 : clip == Cane ? .03 : .01;
+	auto swing = [&](double late) { return -std::sin(turn - late) * walks; }; // 1 when the left foot is in front.
+	/* Who walks does it as a real person did. Their left heel lands at 0, and `turn` is .3 behind that. */
+	const int who = clip == Brisk ? body.brisk : body.easy;
+	const double wide = walks ? step / WALK_STEP[who] : 0, lands = at + .3;
+	auto real = [&](int line, double u) {
+		const int16_t *n = WALK[who][line];
+		const double c = std::cos(2 * Pi * u), s = std::sin(2 * Pi * u);
+		double sum = n[0], x = c, y = s;
+		for (int i = 1; i < WALK_TERMS; i += 2) { sum += n[i] * x + n[i + 1] * y; const double next = x * c - y * s; y = y * c + x * s; x = next; }
+		return sum / 1e4;
+	};
 	/* Who stands puts their weight on one leg, and after a while on the other. */
-	const double leans = rest * std::sin(turn + .8 * std::sin(turn)), side = .030 * leans + .024 * sways * on * std::cos(turn), look = (sits ? clip == Sits ? 1 : .3 : rest) * .6 * std::sin(2 * turn) * std::sin(turn + 1);
+	const double leans = rest * std::sin(turn + .8 * std::sin(turn)), side = .030 * leans, look = (sits ? clip == Sits ? 1 : .3 : rest) * .6 * std::sin(2 * turn) * std::sin(turn + 1);
 	const Frame feet;
-	Frame hip = feet.Moved({0, side, .862 - .028 * on + .020 * on * std::cos(2 * turn)}).Turned(-.13 * swing(0)).Rolled(.05 * leans + .055 * sways * on * std::cos(turn - .5)).Tipped(.03 * on);
+	Frame hip = feet.Moved({0, side, .862}).Rolled(.05 * leans);
+	auto hips = [&](double u) { return feet.Moved({wide * real(HIP_X, u), (THIGH + SHANK) * real(HIP_Y, u), (THIGH + SHANK) * real(HIP_Z, u) + ANKLE - .012}).Turned(real(HIP_TURN, u)).Tipped(.03).Rolled(.7 * real(HIP_ROLL, u)); };
+	if (walks) hip = hips(lands);
 	if (sits) hip = feet.Moved({0, 0, .505}).Tipped(-.08 + .02 * std::sin(turn));
 	if (rides) hip = feet.Moved({-.24, 0, .95}).Tipped(.10);
 	if (works) hip = feet.Moved({-.10 * work.bend, 0, .855 - .05 * std::abs(work.bend) + work.hop}).Turned(.3 * work.turn).Tipped(.25 * work.bend);
@@ -124,18 +141,24 @@ Pose BonesOf(const Gait &body, SoftClip clip, double at, const SoftCoat *coat, b
 			foot_at[i] = {rolled(f, 0), 0, f}; continue;
 		}
 		if (!walks) { const Frame f = feet.Moved({i ? .05 : 0, k * .085, 0}).Turned(k * .16); foot_at[i] = {rolled(f, 0), 0, f}; continue; }
-		const Steps::Foot foot = steps.Of(i);
-		auto place = [&](double s) { return feet.Moved({s - (40 + 2 * (at - std::floor(at))) * step, k * .070, 0}).Turned(k * .09); };
-		const Frame from = place(foot.from);
-		const double off = .9 * std::pow(std::clamp((foot.stands - .48) / .52, 0.0, 1.0), 1.7);
-		foot_at[i] = {rolled(from, off), off, from};
-		if (foot.swings > 0) {
-			const Frame to = place(foot.to);
-			const double down = -.34, s = Soft(foot.swings);
-			foot_at[i].ankle = Mix(rolled(from, off), rolled(to, down), s) + feet.z * (.045 * std::sin(Pi * std::pow(foot.swings, .8)));
-			foot_at[i].pitch = off + (down - off) * Soft(foot.swings * 1.15);
-			foot_at[i].place.o = Mix(from.o, to.o, s);
-		} else if (const double a = -.34 * (1 - Soft(foot.stands / .16)); a < 0) foot_at[i] = {rolled(from, a), a, from};
+		/* On the ground it stays where it came down, and is flat in the middle. In the air it goes as the real one, drawn to both of its places. */
+		constexpr double LEAVES = .60;
+		const int line = FOOT_X + 5 * i;
+		const double since = lands + .5 * i - std::floor(lands + .5 * i), ahead = wide * real(line, .22 + .5 * i) + .44 * step;
+		auto place = [&](double u) { return feet.Moved({ahead - 2 * step * u, k * .070, 0}).Turned(k * .09); };
+		auto tip = [&](double u) { return real(line + 3, u + .5 * i) * (1 - Rise(.05, .13, u) * (1 - Rise(.28, .38, u))); };
+		auto air = [&](double u) { return V3{wide * real(line, u + .5 * i), (THIGH + SHANK) * real(line + 1, u + .5 * i), (THIGH + SHANK) * real(line + 2, u + .5 * i) + ANKLE}; };
+		/* A heel goes up earlier where the leg would be too short. */
+		const double most = THIGH + SHANK - .008;
+		auto more = [&](double u) { double a = 0; if (u > .3) { const V3 from = hips(u + .5 * i).At({0, k * .085, 0}); while (a < .7 && Len(from - rolled(place(u), tip(u) + a)) > most) a += .01; } return a; };
+		const double late = std::min(since, LEAVES), a = tip(since) + more(late) * (1 - Soft((since - LEAVES) / .2));
+		foot_at[i] = {rolled(place(since), a), a, place(since)};
+		if (since > LEAVES) {
+			const double s = Soft((since - LEAVES) / (1 - LEAVES));
+			V3 &p = foot_at[i].ankle;
+			p = air(since) + Mix(rolled(place(LEAVES), tip(LEAVES) + more(LEAVES)) - air(LEAVES), rolled(place(0), tip(0)) - air(0), s);
+			p.z = std::max(p.z, rolled(feet, a).z + .02 * std::sin(Pi * s)); // A shoe of one piece is longer than a bent foot.
+		}
 	}
 	/* Low enough for both legs. */
 	double low = 0;
@@ -153,21 +176,33 @@ Pose BonesOf(const Gait &body, SoftClip clip, double at, const SoftCoat *coat, b
 		joint[i][0] = h; joint[i][1] = knee; joint[i][2] = end;
 	}
 	/* The back turns against the hips, and its upper part comes a little later. */
-	b[SPINE] = hip.Moved({0, 0, .08}).Turned((.06 + .09 * body.swing) * swing(.15)).Rolled(-.06 * leans - .045 * sways * on * std::cos(turn - .6)).Tipped(-.03 * on + leans_ * .5 + body.bent * .6 + .5 * stoop).Turned(.35 * work.turn);
-	b[CHEST] = b[SPINE].Moved({0, 0, .22}).Turned(.20 * body.swing * swing(.35) + .25 * look + .35 * work.turn).Rolled(-.025 * sways * on * std::cos(turn - .9)).Tipped(leans_ + body.bent * .7 + .5 * stoop + .010 * rest * std::sin(3 * turn) + .012 * on * std::cos(2 * turn - .8));
+	b[SPINE] = hip.Moved({0, 0, .08}).Rolled(-.06 * leans).Tipped(leans_ * .5 + body.bent * .6 + .5 * stoop).Turned(.35 * work.turn);
+	b[CHEST] = b[SPINE].Moved({0, 0, .22}).Turned(.25 * look + .35 * work.turn).Tipped(leans_ + body.bent * .7 + .5 * stoop + .010 * rest * std::sin(3 * turn));
 	const double reads = clip == Reads || clip == SitsReads ? .24 : clip == Phones ? .32 : 0, nods = clip == Talks ? .05 * std::sin(6 * turn) : 0;
-	b[NECK] = b[CHEST].Moved({0, 0, .28}).Turned(-.10 * body.swing * swing(.35) + .15 * look).Tipped(-leans_ * .6 - body.bent * .5 + reads * .4);
-	b[HEAD] = b[NECK].Moved({0, 0, .08}).Turned(-.10 * body.swing * swing(.35) + .6 * look).Tipped(-leans_ - body.bent * .6 - .8 * stoop - .010 * on * std::cos(2 * turn - 1.2) + reads * .6 + nods).Rolled(.012 * on * std::cos(turn - 1.2));
+	b[NECK] = b[CHEST].Moved({0, 0, .28}).Turned(.15 * look).Tipped(-leans_ * .6 - body.bent * .5 + reads * .4);
+	b[HEAD] = b[NECK].Moved({0, 0, .08}).Turned(.6 * look).Tipped(-leans_ - body.bent * .6 - .8 * stoop + reads * .6 + nods);
+	double leant = 0;
+	if (walks) {
+		/* A frame that looks along the way, and then as the real one did. Between two of them the back and the neck bend. */
+		auto as = [&](Frame from, double z, double t, double r, double lean) { Frame f = feet.Turned(t).Tipped(lean).Rolled(r); f.o = from.At({0, 0, z}); return f; };
+		const double t = real(CHEST_TURN, lands), r = real(CHEST_ROLL, lands), l = real(HIP_TURN, lands), m = .7 * real(HIP_ROLL, lands), h = real(HEAD_TURN, lands), q = real(HEAD_ROLL, lands), n = real(HEAD_TIP, lands);
+		leant = .5 * real(CHEST_TIP, lands) + leans_ + 1.3 * body.bent;
+		b[SPINE] = as(hip, .08, .5 * (t + l), .5 * (r + m), .6 * leant);
+		b[CHEST] = as(b[SPINE], .22, t, r, leant);
+		b[NECK] = as(b[CHEST], .28, .5 * (t + h), .5 * (r + q), .5 * (leant + n) + .1 * body.bent);
+		b[HEAD] = as(b[NECK], .08, h, q, n + .2 * body.bent);
+	}
 	for (int i = 0; i < 2; i++) {
-		const double k = i ? -1 : 1, free = much * (i ? 1 : .82);
-		double forward = -k * .60 * free * swing(.25), bend = .20 + on * (.14 + .34 * free * std::max(0.0, -k * swing(.55) + .25)), out = .115 + .03 * rest + .02 * std::sin(turn) * on;
+		const double k = i ? -1 : 1;
+		double forward = 0, bend = .20, out = .115 + .03 * rest;
+		if (walks) { bend = real(ARM_BEND + 3 * i, lands); forward = real(ARM_FORE + 3 * i, lands) + .35 * bend + leant; out += .6 * std::max(0.0, real(ARM_OUT + 3 * i, lands)); }
 		auto held = [&](double f, double e) { forward = f; bend = e; };
 		/* What the hands hold keeps them where they are. The left one first. */
 		if (sits && clip != SitsReads) clip == SitsDrives ? held(1.05, 1.0) : held(i ? .50 : .54, i ? .62 : .68);
 		else if (rides) held(.90, .34);
 		else if (works) held(i ? work.right : work.left, .4);
 		else if (i == 0) {
-			if (clip == Grip) { forward *= .25; bend = .16; }
+			if (clip == Grip) { forward = .25 * forward; bend = .16; }
 			else if (clip == Umbrella || clip == PullUmbrella || clip == StandsUmbrella) held(1.20 + .02 * swing(.3), .70);
 			else if (clip == Push || clip == StandsPush) held(.78, .45);
 			else if (clip == Talks) held(.34 + .30 * std::sin(4 * turn), 1.25);
@@ -181,7 +216,7 @@ Pose BonesOf(const Gait &body, SoftClip clip, double at, const SoftCoat *coat, b
 			else if (clip == Phones) held(.69 + .02 * std::sin(2 * turn), 1.55);
 			else if (clip == HandAtSide) { held(-.24, .85); out += .30; }
 		}
-		const Frame arm = b[CHEST].Moved({-.005 - k * .026 * body.swing * swing(.25), k * .166, SHOULDER - .30 + .010 * body.swing * on * std::cos(2 * turn - 1)}).Rolled(k * (out - .02)).Tipped(-forward + bend * .35).Turned(-k * .12);
+		const Frame arm = b[CHEST].Moved({-.005, k * .166, SHOULDER - .30}).Rolled(k * (out - .02)).Tipped(-forward + bend * .35).Turned(-k * .12);
 		b[i ? ARM_R : ARM_L] = arm; b[i ? FORE_R : FORE_L] = arm.Moved(ELBOW).Tipped(-bend).Turned(-k * .15);
 	}
 	/* The coat: eight strips around the hips. Each leans out as far as a leg needs, and falls back a little later. */

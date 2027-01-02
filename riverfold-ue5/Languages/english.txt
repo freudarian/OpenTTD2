@@ -8792,6 +8792,14 @@ en Names of towns, a selection
 # to
 en CC BY 4.0
 # to
+en How people walk
+# to
+en CMU Graphics Lab Motion Capture Database
+# to
+en Carnegie Mellon University, with funding from NSF EIA-0196217
+# to
+en Free for all uses
+# to
 en Also in the game
 # to
 en What
