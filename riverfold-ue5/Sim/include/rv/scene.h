@@ -31,6 +31,19 @@ inline bool Happened(const World &w, std::string_view what, Vec2 p)
 	/* What a tool built. */
 	if (what == "dock" || what == "airport") { for (const auto &[id, s] : w.Stops()->Plan()->slabs) if ((what == "dock" ? s.dock : s.field.size > 0) && (s.At(s.Length() / 2).XY() - p).Length() < 150) return true; return false; }
 	if (what == "road" || what == "lane" || what == "over") { const Hit h = w.Net()->Nearest(p, 5, Kind::Road); if (!h.edge) return false; const Edge &e = *w.Net()->GetEdge(h.edge); return what == "road" || (what == "lane" ? e.road == RoadKind::Lane : e.OnBridge(h.s)); }
+	/* A crossing with so many arms, and lights at each of them. */
+	if ((what == "lamps3" || what == "lamps4") && w.Roads()) {
+		const int arms = what.back() - '0';
+		const Hit h = w.Net()->Nearest(p, 15, Kind::Road);
+		if (!h.edge) return false;
+		const Edge &e = *w.Net()->GetEdge(h.edge);
+		const uint32_t node = h.s < e.Length() / 2 ? e.a : e.b;
+		const Crossing *c = w.Roads()->Map()->At(node);
+		if (!c || c->arms != arms) return false;
+		int lit = 0;
+		for (const uint32_t id : w.Net()->GetNode(node)->edges) lit += w.Roads()->LampOf(node, {id, w.Net()->GetEdge(id)->b == node}) != Traffic::Lamp::None;
+		return lit == arms;
+	}
 	if (what == "change") return w.Roads() && shared(w.Roads()->vehicles);
 	if (what == "handed") return w.Rail() && shared(w.Rail()->trains);
 	/* A town in the snow or the desert got all that it needs. */
