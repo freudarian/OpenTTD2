@@ -9,7 +9,7 @@ float WeatherPicture[128][128][4]; float ShaderTime = 3, WhichWorld = 0;
 float PlainStreets = 0; ///< 1: as with -RvNoStreetWear.
 float AllLand = 0; ///< 1: everything is worked out, as with -RvAllLand.
 /* The year. */ static float Env(const char *n, float or_else) { const char *v = std::getenv(n); return v ? float(std::atof(v)) : or_else; }
-float Autumn = Env("AUTUMN", 0), Bare = Env("BARE", 0), GrassNow = Env("GRASS", -std::max(Autumn * .55f, Bare)); long Hashes = 0; ///< How often a random number was asked.
+float Autumn = Env("AUTUMN", 0), Bare = Env("BARE", 0), GrassNow = Env("GRASS", -std::max(Autumn * .55f, Bare)); float Grit = Env("GRIT", 0), Reach = Env("REACH", 1), PlainMeadows = Env("PLAINMEADOWS", 0); long Hashes = 0; ///< How often a random number was asked.
 namespace {
 typedef float float2 __attribute__((ext_vector_type(2))); typedef float float3 __attribute__((ext_vector_type(3))); typedef float float4 __attribute__((ext_vector_type(4)));
 typedef int int2 __attribute__((ext_vector_type(2))); typedef uint32_t uint2 __attribute__((ext_vector_type(2))); using uint = uint32_t;
@@ -21,7 +21,7 @@ int2 mki(float2 a) { int2 v = {int(a.x), int(a.y)}; return v; } uint2 mku(int2 a
 float Sat(float a) { return a < 0 ? 0 : a > 1 ? 1 : a; } float Frac(float a) { return a - std::floor(a); }
 EACH(floor, std::floor) EACH(saturate, Sat) EACH(abs, std::fabs) EACH(frac, Frac) EACH(round, std::round)
 float sin(float a) { return std::sin(a); } float cos(float a) { return std::cos(a); } float exp(float a) { return std::exp(a); } float sqrt(float a) { return std::sqrt(a); }
-float max(float a, float b) { return a > b ? a : b; } float min(float a, float b) { return a < b ? a : b; } float3 max(float3 a, float b) { return mk3(max(a.x, b), max(a.y, b), max(a.z, b)); }
+float max(float a, float b) { return a > b ? a : b; } float min(float a, float b) { return a < b ? a : b; } float3 max(float3 a, float3 b) { return mk3(max(a.x, b.x), max(a.y, b.y), max(a.z, b.z)); } float3 max(float3 a, float b) { return mk3(max(a.x, b), max(a.y, b), max(a.z, b)); }
 float pow(float a, float b) { return std::pow(a, b); } float3 pow(float3 a, float b) { return mk3(pow(a.x, b), pow(a.y, b), pow(a.z, b)); }
 float clamp(float a, float b, float c) { return a < b ? b : a > c ? c : a; }
 float dot(float2 a, float2 b) { return a.x * b.x + a.y * b.y; } float dot(float3 a, float3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }

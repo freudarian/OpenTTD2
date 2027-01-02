@@ -947,6 +947,8 @@ void ARvWorld::UpdateSky(float Delta)
 	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("AllLand"), bAllLand ? 1.f : 0.f); // Also in a test, where the sky stands still.
 	static const bool bWear = RvHas(TEXT("StreetWear"));
 	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("PlainStreets"), bWear && !bPlainStreets ? 0.f : 1.f);
+	static const bool bMeadows = RvHas(TEXT("Meadows"));
+	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("PlainMeadows"), bMeadows && !bPlainMeadows ? 0.f : 1.f);
 	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("Grit"), Showing.bCalm || Showing.Detail < 0.8 ? 0.f : 1.f); // The rough stone and plaster of towns, from close by.
 	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("Reach"), float(Showing.Detail)); // How far hedges stand: RvNear.cpp.
 	if (SkyValues && Moment) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("World"), Moment->Map ? float(Moment->Map->Choices().climate) : 0.f); // Here, not with the weather: pictures of -RvShots have a fixed sky, and showed the ground of the mild world in every world until 45.
