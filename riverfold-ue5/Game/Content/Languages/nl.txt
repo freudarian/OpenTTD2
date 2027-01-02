@@ -41686,33 +41686,10 @@ to {1} fps   langste {2} ms   Lumen uit
 
 # to
 
-en Sounds in Riverfold
-to Geluiden in Riverfold
-
-# to
-
 en These recordings by others were cut, made even in loudness, turned into loops and mixed for the game.
 to Deze opnames van anderen zijn geknipt, even hard gemaakt, tot lussen gemaakt en gemengd voor het spel.
 
 # to
-
-en Music in Riverfold
-to Muziek in Riverfold
-
-# to
-
-en Letters: Nunito by The Nunito Project Authors and Bevan by The Bevan Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts
-to Letters: Nunito van The Nunito Project Authors en Bevan van The Bevan Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts
-
-# to
-
-en Encryption between players: Monocypher by Loup Vaillant, Michael Savage and Fabio Scotoni, in the public domain (CC0 1.0), https://monocypher.org
-to Versleuteling tussen spelers: Monocypher van Loup Vaillant, Michael Savage en Fabio Scotoni, in het publieke domein (CC0 1.0), https://monocypher.org
-
-# to
-
-en Names of towns: a selection from GeoNames, https://www.geonames.org, CC BY 4.0, https://creativecommons.org/licenses/by/4.0
-to Plaatsnamen: een selectie uit GeoNames, https://www.geonames.org, CC BY 4.0, https://creativecommons.org/licenses/by/4.0
 
 # Game RvReports
 
@@ -42426,6 +42403,48 @@ to Er is geen ander bedrijf.
 en Nothing waits yet. People and mail come when a first vehicle sets out for this stop, other cargo when it loads here.
 to Er wacht nog niets. Reizigers en post komen zodra er een voertuig naar deze halte vertrekt, andere lading zodra er hier een laadt.
 
+
+en Riverfold is made by Cooler Sheep.
+to Riverfold is gemaakt door Cooler Sheep.
+
+en What the game is made with
+to Waarmee het spel gemaakt is
+
+en Who made the songs
+to Wie de nummers gemaakt heeft
+
+en Who recorded the sounds
+to Wie de geluiden opgenomen heeft
+
+en What you agreed to
+to Waar je mee akkoord ging
+
+en Also in the game
+to Ook in het spel
+
+en Recording
+to Opname
+
+en Source
+to Bron
+
+en Letters in windows
+to Letters in vensters
+
+en Letters on signs
+to Letters op borden
+
+en Secret lines between players
+to Versleuteling tussen spelers
+
+en Names of towns, a selection
+to Plaatsnamen, een selectie
+
+en Changed for the game: made equally loud, the loudest peaks made softer, silence at the ends cut off, and saved as Ogg Vorbis.
+to Aangepast voor het spel: even hard gemaakt, de hardste pieken verzacht, stilte aan het begin en einde weggeknipt en opgeslagen als Ogg Vorbis.
+
+en A click on a license or a source opens its page in your browser.
+to Klik op een licentie of een bron om de pagina in je browser te openen.
 
 en Before you play
 to Voordat je speelt

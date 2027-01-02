@@ -4,7 +4,7 @@
  *     Scripts/dev.sh look 39           pictures of what is new, with a list of what each should show: scenes with the saved games of Ui/tools/looks.cpp
  *     Scripts/dev.sh together          two programs beside each other: "host" and "guest" play together
  *     Scripts/dev.sh server            the game joins the server without a picture: "server"
- *     Scripts/dev.sh screens           the loading picture, the main menu and its windows in English and Dutch, the step into a saved game, and a lesson
+ *     Scripts/dev.sh screens           the loading picture, the main menu and its windows in English and Dutch, the step into a saved game, a lesson, the history book and the achievements
  *     Scripts/dev.sh newcomer          a bus line, only with what the line of help says: RvLineTest.cpp with -RvByHelp
  * That is -RvKeys -RvChecks or -RvChecks=shore. The report and the pictures are in Saved/Tests, and the log has the same lines behind "Riverfold check:". See "The checks by themselves" in Docs/next-build.md. */
 #include "RvPlayer.h"
@@ -18,6 +18,7 @@
 #include "HAL/PlatformMemory.h"
 #include "InputKeyEventArgs.h"
 #include "Misc/CommandLine.h"
+#include "Misc/ConfigCacheIni.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
@@ -27,6 +28,7 @@
 #include "rvui/select.h"
 #include "rvui/game.h"
 #include "rvui/lessons.h"
+#include "rvui/medals.h"
 #include "rvui/together.h"
 #include "rvui/vehicles.h"
 #include "rvui/wash.h"
@@ -1138,8 +1140,11 @@ void ARvPlayer::PressChecks(float Delta)
 		}
 		else if (Part == TEXT("screens"))
 		{
-			/* What a player sees before the game, in English and in Dutch: dev.sh starts it, with -RvMenu=NAME. Then into that game as Continue does, and a lesson. No mouse, no keys. */
+			/* What a player sees before the game, in English and in Dutch: dev.sh starts it, with -RvMenu=NAME. Then into that game as Continue does, a lesson, and the game look-book that dev.sh makes. No mouse, no keys. */
 			static uint32 Usual = RvTongue();
+			/* What the player has on this computer, with the medals: a check may earn some, but must never keep them. */
+			auto Kept = [] { FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Likes"), Text, GGameUserSettingsIni); return Text; };
+			static const FString Before = Kept();
 			static const TCHAR* const Of[] = {TEXT("-en"), TEXT("-nl")};
 			auto Says = [Do, Wait, Check](uint32 Which) {
 				Do([Which, Check] { RvSpeak(Which); Check(RvTongue() == Which && (RvSay(TEXT("Covered bridge")) != TEXT("Covered bridge")) == (Which > 0), FString(TEXT("the language is there: ")) + Of[Which]); });
@@ -1168,17 +1173,9 @@ void ARvPlayer::PressChecks(float Delta)
 					Do([Note, k] { Note(FString::Printf(TEXT("from the loading picture to the menu%s: the longest frame took %.0f ms"), Of[k], Run().High)); }); // The number in the corner also counts the frame that wrote the picture before.
 					Do([this, Check] { Check(bMenu, TEXT("the menu lies open")); });
 					Snap(*(FString(TEXT("menu")) + Of[k]));
-					/* The credits, over them what each player accepts, and closed again. */
-					for (const auto& [Name, Menu] : {TPair<const TCHAR*, int32>{TEXT("credits"), 13}, {TEXT("before-you-play"), 22}})
-					{
-						Do([this, Menu = Menu] { PressSheet({FBox2D(), ERvAct::Menu, Menu}); });
-						Wait(1);
-						Snap(*(FString(Name) + Of[k]));
-					}
-					Do([this, Check] { Check(bCredits && bTerms, TEXT("the credits and the sheet over them were there")); PressSheet({FBox2D(), ERvAct::Menu, 13}); });
 					struct FScreen { const TCHAR* Name; int32 Menu; rvui::Window Which; };
 					for (const FScreen& Each : {FScreen{TEXT("new-game"), 1, rvui::Window::NewGame}, {TEXT("scenarios"), 18, rvui::Window::Tales}, {TEXT("lessons"), 19, rvui::Window::Lessons}, {TEXT("help"), 17, rvui::Window::Help},
-						{TEXT("languages"), 10, rvui::Window::Languages}, {TEXT("saves"), 6, rvui::Window::Saves}, {TEXT("play-together"), 7, rvui::Window::Play}, {TEXT("scores"), 16, rvui::Window::Scores}, {TEXT("settings"), 12, rvui::Window::Settings}})
+						{TEXT("languages"), 10, rvui::Window::Languages}, {TEXT("saves"), 6, rvui::Window::Saves}, {TEXT("play-together"), 7, rvui::Window::Play}, {TEXT("scores"), 16, rvui::Window::Scores}, {TEXT("achievements-menu"), 23, rvui::Window::Medals}, {TEXT("settings"), 12, rvui::Window::Settings}, {TEXT("credits"), 13, rvui::Window::Credits}})
 					{
 						const FString Name = FString(Each.Name) + Of[k];
 						Do([this, Menu = Each.Menu] { PressSheet({FBox2D(), ERvAct::Menu, Menu}); });
@@ -1189,6 +1186,15 @@ void ARvPlayer::PressChecks(float Delta)
 						Do([this] { CloseUi(); });
 						Wait(0.2);
 					}
+					/* The other pages of the credits. */
+					for (const TCHAR* Name : {TEXT("credits-music"), TEXT("credits-sounds"), TEXT("before-you-play")})
+					{
+						Do([this] { if (!Shows(rvui::Window::Credits)) PressSheet({FBox2D(), ERvAct::Menu, 13}); });
+						Do([this] { const int32 Is = Panes.IndexOfByPredicate([](const FPane& P) { return P.Ask.window == rvui::Window::Credits; }); if (Is >= 0) { rvui::Ask Next = Panes[Is].Ask; Next.tab++; Next.from = 0; OpenUi(Next, Is, true); } });
+						Wait(1);
+						Snap(*(FString(Name) + Of[k]));
+					}
+					Do([this] { CloseUi(); });
 				}
 				/* From the show behind the menu back to the game of the player: everything that differs is made again. */
 				Until(60, [this] { return World->Loop().Shows(); });
@@ -1199,6 +1205,7 @@ void ARvPlayer::PressChecks(float Delta)
 					Check(World->Loop().Shows(), TEXT("the world goes on behind the menu"));
 					Check(World->Loop().From() == TCHAR_TO_UTF8(*Name), TEXT("the game behind the menu is ") + Name);
 					Begin();
+					RvSlowSay(TEXT("the click on Continue"));
 					PressSheet({FBox2D(), ERvAct::Menu, 0});
 				});
 				Until(6, Watch);
@@ -1207,11 +1214,11 @@ void ARvPlayer::PressChecks(float Delta)
 					Note(FString::Printf(TEXT("from the menu into the game: the longest frame took %.0f ms, %.1f s after the click"), Run().High, Run().Solid));
 				});
 				Snap(TEXT("continued"));
-				Do([this] { Run().bLoads = true; World->Loop().New(rvui::WorldFor(rvui::Lesson::Bus)); });
+				Do([this] { Run().bLoads = true; Run().Loads = 1; World->Loop().New(rvui::WorldFor(rvui::Lesson::Bus)); });
 				Until(120, [] { return false; }); // The level goes, and with it these steps.
 				Do([Check] { Run().bLoads = false; RvSpeak(Usual); Check(false, TEXT("the first lesson begins")); });
 			}
-			else
+			else if (R.Loads == 1)
 			{
 				R.bLoads = false;
 				Do([this] { bHelpInTest = true; });
@@ -1223,7 +1230,69 @@ void ARvPlayer::PressChecks(float Delta)
 					Do([this, Check] { Check(World->Loop().Teaching() == rvui::Lesson::Bus && !Step.text.empty(), TEXT("the first lesson says what to do")); });
 					Snap(*(FString(TEXT("lesson")) + Of[k]));
 				}
-				Do([this] { bHelpInTest = false; RvSpeak(Usual); });
+				Do([this] { bHelpInTest = false; Run().bLoads = true; Run().Loads = 2; World->Loop().Load("look-book"); });
+				Until(90, [] { return false; }); // The level goes again.
+				Do([Check] { Run().bLoads = false; RvSpeak(Usual); Check(false, TEXT("the game with an old company opens")); });
+			}
+			else
+			{
+				/* The card of a medal, all medals, and a page of the book for each kind of photo. */
+				R.bLoads = false;
+				Until(60, [this] { return World->IsComplete() && World->Now().Books; });
+				Do([this, Check] {
+					Check(World->Now().Books != nullptr && World->Loop().From() == "look-book", TEXT("the game with an old company opens"));
+					rvui::Photo Photo; Photo.hour = 11; PoseInTest = Photo; // Not by night.
+				});
+				auto Open = [this, Do](rvui::Window Which, std::function<int32()> Page) {
+					Do([this, Which, Page] { CloseUi(); rvui::Ask Next = Who(); Next.window = Which; Next.tab = Page(); OpenUi(Next, -2); });
+				};
+				/* The first page with a photo of this kind, or 0. */
+				auto PageWith = [this](int32 Faded) {
+					int32 Page = 0;
+					World->WithWorld([&](const rv::World& W) {
+						rvui::Ask Next = Who(); Next.window = rvui::Window::History;
+						for (int32 Tab = 1; Tab < 200 && !Page; Tab++)
+						{
+							Next.tab = Tab;
+							const rvui::Sheet Made = rvui::Make(W, Next);
+							if (!Made.parts.empty() && Made.parts[0].faded == Faded && (Made.parts[0].subject.p.x || Made.parts[0].subject.p.y)) Page = Tab;
+						}
+					});
+					return Page;
+				};
+				for (uint32 k = 0; k < 2; k++)
+				{
+					Says(k);
+					/* As WatchWorld does it, which leaves tests alone; but nothing is written. */
+					Do([this] {
+						CloseUi(); Medals.Empty(); MedalUntil = 0; GRvTaste.medals.clear();
+						std::vector<rvui::MedalNote> Notes;
+						if (const auto Books = World->Now().Books) rvui::Earn(Books->Feats, GRvTaste, &Notes);
+						for (const rvui::MedalNote& Each : Notes) Medals.Add(Each);
+					});
+					Wait(0.5);
+					Do([this, Check, k] { Check(!Medals.IsEmpty() && MedalUntil > 0, FString(TEXT("the card of a medal comes down")) + Of[k]); });
+					Snap(*(FString(TEXT("medal")) + Of[k]));
+					Do([this] { Medals.Empty(); MedalUntil = 0; });
+					Open(rvui::Window::Medals, [] { return 0; });
+					Until(20, [Stands] { return Stands(rvui::Window::Medals); });
+					Wait(1);
+					Do([Check, Stands, k] { Check(Stands(rvui::Window::Medals) && !GRvTaste.medals.empty(), FString(TEXT("the achievements open, and some are earned")) + Of[k]); });
+					Snap(*(FString(TEXT("achievements")) + Of[k]));
+					for (const auto& [Name, Faded] : {TPair<const TCHAR*, int32>{TEXT("book-brown"), 2}, {TEXT("book-grey"), 1}, {TEXT("book-colour"), 0}})
+					{
+						const FString Full = FString(Name) + Of[k];
+						Open(rvui::Window::History, [this, PageWith, Faded = Faded] { return Run().Spot = PageWith(Faded); });
+						Until(20, [this, Stands] { return Stands(rvui::Window::History) && EyesReady(1); });
+						Wait(4); // The land of the photo is made, and its light needs some frames.
+						Do([this, Check, Stands, Full] { Check(Run().Spot > 0 && Stands(rvui::Window::History) && EyesReady(1), Full + FString::Printf(TEXT(": page %d of the book is there, with its photo"), Run().Spot)); });
+						Snap(*Full);
+					}
+				}
+				Do([this, Check, Kept] {
+					CloseUi(); PoseInTest.Reset(); GRvTaste.medals.clear(); RvSpeak(Usual);
+					Check(Kept() == Before, TEXT("the medals and choices that the player has on this computer are as they were"));
+				});
 			}
 		}
 		else if (Part == TEXT("restart"))

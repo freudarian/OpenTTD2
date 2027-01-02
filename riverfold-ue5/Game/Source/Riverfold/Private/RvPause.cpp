@@ -16,7 +16,7 @@
 namespace
 {
 	constexpr double LONG_FRAME = 0.035; ///< Seconds. As the line "long frame".
-	constexpr int32 DEEP = 48, SAMPLES = 10, TOLD = 60; ///< Calls on a thread, looks at one frame, and frames that are told.
+	constexpr int32 DEEP = 48, SAMPLES = 10, TOLD = 400; ///< Calls on a thread, looks at one frame, and frames that are told.
 	struct FLook { double After = 0; uint64 At[3][DEEP] = {}; uint32 Count[3] = {}; };
 	struct FCrew { int32 Number = 1, After = 0; FLook Look; };           ///< The same place on so many of the threads that help.
 	struct FWatch

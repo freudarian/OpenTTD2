@@ -8,6 +8,7 @@
 #include "rv/weather.h"
 #include "rvui/company.h"
 #include "rvui/first.h"
+#include "rvui/medals.h"
 #include "rvui/tools.h"
 #include "rvui/vehicles.h"
 #include "rvart/station.h"
@@ -19,6 +20,7 @@ using rvui::Window;
 namespace rv { struct TestVehicles { // Years of a station at once, for its picture.
 	static uint8_t Room(const World &w, const Slab &s) { return w.SquareFor(s, 3); }
 	static void Set(World &w, const Slab &s) { w.SetSlab(s); const Vec2 p = s.HallAt().XY(), far{60, 60}; w.woods->Clear(p - far, p + far, [&](Vec2 q) { return s.OnSquare(q, 1); }); w.woods_copy = nullptr; }
+	static Economy &Books(World &w) { return *w.economy; }
 }; }
 
 static std::string wanted;
@@ -728,7 +730,7 @@ static void Rides(World &w)
 	const auto step = [&](World &world) { world.Step(&threads); world.changed.clear(); };
 	std::map<std::pair<bool, uint32_t>, std::vector<Seen>> ways; // A train or not, and its number.
 	std::vector<std::shared_ptr<const Frozen>> saves;
-	for (int i = 0; i < ALL; i++) {
+	const auto watch = [&] { ways.clear(); saves.clear(); for (int i = 0; i < ALL; i++) {
 		if (i % EVERY == 0) saves.push_back(w.Freeze());
 		const auto see = [&](bool rail, const auto &all, const auto &list) {
 			for (const auto &[id, u] : list) { const Vec3 p = all.HeadOf(u); auto &way = ways[{rail, id}]; way.resize(size_t(i)); way.push_back({p.XY(), u.state, w.land.Height(p.x, p.y) > p.z + 4}); }
@@ -736,7 +738,8 @@ static void Rides(World &w)
 		see(true, *w.Rail(), w.Rail()->trains);
 		see(false, *w.Roads(), w.Roads()->vehicles);
 		step(w);
-	}
+	} };
+	watch();
 	/* It counts when each picture comes after the game was saved and opened too, and no other vehicle is there first. */
 	const auto good = [&](const std::string &save, uint32_t id, const std::vector<Seen> &way, const std::vector<Shown> &all) {
 		const int from = (all[0].tick - 27 * S) / EVERY * EVERY;
@@ -788,7 +791,6 @@ static void Rides(World &w)
 	}; };
 	static const char *const ROAD[] = {"48-ride-depot-in", "48-ride-depot-inside", "48-ride-depot-out"}, *const RAIL[] = {"48-ride-shed-in", "48-ride-shed-inside", "48-ride-shed-out"};
 	find("48-ride-depot", {false}, depot(ROAD));
-	find("48-ride-shed", {true}, depot(RAIL));
 	find("48-ride-end", {true}, [&](const auto &way, int i) -> std::vector<Shown> {
 		if (!began(way, i, TrainState::Turning)) return {};
 		int stood = i;
@@ -799,6 +801,12 @@ static void Rides(World &w)
 			{goes, "passes", "48-ride-end-after-outside", false, "the same train after it turned round: again the front or cab with the white lamps is at the end that goes ahead, and the red ones are behind"},
 			{goes + 8 * S, "passes", "48-ride-end-after", true, "in the driver's place at the other end, looking where the train goes now and not at its own cars"}};
 	});
+	/* Trains seldom go into a depot by themselves, so all are sent there, and then they go on. */
+	std::vector<std::pair<uint8_t, uint32_t>> trains;
+	for (const auto &[id, u] : w.Rail()->trains) if (u.Moves()) trains.push_back({u.company, id});
+	for (const auto &[company, id] : trains) w.Do({company, TrainCommand{SendToDepot{id, false}}}, Threads);
+	watch();
+	find("48-ride-shed", {true}, depot(RAIL));
 }
 
 /** From the driver's place, of the vehicles of the rivals after three years. */
@@ -1181,6 +1189,69 @@ static void Carts()
 	Check(longest * World::STEP > 4, "carts: one stays long enough for the picture", longest * World::STEP);
 }
 
+/** A company with seventy years behind it: a book with brown, grey and colour photos, and numbers that earn medals. Money has an end here, because otherwise nothing is earned. */
+static void Seventy()
+{
+	MapChoices c;
+	c.seed = 5; c.width = c.depth = 8; c.first_year = 1995;
+	NewGame g;
+	g.map = MapPlan::Make(c, Threads);
+	g.settings[Setting::FirstYear] = 1995; g.settings[Setting::Rivals] = 0; g.settings[Setting::Disasters] = 0;
+	World w(g, Threads);
+	const TownData &town = Largest(w);
+	std::vector<uint32_t> stops;
+	std::vector<Vec2> at;
+	const uint32_t yard = Stops(w, town, 2, 300, stops, at);
+	const bool runs = yard && stops.size() == 2 && Drive(w, yard, Bus(1995), stops) && Drive(w, yard, Bus(1995), stops);
+	Check(runs, "book: a bus line");
+	if (!runs) return;
+	Months(w, 4);
+	/* What was before, by hand. Only for pictures: nobody played it. */
+	Economy &e = TestVehicles::Books(w);
+	Company &me = e.companies.at(1);
+	std::deque<News> &book = e.history[1];
+	std::vector<News> old;
+	auto tell = [&](int year, int month, NewsKind kind, int number, Vec2 p, const std::string &text, const std::string &who = {}) {
+		News &n = old.emplace_back();
+		n.id = 1000000 + uint32_t(old.size()); n.day = DayOf(year, month, 12); n.kind = kind; n.weight = 0; n.actor = 1; n.number = number; n.x = Mm(p.x); n.y = Mm(p.y); n.text = text; n.who = who.empty() ? me.name : who;
+	};
+	const auto first = [](int kind, int model) { return kind * 1000 + model + 1; }; // As Dispatch::FirstWare, and one more.
+	const std::string bus = town.name + " Market", train = town.name + " Central", truck = town.name + " Mill";
+	const Vec2 centre = town.Centre();
+	tell(1925, 6, NewsKind::FirstArrival, first(1, Bus(1925)), at[0], "The first bus arrives in " + bus + ". The people celebrate.", bus);
+	tell(1925, 9, NewsKind::Milestone, int(Feat::Cargo) + int(Cargo::People), at[0], me.name + " delivers its first people.");
+	tell(1925, 11, NewsKind::Milestone, int(Feat::Headquarters), centre, me.name + " builds its headquarters.");
+	tell(1958, 2, NewsKind::FirstArrival, first(0, 0), at[1], "The first train arrives in " + train + ". The people celebrate.", train);
+	tell(1958, 5, NewsKind::Milestone, int(Feat::Vehicles) + 3, {}, me.name + " has more than 100 vehicles.");
+	tell(1958, 10, NewsKind::FirstArrival, first(1, Bus(1958)), at[0], "The first truck arrives in " + truck + ". The people celebrate.", truck);
+	for (const News &n : book) old.push_back(n);
+	book.assign(old.begin(), old.end());
+	me.founded = DayOf(1925, 4, 2); me.delivered_ever += 2400000;
+	const Date today = e.Today();
+	const int before = (today.year - 1925) * 4 + (today.month - 1) / 3 - 1; // Whole quarters since April 1925.
+	me.quarters.clear();
+	for (int i = 0; i < before; i++) {
+		Quarter q;
+		q.income = (40000 + 9000ll * i) * 100; q.costs = -q.income * 7 / 10; q.delivered = 400 + 60 * i; q.rating = std::min(700, 150 + i * 2); q.value = 4000000ll * 100 + 30000ll * 100 * i; q.kinds = 7;
+		me.quarters.push_back(q);
+	}
+	rvui::Ask ask;
+	ask.window = Window::History; ask.company = 1;
+	static const char *const LIKE[] = {"colour", "grey", "brown"}, *const SHOWS[] = {"a photo in colour of a bus stop in the town", "a photo without any colour", "a brown photo with fine lines over it, as an engraving"};
+	for (int faded = 2; faded >= 0; faded--) {
+		int page = 0;
+		for (int tab = 1; tab < 200 && !page; tab++) { ask.tab = tab; const rvui::Sheet s = rvui::Make(w, ask); if (!s.parts.empty() && s.parts[0].faded == faded && (s.parts[0].subject.p.x || s.parts[0].subject.p.y)) page = tab; }
+		Check(page > 0, std::string("book: a year with a photo in ") + LIKE[faded], page);
+		Shot("look-book", std::string("48-book-") + LIKE[faded], centre, 30, 300, -40, Open(Window::History, 0, 0, page), std::string("the history book over the land: the numbers of a year at the left, what happened, and ") + SHOWS[faded]);
+	}
+	Check(rvui::FeatsOf(w, 1).counts, "book: medals can be earned here");
+	rvui::Taste taste;
+	std::vector<rvui::MedalNote> notes;
+	rvui::Earn(rvui::FeatsOf(w, 1), taste, &notes);
+	Check(!notes.empty(), "book: and some are", double(notes.size()));
+	Keep("look-book", w);
+}
+
 int main(int count, char **args)
 {
 	std::setvbuf(stdout, nullptr, _IONBF, 0);
@@ -1202,7 +1273,7 @@ int main(int count, char **args)
 		{{"44-street-north"}, [] { Regions(Climate::North); }}, {{"44-street-desert", "44-street-rainforest", "45-lane"}, [] { Regions(Climate::South); }},
 		{{"46-deck-street", "46-deck-switch", "46-deck-cross"}, OnDecks},
 		{{"46-try-lane", "46-try-beside", "46-try-over", "46-try-airport", "46-try-dock", "46-try-refused"}, Tools}, {{"46-mail-van"}, Mail},
-		{{"47-driver-", "48-driver-", "48-ride-"}, Drivers}, {{"48-colours-"}, Paints}, {{"48-cart-"}, Carts},
+		{{"47-driver-", "48-driver-", "48-ride-"}, Drivers}, {{"48-colours-"}, Paints}, {{"48-book-"}, Seventy}, {{"48-cart-"}, Carts},
 		{{"48-depot-rail-north", "48-depot-road-north", "48-airport-north"}, [] { Ports(Climate::North); }},
 		{{"48-depot-rail-desert", "48-depot-road-desert", "48-airport-desert", "48-depot-rail-rainforest", "48-depot-road-rainforest", "48-airport-rainforest"}, [] { Ports(Climate::South); }},
 		{{"39-edge-small"}, [] { Coast(8); }}, {{"39-edge-large"}, [] { Coast(32); }},

@@ -71,6 +71,7 @@ Write `rvui::` before the names, and no `using namespace rvui`: the rules have o
 | `Story` 209 | | Goals, scores and pages of the scenario. |
 | `History` 224 | `about` a year, or 0 for the first page | The history book of `company`. |
 | `Medals` 225 | | The achievements of the player ([medals.md](medals.md)). |
+| `Credits` 226 | `tab` 0 to 3 | Who made what comes from others, each with licence and source, and the text that the player agreed to. Only from a `Shelf`. |
 | `Page` 210 | `about` a page, 0: the first that waits | One page of the story, with a picture and answers. |
 | `Scripts` 211 | `other` one of them | Stories and rivals that players wrote: load, stop, notes and faults. |
 | `Rivals` 212 | | Companies of the computer, what they do now, and their settings. |
