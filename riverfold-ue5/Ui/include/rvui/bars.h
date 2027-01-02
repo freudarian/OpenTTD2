@@ -36,6 +36,7 @@ public:
 	std::optional<Hand> hand;              ///< The tool in the hand. None: a click chooses things, as always.
 
 	void Open(const rv::World &world, const Ask &who, Window bar); ///< @param who Company, player, taste and host. The bar that is open: it closes. None: closes what is open.
+	void Hold(const Ask &tool);            ///< A tool that a window gives instead of a bar: for the headquarters, an industry or a town. Its keys and the wheel work as for the others.
 	/** A click on a button in the bar (@p in_bar) or in the window of the tool. False: it is about something else, such as undo or another window. */
 	bool Click(const rv::World &world, const Act &act, bool in_bar);
 	bool Key(const rv::World &world, const Ask &who, Deed deed); ///< The keys of all tools, and those that take a tool. False: not about building.

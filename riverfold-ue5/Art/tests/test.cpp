@@ -27,6 +27,7 @@
 #include "rvart/way.h"
 #include "rvart/landmark.h"
 #include "rvart/seat.h"
+#include "../src/cab_plan.h"
 #include "rvart/leaf.h"
 #include "rvart/life.h"
 #include "rvart/soft.h"
@@ -213,6 +214,20 @@ static void Trees()
 	}
 }
 
+/** A farm animal must never be a body alone: until 48 a cow on village greens was a white lump without a head. */
+static void Whole(const Mover &m)
+{
+	const int body = m.part.piece, head = body == piece::SHEEP ? piece::SHEEP_HEAD : body == piece::COW || body == piece::COW_LYING ? piece::COW_HEAD : -1;
+	for (double t : {0.0, 8.0, 1e6}) {
+		std::vector<Placement> out, none;
+		std::vector<Deer> pack;
+		PoseStock(m, t, out); PoseStock(m, t, none, &pack);
+		CHECK(out.size() == (head == piece::COW_HEAD ? 3u : head >= 0 ? 2u : 1u) && out[0].piece == body && (head < 0 || out[1].piece == head) && (head != piece::COW_HEAD || out[2].piece == piece::COW_TAIL), "%s without its head or tail", PieceAt(body).name.c_str());
+		for (const Placement &p : out) CHECK(Finite(p.frame.o) && Len(p.frame.o - m.part.frame.o) < 1.8 && p.tint.z < .999 && std::abs(Dot(p.frame.x, p.frame.z)) < 1e-9, "%s has lost a part, or has no coat", PieceAt(body).name.c_str());
+		CHECK(none.empty() && pack.size() == 1 && Len(pack[0].at.o - m.part.frame.o) < .15 && pack[0].beast >= Beast::Cow && pack[0].graze >= 0 && pack[0].graze <= 1 && pack[0].lies >= double(body == piece::COW_LYING) && pack[0].graze * pack[0].lies == 0, "%s of the pack stands wrong", PieceAt(body).name.c_str());
+	}
+}
+
 static void Industries()
 {
 	struct Size { Part kind; int count; double width, depth, height; };
@@ -266,7 +281,7 @@ static void Industries()
 		CHECK((!a.moving.empty() || w.style == Style::Bank) && !a.marks.empty(), "an industry has nothing that moves, or no lamps (%d, %d: %zu and %zu)", style, c, a.moving.size(), a.marks.size());
 		CHECK(SumOf(a.still) == SumOf(b.still), "an industry is not the same the second time");
 		if (seed < 20 && c < 2) { (c == 0 ? plain : rich) += a.still.size() + a.moving.size(); if (c == 1) sums.insert(SumOf(a.still)); }
-		for (const Mover &m : a.moving) if (m.part.piece == piece::SHEEP || m.part.piece == piece::PIG) { animals++; CHECK(m.least > 0, "an animal stands on a farm without transport"); }
+		for (const Mover &m : a.moving) if (IsStock(m.part.piece)) { animals++; CHECK(m.least > 0, "an animal stands on a farm without transport"); Whole(m); }
 		int smoke = 0;
 		size_t triangles = 0;
 		for (const Mark &m : a.marks) smoke += m.kind == Mark::Kind::Smoke;
@@ -1296,15 +1311,18 @@ static void Life()
 	v.eye = {0, 2000, 0}; v.far = 100; v.seconds = 50; PoseWalkers(p, v, out); CHECK(out.empty(), "people are drawn far away");
 	v.eye = {}; v.busy = [](double) { return 0.0; }; PoseWalkers(p, v, out); Gathering g; PoseGathering(g, v, out); CHECK(out.empty(), "people are out at night"); v.busy = nullptr;
 	/* The map: the same each time, not too many, and nobody on foot in the sea. */
-	int herds = 0, wet = 0;
+	int herds = 0, wet = 0, deer = 0;
 	for (int x = -20; x < 20; x++) for (int y = -20; y < 20; y++) {
 		LifeSpot s; s.trees = (x & 3) * .3; s.water = y < -14 ? .9 : y < -8 ? .1 : 0;
 		const std::vector<Herd> all = AnimalsIn(x, y, s), again = AnimalsIn(x, y, s);
 		herds += static_cast<int>(all.size());
+		for (const Herd &h : all) deer += h.kind == Animal::Deer;
 		CHECK(all.size() == again.size() && all.size() <= 2 && (all.empty() || all[0].middle.x == again[0].middle.x), "animals change");
 		for (const Herd &h : all) { if (s.water > .5) wet += h.kind < Animal::Gulls; CHECK(h.middle.x > x * LIFE_CELL && h.middle.x < (x + 1) * LIFE_CELL && h.middle.y > y * LIFE_CELL && h.middle.y < (y + 1) * LIFE_CELL, "animals live elsewhere"); }
 	}
 	CHECK(herds > 400 && herds < 1500 && wet == 0, "%d herds, %d in the sea", herds, wet);
+	/* 840 squares with trees, of which 280 are dense. */
+	CHECK(deer > 60 && deer < 145, "%d herds of deer", deer);
 	/* The time it takes for a busy street. */
 	p.people = 200; v.far = 1e6; size_t parts = 0;
 	const auto begin = std::chrono::steady_clock::now();
@@ -2428,7 +2446,7 @@ static void Greens()
 		CHECK(changed[0] == 0 && (shows ? changed[1] > 25 && changed[2] > 30 : changed[1] + changed[2] == 0), "kind %d built in 1900, 1945 and 1990: %d, %d and %d of 60 differ", static_cast<int>(kind), changed[0], changed[1], changed[2]);
 	}
 	int kinds[static_cast<int>(Green::End)] = {};
-	size_t most = 0;
+	size_t most = 0, stock = 0;
 	for (int i = 0; i < 6000; i++) {
 		GreenArt a; a.seed = i; a.radius = 2 + i % 131 * .1; a.clime = static_cast<Clime>(i % 4); a.year = 1880 + i % 7 * 20; a.city = i % 3 == 0; a.folk = static_cast<Folk>(i / 7 % 3); a.edge = i % 5 == 4; a.street = i % 11 * .5;
 		if (i % 5 == 0) a.ground = [](double x, double) { return x * .06; };
@@ -2438,6 +2456,7 @@ static void Greens()
 		if (out.empty()) continue;
 		const Green kind = GreenOf(a);
 		kinds[static_cast<int>(kind)]++;
+		for (const Placement &q : out) if (IsStock(q.piece)) { stock++; Whole(StockOf(q)); }
 		CHECK(kind != Green::Plaza || (a.folk == Folk::Office && a.street < PLAZA_NEAR), "a paved square away from the offices or the street");
 		CHECK(kind != Green::Pump || a.folk == Folk::Country, "a village pump in a city");
 		most = std::max(most, out.size());
@@ -2446,6 +2465,7 @@ static void Greens()
 	}
 	for (int k = 0; k < static_cast<int>(Green::End); k++) CHECK(kinds[k] > 20, "lawns of kind %d came %d times", k, kinds[k]);
 	CHECK(most < 110, "a lawn has %zu pieces", most);
+	CHECK(stock > 1000, "only %zu animals on lawns", stock);
 	std::printf("Lawns: at most %zu pieces\n", most);
 }
 
@@ -3219,6 +3239,65 @@ void Builds()
 	CHECK(UnitsOf(0) == 0 && UnitsOf(1) == 1 && UnitsOf(100000) == 14, "units");
 }
 
+/** Everybody who waits at a harbour, an airport, a stop or a platform has a place of their own, and nobody stands in something. */
+static void Crowds()
+{
+	for (int64_t n : {0, 1, 70, 100}) CHECK(CrowdOf(n) == n, "%d people stand there for %d", CrowdOf(n), static_cast<int>(n));
+	CHECK(CrowdOf(109) == 100 && CrowdOf(110) == 101 && CrowdOf(400) == 130 && CrowdOf(600) == CROWD_MOST && CrowdOf(1000000) == CROWD_MOST, "the rule for more than 100 people");
+	std::map<int, Shape> made;
+	/* Cells of .2 m in which something stands between .3 and 1.8 m above the floor. */
+	const auto look = [&](const char *name, const std::vector<Placement> &still, const std::vector<Placement> &people, size_t least) {
+		std::set<std::pair<int, int>> full; std::map<std::pair<int, int>, int> of;
+		const auto cell = [](double q) { return static_cast<int>(std::floor(q / .2)); };
+		if (people.empty()) { CHECK(least == 0, "%s: nobody has a place", name); return; }
+		const double floor = people[0].frame.o.z;
+		for (const Placement &p : still) {
+			if (p.piece < 0 || std::ranges::none_of(people, [&](const Placement &q) { return std::hypot(q.frame.o.x - p.frame.o.x, q.frame.o.y - p.frame.o.y) < 22; })) continue;
+			if (!made.count(p.piece)) made[p.piece] = MakePiece(p.piece);
+			const auto at = [&](V3 v) { return p.frame.At({v.x * p.scale * p.stretch.x, v.y * p.scale * p.stretch.y, v.z * p.scale * p.stretch.z}); };
+			for (const Triangle &t : made[p.piece].triangles) {
+				const V3 a = at(t.p[0]), b = at(t.p[1]), c = at(t.p[2]);
+				if (std::max({a.z, b.z, c.z}) < floor + .3 || std::min({a.z, b.z, c.z}) > floor + 1.8) continue;
+				const int n = std::clamp(static_cast<int>(std::max(Len(b - a), Len(c - a)) / .15) + 1, 1, 80);
+				for (int i = 0; i <= n; i++) for (int j = 0; i + j <= n; j++) { const V3 v = a + (b - a) * (double(i) / n) + (c - a) * (double(j) / n); if (v.z > floor + .3 && v.z < floor + 1.8) { full.insert({cell(v.x), cell(v.y)}); of[{cell(v.x), cell(v.y)}] = p.piece; } }
+			}
+		}
+		CHECK(people.size() >= least && people.size() <= CROWD_MOST, "%s has places for %zu people", name, people.size());
+		for (size_t i = 0; i < people.size(); i++) {
+			const V3 v = people[i].frame.o;
+			if (const auto hit = of.find({cell(v.x), cell(v.y)}); hit != of.end()) CHECK(false, "%s: somebody stands in %s, %.1f %.1f", name, PieceAt(hit->second).name.c_str(), v.x, v.y);
+			for (size_t k = 0; k < i; k++) CHECK(Len(people[k].frame.o - v) > .44, "%s: two people stand in each other, %.2f m", name, Len(people[k].frame.o - v));
+		}
+	};
+	for (int size = 1; size <= 3; size++) for (double pier : {8.0, 30.0}) for (uint64_t seed = 1; seed < 4; seed++) {
+		DockArt d; d.size = size; d.length = size == 1 ? 60 : size == 2 ? 130 : 240; d.shore = size == 1 ? 14 : size == 2 ? 22 : 34; d.deep = d.shore + pier; d.seed = seed; d.life = d.wait = true;
+		const WorksLook l = BuildDock(d, {});
+		look(("harbour " + std::to_string(size)).c_str(), l.still, l.people, 100);
+		for (const Placement &p : l.people) CHECK(p.frame.o.x < -2.5 && p.frame.o.x > -d.deep && std::abs(p.frame.o.y) < d.length / 2, "somebody waits in the water: %.1f %.1f of %.0f x %.0f", p.frame.o.x, p.frame.o.y, d.deep, d.length);
+		for (const WorksWay &w : l.ways) for (const Placement &p : l.people) for (int q = 0; q <= 60; q++) { const V3 v = Mix(w.line.front(), w.line.back(), q / 60.0) - p.frame.o; CHECK(std::hypot(v.x, v.y) > .5, "somebody waits in the way of goods"); }
+	}
+	for (int size = 0; size < 8; size++) for (int world = 0; world < 4; world++) {
+		AirportArt a; a.field = static_cast<Field>(size); a.life = a.wait = a.local = true; a.seed = world; a.clime = std::array{Clime::Mild, Clime::Cold, Clime::Hot, Clime::Toy}[world]; a.dry = true;
+		const int stand = std::array{0, 1, 2, 2, 0, 2, 0, 2}[size]; const StandSize z = SizeOfStand(stand); const int many = size == 0 ? 2 : 4;
+		if (size == 4) a.pads = {{{0, 0, 0}, 0, 0}}; else { for (int i = 0; i < many; i++) a.stands.push_back({{0, (i - (many - 1) / 2.0) * z.wide, 0}, 0, stand}); a.terminals = {{{STAND_STOP, 0, 0}, Pi, std::max(24.0, many * z.wide)}}; }
+		const WorksLook l = BuildAirport(a);
+		look(("airport " + std::to_string(size)).c_str(), l.still, l.people, 60);
+	}
+	for (double wide : {1.6, 2.4, 3.5}) for (bool forward : {true, false}) for (uint64_t seed = 0; seed < 4; seed++) {
+		StopArt t; t.pavement = wide; t.forward = forward; t.seed = seed; t.length = 14; t.along = [](double s) { Frame f; f.o.y = s; return f; };
+		std::vector<Placement> who; PoseWaiting(t, CROWD_MOST, who); std::vector<Placement> few; PoseWaiting(t, 20, few);
+		look("stop", BuildStop(t).still, who, 40);
+		CHECK(few.size() == 20 && std::ranges::equal(few, std::span(who).first(20), {}, [](const Placement &p) { return p.frame.o.y; }, [](const Placement &p) { return p.frame.o.y; }), "people at a stop move when others come");
+	}
+	for (int kind = 0; kind < 6; kind++) {
+		PlatformSite p; p.length = 40 + 30 * (kind / 2); p.width = kind % 2 ? 7 : 4; p.left = kind % 2; p.seed = kind; p.canopy = .3; p.varied = true; p.station = kind; p.stairs = {p.length * .7}; p.along = [](double s) { Frame f; f.o.y = s; return f; };
+		const WaitArt w = WaitOn(p); const Waiting all[] = {{Goods::People, {1, 1, 1}, CROWD_MOST}, {Goods::Crates, {1, 1, 1}, 8}};
+		std::vector<Placement> who, rest = BuildPlatform(p);
+		for (const Placement &q : BuildWaiting(w, all)) (q.piece >= piece::WAITER_A && q.piece <= piece::WAITER_D ? who : rest).push_back(q);
+		look(("platform of " + std::to_string(static_cast<int>(p.length))).c_str(), rest, who, kind < 2 ? 25 : 60);
+	}
+}
+
 /** Each choice has its picture, of the right size and with a background that one can see through. */
 void Choices()
 {
@@ -3338,6 +3417,55 @@ static void LocalHalls()
 	d.year = e.year = 2010; const auto now = BuildDepot(d, {}).still; CHECK(std::none_of(now.begin(), now.end(), [](const Placement &p) { return p.piece == piece::SHED_WALL || p.piece == piece::DEPOT_STEEL; }), "a late depot has walls of steel in the cold");
 }
 
+/** As far as the head turns, nobody looks at a wall that has no inside, and nobody through the floor. The corners of the picture end at `seat.side`: see Driver in rvui/camera.h. */
+static void LooksBack(const std::string &name, const Seat &seat, const Frame &at, const std::vector<Placement> &parts, size_t own)
+{
+	constexpr int ACROSS = 61, HIGH = 25; // From one side to the other, and from 74 degrees down to 70 up.
+	struct Ray { V3 to; double far = 1e9; bool hollow = false; };
+	std::vector<Ray> rays(ACROSS * HIGH);
+	const auto turn = [&](int i) { return seat.side * (i * 2.0 / (ACROSS - 1) - 1); };
+	const auto rise = [](int j) { return (j * 6 - 74) * Pi / 180; };
+	for (int i = 0; i < ACROSS; i++) for (int j = 0; j < HIGH; j++) rays[static_cast<size_t>(i * HIGH + j)].to = {std::cos(turn(i)) * std::cos(rise(j)), std::sin(turn(i)) * std::cos(rise(j)), std::sin(rise(j))};
+	const auto from = [&](V3 p) { const V3 d = p - at.o; return V3{Dot(d, at.x), Dot(d, at.y), Dot(d, at.z)} - seat.eye; };
+	const double back = seat.at.x - PlanOf(seat.cab).deep * seat.stretch.x - .2 - seat.eye.x; // Before it stands the cab, and there the body has no walls.
+	const auto add = [&](const Placement &p, int piece, bool cab) {
+		const V3 k = p.stretch * p.scale;
+		for (const Triangle &t : MakePiece(piece).triangles) {
+			if (t.paint.surface == Surface::Glass) continue;
+			V3 w[3]; for (int i = 0; i < 3; i++) w[i] = from(p.frame.At({t.p[i].x * k.x, t.p[i].y * k.y, t.p[i].z * k.z}));
+			const V3 n = Cross(w[1] - w[0], w[2] - w[0]); const double off = Dot(n, w[0]);
+			const bool behind = off >= 0;
+			if ((behind && (cab || std::min({w[0].x, w[1].x, w[2].x}) > back)) || (piece != p.piece && !behind)) continue;
+			/* Only the columns that it can cover. */
+			const double m = std::atan2(w[0].y + w[1].y + w[2].y, w[0].x + w[1].x + w[2].x); double lo = 0, hi = 0;
+			for (const V3 &q : w) { const double d = std::remainder(std::atan2(q.y, q.x) - m, 2 * Pi); lo = std::min(lo, d); hi = std::max(hi, d); }
+			const bool over = hi - lo > 2.5; // Above or below the head.
+			for (int i = 0; i < ACROSS; i++) {
+				if (const double d = std::remainder(turn(i) - m, 2 * Pi); !over && (d < lo - .001 || d > hi + .001)) continue;
+				for (int j = 0; j < HIGH; j++) {
+					Ray &r = rays[static_cast<size_t>(i * HIGH + j)];
+					const double far = off / Dot(n, r.to);
+					if (!(far > .02 && far < r.far) || (behind && r.to.x * far > back)) continue;
+					const double a = Dot(Cross(w[0], w[1]), r.to), b = Dot(Cross(w[1], w[2]), r.to), c = Dot(Cross(w[2], w[0]), r.to);
+					if ((a >= 0 && b >= 0 && c >= 0) || (a <= 0 && b <= 0 && c <= 0)) { r.far = far; r.hollow = behind; }
+				}
+			}
+		}
+	};
+	for (size_t i = 0; i < parts.size(); i++) if (const Placement &p = parts[i]; p.piece >= 0) {
+		add(p, p.piece, i >= own);
+		if (i < own && HoodOf(p.piece) < 0 && p.piece >= piece::DRIVER_HOOD && p.piece < piece::DRIVER_HOOD + piece::DRIVER_HOODS) add(p, BodyOfHood(p.piece), false); // The walls that its hood left out.
+	}
+	int hollow = 0, holes = 0; double first = Pi;
+	for (int i = 0; i < ACROSS; i++) for (int j = 0; j < HIGH; j++) {
+		const Ray &r = rays[static_cast<size_t>(i * HIGH + j)];
+		if (r.hollow) { hollow++; first = std::min(first, std::abs(turn(i))); }
+		holes += j < 4 && r.far > 1e8 && seat.cab != Cab::Brass; // One can lean out of that one.
+	}
+	CHECK(hollow == 0, "%s: %d places where a wall of its own is missing, from %.0f degrees on. Give it a smaller `side` in SeatOf", name.c_str(), hollow, first * 180 / Pi);
+	CHECK(holes == 0, "%s: %d holes in the floor of its cab", name.c_str(), holes);
+}
+
 /** In every vehicle the driver sits in the cab, sees the world through the windscreen, and nothing hangs right before the eyes. */
 static void Seats()
 {
@@ -3367,6 +3495,7 @@ static void Seats()
 		const int free = static_cast<int>(std::count(std::begin(shut), std::end(shut), false));
 		CHECK(free >= least * N * 3, "%s: only %d of %d rays go out of the window", name.c_str(), free, N * 3);
 		CHECK(close > .28, "%s: something %.2f m before the eyes", name.c_str(), close);
+		LooksBack(name, seat, at, parts, own);
 	};
 	for (int i = 0; i < static_cast<int>(Road::End); i++) for (int turned = 0; turned < 2; turned++) {
 		RoadArt a; a.road = static_cast<Road>(i); a.turned = turned; if (turned && !SeatOf(a.road).both) continue;
@@ -3479,7 +3608,7 @@ int main()
 	PlaceFolk();
 	Footsteps();
 	SoftPeople();
-	Errands();
+	Crowds(); Errands();
 	Forwards();
 	Animals();
 	Walls(); Heads(); Troubles(); Places(); Nights(); Faces(); Panels(); Icons(); Stations();

@@ -3,6 +3,8 @@
 #include "RvWorld.h"
 #include "RvOwn.h"
 #include "Engine/Canvas.h"
+#include "CanvasItem.h"
+#include "RenderUtils.h"
 #include "Engine/Engine.h"
 #include "rvart/icon.h"
 #include "rvui/start.h"
@@ -152,6 +154,8 @@ void ARvPlayer::OpenUi(const rvui::Ask& Wanted, int32 From, bool bInPlace, bool 
 		rvui::Ask Mine = Ask; Mine.company = RvMe(); Mine.player = RvSeat(); Mine.taste = std::make_shared<const rvui::Taste>(GRvTaste);
 		if (!bHand) ChooseTool(RvLook);
 		if (Bench.hand) { while (Bench.hand && Bench.Cancel()) {} SyncBench(); }
+		/* What turns has keys, as the tools of the bars: the bench holds it, also without a bar. */
+		if (rvui::Turns(Mine.window)) { if (bHand) DropHand(); Bench.Hold(Mine); SyncBench(); return; }
 		if (bHand && Hand.ask.window == Mine.window) Hand.ask = Mine; else Hand = World->TakeHand(Mine);
 		bHand = true; bHandDown = bHandWas = false; HandWait = 0;
 		int32 Index = Panes.IndexOfByPredicate([](const FPane& P) { return P.bTool; });
@@ -806,6 +810,44 @@ void ARvHud::DrawMark(const ARvPlayer& P, const rvui::Mark& M, float S, bool bLi
 			Before = Q;
 		}
 	}
+	else if (M.shape == rvui::Mark::Shape::Arrow && N > 1)
+	{
+		/* Where its front is. White with a dark edge, and never so small that one could miss it. */
+		const FVector A = Place(M.points[0], M.hangs), B = Place(M.points[1], M.hangs);
+		if (A.Z <= 0 || B.Z <= 0) return;
+		const FVector2D From(A), Way = (FVector2D(B) - From).GetSafeNormal(), Side(-Way.Y, Way.X);
+		if (Way.IsNearlyZero()) return;
+		const double Long = FMath::Clamp(FVector2D::Distance(FVector2D(B), From), 34.0 * S, 120.0 * S), Half = Long * 0.27, Neck = Long * 0.52;
+		for (const double Edge : {2.5 * S, 0.0})
+		{
+			const FLinearColor Ink = Edge > 0 ? FLinearColor(0.02f, 0.03f, 0.02f) : FLinearColor::White;
+			const FVector2D Root = From - Way * Edge, Throat = From + Way * (Neck - Edge), Tip = From + Way * (Long + Edge * 1.8);
+			const FVector2D Thin = Side * (Half * 0.42 + Edge), Broad = Side * (Half + Edge * 1.6);
+			TArray<FCanvasUVTri> Triangles;
+			for (const auto& [P0, P1, P2] : {std::tuple{Root + Thin, Root - Thin, Throat + Thin}, std::tuple{Root - Thin, Throat - Thin, Throat + Thin}, std::tuple{Throat + Broad, Throat - Broad, Tip}})
+			{
+				FCanvasUVTri T;
+				T.V0_Pos = P0; T.V1_Pos = P1; T.V2_Pos = P2;
+				T.V0_UV = T.V1_UV = T.V2_UV = FVector2D(0.5, 0.5);
+				T.V0_Color = T.V1_Color = T.V2_Color = Ink;
+				Triangles.Add(T);
+			}
+			FCanvasTriangleItem Item(Triangles, GWhiteTexture);
+			Item.BlendMode = SE_BLEND_Translucent;
+			Canvas->DrawItem(Item);
+		}
+	}
+	else if (M.shape == rvui::Mark::Shape::Word)
+	{
+		const FVector Q = Place(M.points[0], M.hangs);
+		if (Q.Z <= 0) return;
+		const FString Text = Said(M.text);
+		float Tw = 0, Th = 0;
+		GetTextSize(Text, Tw, Th, Font, 0.8f * S);
+		for (const FVector2D& Aside : {FVector2D(-1, 0), FVector2D(1, 0), FVector2D(0, -1), FVector2D(0, 1)}) WriteText(Text, FLinearColor(0.02f, 0.03f, 0.02f), Q.X - Tw / 2 + Aside.X * S, Q.Y - Th / 2 + Aside.Y * S, Font, 0.8f * S);
+		WriteText(Text, M.tone == rvui::Tone::Normal ? FLinearColor::White : Is, Q.X - Tw / 2, Q.Y - Th / 2, Font, 0.8f * S);
+		return;
+	}
 	else if (M.shape != rvui::Mark::Shape::Spot)
 	{
 		/* A line is as thick on the screen as it is wide on the land, but never thinner than two points.
@@ -813,7 +855,8 @@ void ARvHud::DrawMark(const ARvPlayer& P, const rvui::Mark& M, float S, bool bLi
 		const float Least = (bLies ? 5 : 2) * S;
 		const bool bArea = M.shape == rvui::Mark::Shape::Area;
 		float Thick = Least;
-		if (!bArea && N > 1)
+		if (M.edge) Thick = (M.dashed ? 2.5f : 3.5f) * S;
+		else if (!bArea && N > 1)
 		{
 			const rv::Vec3& A = M.points[N / 2];
 			const FVector Q0 = Place(A, M.hangs), Q1 = Place({A.x + M.wide, A.y, A.z}, M.hangs), Q2 = Place({A.x, A.y + M.wide, A.z}, M.hangs);
@@ -827,9 +870,22 @@ void ARvHud::DrawMark(const ARvPlayer& P, const rvui::Mark& M, float S, bool bLi
 			if (i > 0 && i + 1 < End && Q.Z > 0 && Seen.Last().Z > 0 && FVector2D::DistSquared(FVector2D(Q), FVector2D(Seen.Last())) < 16 * S * S) continue; // A whole line has thousands of points, far away many in one place.
 			Seen.Add(Q);
 		}
-		auto Draw = [&](const FLinearColor& Ink, float Wide) { for (int32 i = 1; i < Seen.Num(); i++) if (Seen[i].Z > 0 && Seen[i - 1].Z > 0) AHUD::DrawLine(Seen[i - 1].X, Seen[i - 1].Y, Seen[i].X, Seen[i].Y, Ink, Wide); };
-		if (bLies) Draw(FLinearColor(0.02f, 0.03f, 0.02f), Thick + 3 * S);
-		Draw(!bLies && Thick > 4 * S ? Is.CopyWithNewOpacity(0.45f) : Is, Thick);
+		auto Draw = [&](const FLinearColor& Ink, float Wide) {
+			double Gone = 0; // Along the line on the screen, for the dashes.
+			for (int32 i = 1; i < Seen.Num(); i++)
+			{
+				if (Seen[i].Z <= 0 || Seen[i - 1].Z <= 0) continue;
+				const FVector2D A(Seen[i - 1]), B(Seen[i]);
+				if (!M.dashed) { AHUD::DrawLine(A.X, A.Y, B.X, B.Y, Ink, Wide); continue; }
+				const double Far = FMath::Min(FVector2D::Distance(A, B), 6000.0), Dash = 9 * S, Each = 15 * S; // A point far beside the screen gives no thousands of dashes.
+				if (Far < 0.01) continue;
+				const FVector2D Way = (B - A) / Far;
+				for (double At = -FMath::Fmod(Gone, Each); At < Far; At += Each) if (const double From = FMath::Max(At, 0.0), To = FMath::Min(At + Dash, Far); To > From) AHUD::DrawLine(A.X + Way.X * From, A.Y + Way.Y * From, A.X + Way.X * To, A.Y + Way.Y * To, Ink, Wide);
+				Gone += Far;
+			}
+		};
+		if (bLies || M.edge) Draw(FLinearColor(0.02f, 0.03f, 0.02f), Thick + 3 * S);
+		Draw(!bLies && !M.edge && Thick > 4 * S ? Is.CopyWithNewOpacity(0.45f) : Is, Thick);
 		if (M.arrows && N > 1) for (int32 i = 1; i < N; i += FMath::Max(1, N / 6))
 		{
 			const FVector A = Place(M.points[i - 1], M.hangs), B = Place(M.points[i], M.hangs);
@@ -871,7 +927,7 @@ void ARvHud::DrawTip(const ARvPlayer& P, const rvui::Preview& Seen, float S)
 	if (!MouseAt(Mx, My)) return;
 	for (const ARvPlayer::FPane& Pane : P.Panes) if (Pane.Box.bIsValid && Pane.Box.IsInside(FVector2D(Mx, My))) return;
 	rvui::Preview Told = Seen;
-	if (&Seen == &P.Seen && P.Bench.hand && P.Bench.hand->ask.window >= rvui::Window::PlaceDepot && P.Bench.hand->ask.window <= rvui::Window::PlaceAirport)
+	if (&Seen == &P.Seen && P.Bench.hand && rvui::Turns(P.Bench.hand->ask.window))
 	{
 		rvui::Row Help;
 		Help.cells.resize(2);
@@ -879,6 +935,37 @@ void ARvHud::DrawTip(const ARvPlayer& P, const rvui::Preview& Seen, float S)
 		Told.facts.push_back(Help);
 	}
 	DrawWordsAtMouse(rvui::NotePage(Told, PaperLook(), Look->Atlas), 26 * S, 26 * S);
+}
+
+/** What turns the tool in the hand, or keeps a station apart: large, at the bottom in the middle, because nobody looks for it in the window of the tool. */
+void ARvHud::DrawHandy(ARvPlayer& P, float S)
+{
+	const int32 Index = P.Panes.IndexOfByPredicate([](const ARvPlayer::FPane& Is) { return Is.bTool; });
+	if (Index < 0 || !P.HasHand() || P.bUiAsked || !Look || !Look->Panes[P.Panes[Index].Slot] || !Look->Panes[P.Panes[Index].Slot]->Sheet || Look->Panes[P.Panes[Index].Slot]->Of != P.Panes[Index].Ask.window) return;
+	const int32 Slot = P.Panes[Index].Slot;
+	const TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> Sheet = Look->Panes[Slot]->Sheet;
+	rvui::PageLook Like = PaperLook();
+	const double U = Look->Unit;
+	rvui::Page Page = rvui::HandyPage(*Sheet, Like, Look->Atlas);
+	if (Page.items.empty()) return;
+	const double X = (Canvas->ClipX - Page.wide * U) / 2;
+	const FVector2D At(FMath::RoundToDouble(X), FMath::RoundToDouble(Canvas->ClipY - 114 * S - RowHigh(P, S, X, X + Page.wide * U) - Page.high * U));
+	const FBox2D Box(At, At + FVector2D(Page.wide, Page.high) * U);
+	float Mx = -1, My = -1;
+	GetOwningPlayerController()->GetMousePosition(Mx, My);
+	/* A window that lies over it takes its clicks. */
+	for (const ARvPlayer::FPane& Pane : P.Panes) if (!Pane.bTool && !Pane.bBar && Pane.Box.bIsValid && Pane.Box.Intersect(Box)) return;
+	Like.hover = Page.At((Mx - At.X) / U, (My - At.Y) / U);
+	Like.down = GetOwningPlayerController()->IsInputKeyDown(EKeys::LeftMouseButton);
+	if (Like.hover >= 0) Page = rvui::HandyPage(*Sheet, Like, Look->Atlas);
+	DrawSmall(Page, At.X, At.Y);
+	for (const rvui::Hit& Hit : Page.hits)
+	{
+		int32 Value = -1000000 - RV_PANES;
+		if (Hit.button && Hit.button->input.need == rvui::Need::Nothing) { P.UiActs.push_back(ARvPlayer::FUiAct{Hit.button->act, Slot, false}); Value = int32(P.UiActs.size()) - 1; }
+		P.Buttons.Add({FBox2D(At + FVector2D(Hit.x, Hit.y) * U, At + FVector2D(Hit.x + Hit.w, Hit.y + Hit.h) * U), ERvAct::Ui, Value});
+	}
+	if (Like.hover >= 0 && !Page.hits[Like.hover].tip.empty()) TipFor(RvAsIs(Words(Page.hits[Like.hover].tip)));
 }
 
 /** All open windows, the oldest first, and the question that waits for a click on the map. */
@@ -922,7 +1009,7 @@ void ARvHud::DrawUi(ARvPlayer& P, float S)
 		if (!P.Window.bIsValid || Pane.Box.IsInside(FVector2D(Mx, My))) P.Window = Pane.Box;
 		if (Pane.Box.IsInside(FVector2D(Mx, My))) P.UiOver = Pane.Slot;
 	}
-	if (!P.OnMap()) return;
+	if (!P.OnMap()) { DrawHandy(P, S); return; }
 	/* A question that a click on the map answers: a line at the top, and the choices that it has beside it. */
 	if (!Look) return;
 	rvui::PageLook Like = PaperLook();

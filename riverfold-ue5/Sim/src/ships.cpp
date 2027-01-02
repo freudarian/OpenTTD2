@@ -363,6 +363,19 @@ std::vector<int> PortsOf(const Sea &sea, const Layout &layout, uint32_t station,
 	}
 	return out;
 }
+std::vector<DockShip> ShipsAt(const std::map<ShipSize, SeaPtr> &seas, const Layout &layout, uint32_t station, int32_t year, int climate)
+{
+	std::vector<DockShip> out;
+	for (size_t i = 0; i < ShipModels().size(); i++) {
+		const ShipModel &m = ShipModels()[i];
+		const auto sea = seas.find(m.size);
+		if (sea == seas.end() || !sea->second || !OnSale(m, year, climate)) continue;
+		DockShip ship{uint16_t(i), NeedOf(m.size), 0, !PortsOf(*sea->second, layout, station, m.length / 10.0).empty()};
+		for (auto &[id, b] : layout.berths) if (b.station == station && b.kind == StopKind::Dock) ship.has = std::max(ship.has, DepthAt(*sea->second->chart, b, m.size.beam / 10.0));
+		out.push_back(ship);
+	}
+	return out;
+}
 bool Joined(const Sea &sea, const Fairways *canals, const std::vector<int> &from, const std::vector<int> &to)
 {
 	for (int a : from) for (int b : to) if (Joined(sea, canals, a, b)) return true;
@@ -381,12 +394,17 @@ std::string Ships::NoPort(const Ship &s, const std::vector<Order> &orders, const
 	for (const Order &o : orders) {
 		if (o.kind != OrderKind::Station || o.pass) continue;
 		bool any = false, shorter = true;
-		for (auto &[id, b] : layout.berths) if (b.station == o.target && b.kind == StopKind::Dock) { any = true; shorter &= DockLength(b) < s.Body(); }
+		int32_t deep = 0;
+		for (auto &[id, b] : layout.berths) if (b.station == o.target && b.kind == StopKind::Dock) { any = true; shorter &= DockLength(b) < s.Body(); deep = std::max(deep, DepthAt(*sea->chart, b, s.Beam())); }
 		const auto station = scene.stations.all.find(o.target);
 		if (!any || station == scene.stations.all.end()) continue;
 		const std::string &name = station->second.name;
 		const std::vector<int> now = PortsOf(*sea, layout, o.target, s.Body());
-		if (now.empty()) return shorter ? "The dock at " + name + " is too short for this ship." : "The water at the dock of " + name + " is too shallow for this ship.";
+		if (now.empty()) {
+			if (shorter) return "The dock at " + name + " is too short for this ship.";
+			if (const int32_t need = NeedOf(s.Model().size); deep < need) { char text[120]; std::snprintf(text, sizeof text, " has %.1f m of water, and a %s needs %.1f m.", deep / 10.0, s.Model().name, need / 10.0); return "The dock at " + name + text; }
+			return "This ship has no room to turn before the dock at " + name + ".";
+		}
 		if (way && !last.empty() && !Joined(*sea, this->canals.get(), last, now)) return "There is no way by water from " + from + " to " + name + " for this ship.";
 		last = now; from = name;
 	}

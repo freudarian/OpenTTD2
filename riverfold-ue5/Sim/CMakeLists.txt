@@ -249,6 +249,13 @@ foreach(part work draw locked road track deck leap deck_wild1 deck_wild2 deck_wi
     add_test(NAME bridge_${part} COMMAND bridge_test ${part})
 endforeach()
 
+# What is shown before something is built, and the yards of houses: see Docs/stations.md and Docs/roads.md.
+add_executable(place_test tests/place_test.cpp)
+target_link_libraries(place_test PRIVATE rv Threads::Threads)
+foreach(part shown turned ships deepen yards)
+    add_test(NAME place_${part} COMMAND place_test ${part})
+endforeach()
+
 # Stories and rivals that players write: see Docs/scripts.md.
 add_executable(rv_script tools/script_check.cpp)
 target_link_libraries(rv_script PRIVATE rv)

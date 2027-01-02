@@ -447,7 +447,7 @@ Sound SoundOf(const Command &command)
 			}, what);
 		};
 		if constexpr (std::is_same_v<T, Sculpt> || std::is_same_v<T, PaintGround>) return Sound::Dig;
-		else if constexpr (std::is_same_v<T, DeepenRiver>) return Sound::Splash;
+		else if constexpr (std::is_same_v<T, DeepenRiver> || std::is_same_v<T, Deepen>) return Sound::Splash;
 		else if constexpr (std::is_same_v<T, Build>) return c.draft.kind == Kind::Track ? Sound::LayTrack : c.draft.kind == Kind::Canal ? Sound::Splash : Sound::LayRoad;
 		else if constexpr (std::is_same_v<T, Remove> || std::is_same_v<T, Clear>) return Sound::Demolish;
 		else if constexpr (std::is_same_v<T, BuildRails>) return c.draft.tool == RailTool::Remove ? Sound::Demolish : c.draft.tool == RailTool::Close || c.draft.tool == RailTool::Open ? Sound::Click : Sound::Hammer;

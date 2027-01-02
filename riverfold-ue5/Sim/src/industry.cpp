@@ -315,15 +315,28 @@ static std::string Lack(const Place &place, const Area &area, const WorksSpec &s
 }
 
 /** At sea nothing is built on the ground: everything stands on one deck, on legs. */
-static SitePlan PlanRig(const Place &place, const std::vector<SitePtr> &sites, SitePlan plan)
+static SitePlan PlanRig(const Place &place, const std::vector<SitePtr> &sites, SitePlan plan, int32_t turn, bool show)
 {
 	WorksSite &site = plan.site;
 	const WorksSpec &spec = SpecOf(site.kind);
 	const Vec2 p = site.Middle();
-	auto fail = [&](Vec2 at, const std::string &why) { plan.problem = why; plan.where = {at.x, at.y, place.Height(at)}; return plan; };
-	const std::string name = Capital(An(spec.name));
 	auto level = [&](Vec2 q, double ground) { return place.land ? place.land->Water(q.x, q.y, ground) : place.map ? place.map->Water(q.x, q.y, ground) : Terrain::NO_WATER; };
 	const double bed = place.Height(p), water = level(p, bed);
+	const double z = (water == Terrain::NO_WATER ? std::max(bed, 0.0) : water) + tune::RIG_DECK;
+	if (turn >= 0) site.turn = (turn % 360000) / 180000.0 * PI; else site.turn = Hash01(int32_t(site.seed), 1, 31) * 2 * PI;
+	plan.outline = Outline::Of(p, Vec2{Cos(site.turn), Sin(site.turn)}.Left(), spec.half_width * 2.0, spec.half_depth * 2.0, z);
+	auto build = [&] {
+		/* The same places on each deck, now and then the other way around. */
+		const double flip = Hash01(int32_t(site.seed), 2, 31) < 0.5 ? -1 : 1;
+		static constexpr Vec2 AT[] = {{0, 2}, {-19, -11}, {19, 12}, {19, -14}, {9, -14}, {-20, 12}};
+		int n = 0;
+		for (const PartSpec &part : spec.parts) for (int i = 0; i < part.count; i++, n++) {
+			const Vec2 at = p + Turned({AT[n].x * flip, AT[n].y}, site.turn);
+			site.parts.push_back({part.kind, {at.x, at.y, z}, site.turn, double(part.width), double(part.depth), double(part.height)});
+		}
+	};
+	auto fail = [&](Vec2 at, const std::string &why) { if (show) build(); plan.problem = why; plan.where = {at.x, at.y, place.Height(at)}; return plan; };
+	const std::string name = Capital(An(spec.name));
 	if (water == Terrain::NO_WATER) return fail(p, name + " stands in deep water, far from the coast.");
 	if (water - bed > tune::RIG_DEEPEST) return fail(p, "The water is too deep here for its legs.");
 	/* Ships come close on every side, and large ones have to turn. */
@@ -336,20 +349,12 @@ static SitePlan PlanRig(const Place &place, const std::vector<SitePtr> &sites, S
 	for (const SitePtr &s : sites) if (SpecOf(s->kind).siting == Siting::Offshore && (s->Middle() - p).Length() < tune::RIG_APART) return fail(s->Middle(), "Another " + std::string(spec.name) + " is too close.");
 	if (place.layout) for (auto &[id, b] : place.layout->berths) if (b.kind == StopKind::Dock && b.Distance(p) < tune::RIG_ROOM * 2) return fail(b.line.front(), "Too close to a dock: ships need room to turn.");
 	for (uint32_t id : place.net.Near(p.x - tune::RIG_ROOM, p.y - tune::RIG_ROOM, p.x + tune::RIG_ROOM, p.y + tune::RIG_ROOM)) for (Vec2 q : place.net.GetEdge(id)->line) if ((q - p).Length() < tune::RIG_ROOM) return fail(q, "A bridge or a canal is in the way.");
-	site.turn = Hash01(int32_t(site.seed), 1, 31) * 2 * PI;
-	/* The same places on each deck, now and then the other way around. */
-	const double z = water + tune::RIG_DECK, flip = Hash01(int32_t(site.seed), 2, 31) < 0.5 ? -1 : 1;
-	static constexpr Vec2 AT[] = {{0, 2}, {-19, -11}, {19, 12}, {19, -14}, {9, -14}, {-20, 12}};
-	int n = 0;
-	for (const PartSpec &part : spec.parts) for (int i = 0; i < part.count; i++, n++) {
-		const Vec2 at = p + Turned({AT[n].x * flip, AT[n].y}, site.turn);
-		site.parts.push_back({part.kind, {at.x, at.y, z}, site.turn, double(part.width), double(part.depth), double(part.height)});
-	}
+	build();
 	plan.ok = true;
 	return plan;
 }
 
-SitePlan PlanSite(const Place &place, const std::vector<SitePtr> &sites, const Area &area, Works kind, int32_t x, int32_t y, uint32_t seed)
+SitePlan PlanSite(const Place &place, const std::vector<SitePtr> &sites, const Area &area, Works kind, int32_t x, int32_t y, uint32_t seed, int32_t turn, bool show)
 {
 	SitePlan plan;
 	const WorksSpec &spec = SpecOf(kind);
@@ -358,12 +363,77 @@ SitePlan PlanSite(const Place &place, const std::vector<SitePtr> &sites, const A
 	site.kind = kind; site.x = x; site.y = y; site.seed = seed;
 	Vec2 p = site.Middle(), half{double(spec.half_width), double(spec.half_depth)};
 	double round = half.Length();
-	auto fail = [&](Vec2 at, const std::string &why) { plan.problem = why; plan.where = {at.x, at.y, place.Height(at)}; return plan; };
+	/* The long side along the slope, or beside a street with the front towards it. */
+	auto face = [&] {
+		const double dx = place.Height({p.x + half.x, p.y}) - place.Height({p.x - half.x, p.y}), dy = place.Height({p.x, p.y + half.x}) - place.Height({p.x, p.y - half.x});
+		site.turn = turn >= 0 ? (turn % 360000) / 180000.0 * PI : dx * dx + dy * dy > 0.25 ? Atan2(dx, -dy) : Hash01(int32_t(seed), 1, 31) * PI;
+		double front = 1;
+		const Hit road = spec.siting == Siting::InTown && turn < 0 ? place.net.Nearest(p, 60, Kind::Road) : Hit{};
+		if (road.edge) {
+			const Path &path = place.net.GetEdge(road.edge)->path;
+			const Vec2 way = path.Direction(road.s);
+			site.turn = Atan2(way.y, way.x);
+			if (way.Cross(path.At(road.s) - p) < 0) front = -1;
+		}
+		plan.outline = Outline::Of(p, Vec2{Cos(site.turn), Sin(site.turn)}.Left() * front, half.x * 2, half.y * 2, place.Height(p));
+		return spec.siting != Siting::InTown || turn >= 0 || road.edge != 0;
+	};
+	bool any = false; ///< Also where it is too steep: For the picture of a site that is refused.
+	auto build = [&] {
+		/* Buildings, yards and chimneys: large ones first, each in a free place that is flat enough. */
+		int32_t number = 0;
+		for (const PartSpec &part : spec.parts) for (int n = 0; n < part.count; n++) {
+			bool done = false;
+			for (int attempt = 0; attempt < 40 && !done; attempt++) {
+				number++;
+				Vec2 size{double(part.width), double(part.depth)};
+				bool across = Hash01(number, 2, seed) < 0.3 && spec.siting != Siting::InTown;
+				if (across) std::swap(size.x, size.y);
+				Vec2 room{half.x - size.x / 2 - 2, half.y - size.y / 2 - 2};
+				if (room.x < 0 || room.y < 0) { if (spec.siting != Siting::InTown) continue; room = {std::max(room.x, 0.0), std::max(room.y, 0.0)}; }
+				/* From the middle outwards, so that it looks like one place. */
+				double wide = 0.35 + 0.65 * std::min(1.0, attempt / 12.0);
+				Vec2 local{(Hash01(number, 3, seed) * 2 - 1) * room.x * wide, (Hash01(number, 4, seed) * 2 - 1) * room.y * wide};
+				Vec2 at = p + Turned(local, site.turn);
+				bool free = true;
+				for (const WorksSite::Part &o : site.parts) {
+					/* A chimney may stand close to a hall. */
+					double gap = part.kind == PartKind::Chimney || part.kind == PartKind::Silo || part.kind == PartKind::Belt ? 1.5 : 4;
+					free &= !Touch(at, size * 0.5, site.turn, o.p.XY(), {o.width / 2, o.depth / 2}, site.turn + (o.turn - site.turn), gap);
+				}
+				if (!free) continue;
+				double sum = 0, lowest = 1e9, highest = -1e9;
+				for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { Vec2 q = at + Turned({size.x * i / 2, size.y * j / 2}, site.turn); double h = place.Height(q); sum += h; lowest = std::min(lowest, h); highest = std::max(highest, h); }
+				if (highest - lowest > 5 && !any) continue;
+				double height = part.height * (0.9 + 0.2 * Hash01(number, 5, seed));
+				site.parts.push_back({part.kind, {at.x, at.y, sum / 9}, across ? site.turn + PI / 2 : site.turn, double(part.width), double(part.depth), height});
+				done = true;
+			}
+			if (!done && n == 0) return false;
+		}
+		/* Buildings that stand close together stand at the same height. Farther apart there is room for a bank. */
+		struct Pair { size_t a, b; double most; };
+		std::vector<Pair> pairs;
+		for (size_t a = 0; a < site.parts.size(); a++) for (size_t b = a + 1; b < site.parts.size(); b++) {
+			const WorksSite::Part &q = site.parts[a], &o = site.parts[b];
+			for (double gap : {4.5, 7.0, 10.0, 15.0}) if (Touch(q.p.XY(), {q.width / 2, q.depth / 2}, q.turn, o.p.XY(), {o.width / 2, o.depth / 2}, o.turn, gap)) { pairs.push_back({a, b, gap < 5 ? 0 : (gap - 5.5) * 0.4}); break; }
+		}
+		for (int n = 0; n < 200; n++) for (const Pair &q : pairs) {
+			double &a = site.parts[q.a].p.z, &b = site.parts[q.b].p.z, over = std::abs(a - b) - q.most;
+			if (over <= 0) continue;
+			double move = a > b ? over / 2 : -over / 2;
+			a -= move; b += move;
+		}
+		return true;
+	};
+	const bool early = show || turn >= 0; // Else only where a cheap question did not refuse it.
+	auto fail = [&](Vec2 at, const std::string &why) { if (show && site.parts.empty()) { any = true; build(); } plan.problem = why; plan.where = {at.x, at.y, place.Height(at)}; return plan; };
 	const std::string name = Capital(An(spec.name));
 
+	if (early) face();
 	/* The cheap questions first, because new maps ask them for thousands of places. */
 	if (p.x - round < area.x0 + 8 || p.y - round < area.y0 + 8 || p.x + round > area.x1 - 8 || p.y + round > area.y1 - 8) return plan.problem = "This is too close to the edge of the map.", plan;
-	if (spec.siting == Siting::Offshore) return PlanRig(place, sites, std::move(plan));
+	if (spec.siting == Siting::Offshore) return PlanRig(place, sites, std::move(plan), turn, show);
 	double middle = place.Height(p);
 	if (middle < 1.8 || place.Wet(p)) return fail(p, name + " needs dry ground.");
 
@@ -384,16 +454,8 @@ SitePlan PlanSite(const Place &place, const std::vector<SitePtr> &sites, const A
 	if (spec.siting == Siting::InTown) apart = 350;
 	for (const SitePtr &s : sites) if (s->kind == kind && (s->Middle() - p).Length() < apart) return fail(s->Middle(), "Another " + std::string(spec.name) + " is too close.");
 
-	/* The land: turn the long side along the slope. */
-	double dx = place.Height({p.x + half.x, p.y}) - place.Height({p.x - half.x, p.y}), dy = place.Height({p.x, p.y + half.x}) - place.Height({p.x, p.y - half.x});
-	site.turn = dx * dx + dy * dy > 0.25 ? Atan2(dx, -dy) : Hash01(int32_t(seed), 1, 31) * PI;
-	if (spec.siting == Siting::InTown) {
-		/* Beside a street, with the front towards it. */
-		Hit road = place.net.Nearest(p, 60, Kind::Road);
-		if (road.edge == 0) return fail(p, name + " needs a street.");
-		Vec2 way = place.net.GetEdge(road.edge)->path.Direction(road.s);
-		site.turn = Atan2(way.y, way.x);
-	}
+	if (!early && !face()) return fail(p, name + " needs a street.");
+	if (early && spec.siting == Siting::InTown && place.net.Nearest(p, 60, Kind::Road).edge == 0) return fail(p, name + " needs a street.");
 	double low = 1e9, high = -1e9;
 	for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) {
 		Vec2 q = p + Turned({half.x * i / 2, half.y * j / 2}, site.turn);
@@ -433,50 +495,7 @@ SitePlan PlanSite(const Place &place, const std::vector<SitePtr> &sites, const A
 		if (InTheAir(*place.layout, {p.x, p.y, place.Height(p)}, high)) return fail(p, "Aircraft come down and go up here, and this is too high for that.");
 	}
 
-	/* Buildings, yards and chimneys: large ones first, each in a free place that is flat enough. */
-	int32_t number = 0;
-	for (const PartSpec &part : spec.parts) for (int n = 0; n < part.count; n++) {
-		bool done = false;
-		for (int attempt = 0; attempt < 40 && !done; attempt++) {
-			number++;
-			Vec2 size{double(part.width), double(part.depth)};
-			bool across = Hash01(number, 2, seed) < 0.3 && spec.siting != Siting::InTown;
-			if (across) std::swap(size.x, size.y);
-			Vec2 room{half.x - size.x / 2 - 2, half.y - size.y / 2 - 2};
-			if (room.x < 0 || room.y < 0) { if (spec.siting != Siting::InTown) continue; room = {std::max(room.x, 0.0), std::max(room.y, 0.0)}; }
-			/* From the middle outwards, so that it looks like one place. */
-			double wide = 0.35 + 0.65 * std::min(1.0, attempt / 12.0);
-			Vec2 local{(Hash01(number, 3, seed) * 2 - 1) * room.x * wide, (Hash01(number, 4, seed) * 2 - 1) * room.y * wide};
-			Vec2 at = p + Turned(local, site.turn);
-			bool free = true;
-			for (const WorksSite::Part &o : site.parts) {
-				/* A chimney may stand close to a hall. */
-				double gap = part.kind == PartKind::Chimney || part.kind == PartKind::Silo || part.kind == PartKind::Belt ? 1.5 : 4;
-				free &= !Touch(at, size * 0.5, site.turn, o.p.XY(), {o.width / 2, o.depth / 2}, site.turn + (o.turn - site.turn), gap);
-			}
-			if (!free) continue;
-			double sum = 0, lowest = 1e9, highest = -1e9;
-			for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { Vec2 q = at + Turned({size.x * i / 2, size.y * j / 2}, site.turn); double h = place.Height(q); sum += h; lowest = std::min(lowest, h); highest = std::max(highest, h); }
-			if (highest - lowest > 5) continue;
-			double height = part.height * (0.9 + 0.2 * Hash01(number, 5, seed));
-			site.parts.push_back({part.kind, {at.x, at.y, sum / 9}, across ? site.turn + PI / 2 : site.turn, double(part.width), double(part.depth), height});
-			done = true;
-		}
-		if (!done && n == 0) return fail(p, "There is no room for all buildings here. Try a flatter place.");
-	}
-	/* Buildings that stand close together stand at the same height. Farther apart there is room for a bank. */
-	struct Pair { size_t a, b; double most; };
-	std::vector<Pair> pairs;
-	for (size_t a = 0; a < site.parts.size(); a++) for (size_t b = a + 1; b < site.parts.size(); b++) {
-		const WorksSite::Part &q = site.parts[a], &o = site.parts[b];
-		for (double gap : {4.5, 7.0, 10.0, 15.0}) if (Touch(q.p.XY(), {q.width / 2, q.depth / 2}, q.turn, o.p.XY(), {o.width / 2, o.depth / 2}, o.turn, gap)) { pairs.push_back({a, b, gap < 5 ? 0 : (gap - 5.5) * 0.4}); break; }
-	}
-	for (int n = 0; n < 200; n++) for (const Pair &q : pairs) {
-		double &a = site.parts[q.a].p.z, &b = site.parts[q.b].p.z, over = std::abs(a - b) - q.most;
-		if (over <= 0) continue;
-		double move = a > b ? over / 2 : -over / 2;
-		a -= move; b += move;
-	}
+	if (!build()) return fail(p, "There is no room for all buildings here. Try a flatter place.");
 	plan.ok = true;
 	return plan;
 }

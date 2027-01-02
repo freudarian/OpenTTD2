@@ -217,6 +217,17 @@ bool PlanTunnel(const TownLand &w, TownData &town, double reach, Plan &out);
 bool PlanAgain(const TownLand &w, const Draft &draft, Plan &out);
 /** The first streets of a new town. */
 bool PlanMainStreet(const TownLand &w, TownData &town, double length, Plan &out);
+/** What a new town would be. The preview and the command use the same plan. */
+struct TownPlan {
+	bool ok = false;
+	std::string problem;             ///< For the player.
+	int64_t cost = 0;
+	TownData town;                   ///< Its place and size, also when it is refused.
+	Plan street;                     ///< The first one.
+};
+/** Safe on any thread. @param id The number that it gets. @param free Creative: up to 3,000 people, also where companies may not found towns. */
+TownPlan PlanTown(const TownLand &w, const MapPlan &map, const std::vector<TownSpot> &towns, const FoundTown &draft, uint32_t id, bool free);
+constexpr int64_t TownPrice(int32_t people) { return 300000000 + 1200000ll * people; } ///< Before Economy::Cost().
 
 /** What a player chose for a plot. */
 struct ByHand {

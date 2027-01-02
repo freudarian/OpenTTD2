@@ -1083,7 +1083,7 @@ double WideOf(Window window)
 		case Window::Music: return 440;
 		case Window::Advice: return 480;
 		case Window::Help: return 760;
-		case Window::PlaceDepot: case Window::PlaceStation: case Window::PlaceStop: case Window::PlaceSignals: case Window::PlaceDock: case Window::PlaceAirport: case Window::Mould: case Window::Draw: return 460;
+		case Window::PlaceDepot: case Window::PlaceStation: case Window::PlaceStop: case Window::PlaceSignals: case Window::PlaceDock: case Window::PlaceAirport: case Window::Mould: case Window::Draw: case Window::PlaceHead: case Window::PlaceIndustry: case Window::PlaceTown: return 460;
 		case Window::Beside: case Window::Airfield: return 620;
 		default: return IsTool(window) ? 520 : 720;
 	}
@@ -1216,6 +1216,37 @@ Page AskPage(const Button &b, int corners, const PageLook &look, Kit &kit)
 	if (count) pen.Text(pen.Say("Click on the map, or choose:"), 16, 68, 15, Ink::Soft);
 	const double each = (page.wide - 32 - 12) / 3;
 	for (int i = 0; i < count; i++) { const Option &o = in.options[size_t(i)]; give(o.text.empty() ? std::to_string(o.value) : pen.Say(o.text), i, 16 + i % 3 * (each + 6), 84 + i / 3 * 40, o.now ? Skin::ButtonOn : Skin::Button, o.enabled, each); }
+	Sort(page);
+	return page;
+}
+
+Page HandyPage(const Sheet &tool, const PageLook &look, Kit &kit)
+{
+	constexpr double TALL = 42, KEY = 18, EDGE = 8, GAP = 6;
+	Page page;
+	Pen pen(page, look, kit);
+	struct One { const Button *button; std::string text; double wide; };
+	std::vector<One> all;
+	page.wide = 2 * EDGE - GAP;
+	for (const Part &p : tool.parts) for (const Button &b : p.buttons) if (b.handy && b.enabled) {
+		One one{&b, pen.Say(b.text), 0};
+		one.wide = TALL + 2 + pen.Wide(one.text, 16, true) + 12;
+		page.wide += one.wide + GAP;
+		all.push_back(std::move(one));
+	}
+	if (all.empty()) { page.wide = 0; return page; }
+	page.high = page.bottom = 2 * EDGE + TALL + KEY;
+	pen.Listen(W::Window, 0, 0, page.wide, page.high);
+	pen.Skin(Skin::Window, 0, 0, page.wide, page.high);
+	double x = EDGE;
+	for (const One &one : all) {
+		const Button &b = *one.button;
+		Hit &hit = pen.Listen(W::Button, x, EDGE, one.wide, TALL + KEY);
+		hit.button = &b; hit.id = b.id; hit.tip = pen.Say(b.tip);
+		pen.Press(one.text, x, EDGE, b.icon, b.pressed ? Skin::ButtonOn : Skin::Button, true, TALL, one.wide);
+		if (!b.key.empty()) pen.Text(b.key, x + one.wide / 2, EDGE + TALL + KEY / 2 + 2, 13, Ink::Soft, false, 'm');
+		x += one.wide + GAP;
+	}
 	Sort(page);
 	return page;
 }

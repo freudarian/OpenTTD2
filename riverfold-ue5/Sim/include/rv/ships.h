@@ -92,6 +92,8 @@ using ShipCommand = std::variant<BuyShip, SellShip, CopyShip, RefitShip, RunTrai
 
 /** The numbers of the water (Sea::part) from where a ship of this length comes to lie at a dock of this station. Empty: it is too large for all of them. */
 std::vector<int> PortsOf(const Sea &sea, const Layout &layout, uint32_t station, double body);
+/** Every ship on sale, and whether it can lie at the docks of a station. Of a plan: StationPlan::layout. @param seas Ships of a size that is not in it are left out. */
+std::vector<DockShip> ShipsAt(const std::map<ShipSize, SeaPtr> &seas, const Layout &layout, uint32_t station, int32_t year, int climate);
 bool Joined(const Sea &sea, const Fairways *canals, const std::vector<int> &from, const std::vector<int> &to); ///< Whether there is a way from any of these to any of those.
 
 /* ---------------------------------------------------------------- All ships */

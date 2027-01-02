@@ -29,11 +29,66 @@ void Stack(const Waiting &w, const Frame &f, int n, Random &r, std::vector<Place
 }
 } // namespace
 
+int CrowdOf(int64_t waiting) { return static_cast<int>(waiting <= 0 ? 0 : waiting <= 100 ? waiting : std::min<int64_t>(CROWD_MOST, 100 + (waiting - 100) / 10)); }
+
+double RoomOf(int p)
+{
+	switch (p) {
+		case piece::CRATES: case piece::CRAB_POTS: case piece::WALL_GEAR: case piece::SACKS: return 1.6;
+		case piece::FISH_BOXES: return 1.9;
+		case piece::NET_RACK: case piece::TERMINAL_PARASOL: return 1.5;
+		case piece::BARREL: case piece::TUB: case piece::EXTINGUISHER: case piece::PLATFORM_LAMP: case piece::RAMP_MAST: case piece::WINDSOCK_POLE: return .5;
+		case piece::BENCH: case piece::PLANTER: case piece::BICYCLE: case piece::FLOWERS: case piece::LUGGAGE: return 1.0;
+		case piece::ROPE_COIL: return .6;
+		case piece::CARGO: case piece::PICKETS: return 2.2;
+		case piece::BOAT: case piece::STEEL_STACK: case piece::CONTAINER: return 3.2;
+		case piece::HELI_HUT: return 5.5;
+		default: return 0;
+	}
+}
+
+namespace {
+Placement Waiter(const Frame &at, Random &r)
+{
+	constexpr uint32_t COATS[] = {0xB8473A, 0x3F6F9E, 0x4E7F5A, 0xD9A441, 0x7A5AA0, 0x2F4858, 0xC98A5B, 0xE3D6BE, 0x8C3F55, 0x5D8C8A};
+	const int who = piece::WAITER_A + r.Below(4); const double size = r.In(.95, 1.04);
+	return {who, at, size, Rgb(COATS[r.Below(10)]), PLAIN};
+}
+} // namespace
+
+std::vector<Placement> CrowdOn(const Frame &f, std::span<const V3> middles, double reach, const SafeFunction<bool(double, double, double)> &free, uint64_t seed)
+{
+	std::vector<Placement> out;
+	std::vector<V3> used; // z: of a group, from its middle to who stands in it.
+	Random r = Dice(seed, 19);
+	size_t turn = 0;
+	for (int tries = 0, missed = 0; !middles.empty() && out.size() < CROWD_MOST && tries < 20000; tries++) {
+		const V3 &m = middles[turn % middles.size()];
+		const double far = std::min(reach, 1.5 + std::sqrt(1.3 * static_cast<double>(out.size()) / static_cast<double>(middles.size())) + missed * .05), way = r.In(0, 2 * Pi), away = far * std::sqrt(r.Unit());
+		const double x = m.x + away * std::cos(way), y = m.y + away * std::sin(way);
+		const int group = r.Chance(.45) ? 1 : r.Chance(.6) ? 2 : 3;
+		const double ring = group == 1 ? 0 : group == 2 ? .36 : .46, to = r.In(0, 2 * Pi);
+		if (!free(x, y, .28 + ring) || std::ranges::any_of(used, [&](const V3 &q) { return std::hypot(q.x - x, q.y - y) < .62 + ring + q.z; })) { missed++; if (missed % 40 == 0) turn++; continue; }
+		used.push_back({x, y, ring});
+		missed = 0; turn++;
+		for (int i = 0; i < group && out.size() < CROWD_MOST; i++) { const double a = to + 2 * Pi * i / group; out.push_back(Waiter(f.Moved({x + ring * std::cos(a), y + ring * std::sin(a), m.z + .01}).Turned(group == 1 ? r.Around(.8) : a + Pi + r.Around(.25)), r)); }
+	}
+	return out;
+}
+
+std::vector<Placement> InTurn(std::span<const std::vector<Placement>> all)
+{
+	std::vector<Placement> out;
+	size_t most = 0; for (const auto &a : all) most = std::max(most, a.size());
+	for (size_t i = 0; i < most; i++) for (const auto &a : all) if (i < a.size()) out.push_back(a[i]);
+	return out;
+}
+
 int UnitsOf(int64_t amount) { return amount <= 0 ? 0 : std::clamp(static_cast<int>(std::lround(std::sqrt(static_cast<double>(amount)) * .62)), 1, 14); }
 
 WaitArt WaitOn(const PlatformSite &site)
 {
-	struct Thing { double s, half, wide; };
+	struct Thing { double s, half, wide, x = 0; };
 	std::vector<Thing> things;
 	const double half = site.width / 2; const int n = std::max(2, static_cast<int>(site.length * 2));
 	std::vector<Frame> line(n + 1); for (int i = 0; i <= n; i++) line[i] = site.along(site.length * i / n);
@@ -44,7 +99,7 @@ WaitArt WaitOn(const PlatformSite &site)
 		if (IsStairs(p.piece)) { const bool back = Dot(p.frame.y, line[best].y) < 0; things.push_back({s + (back ? -1 : 1) * STAIRS_LENGTH / 2, STAIRS_LENGTH / 2 + .4, 1.1}); continue; }
 		if (p.piece == piece::CANOPY_POSTS) { things.push_back({s, .2, 1.6}); continue; } if (p.piece == piece::CANOPY_SLIM_POSTS) { things.push_back({s, .2, .3}); continue; }
 		const bool large = p.piece == piece::KIOSK || p.piece == piece::STOP_SHELTER || p.piece == piece::ROUND_BENCH || p.piece == piece::PALM || p.piece == piece::LOLLY;
-		things.push_back({s, large ? 2.3 : 1.25, large ? 1.6 : p.piece == piece::PLATFORM_LAMP || p.piece == piece::CLOCK ? .3 : p.piece == piece::NAME_BOARD ? half : .62});
+		things.push_back({s, large ? 2.3 : 1.25, large ? 1.6 : p.piece == piece::PLATFORM_LAMP || p.piece == piece::CLOCK ? .3 : p.piece == piece::NAME_BOARD ? half : .62, Dot(p.frame.o - line[best].o, line[best].x)});
 	}
 	WaitArt a;
 	a.along = site.along; a.from = 7; a.to = site.length - 7; a.seed = site.seed;
@@ -53,7 +108,7 @@ WaitArt WaitOn(const PlatformSite &site)
 	/* Beside one track the goods stand at the back. Between two tracks they stand in the middle parts that are free. */
 	a.goods = island ? std::min(1.35, half - 1.4) : -side * (half - .68); if (island && half > 2.9) a.goods2 = -a.goods;
 	a.stand0 = side * (half - 1.25); a.stand1 = side * (half - .80); a.both = island;
-	a.taken = [things = std::move(things)](double s, double x, double room) { return std::ranges::any_of(things, [&](const Thing &t) { return std::abs(s - t.s) < t.half + room && std::abs(x) < t.wide + room; }); };
+	a.taken = [things = std::move(things)](double s, double x, double room) { return std::ranges::any_of(things, [&](const Thing &t) { return std::abs(s - t.s) < t.half + room && (std::abs(x) < t.wide + room || std::abs(x - t.x) < .62 + room); }); };
 	return a;
 }
 
@@ -84,18 +139,21 @@ std::vector<Placement> BuildWaiting(const WaitArt &a, std::span<const Waiting> a
 		at = n ? at + 1 : began; // A lane between two kinds. What is too large for the free places leaves them to the next kind.
 	}
 	/* People: the first ones near the middle, then further away. */
-	int people = 0; for (const Waiting &w : all) if (w.look == Goods::People) people += w.units * w.units / 4 + w.units;
-	people = std::min(people, 64);
+	int people = 0; for (const Waiting &w : all) if (w.look == Goods::People) people += w.units;
+	people = std::min(people, CROWD_MOST);
 	const double middle = (a.from + a.to) / 2;
+	/* When the row at the edge is full they also stand behind it, up to the goods. */
+	const double front = std::max(a.stand0, a.stand1), back = std::min(a.stand0, a.stand1), goods = a.both ? std::abs(a.goods) : a.goods;
+	const double deep0 = goods < back ? std::min(back, goods + .9) : back, deep1 = goods > front ? std::max(front, goods - .9) : front;
 	std::vector<V3> used;
 	for (int i = 0; i < people; i++) {
 		Random r = Dice(a.seed + 7, i);
-		for (int tries = 0; tries < 10; tries++) {
-			const double s = middle + r.Around(std::min((a.to - a.from) / 2 - .5, 5.0 + i * .9)), side = a.both && r.Chance(.5) ? -1 : 1, x = side * r.In(std::min(a.stand0, a.stand1), std::max(a.stand0, a.stand1));
-			if ((a.taken && a.taken(s, x, .28)) || std::ranges::any_of(used, [&](const V3 &q) { return std::abs(q.x - s) < .55 && std::abs(q.y - x) < .5; })) continue;
+		for (int tries = 0; tries < 40; tries++) {
+			const bool behind = tries >= 8;
+			const double s = middle + r.Around(std::min((a.to - a.from) / 2 - .5, 5.0 + i * .9)), side = a.both && r.Chance(.5) ? -1 : 1, x = side * (behind ? r.In(deep0, deep1) : r.In(back, front));
+			if ((a.taken && a.taken(s, x, behind ? .4 : .28)) || std::ranges::any_of(used, [&](const V3 &q) { return std::abs(q.x - s) < .55 && std::abs(q.y - x) < .5; })) continue;
 			used.push_back({s, x, 0});
-			constexpr uint32_t COATS[] = {0xB8473A, 0x3F6F9E, 0x4E7F5A, 0xD9A441, 0x7A5AA0, 0x2F4858, 0xC98A5B, 0xE3D6BE, 0x8C3F55, 0x5D8C8A};
-			out.push_back({piece::WAITER_A + r.Below(4), a.along(s).Moved({x, 0, .01}).Turned((x > 0 ? 0 : Pi) + r.Around(.7)), r.In(.95, 1.04), Rgb(COATS[r.Below(10)]), PLAIN});
+			out.push_back(Waiter(a.along(s).Moved({x, 0, .01}).Turned((x > 0 ? 0 : Pi) + r.Around(.7)), r));
 			break;
 		}
 	}
