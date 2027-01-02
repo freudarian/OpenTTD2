@@ -151,6 +151,8 @@ void ARvPlayer::PlaceCamera(float Delta)
 	World->ViewSpeed = Delta > 0 ? (P - Last) / Delta : FVector::ZeroVector;
 	if (World->ViewSpeed.Size() > 6000) World->ViewSpeed = FVector::ZeroVector;
 	World->ViewPoint = P;
+	static const bool bDepths = RvHas(TEXT("Depths"));
+	World->WashHand = !bDepths ? rvui::Wash::None : Bench.hand ? rvui::WashFor(Bench.hand->ask) : bHand ? rvui::WashFor(Hand.ask) : rvui::Wash::None;
 	World->WashWish = FVector2D(Focus); World->WashFar = Distance;
 	World->bBuilding = Tool != RvLook;
 	World->ViewWay = Camera ? Camera->GetForwardVector() : FVector(1, 0, 0);

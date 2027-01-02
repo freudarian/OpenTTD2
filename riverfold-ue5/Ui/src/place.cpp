@@ -70,6 +70,63 @@ static Vec2 Mirrored(const Network &net, rv::Kind kind, Vec2 p, double reach)
 }
 static StationPlan Planned(const Ground &g, const Terrain &land, const StationDraft &d) { const Vec2 half = land.Reach(); return PlanStation(g.At(land), g.around->layout, g.company, d, {-half.x, -half.y, half.x, half.y}, g.around.get()); }
 
+/** What could not be built, with the line around the place where it would stand. */
+static Preview Refused(const Terrain &land, std::string what, std::string problem, Vec3 where, const Outline &outline, std::shared_ptr<Ghost> ghost = nullptr)
+{
+	Preview p = Fail(std::move(what), std::move(problem), where);
+	if (ghost && ghost->Any()) p.ghost = std::move(ghost);
+	Frame(land, outline, p);
+	return p;
+}
+static std::shared_ptr<Ghost> Blank(const Ground &g, const Outline &outline) { auto ghost = std::make_shared<Ghost>(); ghost->company = g.company; ghost->outline = outline; ghost->net = g.net; return ghost; }
+/** The new parts of a station. */
+static std::shared_ptr<Ghost> GhostOf(const Ground &g, const StationPlan &plan)
+{
+	auto ghost = Blank(g, plan.outline);
+	if (!plan.layout) return ghost;
+	if (plan.after) ghost->net = plan.after;
+	ghost->layout = plan.layout; ghost->style = uint8_t(plan.style);
+	for (auto i = plan.layout->slabs.lower_bound(g.around->layout->next); i != plan.layout->slabs.end(); ++i) ghost->slabs.push_back(i->first);
+	for (auto i = plan.layout->berths.lower_bound(g.around->layout->next); i != plan.layout->berths.end(); ++i) if (const Berth &b = i->second; !b.yard && !b.line.empty() && (b.kind == StopKind::Bus || b.kind == StopKind::Truck)) ghost->stops.push_back(i->first);
+	return ghost;
+}
+static std::shared_ptr<Ghost> GhostOf(const Ground &g, const RailPlan &plan) { auto ghost = Blank(g, plan.outline); if (plan.rails) { ghost->rails = plan.rails; ghost->depots = plan.fresh; } return ghost; }
+static std::shared_ptr<Ghost> GhostOf(const Ground &g, const RoadPlan &plan) { auto ghost = Blank(g, plan.outline); if (plan.streets && plan.fresh) { ghost->streets = plan.streets; ghost->yards = {plan.fresh}; } return ghost; }
+static std::shared_ptr<Ghost> GhostOf(const Ground &g, const HarbourPlan &plan) { auto ghost = Blank(g, plan.outline); if (plan.harbours && plan.fresh) { ghost->harbours = plan.harbours; ghost->shipyards = {plan.fresh}; } return ghost; }
+/** After Finish(): the building, the line around it and its front. */
+static void Stand(const Terrain &land, std::shared_ptr<Ghost> ghost, Preview &p, bool warns = false)
+{
+	Frame(land, ghost->outline, p, warns);
+	if (ghost->Any()) p.ghost = std::move(ghost);
+}
+/** Of which station it becomes a part: as the first words, and on the land. */
+static void ShowJoin(const Ground &g, const StationPlan &plan, Preview &p)
+{
+	if (!plan.station) return;
+	const auto name = plan.fresh_station ? g.names.end() : g.names.find(plan.station);
+	if (name == g.names.end()) { p.facts.insert(p.facts.begin(), Fact("Station", Say("a new one"))); return; }
+	p.facts.insert(p.facts.begin(), Fact("Joins", Say(name->second)));
+	Vec2 middle;
+	for (const Vec3 &c : plan.outline.corners) middle = middle + c.XY() * (1.0 / double(plan.outline.corners.size()));
+	if (plan.outline.corners.empty() && !plan.area.empty()) middle = plan.area[plan.area.size() / 2].XY();
+	Vec3 near;
+	double least = 1e18;
+	auto part = [&](const std::vector<Vec2> &line, double wide, double z) {
+		if (line.empty()) return;
+		Mark m;
+		m.tone = Tone::Company; m.company = g.company; m.wide = wide; m.hangs = z != 0;
+		for (Vec2 q : line) m.points.push_back({q.x, q.y, z});
+		p.marks.push_back(std::move(m));
+		for (Vec2 q : line) if (const double far = (q - middle).Length(); far < least) { least = far; near = {q.x, q.y, z}; }
+	};
+	for (auto &[id, slab] : g.around->layout->slabs) if (slab.station == plan.station) part(slab.line, slab.width, slab.z);
+	for (auto &[id, b] : g.around->layout->berths) if (b.station == plan.station && !b.yard && (b.kind == StopKind::Bus || b.kind == StopKind::Truck)) part(b.line, 3, 0);
+	if (least > 1e17 || least < 5) return;
+	Mark m;
+	m.tone = Tone::Company; m.company = g.company; m.dashed = true; m.edge = true; m.points = {{middle.x, middle.y, 0}, {near.x, near.y, 0}};
+	p.marks.push_back(std::move(m));
+}
+
 /** Who comes to a new station, and what it brings and takes: the two lines that go along with the mouse. */
 static Catchment AddServed(const Ground &g, const Terrain &land, const StationPlan &plan, Preview &p, bool area)
 {
@@ -93,7 +150,7 @@ static Catchment AddServed(const Ground &g, const Terrain &land, const StationPl
 	return c;
 }
 /** The buttons that all these windows have at the end. @param sides It has two sides, and not all directions. */
-static Part Turning(const Ask &ask, bool sides, bool possible = true, const char *why = "")
+Part Turning(const Ask &ask, bool sides, bool possible, const char *why)
 {
 	Part p;
 	p.kind = Part::Kind::Buttons;
@@ -107,17 +164,21 @@ static Part Turning(const Ask &ask, bool sides, bool possible = true, const char
 		KeyOn(back, ask, Deed::TurnBack);
 		p.buttons.push_back(Grey(std::move(back), possible ? "" : why));
 	}
-	Button self = Press(82, "Check", "By itself", sides ? "It comes on the side where the mouse is" : "It lies along the nearest road or track", Go(ask.With(size_t(k.turn), 0)));
+	Button self = Press(82, "Check", "By itself", sides ? "It comes on the side where the mouse is" : ask.window == Window::PlaceHead ? "Its door looks to the nearest road" : ask.window == Window::PlaceIndustry ? "The game finds the way in which it fits best" : ask.window == Window::PlaceDock ? "It turns to the water" : "It lies along the nearest road or track", Go(ask.With(size_t(k.turn), 0)));
 	self.pressed = !ask.Filter(size_t(k.turn));
 	p.buttons.push_back(Grey(std::move(self), possible ? "" : why));
+	if (possible) for (Button &b : p.buttons) b.handy = true;
 	return p;
 }
-static Part Choices(std::string title, std::vector<Button> buttons) { Part p; p.kind = Part::Kind::Buttons; p.title = std::move(title); p.buttons = std::move(buttons); return p; }
+Part Choices(std::string title, std::vector<Button> buttons) { Part p; p.kind = Part::Kind::Buttons; p.title = std::move(title); p.buttons = std::move(buttons); return p; }
 static void Before(Sheet &s, std::vector<Part> parts) { s.parts.insert(s.parts.begin(), std::make_move_iterator(parts.begin()), std::make_move_iterator(parts.end())); }
 static std::string From(int32_t year, int32_t now) { return year <= now ? "" : "Not before " + std::to_string(year) + "."; }
-static Button Joins(const Ask &ask, size_t filter)
+static Button Apart(const Ask &ask, size_t filter)
 {
-	return Toggle(90, ask, filter, false, "Join", "Always a new station", "Otherwise it becomes a part of your station when that is near");
+	Button b = Toggle(90, ask, filter, false, "Join", "Keep apart", "It becomes a station of its own. Otherwise it joins your station beside it");
+	KeyOn(b, ask, Deed::KeepApart);
+	b.handy = true;
+	return b;
 }
 static Button Area(const Ask &ask, size_t filter) { return Toggle(91, ask, filter, true, "Catchment", "Show the area", "The place from where people and cargo come"); }
 static Button NumberButton(int32_t id, const Ask &ask, size_t filter, int value, bool now, std::string text, std::string tip)
@@ -225,9 +286,8 @@ static Preview TrainDepot(const Ground &g, const Terrain &land, const Hand &h)
 	auto done = [&](const RailPlan &plan, int64_t more, std::vector<Command> commands) {
 		Preview p;
 		p.what = "A depot for trains";
-		for (const Corridor &pad : plan.pads) p.marks.push_back(OfPad(pad, Tone::Good));
-		p.marks.push_back(Spot({h.at.x, h.at.y, 0}, "Depot", Tone::Good));
 		Finish(g, p, plan.cost + more, false);
+		Stand(land, GhostOf(g, plan), p, more && !g.net->Nearest(h.at, 45, rv::Kind::Track).edge);
 		p.commands = std::move(commands);
 		return p;
 	};
@@ -238,6 +298,7 @@ static Preview TrainDepot(const Ground &g, const Terrain &land, const Hand &h)
 	const Hit near = g.net->Nearest(h.at, 45, rv::Kind::Track);
 	std::string why = end.problem;
 	Vec3 where = end.where;
+	std::shared_ptr<Ghost> there_was = GhostOf(g, end);
 	const Edge *e = near.edge ? g.net->GetEdge(near.edge) : nullptr;
 	if (e && (g.NotYours(e->owner).size())) return Fail("A depot for trains", "This track belongs to another company.", where);
 	auto attempt = [&](const Draft &lead) -> std::optional<Preview> {
@@ -247,7 +308,7 @@ static Preview TrainDepot(const Ground &g, const Terrain &land, const Hand &h)
 		const Vec3 tip = a.plan.line.back();
 		there.ax = Mm(tip.x); there.ay = Mm(tip.y);
 		const RailPlan plan = PlanRails(a.At(g, land), a.tracks, a.around.layout, g.company, there, g.longest, &a.around);
-		if (!plan.ok) { why = plan.problem; where = plan.where; return {}; }
+		if (!plan.ok) { why = plan.problem; where = plan.where; there_was = GhostOf(g, plan); return {}; }
 		Preview p = done(plan, a.plan.cost, {By(h.ask, Build{lead}), By(h.ask, BuildRails{there})});
 		p.marks.insert(p.marks.begin(), OfPlan(a.plan));
 		p.facts.push_back(Fact("With", Say(Long(a.plan.length) + (e ? " of track and a switch" : " of track"))));
@@ -272,13 +333,13 @@ static Preview TrainDepot(const Ground &g, const Terrain &land, const Hand &h)
 			}
 			if (turn >= 0) break;
 		}
-		return Fail("A depot for trains", why, where);
+		return Refused(land, "A depot for trains", why, where, there_was->outline, there_was);
 	}
 	const Vec2 way = turn >= 0 ? WayOf(turn) : WayNear(*g.net, h.at).value_or(WayOf(int(h.ask.other % 24)));
 	Draft lead = LineFrom(rv::Kind::Track, h.at - way * 45, h.at);
 	lead.rail = Rail(std::clamp(Or(h.ask, D_RAIL, NowRail(g.year)), 0, int(Rail::COUNT) - 1)); lead.exact = true;
 	if (auto p = attempt(lead)) return *p;
-	return Fail("A depot for trains", why, where);
+	return Refused(land, "A depot for trains", why, where, there_was->outline, there_was);
 }
 static Preview StreetDepot(const Ground &g, const Terrain &land, const Hand &h, bool tram)
 {
@@ -289,11 +350,10 @@ static Preview StreetDepot(const Ground &g, const Terrain &land, const Hand &h, 
 	auto done = [&](const RoadPlan &plan, int64_t more, std::vector<Command> commands) {
 		Preview p;
 		p.what = what;
-		for (const Corridor &pad : plan.pads) p.marks.push_back(OfPad(pad, Tone::Good));
-		if (plan.fresh) p.marks.push_back(Spot(rv::ItemOf(plan.streets->yards, plan.fresh).p, "Depot", Tone::Good));
 		for (const BuildingPtr &b : plan.houses) p.marks.push_back(Round(b->p.XY(), 9, Tone::Bad));
 		if (!plan.houses.empty()) p.facts.push_back(Fact("Houses to pull down", Number(double(plan.houses.size()), Measure::Count, Tone::Warning)));
 		Finish(g, p, plan.cost + more, !plan.houses.empty());
+		Stand(land, GhostOf(g, plan), p, !plan.houses.empty());
 		p.commands = std::move(commands);
 		return p;
 	};
@@ -322,7 +382,7 @@ static Preview StreetDepot(const Ground &g, const Terrain &land, const Hand &h, 
 				return p;
 			}
 		}
-		return Fail(what, plan.problem, plan.where);
+		return Refused(land, what, plan.problem, plan.where, plan.outline, GhostOf(g, plan));
 	}
 	/* A short road comes with it: from the road that is near, or on its own. */
 	Draft lead;
@@ -340,10 +400,11 @@ static Preview StreetDepot(const Ground &g, const Terrain &land, const Hand &h, 
 	const After a = Lead(g, land, lead);
 	if (!a.plan.ok) return Fail(what, a.plan.problem, a.plan.where);
 	const Vec2 along = (a.plan.line.back().XY() - a.plan.line.front().XY()).Unit();
+	std::shared_ptr<Ghost> there = Blank(g, {});
 	for (int side : {1, -1}) {
 		const RoadDraft d = draft((joins ? h.at : (a.plan.line.back().XY() + a.plan.line.front().XY()) * 0.5) + along.Left() * (side * 12.0));
 		const RoadPlan plan = PlanStreets(a.At(g, land), a.lanes, a.around.layout, g.company, d, &a.around);
-		if (!plan.ok) { if (why.empty()) { why = plan.problem; where = plan.where; } continue; }
+		if (!plan.ok) { if (why.empty()) { why = plan.problem; where = plan.where; there = GhostOf(g, plan); } continue; }
 		Preview p = done(plan, a.plan.cost, {By(h.ask, Build{lead}), By(h.ask, BuildRoads{d})});
 		p.marks.insert(p.marks.begin(), OfPlan(a.plan));
 		p.facts.push_back(Fact("With", Say(Long(a.plan.length) + (tram ? " of tram track" : " of road"))));
@@ -351,7 +412,7 @@ static Preview StreetDepot(const Ground &g, const Terrain &land, const Hand &h, 
 		p.after = a.plan.after; p.edges = a.plan.fresh;
 		return p;
 	}
-	return Fail(what, why, where);
+	return Refused(land, what, why, where, there->outline, there);
 }
 /** The depot of this company here. */
 static std::optional<Shed> OwnShed(const Ground &g, Vec2 p)
@@ -382,14 +443,13 @@ static Preview DepotWork(const Ground &g, const Terrain &land, const Hand &h)
 	if (tab < 3) return StreetDepot(g, land, h, tab == 2);
 	const HarbourDraft d{HarbourTool::Shipyard, Mm(h.at.x), Mm(h.at.y)};
 	const HarbourPlan plan = PlanHarbours(g.At(land), g.harbours, g.company, d, g.around.get());
-	if (!plan.ok) return Fail("A shipyard", plan.problem, plan.where);
+	if (!plan.ok) return Refused(land, "A shipyard", plan.problem, plan.where, plan.outline, GhostOf(g, plan));
 	Preview p;
 	p.what = "A shipyard";
-	for (const Corridor &pad : plan.pads) p.marks.push_back(OfPad(pad, Tone::Good));
-	if (auto y = plan.harbours->yards.find(plan.fresh); y != plan.harbours->yards.end()) p.marks.push_back(Spot({y->second.p.x, y->second.p.y, y->second.z}, "Shipyard", Tone::Good));
 	if (plan.depth) p.facts.push_back(Fact("Water", Say(std::to_string(plan.depth / 10) + "." + std::to_string(plan.depth % 10) + " m deep")));
 	if (auto y = plan.harbours->yards.find(plan.fresh); y != plan.harbours->yards.end() && g.around->layout) AddShips(g, *g.around->layout, 0, y->second.Gate(), p);
 	Finish(g, p, plan.cost, false);
+	Stand(land, GhostOf(g, plan), p);
 	p.commands = {By(h.ask, BuildHarbour{d})};
 	return p;
 }
@@ -412,7 +472,7 @@ static Sheet StationPanel(const World &w, const Ask &ask)
 	for (int n : {1, 2, 3, 4, 5, 6, 7, 8, 10, 12}) counts.push_back(NumberButton(10 + n, ask, S_TRACKS, n, n == tracks, std::to_string(n), n == 1 ? "One track" : std::to_string(n) + " tracks beside each other"));
 	KeyNext(counts, ask, Deed::More, Deed::Fewer);
 	for (int m : {60, 100, 140, 200, 260, 320, 400}) lengths.push_back(NumberButton(30 + m / 20, ask, S_LONG, m, m == metres, std::to_string(m) + " m", "Room for " + std::to_string(m / 20) + " wagons"));
-	Sheet s = Panel(ask, {}, {Joins(ask, S_JOIN), Area(ask, S_AREA)}, {"One click. On your own track it becomes a platform beside that track.", "Elsewhere it comes with new tracks. Pull to give another length and direction."});
+	Sheet s = Panel(ask, {}, {Apart(ask, S_JOIN), Area(ask, S_AREA)}, {"One click. On your own track it becomes a platform beside that track.", "Elsewhere it comes with new tracks. Pull to give another length and direction."});
 	Before(s, {Choices("Look", std::move(looks)), Choices("Number of tracks", std::move(counts)), Choices("Length", std::move(lengths)), Turning(ask, false)});
 	return s;
 }
@@ -442,13 +502,14 @@ static Preview StationWork(const Ground &g, const Terrain &land, const Hand &h)
 	double moved = 0;
 	if (!plan.ok && near.edge) if (StationSpot spot = NearestStation(place, g.around->layout, g.company, d, all, g.around.get()); spot.found) { d = spot.draft; plan = std::move(spot.plan); moved = spot.moved; }
 	Preview p = TipOf(plan);
-	if (!plan.ok) return p;
+	if (!plan.ok) { Stand(land, GhostOf(g, plan), p); return p; }
 	if (plan.along) p.what += ", beside this track";
 	if (std::abs(moved) >= 1) p.facts.push_back(Fact("Moved", Say(Long(std::abs(moved)) + " along the track, where it fits", Tone::Warning)));
-	for (const Corridor &pad : plan.pads) p.marks.push_back(OfPad(pad, Tone::Good));
 	if (plan.after) { for (uint32_t id : plan.fresh) if (const Edge *e = plan.after->GetEdge(id)) p.marks.push_back(LineOf(*e, Tone::Good)); p.after = plan.after; p.edges = plan.fresh; }
 	AddServed(g, land, plan, p, Yes(h.ask, S_AREA, true));
 	Finish(g, p, plan.cost);
+	Stand(land, GhostOf(g, plan), p);
+	ShowJoin(g, plan, p);
 	p.commands = {By(h.ask, BuildStation{d})};
 	return p;
 }
@@ -485,7 +546,7 @@ static Sheet StopPanel(const World &w, const Ask &ask)
 	}
 	if (sort == InStreet) options.push_back(Toggle(40, ask, T_BOTH, true, "Mirror", "Both sides", "One on each side of the road, for both directions"));
 	if (tab == 2) options.push_back(Toggle(41, ask, T_FREIGHT, false, "Goods", "For cargo", "Trams that carry cargo. Otherwise for people and mail"));
-	options.push_back(Joins(ask, T_JOIN)); options.push_back(Area(ask, T_AREA));
+	options.push_back(Apart(ask, T_JOIN)); options.push_back(Area(ask, T_AREA));
 	Sheet s = Panel(ask, {}, std::move(options), {"Click on a road. The stop turns to the road by itself.", "Stops near each other become one station."});
 	parts.push_back(Turning(ask, true, sort != InStreet || !Yes(ask, T_BOTH, true), "It has both sides already."));
 	Before(s, std::move(parts));
@@ -513,14 +574,13 @@ static Preview StopWork(const Ground &g, const Terrain &land, const Hand &h)
 	}
 	if (tab == 2 && near.edge) if (const Edge &e = *g.net->GetEdge(near.edge); !e.tram && e.road != RoadKind::Tramway) return Fail(NAMES[tab][sort], "There are no rails for trams here. Put rails in this road first.", e.At(near.s));
 	const StationPlan plan = Planned(g, land, d);
-	if (!plan.ok) return Fail(NAMES[tab][sort], plan.problem, plan.where);
+	if (!plan.ok) return Refused(land, NAMES[tab][sort], plan.problem, plan.where, plan.outline, GhostOf(g, plan));
 	Preview p;
 	p.what = NAMES[tab][sort];
-	if (plan.station && !plan.fresh_station) p.facts.push_back(Fact("Joins", Say("your station here")));
-	for (const Corridor &pad : plan.pads) p.marks.push_back(OfPad(pad, Tone::Good));
-	if (!plan.area.empty()) p.marks.push_back(Spot(plan.area[plan.area.size() / 2], tab == 1 ? "TruckStop" : tab == 2 ? "TramStop" : "BusStop", Tone::Good));
 	AddServed(g, land, plan, p, Yes(h.ask, T_AREA, true));
 	Finish(g, p, plan.cost);
+	Stand(land, GhostOf(g, plan), p);
+	ShowJoin(g, plan, p);
 	p.commands = {By(h.ask, BuildStation{d})};
 	return p;
 }
@@ -602,7 +662,7 @@ static Sheet DockPanel(const World &w, const Ask &ask)
 		sizes.push_back(Grey(Pictured(i, ask, K_SIZE, i, i == now, PICTURES[i - 1], "Dock", spec.name, Long(spec.length) + " for ships, in water of " + std::to_string(spec.depth / 10) + " m" + (spec.cranes ? ". Cranes load faster" : "")), From(spec.from, year)));
 	}
 	KeyNext(sizes, ask, Deed::NextSort);
-	Sheet s = Panel(ask, {}, {Joins(ask, K_JOIN), Area(ask, K_AREA)}, {"Click at the shore. The dock turns to the water by itself."});
+	Sheet s = Panel(ask, {}, {Apart(ask, K_JOIN), Area(ask, K_AREA)}, {"Click at the shore. The dock turns to the water by itself."});
 	Before(s, {Choices("How large", std::move(sizes)), Turning(ask, false)});
 	return s;
 }
@@ -615,15 +675,15 @@ static Preview DockWork(const Ground &g, const Terrain &land, const Hand &h)
 	if (turn >= 0) { const Vec2 to = h.at + WayOf(turn) * 1000; d.has_dir = true; d.dx = Mm(to.x); d.dy = Mm(to.y); }
 	d.join = Yes(h.ask, K_JOIN, false) ? JOIN_NONE : JOIN_NEAREST;
 	const StationPlan plan = Planned(g, land, d);
-	if (!plan.ok) return Fail(DockOf(size).name, plan.problem, plan.where);
+	if (!plan.ok) return Refused(land, DockOf(size).name, plan.problem, plan.where, plan.outline, GhostOf(g, plan));
 	Preview p;
 	p.what = DockOf(size).name;
-	for (const Corridor &pad : plan.pads) p.marks.push_back(OfPad(pad, Tone::Good));
-	if (!plan.area.empty()) p.marks.push_back(Spot(plan.area[plan.area.size() / 2], "Dock", Tone::Good));
 	if (plan.depth) p.facts.push_back(Fact("Water", Say(std::to_string(plan.depth / 10) + "." + std::to_string(plan.depth % 10) + " m deep")));
 	AddShips(g, *plan.layout, plan.station, {}, p);
 	AddShores(g, *plan.layout, plan.station, h.at, AddServed(g, land, plan, p, Yes(h.ask, K_AREA, true)), p);
 	Finish(g, p, plan.cost);
+	Stand(land, GhostOf(g, plan), p);
+	ShowJoin(g, plan, p);
 	p.commands = {By(h.ask, BuildStation{d})};
 	return p;
 }
@@ -672,7 +732,7 @@ static Sheet AirportPanel(const World &w, const Ask &ask)
 	facts.rows.push_back(Fact("Noise for the town", Number(f.noise, Measure::Count)));
 	if (const PlaneModel *m = Farthest(w, ask.tab == 1)) facts.rows.push_back(Fact("The longest flight now", Say(Long(m->range) + ", " + m->name)));
 	for (size_t i = 0; i < facts.rows.size(); i++) facts.rows[i].key = i + 1;
-	Sheet s = Panel(ask, {}, {Toggle(40, ask, A_MIRROR, false, "Mirror", "Other side", "The building on the other side of the runway"), Joins(ask, A_JOIN), Area(ask, A_AREA)}, {"Click on level land. Towns do not like the noise.", "The hangar is the depot for aircraft."});
+	Sheet s = Panel(ask, {}, {Toggle(40, ask, A_MIRROR, false, "Mirror", "Other side", "The building on the other side of the runway"), Apart(ask, A_JOIN), Area(ask, A_AREA)}, {"Click on level land. Towns do not like the noise.", "The hangar is the depot for aircraft."});
 	auto tab = [&](int id, int t, const char *icon, const char *text, const char *tip) { Ask to = ask.With(A_SIZE, 0); to.tab = t; Button b = Press(id, icon, text, tip, Go(to)); b.pressed = (ask.tab == 1) == (t == 1); b.shape = Shape::Tab; return b; };
 	Before(s, {Choices("", {tab(50, 0, "Airport", "Airports", "With a runway"), tab(51, 1, "Helipad", "Helicopters", "Without a runway")}), Choices("Kind of airport", std::move(kinds)), std::move(facts), Turning(ask, false)});
 	return s;
@@ -695,9 +755,7 @@ static Preview AirportWork(const Ground &g, const Terrain &land, const Hand &h)
 	d.join = Yes(h.ask, A_JOIN, false) ? JOIN_NONE : JOIN_NEAREST;
 	const StationPlan plan = Planned(g, land, d);
 	if (!plan.ok) {
-		Preview p = Fail(f.name, plan.problem, plan.where);
-		/* Where it would lie, also when it does not fit. */
-		if (f.length > 0) { const Vec2 way = (to - h.at).Unit() * (f.length / 2); Mark m; m.points = {{h.at.x - way.x, h.at.y - way.y, 0}, {h.at.x + way.x, h.at.y + way.y, 0}}; m.wide = f.width; m.tone = Tone::Warning; p.marks = {m}; }
+		Preview p = Refused(land, f.name, plan.problem, plan.where, plan.outline, GhostOf(g, plan));
 		if (h.rests < SEARCH_AFTER) return p;
 		const Vec2 half = land.Reach();
 		const StationSpot spot = NearestStation(g.At(land), g.around->layout, g.company, d, {-half.x, -half.y, half.x, half.y}, g.around.get());
@@ -706,20 +764,20 @@ static Preview AirportWork(const Ground &g, const Terrain &land, const Hand &h)
 		const int turned = int(std::lround(std::acos(std::clamp(way.Dot((to - h.at).Unit()), -1.0, 1.0)) * 180 / PI));
 		p.facts.push_back(Fact("Nearest place", Say((spot.moved >= 1 ? Towards(there - h.at) : std::string("here")) + (turned ? ", turned by " + std::to_string(turned) + " degrees" : ""), Tone::Good)));
 		p.facts.push_back(Fact("Price there", Number(double(spot.plan.cost), Measure::Money)));
-		for (const Corridor &pad : spot.plan.pads) p.marks.push_back(OfPad(pad, Tone::Good));
+		if (!spot.plan.outline.corners.empty()) p.marks.push_back(Edging(land, spot.plan.outline.corners, Tone::Good));
 		p.marks.push_back(Spot({there.x, there.y, 0}, f.length <= 0 ? "Helipad" : "Airport", Tone::Good));
 		return p;
 	}
 	Preview p;
 	p.what = f.name;
-	for (const Corridor &pad : plan.pads) p.marks.push_back(OfPad(pad, Tone::Good));
-	p.marks.push_back(Spot({h.at.x, h.at.y, 0}, f.length <= 0 ? "Helipad" : "Airport", Tone::Good));
 	AddServed(g, land, plan, p, Yes(h.ask, A_AREA, true));
 	/* Before it is paid: an aircraft of this year may not come as far as the airport that is there. */
 	double near = 1e18;
 	for (auto &[id, b] : g.around->layout->berths) if (const auto o = g.around->layout->owners.find(b.station); b.kind == StopKind::Air && b.station != plan.station && !b.line.empty() && o != g.around->layout->owners.end() && o->second == g.company) near = std::min(near, (b.line.front() - h.at).Length());
 	if (near < 1e18) p.facts.push_back(Fact("To your nearest airport", g.flight && near > g.flight ? Say(Long(near) + ". Too far: aircraft fly " + Long(g.flight) + " now", Tone::Bad) : Say(Long(near))));
 	Finish(g, p, plan.cost);
+	Stand(land, GhostOf(g, plan), p);
+	ShowJoin(g, plan, p);
 	p.commands = {By(h.ask, BuildStation{d})};
 	return p;
 }

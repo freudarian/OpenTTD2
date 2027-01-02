@@ -30,6 +30,7 @@ inline bool Creative(const rv::World &w) { return w.Creative(); }
 /** Why the council does not listen. Empty: it does, or nobody asks it. */
 std::string CouncilNo(const rv::World &w, const rv::TownData &town, uint8_t company, int32_t least);
 /** Why it cannot be paid. */
+std::string FoundingNo(const rv::World &w, rv::Works kind); ///< In industries.cpp: why no company can choose a place for this one in this game. Empty: it can.
 std::string MoneyNo(const rv::World &w, uint8_t company, int64_t cents);
 std::string Capital(std::string text);
 

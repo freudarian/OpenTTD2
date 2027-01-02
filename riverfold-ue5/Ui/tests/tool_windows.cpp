@@ -9,7 +9,7 @@
 
 namespace rvui {
 
-static const Window ALL[] = {Window::ChangeTrack, Window::ChangeRoad, Window::ChangeBridge, Window::ClearArea, Window::Crossing, Window::CloseTrack, Window::ShapeLand, Window::Trees, Window::Land, Window::Signs, Window::River, Window::Objects, Window::Houses, Window::Improve, Window::Airfield, Window::Points, Window::Demolish};
+static const Window ALL[] = {Window::ChangeTrack, Window::ChangeRoad, Window::ChangeBridge, Window::ClearArea, Window::Crossing, Window::CloseTrack, Window::ShapeLand, Window::Trees, Window::Land, Window::Signs, Window::River, Window::Objects, Window::Houses, Window::Improve, Window::Airfield, Window::Points, Window::Demolish, Window::PlaceHead, Window::PlaceIndustry, Window::PlaceTown};
 static Ask With(uint8_t company, Window window, int tab = 0) { Ask a; a.window = window; a.company = company; a.player = 3; a.tab = tab; return a; }
 
 /** The computer company with the most track. */
@@ -100,6 +100,7 @@ static void TestUse(int nature)
 		if (const int free = x == Window::Objects || x == Window::Houses; w->Money()->settings[Setting::Creative] != free) w->Do({1, EconomyCommand{ChangeSetting{Setting::Creative, free}}}, threads);
 		Hand h = Take(*w, With(who, x, int(random.Below(4))));
 		const std::string tool = std::to_string(int(x)) + "/" + std::to_string(h.ask.tab);
+		if (x == Window::PlaceIndustry) h.ask.about = random.Below(uint32_t(Works::COUNT)) + random.Below(2);
 		if (x == Window::Airfield) { std::vector<uint32_t> own; for (auto &[id, s] : w->Stops()->Plan()->slabs) if (s.field.size && w->Stops()->Plan()->owners.at(s.station) == who) own.push_back(id); if (!own.empty() && random.Below(4)) h.ask.about = own[random.Below(uint32_t(own.size()))]; }
 		/* Some clicks in its panel. */
 		for (int i = 0; i < 3; i++) {

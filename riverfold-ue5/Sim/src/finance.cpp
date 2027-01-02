@@ -166,8 +166,9 @@ Answer Economy::Run(uint8_t company, const SetFace &c, Outside &)
 	return {true, "", 0, 0};
 }
 
-HeadPlan Economy::PlanHead(uint8_t company, int32_t x, int32_t y, const Outside &outside) const
+HeadPlan Economy::PlanHead(uint8_t company, int32_t x, int32_t y, const Outside &outside, int32_t turn) const
 {
+	(void)turn;
 	HeadPlan plan;
 	auto found = this->companies.find(company);
 	if (found == this->companies.end()) return plan.problem = "This company does not exist.", plan;

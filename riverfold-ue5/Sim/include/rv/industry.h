@@ -182,6 +182,7 @@ struct SitePlan {
 	Vec3 where;              ///< The place of the problem.
 	int64_t cost = 0;
 	WorksSite site;
+	Outline outline;
 };
 /** Where the world may be used, in metres. */
 struct Area { double x0 = -REGION_HALF, y0 = -REGION_HALF, x1 = REGION_HALF, y1 = REGION_HALF; };

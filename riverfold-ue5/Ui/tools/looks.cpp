@@ -1346,6 +1346,49 @@ static void Seventy()
 	Keep("look-book", w);
 }
 
+/** What one sees before the click: the tool is in the hand, the mouse lies at a place, and nothing is built. "hold" in RvChecks.cpp. */
+static void Places()
+{
+	World w = Begin(6, Climate::Mild, 1990);
+	const std::string save = "look-places";
+	const Vec2 reach = w.Map()->Half() - Vec2{900, 900};
+	/* The first place, along a fixed row of them, where the tool says what the scene needs. */
+	const auto hold = [&](const std::string &name, rvui::Ask ask, double far, double slope, const std::function<Vec2(Vec2)> &from, const std::function<bool(const rvui::Preview &)> &good, const std::string &shows) {
+		if (name.find(wanted) == std::string::npos) return;
+		for (int k = 0; k < 4000; k++) {
+			rvui::Hand h;
+			h.ask = ask; h.over = true;
+			h.at = from(Vec2{(Hash01(k, 1, 61) * 2 - 1) * reach.x, (Hash01(k, 2, 61) * 2 - 1) * reach.y});
+			if (std::abs(h.at.x) > reach.x || std::abs(h.at.y) > reach.y) continue;
+			const rvui::Preview seen = rvui::See(w, h);
+			if (!seen.shown || !seen.ghost || !good(seen)) continue;
+			ask.filter.resize(4);
+			char first[200];
+			std::snprintf(first, sizeof first, "hold %d %u %d %d %d %d %.2f %.2f %s", int(ask.window), ask.about, ask.filter[0], ask.filter[1], ask.filter[2], ask.filter[3], h.at.x, h.at.y, seen.ok ? "fits" : "refused");
+			Shot(save, name, h.at, 30, far, slope, first, shows);
+			return;
+		}
+		Check(false, "places: " + name);
+	};
+	const auto same = [](Vec2 p) { return p; };
+	/* To the water: from a dry place in eight directions. */
+	const auto shore = [&](Vec2 p) {
+		if (w.land.Water(p.x, p.y) == Terrain::NO_WATER) for (int i = 0; i < 8; i++) for (double s = 10; s < 300; s += 10) if (const Vec2 q = p + Vec2{Cos(i * 0.785398), Sin(i * 0.785398)} * s; w.land.Water(q.x, q.y) != Terrain::NO_WATER) return q;
+		return Vec2{1e9, 1e9};
+	};
+	const auto ask = [](Window window, std::vector<int32_t> filter = {}, uint32_t about = 0) { rvui::Ask a; a.window = window; a.filter = std::move(filter); a.about = about; return a; };
+	const auto fits = [](const rvui::Preview &p) { return p.ok && p.tone == rvui::Tone::Good; };
+	const auto refused = [](const rvui::Preview &p) { return !p.ok && !p.lacks && !p.problem.empty(); };
+	const std::string CLEAR = "half clear on the land, in its own colours, with a green line around its ground and a white arrow at its front. Nothing is built yet. At the bottom of the picture Turn and Turn back, with their keys";
+	hold("49-place-dock", ask(Window::PlaceDock, {3}), 260, -38, shore, fits, "a harbour " + CLEAR + ". The water around it is coloured by its depth, with numbers in metres, and the panel says what the colours mean");
+	hold("49-place-head", ask(Window::PlaceHead), 150, -36, same, fits, "the headquarters " + CLEAR);
+	hold("49-place-industry", ask(Window::PlaceIndustry, {}, uint32_t(Works::Sawmill)), 260, -38, same, fits, "a sawmill " + CLEAR);
+	hold("49-place-airport", ask(Window::PlaceAirport, {3}), 900, -40, same, fits, "a large airport " + CLEAR);
+	hold("49-place-station", ask(Window::PlaceStation, {4, 260}), 320, -38, same, fits, "a railway station with four tracks " + CLEAR);
+	hold("49-place-refused", ask(Window::PlaceAirport, {3}), 900, -40, same, refused, "the same airport where it can't stand: the line around it is red, and the reason stands beside the mouse in words");
+	Keep(save, w);
+}
+
 int main(int count, char **args)
 {
 	std::setvbuf(stdout, nullptr, _IONBF, 0);
@@ -1366,7 +1409,7 @@ int main(int count, char **args)
 		{{"44-square-1", "44-square-2", "44-square-3", "44-station-1900", "44-station-1970", "44-station-1998", "44-station-2012", "44-renewed-part", "44-renewed-whole", "44-river"}, StationsOfTimes},
 		{{"44-street-north"}, [] { Regions(Climate::North); }}, {{"44-street-desert", "44-street-rainforest", "45-lane"}, [] { Regions(Climate::South); }},
 		{{"46-deck-street", "46-deck-switch", "46-deck-cross"}, OnDecks},
-		{{"46-try-lane", "46-try-beside", "46-try-over", "46-try-airport", "46-try-dock", "46-try-refused"}, Tools}, {{"46-mail-van"}, Mail}, {{"49-lights-"}, Lights},
+		{{"46-try-lane", "46-try-beside", "46-try-over", "46-try-airport", "46-try-dock", "46-try-refused"}, Tools}, {{"46-mail-van"}, Mail}, {{"49-lights-"}, Lights}, {{"49-place-"}, Places},
 		{{"47-driver-", "48-driver-", "48-ride-", "49-mast-"}, Drivers}, {{"48-colours-"}, Paints}, {{"48-book-"}, Seventy}, {{"48-cart-"}, Carts}, {{"48-meadow-"}, Meadow},
 		{{"48-depot-rail-north", "48-depot-road-north", "48-airport-north"}, [] { Ports(Climate::North); }},
 		{{"48-depot-rail-desert", "48-depot-road-desert", "48-airport-desert", "48-depot-rail-rainforest", "48-depot-road-rainforest", "48-airport-rainforest"}, [] { Ports(Climate::South); }},

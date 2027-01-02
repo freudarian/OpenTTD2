@@ -155,6 +155,7 @@ struct StationPlan {
 	int32_t depth = 0;                     ///< Decimetres of water at a dock.
 	std::vector<Vec3> area;                ///< Points of the new part. Everything closer than `reach` is served.
 	double reach = 0;
+	Outline outline;
 };
 
 /** Who a station serves, and what it brings and takes. Also of one that is only planned. */

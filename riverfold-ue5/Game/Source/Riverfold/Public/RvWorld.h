@@ -279,6 +279,7 @@ public:
 	const rvui::Preview* PlanView() const { return Plan() ? &Preview->View : nullptr; }
 	const rv::Plan* Plan() const { return Preview && Planned.IsSet() ? &Preview->Plan : nullptr; } ///< The last plan that is ready.
 	void WantFresh(const rvui::Preview* Seen); ///< The new road or track of a tool of the bars, on the land. Null: nothing. Call it when the answer of the tool is another one.
+	bool HasGhost() const { return GhostShown && GhostShown == Ghost; } ///< The building of the tool stands on the land, half clear.
 	bool HasFresh() const { return Fresh && Fresh->Mesh; }
 	/** Works out on another thread what a click would do. While one is under way only the newest question waits. The answer, with the new road or track on the land, comes with Pondered. */
 	void Ponder(uint32 Turn, std::function<rvui::Preview(const rv::Terrain&)> Work);
@@ -376,6 +377,7 @@ public:
 	TFunction<void(const rv::World& W, double Seconds, const rv::Parallel& Threads)> WhenStill; ///< The map window looks at the world here: at most once in a frame, on the thread of the game, while the rules stand still. Seconds: real ones since the last time.
 	FVector ViewPoint = FVector::ZeroVector; ///< Metres. The player sets this before each frame.
 	FVector2D WashWish = FVector2D::ZeroVector; ///< Metres: what the camera looks at, for the colours on the land.
+	rvui::Wash WashHand = rvui::Wash::None;  ///< What helps with the tool in the hand. -RvNoDepths: never.
 	double WashFar = 700;                    ///< And from how far.
 	bool bAwake = false;                     ///< The sky of a test follows the rules, because a picture asked for an hour.
 	double SkyWhite = -1, SkyWet = -1;       ///< Snow and wet ground as the picture shows them now.
@@ -626,7 +628,7 @@ private:
 	int32 BusyHomes = 0;
 
 	struct FPlanned { TSharedPtr<FRvPreview> Preview; };
-	struct FPondered { uint32 Turn = 0; rvui::Preview Seen; TSharedPtr<FRvPreview> Look; };
+	struct FPondered { uint32 Turn = 0; rvui::Preview Seen; TSharedPtr<FRvPreview> Look; TSharedPtr<FRvGhost> Ghost; };
 	TSharedPtr<TQueue<TSharedPtr<FPondered>, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Ponderings;
 	/* Colours on the land: RvWash.cpp. */
 	TSharedPtr<TQueue<TSharedPtr<FRvPreview>, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Washings;
@@ -641,6 +643,13 @@ private:
 	std::function<rvui::Preview(const rv::Terrain&)> NextPonder;
 	TSharedPtr<TQueue<FPlanned, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Thought;
 	TSharedPtr<FRvPreview> Preview, Mark, Fresh;
+	/* The building that a tool would place, half clear: RvGhost.cpp. */
+	TSharedPtr<FRvGhost> Ghost, GhostShown;
+	UPROPERTY() TObjectPtr<USceneComponent> GhostRoot;
+	UPROPERTY() TMap<int32, TObjectPtr<UInstancedStaticMeshComponent>> GhostParts;
+	UPROPERTY() TObjectPtr<URvPatchComponent> GhostBody;
+	void UpdateGhost();
+	UInstancedStaticMeshComponent* GhostPart(int32 Piece);
 	std::vector<rv::Draft> DrawingMore, PlannedMore; ///< The drafts after the first, built with it.
 	TOptional<rv::Draft> Drawing, Planned;  ///< What the player draws now, and what was worked out last.
 	uint32 Changes = 1, PlannedChanges = 0; ///< Counts the changes of the world.

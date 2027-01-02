@@ -499,6 +499,7 @@ private:
 	void DrawFirst(ARvPlayer& P, float S);                ///< The strip with the sentence,
 	void DrawFirstLight(const ARvPlayer& P, float S);     ///< and a soft light around the button or the place that it is about.
 	void DrawTip(const ARvPlayer& P, const rvui::Preview& Seen, float S);
+	void DrawHandy(ARvPlayer& P, float S);
 	void DrawLine(const ARvPlayer& P, float S);   ///< The panel, the side view and the marks for a road or track.
 	void DrawBar(const ARvPlayer& P, float S);
 	void DrawCompany(const ARvPlayer& P, float S);

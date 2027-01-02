@@ -284,8 +284,9 @@ int Economy::LifeOf(const Industry &i) const
 
 /* ---------------------------------------------------------------- Opening and closing */
 
-SitePlan Economy::Plan(Works kind, int32_t x, int32_t y, const Place &place) const
+SitePlan Economy::Plan(Works kind, int32_t x, int32_t y, const Place &place, int32_t turn) const
 {
+	(void)turn;
 	SitePlan plan = PlanSite(place, *this->sites, this->area, kind, x, y, Hash(x, y, uint32_t(kind) * 77 + 5));
 	plan.cost = this->Cost(plan.cost);
 	const WorksSpec &spec = SpecOf(kind);

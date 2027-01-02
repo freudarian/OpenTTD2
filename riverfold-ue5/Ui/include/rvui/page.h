@@ -150,6 +150,8 @@ Page TipPage(const std::string &text, const PageLook &look, Kit &kit);
 Page NotePage(const Preview &preview, const PageLook &look, Kit &kit);
 /** A question that is answered on the map: a line for the top of the screen, with the choices that there are beside it. `corners`: for an area. */
 Page AskPage(const Button &asked, int corners, const PageLook &look, Kit &kit);
+/** What a player wants while a tool is in the hand, for the bottom of the screen: the buttons of its window with Button::handy, large, with their key below. Empty: there are none. The hits point into the sheet. */
+Page HandyPage(const Sheet &tool, const PageLook &look, Kit &kit);
 /** The help for a new player (first.h): a strip of paper with one sentence, and a cross (Hit::What::Close). */
 Page StripPage(const NextStep &step, const PageLook &look, Kit &kit);
 /** An achievement that was just earned: a card for the top of the screen. */

@@ -1211,8 +1211,9 @@ void ARvWorld::AskPrograms()
 	/* The same materials and shadows as in UpdateLines, UpdateHomes, RvNearShow and Setup. A new kind of AddPatch belongs here as well. */
 	const struct { UMaterialInterface* Material; bool bShadow; } Kinds[] = {
 		{RoadMaterial, false}, {PavementMaterial, false}, {PavementMaterial, true}, {BallastMaterial, false}, {RailMaterial, false}, {VergeMaterial, false}, {ShoulderMaterial, false},
-		{PreviewMaterial, false}, {WashMaterial, false}, {ArtMaterial, true}, {FieldMaterial, false}, {ShoreMaterial, false}, {DitchMaterial, false}, {RiverMaterial, false}};
+		{PreviewMaterial, false}, {GlassMaterial, false}, {WashMaterial, false}, {ArtMaterial, true}, {FieldMaterial, false}, {ShoreMaterial, false}, {DitchMaterial, false}, {RiverMaterial, false}};
 	for (const auto& Each : Kinds) if (Each.Material) AddPatch(Each.Material, Each.bShadow);
+	GhostPart(0); // Half clear pieces.
 	ReadPack(); // A third of a second. Never when the first deer come into view.
 }
 
@@ -1877,16 +1878,16 @@ void ARvWorld::WantMark(uint32 Edge)
 }
 
 static TSharedPtr<FRvPreview> FreshOf(const rvui::Preview& Seen, const Terrain& Land) { return Seen.shown && Seen.after && !Seen.edges.empty() ? MakeFresh(*Seen.after, Seen.edges, Land, Seen.ok, Seen.lacks > 0, Seen.beyond) : nullptr; }
-void ARvWorld::WantFresh(const rvui::Preview* Seen) { Fresh = Seen ? FreshOf(*Seen, Shared->World->land) : nullptr; }
+void ARvWorld::WantFresh(const rvui::Preview* Seen) { Fresh = Seen ? FreshOf(*Seen, Shared->World->land) : nullptr; Ghost = nullptr; }
 
 void ARvWorld::Ponder(uint32 Turn, std::function<rvui::Preview(const Terrain&)> Work)
 {
 	if (bPondering) { NextTurn = Turn; NextPonder = MoveTemp(Work); return; }
 	bPondering = true;
-	UE::Tasks::Launch(TEXT("RvPonder"), [Shared = Shared, Out = Ponderings, Turn, Work = MoveTemp(Work)] {
+	UE::Tasks::Launch(TEXT("RvPonder"), [Shared = Shared, Out = Ponderings, Turn, Now = Moment, Work = MoveTemp(Work)] {
 		TSharedPtr<FPondered> Done = MakeShared<FPondered>();
 		Done->Turn = Turn;
-		if (const FRvReading May(*Shared); May) { Done->Seen = Work(Shared->World->land); Done->Look = FreshOf(Done->Seen, Shared->World->land); }
+		if (const FRvReading May(*Shared); May) { Done->Seen = Work(Shared->World->land); Done->Look = FreshOf(Done->Seen, Shared->World->land); Done->Ghost = RvGhostOf(Done->Seen, Shared->World->land, Now.Get()); }
 		Out->Enqueue(MoveTemp(Done));
 	}, UE::Tasks::ETaskPriority::High);
 }
@@ -1899,6 +1900,7 @@ void ARvWorld::Pondered(uint32 Turn, rvui::Preview& Seen)
 		if (Done->Turn != Turn) continue; // Of a tool that went away.
 		Seen = MoveTemp(Done->Seen);
 		Fresh = MoveTemp(Done->Look);
+		Ghost = MoveTemp(Done->Ghost);
 	}
 	if (bPondering || !NextPonder) return;
 	auto Work = MoveTemp(NextPonder);
@@ -1931,6 +1933,7 @@ void ARvWorld::UpdatePreview()
 	if (Now && Now->Mesh && !Now->bUploaded) { Now->Mesh->Upload(); Now->bUploaded = true; }
 	const TSharedPtr<FRvGpuMesh> Mesh = Now ? Now->Mesh : nullptr;
 	if (PreviewPart->Mesh != Mesh) PreviewPart->Show(Mesh, Now ? Now->Origin : FVector::ZeroVector);
+	UpdateGhost();
 }
 
 /** How much this is a town of the desert. The map only knows a town as it began, so around a grown one the valley stayed green between the houses (45). */

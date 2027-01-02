@@ -82,6 +82,7 @@ struct HarbourPlan {
 	int32_t depth = 0;                     ///< Decimetres of water at the gate of a shipyard.
 	std::shared_ptr<Harbours> harbours;
 	std::vector<Corridor> pads;
+	Outline outline;
 };
 /** The preview and the building use the same plan. Safe on any thread. Place needs its chart. */
 HarbourPlan PlanHarbours(const Place &place, const HarboursPtr &harbours, uint8_t company, const HarbourDraft &draft, const Surroundings *around = nullptr);

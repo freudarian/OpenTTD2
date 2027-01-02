@@ -25,7 +25,7 @@ enum class Deed : uint16_t {
 	/* While a road or a track is drawn, or land is shaped. */
 	NextKind, Straight, Steady, Bridge, Opens, Beside, OneWay, Rails, Higher, Deeper, Larger, Smaller,
 	/* While something is placed: a depot, a station, signals. */
-	TurnIt, TurnBack, More, Fewer, NextSort,
+	TurnIt, TurnBack, More, Fewer, NextSort, KeepApart,
 	/* Windows. */
 	Help, KeyList, Map, Money, Towns, Industries, Stations, News, Vehicles, Trains, RoadVehicles, Ships, Aircraft, Groups, Company, Graphs, League, Subsidies, Goals, Settings, Chat, Credits, CloseAll, Inspect, Console, ///< The last two only with Taste::makers. The console is a matter of the game: see console.h.
 	/* The game. */

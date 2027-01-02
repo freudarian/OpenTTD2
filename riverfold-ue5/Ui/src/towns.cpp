@@ -26,32 +26,14 @@ static const char *Smile(int32_t opinion) { return opinion < -80 ? "Sad" : opini
 
 enum Columns : int32_t { NAME = 1, PEOPLE, GROWTH, OPINION, TAKEN };
 
-static int64_t PriceOfTown(const World &w, int32_t people) { return w.Money()->Cost(300000000 + 1200000ll * people); }
-
-/** The button that founds a town. Its choices are in the filter: size and pattern. */
+/** The button that takes the tool for it, with its choices in its own window. */
 static Part Founding(const World &w, const Ask &ask)
 {
 	Part p;
 	p.kind = Part::Kind::Buttons; p.title = "Found a town";
-	static constexpr int32_t PEOPLE[] = {200, 80, 400, 600, 1500, 3000};
-	static const char *const SIZES[] = {"Village, 200 people", "Hamlet, 80 people", "Large village, 400 people", "Small town, 600 people", "Town, 1,500 people", "Large town, 3,000 people"};
-	const int32_t size = std::clamp(ask.Filter(0), 0, Creative(w) ? 5 : 3), pattern = std::clamp(ask.Filter(1), 0, int(Pattern::COUNT) - 1);
-	std::vector<Option> sizes;
-	for (int i = 0; i < 6; i++) { Option o{i, "", std::string(SIZES[i]) + (Creative(w) ? "" : ", " + Cash(PriceOfTown(w, PEOPLE[i])))}; if (i > 3 && !Creative(w)) { o.enabled = false; o.why = CreativeNo(w); } sizes.push_back(o); }
-	const std::string none = w.Cities()->rules.founding || Creative(w) ? "" : "Companies cannot found towns in this game.";
-	Button how = Choice(20, ask, 0, "House", SIZES[size], "How large the town begins", sizes);
-	Button way = Choice(21, ask, 1, "Street", "Winding streets", "How its streets run", {{0, "", "Winding streets"}, {1, "", "Winding, but well connected"}, {2, "", "Small blocks"}, {3, "", "Large blocks"}});
-	Input in;
-	in.need = Need::Place; in.question = "Click on dry and fairly flat land, some hundred metres from other towns";
-	const int32_t people = PEOPLE[size];
-	Button found = Press(22, "Towns", Creative(w) ? "Found" : "Found for " + Cash(PriceOfTown(w, people)), "A new town with its first streets and houses. It gets a name, and its council likes you", in, [ask, people, pattern](const Given &g) {
-		Act a = Send(ask, {By(ask, TownCommand{FoundTown{Millimetres(g.place.x), Millimetres(g.place.y), people, Pattern(pattern), ""}})}, "The town is founded.");
-		a.go = OpenAt(ask, Window::Town); a.about_new = true;
-		return a;
-	});
+	Button found = Press(22, "Towns", "Found a town", "A new town with its first streets and houses. It gets a name, and its council likes you", Go(OpenAt(ask, Window::PlaceTown)));
 	found.badge = "Plus"; found.shape = Shape::Main;
-	Grey(found, none.empty() ? MoneyNo(w, ask.company, Creative(w) ? 0 : PriceOfTown(w, people)) : none);
-	p.buttons = {Grey(how, none), Grey(way, none), found};
+	p.buttons = {Grey(found, w.Cities()->rules.founding || Creative(w) ? "" : "Companies cannot found towns in this game.")};
 	return p;
 }
 

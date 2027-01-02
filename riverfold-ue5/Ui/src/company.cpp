@@ -63,11 +63,7 @@ static void Own(const World &w, const Ask &ask, const Company &c, const Facts &f
 		look.look = Look{{c.head.x / 1000.0, c.head.y / 1000.0}, 220};
 		head.buttons.push_back(Press(20, "Place", "Show", "Go to your headquarters. Its size: " + std::to_string(c.head.size + 1) + " of 5. It grows with your performance", look));
 	}
-	Input where;
-	where.need = Need::Place; where.question = "Click where the headquarters must stand";
-	Button put = Press(21, "Headquarters", c.head.built ? "Move" : "Build", (c.head.built ? "Move your headquarters to another place, for " : "Build your headquarters, for ") + Cash(cost), where, [ask](const Given &g) {
-		return Send(ask, {By(ask, EconomyCommand{PlaceHead{int32_t(std::lround(g.place.x * 1000)), int32_t(std::lround(g.place.y * 1000)), 0}})});
-	});
+	Button put = Press(21, "Headquarters", c.head.built ? "Move" : "Build", (c.head.built ? "Move your headquarters to another place, for " : "Build your headquarters, for ") + Cash(cost), Go(Open(ask, Window::PlaceHead)));
 	if (!c.head.built) put.shape = Shape::Main;
 	head.buttons.push_back(Grey(put, e.CannotPay(c.id, cost)));
 	s.parts.push_back(head);

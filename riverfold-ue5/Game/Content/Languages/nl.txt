@@ -42604,3 +42604,65 @@ to Dit was een openbaar spel, dus er wordt niemand gevolgd: dan zou je interneta
 
 en Epic cannot hide your internet address at the moment, so the game does not connect.
 to Epic kan je internetadres nu niet verbergen, dus het spel maakt geen verbinding.
+
+# Seen before it is placed: headquarters, industries, towns, depth of the water
+en Build or move your headquarters
+to Hoofdkantoor bouwen of verplaatsen
+en First you need a company.
+to Je hebt eerst een bedrijf nodig.
+en Click on dry and fairly level ground. The arrow shows the door.
+to Klik op droge, vrij vlakke grond. De pijl wijst vanaf de deur.
+en It grows with your performance, always on the same ground.
+to Het groeit met je prestaties, steeds op dezelfde plek.
+en Moving costs a part of the value of your company.
+to Verhuizen kost een deel van de waarde van je bedrijf.
+en People and mail of your headquarters travel too, when a station is near.
+to Is er een station dichtbij, dan reizen ook mensen en post van je hoofdkantoor mee.
+en Your headquarters stand here now.
+to Je hoofdkantoor staat nu hier.
+en Choose an industry in the window New industry.
+to Kies een industrie in het venster Nieuwe industrie.
+en Click where it must stand. The arrow shows its front.
+to Klik waar hij moet komen. De pijl wijst naar de voorkant.
+en Everybody may use it, also when you have paid for it.
+to Iedereen mag hem gebruiken, ook als jij hem hebt betaald.
+en Click on dry and fairly flat land, some hundred metres from other towns.
+to Klik op droog, vrij vlak land, een paar honderd meter van andere plaatsen.
+en You see its first street, and the ground that it will soon need.
+to Je ziet de eerste straat en de grond die straks nodig is.
+en A new town
+to Een nieuwe plaats
+en Where your company lives
+to Het huis van je bedrijf
+en A place for an industry
+to Een plek voor een industrie
+en A place for a new town
+to Een plek voor een nieuwe plaats
+en Keep apart
+to Los houden
+en What you place becomes a station of its own, and joins none beside it
+to Wat je plaatst wordt een eigen station en hoort niet bij een station ernaast
+en a new one
+to een nieuw station
+en Its door looks to the nearest road
+to De deur kijkt naar de dichtstbijzijnde weg
+en The game finds the way in which it fits best
+to Het spel zoekt de stand die het beste past
+en It turns to the water
+to Hij draait zich naar het water
+en It becomes a station of its own. Otherwise it joins your station beside it
+to Het wordt een eigen station. Anders hoort het bij je station ernaast
+en Colours on the water
+to Kleuren op het water
+en The numbers on the water are its depth in metres.
+to De getallen op het water zijn de diepte in meters.
+en Depth for ships of today
+to Diepte voor de schepen van nu
+en Where the water is deep enough for the ships that are on sale this year
+to Waar het water diep genoeg is voor de schepen die dit jaar te koop zijn
+en Deep enough for every ship on sale
+to Diep genoeg voor elk schip dat te koop is
+en Only for some of them
+to Alleen voor sommige
+en Too shallow for all of them
+to Te ondiep voor alle schepen
