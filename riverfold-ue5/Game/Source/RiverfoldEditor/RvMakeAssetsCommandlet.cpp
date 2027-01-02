@@ -314,16 +314,16 @@ float middle = size.x * 0.5, cut = step(RvHash(id + block * 31 + 5), 0.4);
 edge = min(lerp(edge, min(edge, abs(in2.x - middle)), cut), (0.5 - max(inblock.x, inblock.y)) * 1500); id.x += 0.5 * cut * step(middle, in2.x);
 float hedge = saturate((lerp(1.1, 3.2, smoothstep(260 * Reach, 430 * Reach, dist)) - edge) / max(fwidth(edge), 0.8) + 0.5) * saturate(9 / max(fwidth(edge), 0.01));
 float farmed = saturate(farm * 3 - 1.2);
-/* Grass from a middle height, where the blades end: soft patches, tufts that lie in one direction, and on some pastures the lanes of a mower. Nothing within 70 m, where there are real blades. The film and the haze of the game leave about two thirds of it: measured in look-48-meadow-with and -without. Each part goes before it is smaller than two pixels, so that nothing shimmers. Off: -RvNoMeadows. */
+/* Grass from a middle height, where the blades end: soft patches, tufts, and on some pastures the lanes of a mower. Nothing within 70 m, where there are real blades. The film and the haze of the game leave about two thirds of it: measured in look-48-meadow-with and -without. Each part goes before it is smaller than two pixels, so that nothing shimmers. Off: -RvNoMeadows. */
 float middle1 = smoothstep(70, 180, dist) * (1 - smoothstep(2200 * Reach, 5000 * Reach, dist)) * (1 - PlainMeadows) * (1 - saturate(desert * 1.4)) * saturate(1.2 - forest * 1.5), lanes = 1; float3 patches = 1;
 [branch] if (max(middle1, All) > 0)
 {
 	float pixel2 = max(fwidth(P.x) + fwidth(P.y), 1e-3);
 	float2 L1 = float2(P.x * 0.8 + P.y * 0.6, P.y * 0.8 - P.x * 0.6);
-	float clumps = RvNoise(L1 / 7.3 + 13), tuft = RvNoise(float2(P.x * 0.62 + P.y * 0.16, P.y * 0.30 - P.x * 0.08));
+	float clumps = RvNoise(L1 / 7.3 + 13), tuft = RvNoise(float2(P.x * 0.50 + P.y * 0.36, P.y * 0.50 - P.x * 0.36)); /* As long as wide: longer ones looked like a photo that moved. */
 	float thick = mid * 0.40 + RvNoise(L1 / 24 + 50) * 0.35 + clumps * 0.25;
 	float mown = step(RvHash(id * 3 + block * 11 + 19), 0.45) * saturate(edge * 0.25 - 0.4) * max(farmed, saturate(1.2 - H / 130));
-	patches = 1 + middle1 * max(-0.6, lerp(float3(0.43, 0.24, 0.19), float3(-0.48, -0.30, -0.43), saturate(thick * 2.1 - 0.55)) + ((clumps - 0.5) * 0.32 * saturate(1.6 - pixel2 / 3.5) + (tuft - 0.5) * 0.67 * saturate(1.5 - pixel2 / 1.2)) * lerp(0.5, 1.2, thick));
+	patches = 1 + middle1 * max(-0.6, lerp(float3(0.43, 0.24, 0.19), float3(-0.48, -0.30, -0.43), saturate(thick * 2.1 - 0.55)) + ((clumps - 0.5) * 0.32 * saturate(1.6 - pixel2 / 3.5) + (tuft - 0.5) * lerp(0.50, 0.67, smoothstep(200, 450, dist)) * saturate(1.5 - pixel2 / 1.2)) * lerp(0.5, 1.2, thick));
 	meadow *= patches;
 	lanes = 1 + middle1 * mown * 0.135 * clamp(sin((size.x * RvHash(id + 3) > size.y ? F.x : F.y) * 0.42 + mid * 2.5) * 1.6, -1, 1) * saturate(1.6 - pixel2 / 3.0) * (0.45 + 0.55 * smoothstep(0.3, 0.6, mid));
 }

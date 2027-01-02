@@ -209,7 +209,7 @@ static void TestFollow()
 	const char *names[3] = {"Anna", "Bob", "Cleo"};
 	auto frame = [&] { for (Player &q : p) q.t.Update(0.004); };
 	auto in = [&](Player &q) { return q.t.Is() == Together::Role::Guest && !q.t.Ended() && q.t.Company() && q.t.Status().empty(); };
-	auto host = [&](Player &q) { const Sheet s = q.See(Window::Players); for (const Row &r : s.parts.at(1).rows) if (r.cells[0].icon == "Host") return r.cells[0].text; return std::string(); };
+	auto host = [&](Player &q) { const Sheet s = q.See(Window::Players); for (const Row &r : s.parts.at(1).rows) if (std::string_view(r.cells[0].icon) == "Host") return r.cells[0].text; return std::string(); };
 	for (int i = 0; i < 3; i++) {
 		Given port;
 		port.number = 28480 + i;
