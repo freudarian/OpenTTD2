@@ -133,15 +133,15 @@ struct Nerves {
 };
 /** Once in a frame for each herd, before PoseAnimals. `seats`: tops of chimneys around a flock. `calm`: at night they stay where they sleep. */
 void Stir(const Herd &herd, Nerves &nerves, std::span<const Threat> threats, std::span<const V3> seats, double seconds, bool calm);
-enum class Beast : uint8_t { Deer, Horse, Donkey, Ox };
-/** What one deer, or one animal before a cart (road.h), does now, for who shows it in another way than with our own pieces. */
+enum class Beast : uint8_t { Deer, Horse, Donkey, Ox, Cow, Pig, Sheep, Goat, Hen };
+/** What one deer, one animal before a cart (road.h) or one on a farm (PoseStock) does now, for who shows it in another way than with our own pieces. */
 struct Deer {
 	Beast beast = Beast::Deer;
-	int coat = 0;                         ///< Any number: which of the coats of its kind, for those before a cart.
+	int coat = 0;                         ///< Any number: which of the coats of its kind, for all but deer.
 	Frame at;                             ///< On the ground below its body.
 	double size = 1;                      ///< 1: its back is .97 m high.
 	double walked = 0;                    ///< For legs that don't slide: metres of a deer of size 1, whatever `size` is while it grows at the edge of what is shown.
-	double walks = 0, runs = 0, graze = 0, watch = 0; ///< Each from 0 to 1.
+	double walks = 0, runs = 0, graze = 0, watch = 0, lies = 0; ///< Each from 0 to 1.
 	double turn = 0;                      ///< Of its head to the left, in radians.
 	double seconds = 0;                   ///< Its own clock, so that they don't all move alike.
 	bool stag = false, young = false;

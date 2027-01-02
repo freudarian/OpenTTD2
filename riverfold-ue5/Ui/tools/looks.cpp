@@ -11,6 +11,7 @@
 #include "rvui/medals.h"
 #include "rvui/tools.h"
 #include "rvui/vehicles.h"
+#include "rvart/life.h"
 #include "rvart/station.h"
 #include "rvart/street.h"
 #include <set>
@@ -294,7 +295,42 @@ static void AtWork()
 		if (i.kind == Works::Farm) Shot(save, "39-fields", i.site->Middle(), 40, 480, -24, "clean", "a farm with its fields: rows on the fields, fresh green grass, warm deep daylight with clear shadows");
 	}
 	Check(found > 1, "works: a mine, a sawmill or a farm", found);
+	/* The meadows of three farms: cows, sheep or pigs, and hens before the barns. */
+	int farms = 0;
+	for (auto &[id, i] : e.industries) if (i.kind == Works::Farm && farms < 3) for (const WorksSite::Part &p : i.site->parts) if (p.kind == PartKind::Yard) {
+		const std::string name = "49-farm-" + std::to_string(++farms);
+		Shot(save, name + "-near", p.p.XY(), 40, 30, -24, "hour 11", "the meadow of a busy farm: cows, sheep with goats among them, or pigs, those of the pack. Each has a head, a tail, a coat and four feet on the grass; some graze, some look around, some lie. None is upside down, smeared or sunk");
+		if (farms == 1) Shot(save, name + "-far", p.p.XY(), 40, 210, -24, "hour 11", "the same meadow from 210 m: our own animals, in the same colours and places. None is a white lump");
+		break;
+	}
+	Check(farms > 0, "works: farms with a meadow", farms);
 	Keep(save, w);
+}
+
+/** Woods from where a game begins, 700 m away. They are the same that the game finds, because their place only follows from the land: AnimalsOn in RvAnimals.cpp. */
+static void Forest()
+{
+	const World w = Begin(21, Climate::Mild, 1960);
+	const auto trees = w.Trees();
+	std::vector<Vec2> deer;
+	constexpr double CELL = art::LIFE_CELL;
+	for (int x = -28; x < 28; x++) for (int y = -28; y < 28; y++) {
+		const Vec2 low{x * CELL, y * CELL}, top = low + Vec2{CELL, CELL};
+		art::LifeSpot spot;
+		spot.trees = std::min(1.0, trees->In(low, top).size() / 160.0);
+		int wet = 0;
+		for (int i = 0; i < 64; i++) wet += w.land.Water(low.x + (i % 8 + .5) * 16, low.y + (i / 8 + .5) * 16) != Terrain::NO_WATER;
+		spot.water = wet / 64.0; spot.houses = std::min(1.0, w.Homes()->Near(low, top).size() / 25.0);
+		for (const art::Herd &h : art::AnimalsIn(x, y, spot)) if (h.kind == art::Animal::Deer) deer.push_back({h.middle.x, h.middle.y});
+	}
+	/* The place with the most herds in the picture. */
+	size_t most = 0;
+	Vec2 best;
+	for (const Vec2 &p : deer) if (const size_t n = std::ranges::count_if(deer, [&](const Vec2 &q) { return (q - p).Length() < 260; }); n > most) { most = n; best = p; }
+	Check(most > 1, "forest: herds of deer near each other", double(most));
+	Shot("look-forest", "49-forest-700", best, 40, 700, -35, "hour 11", "woods from where a game begins: deer stand at their edges, small but there. " + std::to_string(most) + " herds live within 260 m of the middle");
+	Shot("look-forest", "49-forest-250", best, 40, 250, -30, "hour 11", "the same woods from 250 m: a herd in or near the middle");
+	Keep("look-forest", w);
 }
 
 /** A track along the most beautiful land, and lines that are only being drawn: with a view, and beyond the money. */
@@ -1356,7 +1392,7 @@ int main(int count, char **args)
 	struct { std::vector<const char *> names; std::function<void()> make; } const all[] = {
 		{{"37-windows-near", "37-windows-far", "37-songs", "38-paths", "38-depot-corner", "38-steps", "38-quality", "38-settings", "39-house-wishes", "41-", "48-windows-"}, InTown},
 		{{"38-shops-empty", "38-shops-full", "38-shops-window", "42-pigeons", "42-offices", "42-village", "42-worn", "43-city", "43-offices", "43-village", "43-hedges"}, Shops},
-		{{"37-works-ways", "38-works-grow", "39-fields"}, AtWork},
+		{{"37-works-ways", "38-works-grow", "39-fields", "49-farm-"}, AtWork}, {{"49-forest-"}, Forest},
 		{{"37-view-drawn", "37-view-colours", "37-banks", "37-lookout", "37-stripes"}, Lines},
 		{{"37-prices", "37-subsidies", "38-profit", "39-first-railway"}, Money},
 		{{"39-connects", "42-whole-line"}, Connects},

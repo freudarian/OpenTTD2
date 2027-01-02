@@ -213,6 +213,20 @@ static void Trees()
 	}
 }
 
+/** A farm animal must never be a body alone: until 48 a cow on village greens was a white lump without a head. */
+static void Whole(const Mover &m)
+{
+	const int body = m.part.piece, head = body == piece::SHEEP ? piece::SHEEP_HEAD : body == piece::COW || body == piece::COW_LYING ? piece::COW_HEAD : -1;
+	for (double t : {0.0, 8.0, 1e6}) {
+		std::vector<Placement> out, none;
+		std::vector<Deer> pack;
+		PoseStock(m, t, out); PoseStock(m, t, none, &pack);
+		CHECK(out.size() == (head == piece::COW_HEAD ? 3u : head >= 0 ? 2u : 1u) && out[0].piece == body && (head < 0 || out[1].piece == head) && (head != piece::COW_HEAD || out[2].piece == piece::COW_TAIL), "%s without its head or tail", PieceAt(body).name.c_str());
+		for (const Placement &p : out) CHECK(Finite(p.frame.o) && Len(p.frame.o - m.part.frame.o) < 1.8 && p.tint.z < .999 && std::abs(Dot(p.frame.x, p.frame.z)) < 1e-9, "%s has lost a part, or has no coat", PieceAt(body).name.c_str());
+		CHECK(none.empty() && pack.size() == 1 && Len(pack[0].at.o - m.part.frame.o) < .15 && pack[0].beast >= Beast::Cow && pack[0].graze >= 0 && pack[0].graze <= 1 && pack[0].lies >= double(body == piece::COW_LYING) && pack[0].graze * pack[0].lies == 0, "%s of the pack stands wrong", PieceAt(body).name.c_str());
+	}
+}
+
 static void Industries()
 {
 	struct Size { Part kind; int count; double width, depth, height; };
@@ -266,7 +280,7 @@ static void Industries()
 		CHECK((!a.moving.empty() || w.style == Style::Bank) && !a.marks.empty(), "an industry has nothing that moves, or no lamps (%d, %d: %zu and %zu)", style, c, a.moving.size(), a.marks.size());
 		CHECK(SumOf(a.still) == SumOf(b.still), "an industry is not the same the second time");
 		if (seed < 20 && c < 2) { (c == 0 ? plain : rich) += a.still.size() + a.moving.size(); if (c == 1) sums.insert(SumOf(a.still)); }
-		for (const Mover &m : a.moving) if (m.part.piece == piece::SHEEP || m.part.piece == piece::PIG) { animals++; CHECK(m.least > 0, "an animal stands on a farm without transport"); }
+		for (const Mover &m : a.moving) if (IsStock(m.part.piece)) { animals++; CHECK(m.least > 0, "an animal stands on a farm without transport"); Whole(m); }
 		int smoke = 0;
 		size_t triangles = 0;
 		for (const Mark &m : a.marks) smoke += m.kind == Mark::Kind::Smoke;
@@ -1296,15 +1310,18 @@ static void Life()
 	v.eye = {0, 2000, 0}; v.far = 100; v.seconds = 50; PoseWalkers(p, v, out); CHECK(out.empty(), "people are drawn far away");
 	v.eye = {}; v.busy = [](double) { return 0.0; }; PoseWalkers(p, v, out); Gathering g; PoseGathering(g, v, out); CHECK(out.empty(), "people are out at night"); v.busy = nullptr;
 	/* The map: the same each time, not too many, and nobody on foot in the sea. */
-	int herds = 0, wet = 0;
+	int herds = 0, wet = 0, deer = 0;
 	for (int x = -20; x < 20; x++) for (int y = -20; y < 20; y++) {
 		LifeSpot s; s.trees = (x & 3) * .3; s.water = y < -14 ? .9 : y < -8 ? .1 : 0;
 		const std::vector<Herd> all = AnimalsIn(x, y, s), again = AnimalsIn(x, y, s);
 		herds += static_cast<int>(all.size());
+		for (const Herd &h : all) deer += h.kind == Animal::Deer;
 		CHECK(all.size() == again.size() && all.size() <= 2 && (all.empty() || all[0].middle.x == again[0].middle.x), "animals change");
 		for (const Herd &h : all) { if (s.water > .5) wet += h.kind < Animal::Gulls; CHECK(h.middle.x > x * LIFE_CELL && h.middle.x < (x + 1) * LIFE_CELL && h.middle.y > y * LIFE_CELL && h.middle.y < (y + 1) * LIFE_CELL, "animals live elsewhere"); }
 	}
 	CHECK(herds > 400 && herds < 1500 && wet == 0, "%d herds, %d in the sea", herds, wet);
+	/* 840 squares with trees, of which 280 are dense. */
+	CHECK(deer > 60 && deer < 145, "%d herds of deer", deer);
 	/* The time it takes for a busy street. */
 	p.people = 200; v.far = 1e6; size_t parts = 0;
 	const auto begin = std::chrono::steady_clock::now();
@@ -2428,7 +2445,7 @@ static void Greens()
 		CHECK(changed[0] == 0 && (shows ? changed[1] > 25 && changed[2] > 30 : changed[1] + changed[2] == 0), "kind %d built in 1900, 1945 and 1990: %d, %d and %d of 60 differ", static_cast<int>(kind), changed[0], changed[1], changed[2]);
 	}
 	int kinds[static_cast<int>(Green::End)] = {};
-	size_t most = 0;
+	size_t most = 0, stock = 0;
 	for (int i = 0; i < 6000; i++) {
 		GreenArt a; a.seed = i; a.radius = 2 + i % 131 * .1; a.clime = static_cast<Clime>(i % 4); a.year = 1880 + i % 7 * 20; a.city = i % 3 == 0; a.folk = static_cast<Folk>(i / 7 % 3); a.edge = i % 5 == 4; a.street = i % 11 * .5;
 		if (i % 5 == 0) a.ground = [](double x, double) { return x * .06; };
@@ -2438,6 +2455,7 @@ static void Greens()
 		if (out.empty()) continue;
 		const Green kind = GreenOf(a);
 		kinds[static_cast<int>(kind)]++;
+		for (const Placement &q : out) if (IsStock(q.piece)) { stock++; Whole(StockOf(q)); }
 		CHECK(kind != Green::Plaza || (a.folk == Folk::Office && a.street < PLAZA_NEAR), "a paved square away from the offices or the street");
 		CHECK(kind != Green::Pump || a.folk == Folk::Country, "a village pump in a city");
 		most = std::max(most, out.size());
@@ -2446,6 +2464,7 @@ static void Greens()
 	}
 	for (int k = 0; k < static_cast<int>(Green::End); k++) CHECK(kinds[k] > 20, "lawns of kind %d came %d times", k, kinds[k]);
 	CHECK(most < 110, "a lawn has %zu pieces", most);
+	CHECK(stock > 1000, "only %zu animals on lawns", stock);
 	std::printf("Lawns: at most %zu pieces\n", most);
 }
 

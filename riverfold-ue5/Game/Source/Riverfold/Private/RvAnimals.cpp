@@ -163,17 +163,23 @@ static double SeenTo(art::Animal Kind)
 		case Animal::Gulls: return 420;
 		case Animal::Pigeons: return 380;
 		case Animal::Swallows: case Animal::Crows: case Animal::Parrots: return 300;
-		case Animal::Deer: return 240;
+		case Animal::Deer: return 800; // A game begins with the camera at 700 m. Until 48 it was 240 m, and nobody ever saw them.
 		default: return 140;
 	}
 }
 
-/* ---- The deer of the pack that Joris chose, and its animals before carts. Its files are only on the computer that makes the game: Docs/near.md, "Deer from a pack". ---- */
+/* ---- The deer of the pack that Joris chose, and its animals before carts and on farms. Its files are only on the computer that makes the game: Docs/near.md, "Deer from a pack". ---- */
 
 struct FRvPack
 {
-	enum EClip { Idle, Graze, Walk, Run, CLIPS };
-	enum EKind { Stag, Doe, Fawn, Horse, Donkey = Horse + 5, Ox = Donkey + 2, KINDS }; ///< Horses have five coats, donkeys two.
+	enum EClip { Idle, Graze, Walk, Run, Lie, CLIPS }; ///< Not everybody has all: see RV_PACK.
+	enum EKind { Stag, Doe, Fawn, Horse, Donkey = Horse + 5, Ox = Donkey + 2, Cow, Pig = Cow + 2, Sheep = Pig + 3, Goat = Sheep + 3, Hen = Goat + 2, KINDS = Hen + 3 }; ///< Horses have five coats, donkeys two, and so on.
+	static int32 KindOf(const rv::art::Deer& D)
+	{
+		static constexpr int32 First[] = {Stag, Horse, Donkey, Ox, Cow, Pig, Sheep, Goat, Hen, KINDS}; // In the order of art::Beast.
+		const int32 b = int32(D.beast);
+		return D.beast == rv::art::Beast::Deer ? (D.young ? Fawn : D.stag ? Stag : Doe) : First[b] + D.coat % (First[b + 1] - First[b]);
+	}
 	/** All bones of all frames, so that an animal costs little: the animations are only read once. */
 	struct FClip { TArray<FTransform> Bones; int32 Frames = 0; };
 	struct FSlot { UPoseableMeshComponent* Part; FVector At; bool bUsed = false; };
@@ -181,14 +187,14 @@ struct FRvPack
 	int32 Bones[KINDS] = {};
 	TArray<FSlot> Slots[KINDS];
 	uint32 Frame = 0;
-	bool bThere = false, bCarts = false;
+	bool bThere = false, bCarts = false, bFarm = false;
 };
 constexpr double RV_CLIP_RATE = 30;        ///< Frames a second of the pack.
 
 /**
  * The hooves of the pack slide and sink, up to 17 cm a frame on a road, where everybody sees it. Here each hoof goes back as fast as the animal goes on, and stays on the road
  * meanwhile: thigh, shin and foot turn for that, as little as they can. Once, when the clip is read.
- * @param Metres Of one round of the legs.
+ * @param Metres Of one round of the legs. 0: it stands, and its hooves stay where they are.
  */
 static void PlantHooves(FRvPack::FClip& Clip, const FReferenceSkeleton& Own, double Metres)
 {
@@ -207,7 +213,7 @@ static void PlantHooves(FRvPack::FClip& Clip, const FReferenceSkeleton& Own, dou
 		double Low = 1e9, High = -1e9;
 		for (int32 f = 0; f < N; f++) { All.Add(Whole(TArray<FTransform>(&Clip.Bones[f * Num], Num))); Sole.Add(All[f][B[3]].TransformPosition(Under)); Low = FMath::Min(Low, Sole[f].Y); High = FMath::Max(High, Sole[f].Y); }
 		/* When it passes its middle on the way back. */
-		const double Middle = (Low + High) / 2, Half = 0.75 * (High - Low) / Pace / 2;
+		const double Middle = (Low + High) / 2, Half = Pace > 0 ? 0.75 * (High - Low) / Pace / 2 : N;
 		double When = 0, Least = 1e9;
 		for (int32 f = 0; f < N; f++) if (const double Y = Sole[f].Y, Next = Sole[(f + 1) % N].Y; Y >= Middle && Next < Middle && Sole[f].Z < Least) { Least = Sole[f].Z; When = f + (Y - Middle) / (Y - Next); }
 		for (int32 f = 0; f < N; f++)
@@ -252,70 +258,90 @@ static void PlantHooves(FRvPack::FClip& Clip, const FReferenceSkeleton& Own, dou
 	for (int32 b = 0; b < Num; b++) Clip.Bones[N * Num + b] = Clip.Bones[b];
 }
 
+/** Where each animal of the pack comes from, in the order of EKind: its skin, the animal whose movements it shares, and their names. Those that differ only in their coat or antlers have the same bones. */
+static const struct FRvPackKind { const TCHAR* Folder; const TCHAR* Skin; const TCHAR* Moves; art::Beast Beast; const TCHAR* Graze = nullptr; bool bLies = false; } RV_PACK[FRvPack::KINDS] = {
+	{TEXT("Forest"), TEXT("Deer_01"), TEXT("Deer_01_Anim_Deer"), art::Beast::Deer, TEXT("Gesture")}, {TEXT("Forest"), TEXT("Deer_Female_01"), TEXT("Deer_01_Anim_Deer"), art::Beast::Deer, TEXT("Gesture")}, {TEXT("Forest"), TEXT("Deer_Cub_01"), TEXT("Deer_Cub_01_Anim_Deer_Cub"), art::Beast::Deer, TEXT("Gesture")},
+	{TEXT("Domestic"), TEXT("Horse_01"), TEXT("Horse_01_Anim_Horse"), art::Beast::Horse}, {TEXT("Domestic"), TEXT("Horse_02"), TEXT("Horse_01_Anim_Horse"), art::Beast::Horse}, {TEXT("Domestic"), TEXT("Horse_03"), TEXT("Horse_01_Anim_Horse"), art::Beast::Horse},
+	{TEXT("Domestic"), TEXT("Horse_04"), TEXT("Horse_01_Anim_Horse"), art::Beast::Horse}, {TEXT("Domestic"), TEXT("Horse_05"), TEXT("Horse_01_Anim_Horse"), art::Beast::Horse}, {TEXT("Domestic"), TEXT("Donkey_01"), TEXT("Donkey_01_Anim_Donkey"), art::Beast::Donkey},
+	{TEXT("Domestic"), TEXT("Donkey_02"), TEXT("Donkey_01_Anim_Donkey"), art::Beast::Donkey}, {TEXT("Savanna"), TEXT("Bull_01"), TEXT("Bull_01_Anim_Bull"), art::Beast::Ox},
+	{TEXT("Domestic"), TEXT("Cow_01"), TEXT("Cow_01_Anim_Cow"), art::Beast::Cow, TEXT("Eat"), true}, {TEXT("Domestic"), TEXT("Cow_02"), TEXT("Cow_01_Anim_Cow"), art::Beast::Cow, TEXT("Eat"), true},
+	{TEXT("Domestic"), TEXT("Pig_01"), TEXT("Pig_01_Anim_Pig"), art::Beast::Pig, TEXT("Eat"), true}, {TEXT("Domestic"), TEXT("Pig_02"), TEXT("Pig_01_Anim_Pig"), art::Beast::Pig, TEXT("Eat"), true}, {TEXT("Domestic"), TEXT("Pig_03"), TEXT("Pig_01_Anim_Pig"), art::Beast::Pig, TEXT("Eat"), true},
+	{TEXT("Domestic"), TEXT("Sheep_01"), TEXT("Sheep_01_Anim_Sheep"), art::Beast::Sheep, TEXT("Eat")}, {TEXT("Domestic"), TEXT("Sheep_02"), TEXT("Sheep_01_Anim_Sheep"), art::Beast::Sheep, TEXT("Eat")}, {TEXT("Domestic"), TEXT("Sheep_03"), TEXT("Sheep_01_Anim_Sheep"), art::Beast::Sheep, TEXT("Eat")},
+	{TEXT("Domestic"), TEXT("Goat_01"), TEXT("Goat_01_Anim_Goat"), art::Beast::Goat, TEXT("Gesture")}, {TEXT("Domestic"), TEXT("Goat_02"), TEXT("Goat_01_Anim_Goat"), art::Beast::Goat, TEXT("Gesture")},
+	{TEXT("Domestic"), TEXT("Chicken_01"), TEXT("Chicken_01_Anim_Chicken"), art::Beast::Hen, TEXT("Eat")}, {TEXT("Domestic"), TEXT("Chicken_02"), TEXT("Chicken_01_Anim_Chicken"), art::Beast::Hen, TEXT("Eat")}, {TEXT("Domestic"), TEXT("Chicken_03"), TEXT("Chicken_01_Anim_Chicken"), art::Beast::Hen, TEXT("Eat")}};
+
+/** Reads the skin and the movements of one of them. What it gives is the name of the file that is missing, or nothing. */
+static FString ReadKind(FRvPack& Pack, TArray<TObjectPtr<USkeletalMesh>>& Skins, int32 k)
+{
+	const FRvPackKind& Kind = RV_PACK[k];
+	const FString Name = FString(TEXT("SKM_")) + Kind.Skin;
+	USkeletalMesh* Skin = LoadObject<USkeletalMesh>(nullptr, *FString::Printf(TEXT("/Game/Animals/Skeletal_Meshes/%s_Animals/%s.%s"), Kind.Folder, *Name, *Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!Skin) return Name;
+	Skins[k] = Skin;
+	const FReferenceSkeleton& Own = Skin->GetRefSkeleton();
+	const int32 Num = Pack.Bones[k] = Own.GetNum();
+	bool bSame = k > 0 && !FCString::Strcmp(Kind.Moves, RV_PACK[k - 1].Moves) && Num == Pack.Bones[k - 1];
+	for (int32 b = 0; b < Num && bSame; b++) bSame = Own.GetBoneName(b) == Skins[k - 1]->GetRefSkeleton().GetBoneName(b);
+	if (bSame) { for (int32 c = 0; c < FRvPack::CLIPS; c++) Pack.Clips[k][c] = Pack.Clips[k - 1][c]; return {}; }
+	const bool bFarm = Kind.Beast >= art::Beast::Cow, bPulls = !bFarm && Kind.Beast != art::Beast::Deer;
+	const TCHAR* Names[FRvPack::CLIPS] = {TEXT("Idle"), Kind.Graze, bFarm ? nullptr : TEXT("Walk"), bFarm ? nullptr : TEXT("Run"), Kind.bLies ? TEXT("Lying") : nullptr};
+	for (int32 c = 0; c < FRvPack::CLIPS; c++)
+	{
+		if (!Names[c]) continue;
+		const FString Move = FString::Printf(TEXT("ANIM_%s_%s"), Kind.Moves, Names[c]);
+		const UAnimSequence* From = LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("/Game/Animals/Animations/%s_Animals/%s.%s"), Kind.Folder, *Move, *Move), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!From || !From->GetSkeleton()) return Move;
+		FRvPack::FClip& Clip = Pack.Clips[k][c];
+		Clip.Frames = FMath::Max(2, FMath::RoundToInt(From->GetPlayLength() * RV_CLIP_RATE) + 1);
+		Clip.Bones.Reserve(Clip.Frames * Num);
+		for (int32 f = 0; f < Clip.Frames; f++)
+		{
+			FTransform Root = FTransform::Identity;
+			for (int32 b = 0; b < Num; b++)
+			{
+				FTransform Bone = Own.GetRefBonePose()[b];
+				if (const int32 There = From->GetSkeleton()->GetReferenceSkeleton().FindBoneIndex(Own.GetBoneName(b)); There != INDEX_NONE)
+					From->GetBoneTransform(Bone, FSkeletonPoseBoneIndex(There), FAnimExtractContext(FMath::Min(f / RV_CLIP_RATE, double(From->GetPlayLength())), false, FDeltaTimeRecord(), false), false);
+				/* While the bull walks its root lies upside down, and the next bone turns back. Halfway between standing and walking its legs would fly around, so the root always lies as in the model. */
+				if (bPulls && b == 0) { Root = Bone.GetRelativeTransform(Own.GetRefBonePose()[0]); Bone = Own.GetRefBonePose()[0]; }
+				else if (bPulls && Own.GetParentIndex(b) == 0) Bone = Bone * Root;
+				Clip.Bones.Add(Bone);
+			}
+		}
+		if (bPulls && c != FRvPack::Idle) PlantHooves(Clip, Own, c == FRvPack::Walk ? art::PACK_BEASTS[int32(Kind.Beast)].walk : art::PACK_BEASTS[int32(Kind.Beast)].run);
+		/* While cows and sheep graze, their front sinks 25 cm into the ground. The others stand well. */
+		if (c == FRvPack::Graze && (Kind.Beast == art::Beast::Cow || Kind.Beast == art::Beast::Sheep)) PlantHooves(Clip, Own, 0);
+	}
+	return {};
+}
+
 bool ARvWorld::ReadPack()
 {
 	if (Pack) return Pack->bThere;
 	Pack = MakeShared<FRvPack>();
 	if (!RvHas(TEXT("Pack"))) return false;
 	const double Start = FPlatformTime::Seconds();
-	static const struct { const TCHAR* Folder; const TCHAR* Skin; const TCHAR* Moves; art::Beast Beast; } Kinds[FRvPack::KINDS] = {
-		{TEXT("Forest_Animals"), TEXT("Deer_01"), TEXT("Deer_01_Anim_Deer"), art::Beast::Deer}, {TEXT("Forest_Animals"), TEXT("Deer_Female_01"), TEXT("Deer_01_Anim_Deer"), art::Beast::Deer}, {TEXT("Forest_Animals"), TEXT("Deer_Cub_01"), TEXT("Deer_Cub_01_Anim_Deer_Cub"), art::Beast::Deer},
-		{TEXT("Domestic_Animals"), TEXT("Horse_01"), TEXT("Horse_01_Anim_Horse"), art::Beast::Horse}, {TEXT("Domestic_Animals"), TEXT("Horse_02"), TEXT("Horse_01_Anim_Horse"), art::Beast::Horse}, {TEXT("Domestic_Animals"), TEXT("Horse_03"), TEXT("Horse_01_Anim_Horse"), art::Beast::Horse},
-		{TEXT("Domestic_Animals"), TEXT("Horse_04"), TEXT("Horse_01_Anim_Horse"), art::Beast::Horse}, {TEXT("Domestic_Animals"), TEXT("Horse_05"), TEXT("Horse_01_Anim_Horse"), art::Beast::Horse}, {TEXT("Domestic_Animals"), TEXT("Donkey_01"), TEXT("Donkey_01_Anim_Donkey"), art::Beast::Donkey},
-		{TEXT("Domestic_Animals"), TEXT("Donkey_02"), TEXT("Donkey_01_Anim_Donkey"), art::Beast::Donkey}, {TEXT("Savanna_Animals"), TEXT("Bull_01"), TEXT("Bull_01_Anim_Bull"), art::Beast::Ox}};
-	static const TCHAR* Names[] = {TEXT("Idle"), TEXT("Gesture"), TEXT("Walk"), TEXT("Run")};
-	auto Missing = [&](const FString& Name) { UE_LOG(LogTemp, Display, TEXT("Riverfold %s: our own, because %s of the pack is missing"), Pack->bThere ? TEXT("animals of carts") : TEXT("deer"), *Name); return Pack->bThere; };
+	PackSkins.SetNum(FRvPack::KINDS);
+	/* The deer, those before carts, and those on farms. When a file of one of these is missing, the others are still shown. */
+	static const TCHAR* Who[] = {TEXT("deer"), TEXT("animals of carts"), TEXT("farm animals")};
+	bool bHas[] = {true, RvHas(TEXT("PackCarts")), RvHas(TEXT("PackFarm"))};
 	for (int32 k = 0; k < FRvPack::KINDS; k++)
 	{
-		if (k == FRvPack::Horse)
-		{
-			Pack->bThere = true;
-			if (!RvHas(TEXT("PackCarts"))) break;
-		}
-		const auto& Kind = Kinds[k];
-		const FString Name = FString(TEXT("SKM_")) + Kind.Skin;
-		USkeletalMesh* Skin = LoadObject<USkeletalMesh>(nullptr, *FString::Printf(TEXT("/Game/Animals/Skeletal_Meshes/%s/%s.%s"), Kind.Folder, *Name, *Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
-		if (!Skin) return Missing(Name);
-		PackSkins.Add(Skin);
-		const FReferenceSkeleton& Own = Skin->GetRefSkeleton();
-		const int32 Num = Pack->Bones[k] = Own.GetNum();
-		/* Those that differ only in their coat or antlers have the same bones, and share their movements. */
-		bool bSame = k > 0 && !FCString::Strcmp(Kind.Moves, Kinds[k - 1].Moves) && Num == Pack->Bones[k - 1];
-		for (int32 b = 0; b < Num && bSame; b++) bSame = Own.GetBoneName(b) == PackSkins[k - 1]->GetRefSkeleton().GetBoneName(b);
-		if (bSame) { for (int32 c = 0; c < FRvPack::CLIPS; c++) Pack->Clips[k][c] = Pack->Clips[k - 1][c]; continue; }
-		const bool bPulls = Kind.Beast != art::Beast::Deer;
-		for (int32 c = 0; c < FRvPack::CLIPS; c++)
-		{
-			if (bPulls && c == FRvPack::Graze) continue;
-			const FString Move = FString::Printf(TEXT("ANIM_%s_%s"), Kind.Moves, Names[c]);
-			const UAnimSequence* From = LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("/Game/Animals/Animations/%s/%s.%s"), Kind.Folder, *Move, *Move), nullptr, LOAD_NoWarn | LOAD_Quiet);
-			if (!From || !From->GetSkeleton()) return Missing(Move);
-			FRvPack::FClip& Clip = Pack->Clips[k][c];
-			Clip.Frames = FMath::Max(2, FMath::RoundToInt(From->GetPlayLength() * RV_CLIP_RATE) + 1);
-			Clip.Bones.Reserve(Clip.Frames * Num);
-			for (int32 f = 0; f < Clip.Frames; f++)
-			{
-				FTransform Root = FTransform::Identity;
-				for (int32 b = 0; b < Num; b++)
-				{
-					FTransform Bone = Own.GetRefBonePose()[b];
-					if (const int32 There = From->GetSkeleton()->GetReferenceSkeleton().FindBoneIndex(Own.GetBoneName(b)); There != INDEX_NONE)
-						From->GetBoneTransform(Bone, FSkeletonPoseBoneIndex(There), FAnimExtractContext(FMath::Min(f / RV_CLIP_RATE, double(From->GetPlayLength())), false, FDeltaTimeRecord(), false), false);
-					/* While the bull walks its root lies upside down, and the next bone turns back. Halfway between standing and walking its legs would fly around, so the root always lies as in the model. */
-					if (bPulls && b == 0) { Root = Bone.GetRelativeTransform(Own.GetRefBonePose()[0]); Bone = Own.GetRefBonePose()[0]; }
-					else if (bPulls && Own.GetParentIndex(b) == 0) Bone = Bone * Root;
-					Clip.Bones.Add(Bone);
-				}
-			}
-			if (bPulls && c != FRvPack::Idle) PlantHooves(Clip, Own, c == FRvPack::Walk ? art::PACK_BEASTS[int32(Kind.Beast)].walk : art::PACK_BEASTS[int32(Kind.Beast)].run);
-		}
+		const int32 w = k < FRvPack::Horse ? 0 : k < FRvPack::Cow ? 1 : 2;
+		if (!bHas[w]) continue;
+		const FString Missing = ReadKind(*Pack, PackSkins, k);
+		if (Missing.IsEmpty()) continue;
+		UE_LOG(LogTemp, Display, TEXT("Riverfold %s: our own, because %s of the pack is missing"), Who[w], *Missing);
+		bHas[w] = false;
+		if (!w) return false;
 	}
-	Pack->bCarts = PackSkins.Num() == FRvPack::KINDS;
-	UE_LOG(LogTemp, Display, TEXT("Riverfold deer: those of the pack%s, read in %.0f ms"), Pack->bCarts ? TEXT(", and its horses, donkeys and oxen before carts") : TEXT(""), (FPlatformTime::Seconds() - Start) * 1000);
+	Pack->bThere = true; Pack->bCarts = bHas[1]; Pack->bFarm = bHas[2];
+	UE_LOG(LogTemp, Display, TEXT("Riverfold deer: those of the pack%s%s, read in %.0f ms"), Pack->bCarts ? TEXT(", and its horses, donkeys and oxen before carts") : TEXT(""), Pack->bFarm ? TEXT(", and its farm animals") : TEXT(""), (FPlatformTime::Seconds() - Start) * 1000);
 	return true;
 }
 
 bool ARvWorld::PackPulls() { return ReadPack() && Pack->bCarts; }
+bool ARvWorld::PackFarm() { return ReadPack() && Pack->bFarm; }
 
 /** Shows these animals of the pack and hides all others. */
 void ARvWorld::ShowPack(const std::vector<art::Deer>& Deer)
@@ -326,8 +352,8 @@ void ARvWorld::ShowPack(const std::vector<art::Deer>& Deer)
 	for (auto& Slots : Pack->Slots) for (FRvPack::FSlot& S : Slots) S.bUsed = false;
 	for (const art::Deer& D : Deer)
 	{
-		const bool bPulls = D.beast != art::Beast::Deer;
-		const int32 k = !bPulls ? (D.young ? FRvPack::Fawn : D.stag ? FRvPack::Stag : FRvPack::Doe) : D.beast == art::Beast::Horse ? FRvPack::Horse + D.coat % (FRvPack::Donkey - FRvPack::Horse) : D.beast == art::Beast::Donkey ? FRvPack::Donkey + D.coat % (FRvPack::Ox - FRvPack::Donkey) : FRvPack::Ox;
+		const bool bDeer = D.beast == art::Beast::Deer;
+		const int32 k = FRvPack::KindOf(D);
 		TArray<FRvPack::FSlot>& Slots = Pack->Slots[k];
 		const FVector At(D.at.o.x, D.at.o.y, D.at.o.z);
 		/* The one that stood there a moment ago, so that nobody gets the speed of another and is smeared. */
@@ -353,23 +379,24 @@ void ARvWorld::ShowPack(const std::vector<art::Deer>& Deer)
 		FRvPack::FSlot& S = Slots[Mine];
 		S.bUsed = true; S.At = At;
 		/* The pack's fawn is as small as it is. Ours is a small doe. */
-		const double Own = bPulls ? 1 : k == FRvPack::Fawn ? 0.95 / 0.64 : 0.95, Size = D.size * Own, Walked = D.walked / Own;
+		const double Own = !bDeer ? 1 : k == FRvPack::Fawn ? 0.95 / 0.64 : 0.95, Size = D.size * Own, Walked = D.walked / Own;
 		const FVector2D Way(D.at.x.x, D.at.x.y);
 		const double Half = 0.35 * Size, Front = Land().Height(At.X + Way.X * Half, At.Y + Way.Y * Half), Back = Land().Height(At.X - Way.X * Half, At.Y - Way.Y * Half);
-		/* The pack looks along y. An animal before a cart stands as the road does, which may be a bridge. */
-		S.Part->SetWorldTransform(bPulls ? FTransform(FRotationMatrix::MakeFromYZ(FVector(D.at.x.x, D.at.x.y, D.at.x.z), FVector(D.at.z.x, D.at.z.y, D.at.z.z)).ToQuat(), At * 100, FVector(Size)) : FTransform(FRotationMatrix::MakeFromYZ(FVector(Way.X, Way.Y, (Front - Back) / (2 * Half)), FVector::UpVector).ToQuat(), FVector(At.X, At.Y, (Front + Back) / 2) * 100, FVector(Size)));
+		/* The pack looks along y. An animal before a cart stands as the road does, which may be a bridge, and one of a farm as ours would. */
+		S.Part->SetWorldTransform(!bDeer ? FTransform(FRotationMatrix::MakeFromYZ(FVector(D.at.x.x, D.at.x.y, D.at.x.z), FVector(D.at.z.x, D.at.z.y, D.at.z.z)).ToQuat(), At * 100, FVector(Size)) : FTransform(FRotationMatrix::MakeFromYZ(FVector(Way.X, Way.Y, (Front - Back) / (2 * Half)), FVector::UpVector).ToQuat(), FVector(At.X, At.Y, (Front + Back) / 2) * 100, FVector(Size)));
 		if (!S.Part->IsVisible()) { S.Part->SetVisibility(true); bNew = true; }
-		S.Part->SetCastShadow(!Showing.bCalm);
-		/* Far away it moves its legs in fewer frames. */
+		/* Far away it moves its legs in fewer frames, and nobody sees its shadow. */
 		const double Far = FVector::Dist(At, ViewPoint);
-		const uint32 Every = (Far < 60 ? 1 : Far < 130 ? 2 : 4) * (Showing.bCalm ? 2 : 1);
+		S.Part->SetCastShadow(!Showing.bCalm && Far < 400);
+		const uint32 Every = (Far < 60 ? 1 : Far < 130 ? 2 : Far < 300 ? 4 : 8) * (Showing.bCalm ? 2 : 1);
 		if ((!bNew && (Pack->Frame + Mine) % Every) || S.Part->BoneSpaceTransforms.Num() != Pack->Bones[k]) continue;
 		/* Metres of one round of the legs, at size 1. */
 		const art::PackBeast& Gait = art::PACK_BEASTS[int32(D.beast)];
-		const double Step = bPulls ? Gait.walk : k == FRvPack::Fawn ? 0.58 : 1.05, Leap = bPulls ? Gait.run : k == FRvPack::Fawn ? 1.9 : 3.6;
+		const double Step = !bDeer ? Gait.walk : k == FRvPack::Fawn ? 0.58 : 1.05, Leap = !bDeer ? Gait.run : k == FRvPack::Fawn ? 1.9 : 3.6;
 		auto Put = [&](FRvPack::EClip Which, double Round, double Share) {
 			if (Share <= 0) return;
 			const FRvPack::FClip& Clip = Pack->Clips[k][Which];
+			if (!Clip.Frames) return;
 			const double Place = FMath::Frac(Round) * (Clip.Frames - 1);
 			const int32 Num = Pack->Bones[k], f = FMath::Clamp(FMath::FloorToInt(Place), 0, Clip.Frames - 2);
 			for (int32 b = 0; b < Num; b++)
@@ -385,6 +412,7 @@ void ARvWorld::ShowPack(const std::vector<art::Deer>& Deer)
 		Put(FRvPack::Graze, Seconds(FRvPack::Graze), D.graze);
 		Put(FRvPack::Walk, Walked / Step, D.walks);
 		Put(FRvPack::Run, Walked / Leap, D.runs);
+		Put(FRvPack::Lie, Seconds(FRvPack::Lie), D.lies);
 		S.Part->RefreshBoneTransforms(nullptr);
 	}
 	for (auto& Slots : Pack->Slots) for (FRvPack::FSlot& S : Slots) if (!S.bUsed && S.Part->IsVisible()) S.Part->SetVisibility(false);
@@ -441,11 +469,13 @@ void ARvWorld::AddAnimals()
 		DeerSeen.Reset();
 		for (const art::Deer& D : Deer) DeerSeen.Add(FVector(D.at.o.x, D.at.o.y, D.at.o.z));
 		/* Behind the loading picture one of each kind stands in its near views, so that the graphics card has its programs before the first deer come. Not in the last view, which the player may see for a frame. */
-		if (bPack && bHurry && FVector2D::Distance(FVector2D(ViewPoint.X, ViewPoint.Y), FVector2D(Home().x, Home().y)) < 100) for (int32 k = 0; k < (Pack->bCarts ? int32(FRvPack::KINDS) : int32(FRvPack::Horse)); k++)
+		if (bPack && bHurry && FVector2D::Distance(FVector2D(ViewPoint.X, ViewPoint.Y), FVector2D(Home().x, Home().y)) < 100) for (int32 k = 0; k < FRvPack::KINDS; k++)
 		{
+			if (k >= FRvPack::Cow ? !Pack->bFarm : k >= FRvPack::Horse && !Pack->bCarts) continue;
 			art::Deer& D = Deer.emplace_back();
-			D.at.o = {Home().x + k * 3, Home().y, 0}; D.stag = k == FRvPack::Stag; D.young = k == FRvPack::Fawn;
-			if (k >= FRvPack::Horse) { D.beast = k < FRvPack::Donkey ? art::Beast::Horse : k < FRvPack::Ox ? art::Beast::Donkey : art::Beast::Ox; D.coat = k - (k < FRvPack::Donkey ? FRvPack::Horse : k < FRvPack::Ox ? FRvPack::Donkey : FRvPack::Ox); }
+			D.at.o = {Home().x + k % FRvPack::Cow * 3, Home().y + k / FRvPack::Cow * 3, 0}; D.stag = k == FRvPack::Stag; D.young = k == FRvPack::Fawn;
+			D.beast = RV_PACK[k].Beast;
+			if (D.beast != art::Beast::Deer) while (FRvPack::KindOf(D) != k) D.coat++;
 		}
 		Deer.insert(Deer.end(), Pullers.begin(), Pullers.end());
 		Pullers.clear();
@@ -462,7 +492,9 @@ void ARvWorld::AddAnimals()
 	FRvAnimals& Is = *AnimalsShown;
 
 	/* The squares around the camera, made beside the frames. A new street anywhere, the evening or another month: all are looked at again, the nearest first. */
-	constexpr int32 RINGS = 5;
+	const double Reach = FMath::Min(Showing.Detail, 1.2), Above = FMath::Max(Reach, 0.85); ///< Gulls and pigeons are also seen from 300 m high at Low.
+	const double ToDeer = SeenTo(art::Animal::Deer) * FMath::Min(Reach / 0.85, 1.0); ///< All of it from High up.
+	const int32 RINGS = FMath::CeilToInt(ToDeer / art::LIFE_CELL);
 	const int32 Cx = FMath::FloorToInt(Eye.X / art::LIFE_CELL), Cy = FMath::FloorToInt(Eye.Y / art::LIFE_CELL);
 	auto Around = [&](auto&& Do) { for (int32 Ring = 0; Ring <= RINGS; Ring++) for (int32 Dy = -Ring; Dy <= Ring; Dy++) for (int32 Dx = -Ring; Dx <= Ring; Dx++) if (FMath::Max(FMath::Abs(Dx), FMath::Abs(Dy)) == Ring) Do(FIntPoint(Cx + Dx, Cy + Dy)); };
 	const double Dark = Darkness(Light, Sky);
@@ -492,11 +524,11 @@ void ARvWorld::AddAnimals()
 	}
 
 	art::LifeView View = PeopleView(160);
-	const double Seconds = View.seconds, Reach = FMath::Min(Showing.Detail, 1.2), Above = FMath::Max(Reach, 0.85); ///< Gulls and pigeons are also seen from 300 m high at Low.
+	const double Seconds = View.seconds;
 	const double Day = 1 - FMath::Clamp((Dark - 0.45) / 0.15, 0.0, 1.0); ///< Birds go to sleep softly.
 	std::vector<art::Placement> Parts;
 
-	/* Who could be seen. When they are too many, all distances shrink together until it fits, so that nobody vanishes at once. */
+	/* Who could be seen. When they are too many, all distances shrink together until it fits, so that nobody vanishes at once. Herds of deer far behind the camera don't count, or those before it would be seen less far. */
 	struct FSeen { double Share, Far; int32 Count; art::Herd* Herd = nullptr; const art::Wake* Wake = nullptr; };
 	TArray<FSeen> Seen;
 	auto Look = [&](const art::V3& At, double Wide, double Far, int32 Count) -> FSeen* {
@@ -514,8 +546,16 @@ void ARvWorld::AddAnimals()
 			H.show = bBird ? Day : 1;
 			/* Deer that ran away are somewhere else now. */
 			const FRvAnimals::FOwn* Own = H.kind == art::Animal::Deer ? Is.Own.Find(H.seed) : nullptr;
-			FSeen* S = Look(Own ? Own->Nerves.to : H.middle, H.radius, SeenTo(H.kind) * (H.kind == art::Animal::Gulls || H.kind == art::Animal::Pigeons ? Above : Reach), H.count);
+			FSeen* S = Look(Own ? Own->Nerves.to : H.middle, H.radius, H.kind == art::Animal::Deer ? ToDeer : SeenTo(H.kind) * (H.kind == art::Animal::Gulls || H.kind == art::Animal::Pigeons ? Above : Reach), H.count);
 			if (!S) continue;
+			if (H.kind == art::Animal::Deer && MoreEyes.IsEmpty())
+			{
+				/* A herd and 20 m more, beside the widest picture: 60 degrees and a screen of 32 : 9. */
+				const art::V3& At = Own ? Own->Nerves.to : H.middle;
+				const FVector To = FVector(At.x, At.y, At.z) - ViewPoint;
+				const double Off = To.Size();
+				if (Off > 100 && (To | ViewWay) < Off * 0.60 - (H.radius + 20)) { Seen.Pop(EAllowShrinking::No); continue; }
+			}
 			S->Herd = &H;
 			/* What the player hears of them: RvNature.cpp. */
 			if (H.kind == art::Animal::Gulls) Callers.push_back({art::Voices::Gull, H.middle + art::V3{0, 0, 16}, H.radius * 0.6, H.seed});
