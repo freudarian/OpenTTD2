@@ -14324,11 +14324,13 @@ en Come back
 # to
 en Knock again. You are the same player as before
 # to
-en Join the computer of whoever goes on? It sees your address, as the last host did. You are asked once for this game.
+en Join the computer of whoever goes on? It sees your internet address. You are asked once for this game.
 # to
 en Follow the others
 # to
 en When the host has stopped, one of you goes on. This finds who it is, and joins there
+# to
+en This was a public game. Following somebody would show them your internet address.
 # to
 en None of the others can be found.
 # to
@@ -17044,6 +17046,8 @@ en This is no invitation, and no address either. An invitation begins with RF. A
 # to
 en The host offers pictures and sounds of add-ons that you do not have. You can get them in "Play together".
 # to
+en This was a public game, so nobody is followed: that would show your internet address.
+# to
 en The host has stopped, or cannot be reached. Looking for who goes on with the game.
 # to
 en {1}, you
@@ -17939,6 +17943,8 @@ en asked to close
 
 # Game RvEpic
 en no search
+# to
+en Epic cannot hide your internet address at the moment, so the game does not connect.
 # to
 en Epic does not let this version of the game use the public list.
 # to

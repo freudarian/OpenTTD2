@@ -533,12 +533,12 @@ struct Listed final : Board {
 	pretend::Friend line;
 	std::map<std::string, rv::online::Notice> &all; ///< What stands there, by who wrote it.
 	std::vector<rv::online::Notice> found;
-	bool looked = false, covered = false, early = false;
+	bool looked = false, covered = false, early = false, broken = false; ///< Broken: it cannot hide the address.
 	int looks = 0, writes = 0;
 	Listed(pretend::Post &p, std::map<std::string, rv::online::Notice> &a, char n) : line(p, std::string(32, n)), all(a) {}
 	void Begin() override { this->line.Begin(); }
-	std::string Own() const override { return this->line.Own(); }
-	std::string Problem() const override { return ""; }
+	std::string Own() const override { return this->broken && this->covered ? "" : this->line.Own(); }
+	std::string Problem() const override { return this->broken && this->covered ? "Epic cannot hide" : ""; }
 	void Hosts(bool open) override { this->line.Hosts(open); }
 	bool Send(const std::string &to, const uint8_t *b, size_t n) override { return this->line.Send(to, b, n); }
 	void Forget(const std::string &who) override { this->line.Forget(who); }
@@ -584,6 +584,7 @@ static void TestPublic()
 	auto says = [](Player &p, const std::string &text) { for (const Part &q : p.See(Window::Play).parts) { if (q.empty.starts_with(text)) return true; for (const Row &r : q.rows) for (const Cell &e : r.cells) if (e.text.starts_with(text)) return true; } return false; };
 	auto question = [](Player &p, const std::string &text) { for (const Part &q : p.See(Window::Play).parts) for (const Button &e : q.buttons) if (e.text == text) return e.input.need == Need::Sure ? e.input.question : std::string(); return std::string("none"); };
 	auto join = [](Player &p, const std::string &name) -> std::string { const Sheet s = p.See(Window::Play); const Row *r = RowOf(s, "Public games", name); return !r ? "not there" : !r->buttons[0].enabled ? r->buttons[0].why : r->buttons[0].Do().run(); };
+	std::string where, must;
 	Given port;
 	port.number = 28493;
 	a.Press(Window::Play, "Only to change when another program uses this number", port);
@@ -635,6 +636,17 @@ static void TestPublic()
 	Until([&] { a.t.Update(0.05); frame(); return all[std::string(32, 'a')].players == 2; });
 	Check(all[std::string(32, 'a')].players == 2, "the list counts him", all[std::string(32, 'a')].players);
 
+	/* An invitation to a public game is as good as the list: covered, and no stranger is followed. */
+	Check(rv::online::ReadInvitation(a.t.Invitation(), where, must) && !hers->covered, "the invitation: " + where);
+	c.t.Join(a.t.Invitation());
+	Until([&] { frame(); return c.t.Is() == Together::Role::Nothing; });
+	const bool asked = !hers->line.in;
+	const std::string no = c.Press(Window::Play, "Try Epic's relay");
+	Check(asked && no.empty() && hers->covered, "asked first, and covered before the first packet: " + no, asked + 2 * hers->covered);
+	Until([&] { frame(); return in(c); });
+	Check(in(c), "Carol is in, by invitation: " + c.t.Status());
+	c.t.Leave();
+
 	/* Off the list: who is here stays. */
 	Check(a.Press(Window::Play, "On the public list").empty() && !board->Shown() && in(b), "off the list");
 	for (int i = 0; i < 100; i++) frame();
@@ -663,6 +675,7 @@ static void TestPublic()
 	Until([&] { frame(); return c.t.Ended(); });
 	Check(!board->Shown() && c.t.Ended(), "closed, and gone from the list");
 	Check(c.Press(Window::Play, "Go on as the host").starts_with("This was a public game."), "a guest opens nothing by accident");
+	Check(c.Press(Window::Play, "Follow the others").starts_with("This was a public game."), "and follows nobody");
 	c.See(Window::Play, true, "play-public-ended");
 	c.t.End();
 
@@ -677,6 +690,16 @@ static void TestPublic()
 	c.t.End();
 	a.t.Shut();
 
+	/* Epic does not hide the address: no game on the list, and nobody joins one. */
+	board->broken = his->broken = true;
+	const int before = board->writes;
+	a.Press(Window::Play, "Open to everybody");
+	b.t.Join("relay:" + std::string(32, 'a'));
+	for (int i = 0; i < 300; i++) frame();
+	Check(board->writes == before && !board->Shown() && says(a, "Epic cannot hide") && !in(b), "without cover nothing opens, and the host reads why: " + b.t.Status());
+	board->broken = his->broken = false;
+	a.t.Shut();
+
 	/* What the player file keeps. */
 	Player later;
 	const auto again = Give(later, post, all, 'e');
@@ -684,6 +707,47 @@ static void TestPublic()
 	later.Press(Window::Play, "Show public games");
 	Check(again->covered, "her address stays covered");
 	a.t.End(); b.t.End(); later.t.End();
+}
+
+/** A host that somebody has changed: its game is on the list, and it gives out addresses all the same. */
+static void TestChangedHost()
+{
+	pretend::Post post;
+	pretend::Home silent(pretend::Kind{});
+	std::map<std::string, rv::online::Notice> all;
+	Player a, b, c;
+	Give(a, post, all, 'a');
+	const auto his = Give(b, post, all, 'b');
+	a.t.pretended = silent.Where();
+	auto frame = [&] { a.t.Update(0.004); b.t.Update(0.004); c.t.Update(0.004); };
+	auto in = [](Player &p) { return p.t.Is() == Together::Role::Guest && p.t.Status().empty() && !p.t.Ended(); };
+	Given port;
+	for (Player *p : {&a, &b, &c}) { port.number = 28495 + (p == &a ? 0 : p == &b ? 1 : 2); p->Press(Window::Play, "Only to change when another program uses this number", port); }
+	a.t.Begin(Small(), 1);
+	a.Press(Window::Play, "Epic's relay when needed");
+	a.Press(Window::Play, "Open over the internet");
+	Until([&] { frame(); return a.t.Invitation().size() > 40; });
+	std::string where, must, word;
+	rv::online::ReadInvitation(a.t.Invitation(), where, must, &word);
+	auto enter = [&](Player &p) { Until([&] { frame(); return p.t.NeedsPassword(); }); p.Press(Window::Play, "Password", Text(word)); Until([&] { frame(); return in(p); }); };
+	c.Press(Window::Play, "How others see you", Text("Carol"));
+	c.t.Join("127.0.0.1:28495");
+	enter(c);
+	Check(in(c) && c.Press(Window::Play, "Let the others find you").empty(), "Carol, who wants to be followed");
+	all["a"] = {"Trap", "test 1", "8 km, 1950", 1, 8, true, 0, "relay:" + std::string(32, 'a')};
+	b.Press(Window::Play, "Show public games");
+	Until([&] { frame(); return his->looked; });
+	{ const Sheet s = b.See(Window::Play); const Row *r = RowOf(s, "Public games", "Trap"); Check(r && r->buttons[0].Do().run().empty(), "Bob takes it from the list"); }
+	enter(b);
+	Check(in(b), "and is in: " + b.t.Status());
+	for (const double end = Now() + 3000; Now() < end;) frame(); // Everybody hears where the others are.
+	a.t.End();
+	Until([&] { frame(); return b.t.Ended() && c.t.Ended(); });
+	Check(b.Press(Window::Play, "Follow the others").starts_with("This was a public game."), "nobody is followed: " + b.Press(Window::Play, "Follow the others"));
+	bool named = false;
+	for (const Part &p : b.See(Window::Play).parts) for (const Row &r : p.rows) for (const Cell &e : r.cells) named |= e.text.find("Carol") != std::string::npos;
+	Check(!named, "and nobody is offered");
+	b.t.End(); c.t.End();
 }
 
 /** A friend plays through the relay, and the host switches it off. */
@@ -723,9 +787,9 @@ static void TestRelayOff()
 	auto host = std::make_shared<pretend::Friend>(post, "h");
 	Doorman door(host);
 	stranger->Begin(); door.Begin(); door.Hosts(true);
-	const uint8_t begin[5] = {2, 0, 0, 0, 1}, other[5] = {1, 0, 0, 0, 1};
+	const uint8_t begin[6] = {2, 0, 0, 0, 1, 0}, other[5] = {1, 0, 0, 0, 1};
 	int begun = 0, others = 0;
-	for (int i = 0; i < 100; i++) { stranger->Send("h", begin, 5); stranger->Send("h", other, 5); }
+	for (int i = 0; i < 100; i++) { stranger->Send("h", begin, 5 + i % 2); stranger->Send("h", other, 5); }
 	door.Update([&](const std::string &, const uint8_t *p, size_t) { (p[0] == 2 ? begun : others)++; }, [](const std::string &) {});
 	Check(begun == 20 && others == 100, "20 lines in a row, then one every five seconds", begun);
 }
@@ -820,7 +884,7 @@ static void TestFiles(const std::string &self)
 int main(int count, char **args)
 {
 	if (count > 1 && std::string(args[1]) == "host") return rvui::HostOfFiles();
-	if (count > 1 && std::string(args[1]) == "far") rvui::TestFar(); else if (count > 1 && std::string(args[1]) == "relay") rvui::TestRelay(); else if (count > 1 && std::string(args[1]) == "slow") rvui::TestSlowRelay(); else if (count > 1 && std::string(args[1]) == "public") { rvui::TestPublic(); rvui::TestRelayOff(); } else if (count > 1 && std::string(args[1]) == "files") rvui::TestFiles(args[0]); else if (count > 1 && std::string(args[1]) == "follow") rvui::TestFollow(); else
+	if (count > 1 && std::string(args[1]) == "far") rvui::TestFar(); else if (count > 1 && std::string(args[1]) == "relay") rvui::TestRelay(); else if (count > 1 && std::string(args[1]) == "slow") rvui::TestSlowRelay(); else if (count > 1 && std::string(args[1]) == "public") { rvui::TestPublic(); rvui::TestRelayOff(); rvui::TestChangedHost(); } else if (count > 1 && std::string(args[1]) == "files") rvui::TestFiles(args[0]); else if (count > 1 && std::string(args[1]) == "follow") rvui::TestFollow(); else
 	rvui::TestPlay();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

@@ -16,7 +16,7 @@ public:
 	virtual bool Looked() const = 0;       ///< An answer has come.
 	virtual const std::vector<rv::online::Notice> &Found() const = 0; ///< Anybody can write anything in it. The address is "relay:" and the name of the host.
 	virtual std::string Fault() const = 0; ///< Why the list does not work, as a sentence. Empty: it does.
-	virtual void Cover(bool on) = 0;       ///< On: lines only go through computers of the service, never straight to the other home, so nobody there learns the address of this one.
+	virtual void Cover(bool on) = 0;       ///< On: lines only go through computers of the service, never straight to the other home, so nobody there learns the address of this one. When that does not work, Own() is empty, Problem() says why, and nothing is sent.
 };
 
 /** So often somebody may call: a few times in a row, then every five seconds. Each call costs the host work, and a whole world for who gets in. */
@@ -51,8 +51,8 @@ public:
 	void Forget(const std::string &who) override { this->service->Forget(who); }
 	void Update(const rv::SafeFunction<void(const std::string &, const uint8_t *, size_t)> &heard, const rv::SafeFunction<void(const std::string &)> &ended) override
 	{
-		/* 2 begins a line, and is five bytes long: OPEN in bridge.cpp. Nobody hears of who is not let in. */
-		this->service->Update([&](const std::string &who, const uint8_t *b, size_t n) { if (n != 5 || (b[0] & 0x7f) != 2 || this->door.Lets(who)) heard(who, b, n); }, ended);
+		/* 2 begins a line, OPEN in bridge.cpp, with five bytes or more. Nobody hears of who is not let in. */
+		this->service->Update([&](const std::string &who, const uint8_t *b, size_t n) { if (n < 5 || (b[0] & 0x7f) != 2 || this->door.Lets(who)) heard(who, b, n); }, ended);
 	}
 private:
 	std::shared_ptr<rv::online::Service> service;

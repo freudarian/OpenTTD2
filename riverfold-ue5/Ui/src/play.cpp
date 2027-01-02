@@ -197,12 +197,12 @@ Sheet Together::MakePlay(const Ask &ask)
 		if (ended && role == Role::Guest) {
 			std::string names;
 			const bool others = std::any_of(g.People().begin(), g.People().end(), [&](const on::Person &p) { return p.id != g.Me() && !p.host; });
-			for (const on::Heir &h : g.Others()) if (h.player != g.Me() && !h.address.empty()) names += (names.empty() ? "" : ", ") + h.name;
+			if (!this->strange) for (const on::Heir &h : g.Others()) if (h.player != g.Me() && !h.address.empty()) names += (names.empty() ? "" : ", ") + h.name;
 			const std::string able = this->Able(g.Others(), g.Me());
 			if (!this->following) {
 				Input sure;
-				sure.need = Need::Sure; sure.question = "Join the computer of whoever goes on? It sees your address, as the last host did. You are asked once for this game.";
-				what.buttons.push_back(Grey(Press(24, "Players", "Follow the others", "When the host has stopped, one of you goes on. This finds who it is, and joins there", sure, [this](const Given &) { return Run([this] { return this->Follow(); }); }), names.empty() ? others ? "None of the others can be found." : "Nobody else was here." : ""));
+				sure.need = Need::Sure; sure.question = "Join the computer of whoever goes on? It sees your internet address. You are asked once for this game.";
+				what.buttons.push_back(Grey(Press(24, "Players", "Follow the others", "When the host has stopped, one of you goes on. This finds who it is, and joins there", sure, [this](const Given &) { return Run([this] { return this->Follow(); }); }), this->strange ? "This was a public game. Following somebody would show them your internet address." : names.empty() ? others ? "None of the others can be found." : "Nobody else was here." : ""));
 			}
 			what.buttons.push_back(Grey(Press(25, "Host", "Go on as the host", "Play on with this world, and let the others in again. Everybody keeps the own company", Run([this] { return this->GoOn(); }, "The others can join now.")), this->strange ? "This was a public game. Go on alone, and then open it yourself." : ""));
 			Part who;

@@ -71,7 +71,7 @@ namespace
 
 		bool Send(const std::string& To, const uint8_t* Bytes, size_t Count) override
 		{
-			if (!Me) return false;
+			if (!Me || bBare) return false;
 			EOS_P2P_SendPacketOptions Packet = {};
 			Packet.ApiVersion = EOS_P2P_SENDPACKET_API_LATEST;
 			Packet.LocalUserId = Me;
@@ -157,6 +157,7 @@ namespace
 		std::string ListTrouble;
 		double NextPost = 0;
 		int64_t Beat = 0;                      ///< Goes up, so that something is new each time.
+		bool bBare = false;                    ///< The address of this home should be hidden, and Epic did not do that. Then nothing goes out.
 		bool bCover = false, bOnList = false, bChanged = false, bPosting = false, bMade = false, bLooked = false;
 		static inline bool bGone = false;
 
@@ -164,7 +165,11 @@ namespace
 		{
 			EOS_P2P_SetRelayControlOptions How = {};
 			How.ApiVersion = EOS_P2P_SETRELAYCONTROL_API_LATEST; How.RelayControl = bCover ? EOS_ERelayControl::EOS_RC_ForceRelays : EOS_ERelayControl::EOS_RC_AllowRelays;
-			EOS_P2P_SetRelayControl(Post, &How);
+			const EOS_EResult Result = EOS_P2P_SetRelayControl(Post, &How);
+			bBare = bCover && Result != EOS_EResult::EOS_Success;
+			if (!bBare) return;
+			Fail(TEXT("the address could not be hidden"), Result);
+			Trouble = "Epic cannot hide your internet address at the moment, so the game does not connect.";
 		}
 		static EOS_Sessions_AttributeData Text(const char* Key, const char* Value)
 		{
@@ -263,7 +268,7 @@ namespace
 		double Next = 0;                       ///< Not once more before this.
 		bool bWanted = false, bBusy = false, bHosts = false;
 
-		bool Alive() const { return Me && EOS_Connect_GetLoginStatus(Connect, Me) == EOS_ELoginStatus::EOS_LS_LoggedIn; }
+		bool Alive() const { return Me && !bBare && EOS_Connect_GetLoginStatus(Connect, Me) == EOS_ELoginStatus::EOS_LS_LoggedIn; }
 		bool Ours(const EOS_P2P_SocketId* Which) const { return Which && FCStringAnsi::Strcmp(Which->SocketName, Socket.SocketName) == 0; }
 		static std::string NameOf(EOS_ProductUserId Who)
 		{
@@ -313,6 +318,7 @@ namespace
 		void SignIn()
 		{
 			if (!MakePlatform()) return;
+			if (bBare) { ApplyCover(); if (bBare) return; }
 			bBusy = true;
 			if (Me) { Login(); return; }
 			EOS_Connect_CreateDeviceIdOptions Device = {};
@@ -409,7 +415,7 @@ namespace
 		static void EOS_CALL OnAsks(const EOS_P2P_OnIncomingConnectionRequestInfo* Data)
 		{
 			/* Who gets no answer doesn't learn the address of this home. */
-			if (!GEpic || !GEpic->bHosts || !GEpic->Ours(Data->SocketId)) return;
+			if (!GEpic || GEpic->bBare || !GEpic->bHosts || !GEpic->Ours(Data->SocketId)) return;
 			EOS_P2P_AcceptConnectionOptions Yes = {};
 			Yes.ApiVersion = EOS_P2P_ACCEPTCONNECTION_API_LATEST; Yes.LocalUserId = Data->LocalUserId; Yes.RemoteUserId = Data->RemoteUserId; Yes.SocketId = Data->SocketId;
 			EOS_P2P_AcceptConnection(GEpic->Post, &Yes);

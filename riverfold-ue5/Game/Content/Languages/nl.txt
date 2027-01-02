@@ -32358,8 +32358,8 @@ to Maak opnieuw verbinding. Je blijft dezelfde speler
 
 # to
 
-en Join the computer of whoever goes on? It sees your address, as the last host did. You are asked once for this game.
-to Verbinden met de computer van wie verdergaat? Die ziet je adres, net als de vorige host. Dit wordt één keer gevraagd voor dit spel.
+en Join the computer of whoever goes on? It sees your internet address. You are asked once for this game.
+to Verbinden met de computer van wie verdergaat? Die ziet je internetadres. Dit wordt één keer gevraagd voor dit spel.
 
 # to
 
@@ -42581,3 +42581,12 @@ to Andere versie
 
 en No room
 to Geen plek
+
+en This was a public game. Following somebody would show them your internet address.
+to Dit was een openbaar spel. Als je iemand volgt, ziet die je internetadres.
+
+en This was a public game, so nobody is followed: that would show your internet address.
+to Dit was een openbaar spel, dus er wordt niemand gevolgd: dan zou je internetadres te zien zijn.
+
+en Epic cannot hide your internet address at the moment, so the game does not connect.
+to Epic kan je internetadres nu niet verbergen, dus het spel maakt geen verbinding.

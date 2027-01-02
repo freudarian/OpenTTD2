@@ -123,6 +123,12 @@ How the address stays hidden, in two places that both must hold:
 1. **On the list.** Without `SetHostAddress`, [Epic writes the address of the host there](https://dev.epicgames.com/docs/epic-online-services/multiplayer/lobbies-and-sessions/sessions-interface/sessions-intro) for all to read. `RvEpic.cpp` always writes the word "relay" instead, and posts nothing when that fails.
 2. **On the line.** Normally Epic joins two homes directly, and then each knows the address of the other. `Cover(true)` sends everything through Epic's computers ([EOS_RC_ForceRelays](https://dev.epicgames.com/docs/api-ref/enums/eos-e-relay-control)). It begins with the first public game of a player and **never ends** (`Wishes::met`), because from then on strangers know the name of this computer at Epic, and could call it later. The price: games with friends through the relay are a little slower from then on. Friends who come directly notice nothing.
 
+When Epic's library refuses to hide the address, the relay is as good as gone (`bBare` in `RvEpic.cpp`): nothing is sent, no game is posted, nobody is let in, and the window says why. It tries again every 30 seconds.
+
+An invitation to a public game holds the name of the host at Epic twice. That is how `Join` knows that it is one, and covers the line as from the list. A changed game can leave that out, but whoever gets an invitation from a stranger has to trust it anyway: it could just as well hold a plain address.
+
+A guest never follows somebody from a public game to the next host, whatever the host sends: that would be a direct line.
+
 Besides: the router is not asked in a public game, nobody gets a list of addresses for the next host (`Host::introduces`), and a guest can't let the others find them there. Everything that stands on the list was written by strangers, so it is cut and cleaned (`Publics`), and the address is the owner that Epic knows, not a text from the list. Anybody can dig the codes out of the game and write false games there; such a game only fails to open.
 
 The host can remove a player, or ban them: a ban holds for the name at Epic until the host lifts it. "Who may not come in" in the rules shows the names.
@@ -130,7 +136,9 @@ The host can remove a player, or ban them: a ban holds for the name at Epic unti
 Known limits:
 
 - Somebody who is banned can make a new name at Epic, with some effort. An own password for the game stops that.
-- No filter for rude names of games or players.
+- No filter for rude names of games or players, and letters that can't be seen let somebody look like another player.
+- Who joins gets the names of everybody who ever played in that world, also of friends who are not there (`Host::Leaves`).
+- Texts from a host (name of the game, chat, reasons) may be long: nothing cuts them before the window does.
 - When the computer of a host crashes, the game may stand on the list for a while. Joining then says that it could not be reached.
 - On a Mac all players from the relay share one address, so a ban there keeps out everybody from the relay.
 - After "Epic's relay when needed" is switched off, the sign-in at Epic ends with the program, not before.
