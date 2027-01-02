@@ -164,19 +164,25 @@ static void InTown()
 	Shot(save, "37-songs", t.Centre(), -55, 420, -32, "songs", "the small music player says \"Put MP3 files in the folder MP3 of the game.\" and has the button \"Open the folder\" (unless there are songs in that folder)");
 	/* How the windows follow each other: step by step as a click does it, see "windows" in RvChecks.cpp. */
 	if (!w.Roads()->vehicles.empty()) {
-		const auto step = [](const char *how, Window window, uint32_t about = 0, int kind = 0, int tab = 0) { char s[80]; std::snprintf(s, sizeof s, " %s:%d:%u:%d:%d", how, int(window), about, kind, tab); return std::string(s); };
+		const auto step = [&](const char *how, Window window, uint32_t about = 0, int kind = 0, int tab = 0) {
+			rvui::Ask ask; ask.window = window; ask.about = about; ask.company = 1; ask.kind = uint8_t(kind); ask.tab = tab;
+			if (window != Window::Game) Check(!rvui::Make(w, ask).gone, "windows: there is something to show in window " + std::to_string(int(window))); // That one is made by the shelf.
+			char s[80]; std::snprintf(s, sizeof s, " %s:%d:%u:%d:%d", how, int(window), about, kind, tab);
+			return std::string(s);
+		};
 		const uint32_t bus = w.Roads()->vehicles.begin()->first;
+		constexpr int ROAD = int(rvui::Kind::Road);
 		const auto shows = [&](const char *name, const std::string &steps, const char *what) { Shot(save, std::string("48-windows-") + name, t.Centre(), -55, 420, -32, "windows " + steps, what); };
-		const std::string to_bus = step("open", Window::Town, t.id) + step("link", Window::Station, stops[1]) + step("link", Window::Vehicle, bus, int(Kind::Road));
+		const std::string to_bus = step("open", Window::Town, t.id) + step("link", Window::Station, stops[1]) + step("link", Window::Vehicle, bus, ROAD);
 		const std::string top = ". At the top of the screen are eight buttons, and the one that it belongs to is lit";
 		shows("follow", "1" + to_bus, "one window, although a town, a station and a bus were opened after each other: the bus, with an arrow in its title that goes back to the station, and at its left side the pages of a bus");
-		shows("pinned", "2" + step("open", Window::Town, t.id) + " pin" + step("link", Window::Station, stops[1]) + step("link", Window::Vehicle, bus, int(Kind::Road)), "two windows: the town with its pin in, and beside it the bus with an arrow back. They don't lie over each other");
+		shows("pinned", "2" + step("open", Window::Town, t.id) + " pin" + step("link", Window::Station, stops[1]) + step("link", Window::Vehicle, bus, ROAD), "two windows: the town with its pin in, and beside it the bus with an arrow back. They don't lie over each other");
 		shows("pages", "1" + step("open", Window::Towns) + step("page", Window::Industries), ("one window with the list of industries. At its left side are the pages for towns, industries, stations and waypoints, with the second one lit, and there is no arrow" + top).c_str());
 		shows("company", "1" + step("open", Window::Company) + step("page", Window::Books), ("the income and costs of the company, with seven pages at the left side and the second one lit" + top).c_str());
 		shows("game", "1" + step("open", Window::Game), ("the window of the game: save now, saved games, new game, main menu, goals, rivals and playing together, with its pages at the left side" + top).c_str());
 		shows("bar", "1 bar:0", "the build bar for railways: one row of icons in the middle, right above the landscapes at the lower edge, with its name in the title. Nothing of it is cut off, and the land above it is free");
 		shows("tool", "2 track", "the same row with the button for track lit, and the window with the choices for track at the right side. They don't lie over each other");
-		shows("camera", "1" + step("open", Window::View, bus, int(Kind::Road), int(rvui::Way::Beside)), "a small window with its own camera that looks at a bus, sharp and with the same light as the land behind it");
+		shows("camera", "1" + step("open", Window::View, bus, ROAD, int(rvui::Way::Beside)), "a small window with its own camera that looks at a bus, sharp and with the same light as the land behind it");
 	}
 	Keep(save, w);
 	int waits = 0;
