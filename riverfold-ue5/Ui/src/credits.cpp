@@ -42,7 +42,6 @@ void OfRiverfold(Sheet &s)
 		{"Letters on signs", "Bevan", "The Bevan Project Authors", "SIL OFL 1.1", "https://openfontlicense.org/", "https://github.com/googlefonts/BevanFont"},
 		{"Secret lines between players", "Monocypher", "Loup Vaillant, Michael Savage, Fabio Scotoni", "CC0 1.0", "https://creativecommons.org/publicdomain/zero/1.0/", "https://monocypher.org/"},
 		{"Names of towns, a selection", "GeoNames", "geonames.org", "CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/", "https://www.geonames.org/"},
-		{"How people walk", "CMU Graphics Lab Motion Capture Database", "Carnegie Mellon University, with funding from NSF EIA-0196217", "Free for all uses", "http://mocap.cs.cmu.edu/info.php", "http://mocap.cs.cmu.edu/"},
 	};
 	Part list;
 	list.kind = Part::Kind::Table; list.title = "Also in the game";
@@ -50,6 +49,11 @@ void OfRiverfold(Sheet &s)
 	for (const Piece &p : PIECES) { Row r; r.key = s.parts.size() + list.rows.size(); r.cells = {Say(p.what), Exact(p.name), Exact(p.maker), Linked(p.license, p.terms), Linked(Short(p.link), p.link)}; list.rows.push_back(std::move(r)); }
 	list.total = int32_t(list.rows.size());
 	s.parts.push_back(std::move(list));
+	/* As the university asks. */
+	Part walks;
+	walks.title = "How people walk";
+	walks.rows = {Exactly("The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.", Tone::Dim, "http://mocap.cs.cmu.edu/")};
+	s.parts.push_back(std::move(walks));
 }
 
 /** Two makers, beside each other. All songs of one have the same licence and come from the same page. */

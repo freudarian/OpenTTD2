@@ -1234,6 +1234,7 @@ static FRvDock FullDock(const Terrain& Land, const Slab& S, const art::V3& Paint
 	return D;
 }
 
+} // namespace: RvNear.cpp asks for this one.
 std::vector<art::Placement> RvPortCrowd(const Terrain& Land, const Slab& S, const FRvMoment& Now)
 {
 	const art::Clime Clime = RvClimeOf(Now.Map.get());
@@ -1243,6 +1244,7 @@ std::vector<art::Placement> RvPortCrowd(const Terrain& Land, const Slab& S, cons
 	Art.wait = true;
 	return art::BuildAirport(Art).people;
 }
+namespace {
 
 /** An airport: its ground as one mesh, and its buildings. */
 void FBuilder::AddAirport(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh)
