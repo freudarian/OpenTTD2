@@ -13,6 +13,11 @@ run() {
 	[ "$c" = 777003 ] && echo "777003: the game broke, and then the crash reporter of the engine broke too (ECrashExitCodes)."
 	echo "The end of the log:"; tail -n 15 "$d/Logs/Riverfold.log" 2>/dev/null | cut -c1-240
 }
+# Where the pictures are made: in the package, or in the editor when there is no package of the code that dev.sh build made last. Gives $d, $e and $p: the folder, the program and its first options.
+Game() {
+	d=Packaged/Development/Windows/Riverfold; e=$d/Binaries/Win64/Riverfold.exe; p=
+	[ "$e" -nt Game/Binaries/Win64/built.txt ] || { d=Game; e="$UE/Binaries/Win64/UnrealEditor-Cmd.exe"; p="$P -game"; echo "In the editor: the package is older than the last build."; }
+}
 # Whether dev.sh build has made our editor from the code as it is now. The build itself writes *.gen.h.
 Built() { local b=Game/Binaries/Win64; [ -f "$b/UnrealEditor-Riverfold.dll" ] && [ -f "$b/UnrealEditor-RiverfoldEditor.dll" ] && [ -f "$b/built.txt" ] && [ -z "$(find Game/Source Game/Riverfold.uproject {Sim,Art,Ui}/{include,src} -newer "$b/built.txt" ! -name "*.gen.h" -print -quit)" ]; }
 case $1 in
@@ -101,23 +106,20 @@ checks) n=${2:-all}; shift; shift; f=Packaged/Development/Windows/Riverfold/Save
 	case $n in all|keys) one checks-restart -RvChecks=restart "$@";; esac
 	[ "$n" = all ] && { bash Scripts/dev.sh checks tunnel "$@"; bash Scripts/dev.sh checks scenes "$@"; } ;;
 # Pictures of all that is new, without the mouse and without a window on the screen: rv_looks builds the situations (Ui/tools/looks.cpp), the game places the camera, draws or opens a window. In Packaged/Look, with list.txt: what each should show. "look 39" makes only those with 39 in the name; also a part of a name, as "look edge". With -RvHold=20 each scene then stands for 20 seconds while the world goes on, and the report says how fast that was: look 42-offices -RvHold=20 -ResX=3440 -ResY=1440. With -RvHoldMoves as well the mouse goes round in it, not the real one.
-look) n=$2; shift; shift; d=Packaged/Development/Windows/Riverfold; f=$d/Saved/Tests; o=Packaged/Look
+look) n=$2; shift; shift; Game; f=$d/Saved/Tests; o=Packaged/Look
 	rm -f "$f"/SaveGames/look-*.riverfold "$f"/SaveGames/scenes.txt "$f"/SaveGames/list.txt "$f"/look-*.png "$f/look.txt" "$o"/look-*.png "$o/list.txt"; mkdir -p "$f/SaveGames" "$o"
 	cmake -S Ui -B Ui/build > /dev/null && cmake --build Ui/build --config Release --parallel --target rv_looks 2>&1 | grep -E "error|FAILED"
 	s=$(ls Ui/build/Release/rv_looks.exe Ui/build/rv_looks.exe Ui/build/rv_looks 2>/dev/null | head -n 1); [ -n "$s" ] || { echo "FAILED look: rv_looks was not built"; exit 1; }
 	"$s" "$f/SaveGames" $n | grep FAIL && echo "FAILED look: not every situation could be made"
 	[ -s "$f/SaveGames/list.txt" ] || { echo "FAILED look: no picture has $n in its name"; exit 1; }
-	run 3000 $d/Binaries/Win64/Riverfold.exe "$@" -RenderOffscreen -ResX=1920 -ResY=1080 -ForceRes -nosound -unattended -RvKeys -RvOnlyBars -RvChecks=scenes -RvTest=look # Without the old tools, which only tests still have. What was asked for comes first, because the first of two sizes counts.
+	run 3000 "$e" $p "$@" -RenderOffscreen -ResX=1920 -ResY=1080 -ForceRes -nosound -unattended -RvKeys -RvOnlyBars -RvChecks=scenes -RvTest=look # Without the old tools, which only tests still have. What was asked for comes first, because the first of two sizes counts.
 	cat "$f/look.txt"; cp "$f"/look-*.png "$o/" 2>/dev/null
 	# What did not come stands in the list, so that nobody judges an empty picture.
 	while IFS= read -r l; do x=${l%%:*}; w=$(sed -n "s/^FAILED scenes: $x: //p" "$f/look.txt" 2>/dev/null | paste -sd ';'); [ -e "$o/look-$x.png" ] || w="there is no picture"
 		echo "look-$x:${w:+ DO NOT JUDGE THIS ONE, failed: $w. It should show:}${l#*:}"; done < "$f/SaveGames/list.txt" | tr -d '\r' > "$o/list.txt"
 	grep "DO NOT JUDGE" "$o/list.txt" | cut -c1-200; echo "Pictures: $(ls "$o"/look-*.png 2>/dev/null | wc -l) of $(wc -l < "$o/list.txt") in $o, and $(grep -c "DO NOT JUDGE" "$o/list.txt") failed" ;;
 # What a player sees before the game, in English and Dutch: the loading picture, the main menu and its windows, then Continue into a saved game with the longest frame, the first lesson, and the achievements and the history book of an old company. No mouse. NAME is a saved game of the test folder, such as full-2020. With -RvSlow after NAME it also tells what the long frames after Continue were waiting for.
-# In the editor when there is no package of the code that dev.sh build made last.
-screens) n=${2:-full-2020}; shift; shift 2>/dev/null; d=Packaged/Development/Windows/Riverfold; e=$d/Binaries/Win64/Riverfold.exe; p=
-	[ "$e" -nt Game/Binaries/Win64/built.txt ] || { d=Game; e="$UE/Binaries/Win64/UnrealEditor-Cmd.exe"; p="$P -game"; }
-	f=$d/Saved/Tests; o=Packaged/Look
+screens) n=${2:-full-2020}; shift; shift 2>/dev/null; Game; f=$d/Saved/Tests; o=Packaged/Look
 	[ -f "$f/SaveGames/$n.riverfold" ] || { echo "FAILED screens: there is no $f/SaveGames/$n.riverfold"; exit 1; }
 	# The game for the history book and the achievements. In a folder of its own, so that the list of "look" stays.
 	rm -rf "$f/book"; mkdir -p "$f/book"; rm -f "$f/SaveGames/look-book.riverfold"
