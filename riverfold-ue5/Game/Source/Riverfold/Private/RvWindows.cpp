@@ -176,7 +176,7 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 				case 10: ShowShelf(rvui::Window::Languages); break;
 				case 11: ShowShelf(rvui::Window::AddOns); break;      // This one and the next are for the next game.
 				case 12: ShowShelf(rvui::Window::Settings); break;
-				case 13: bCredits = !bCredits; bTerms = false; break;
+				case 13: ShowShelf(rvui::Window::Credits); break;
 				case 14: OpenSheet(RvNoSheet); ShowConsole(); break;
 				case 15: OpenSheet(RvNoSheet); { rvui::Ask From; From.company = RvMe(); From.player = RvSeat(); From.taste = std::make_shared<const rvui::Taste>(GRvTaste); OpenUi(rvui::InspectOf(From, rvui::Sort::Nothing, 0)); } break;
 				case 16: ShowShelf(rvui::Window::Scores); break;
@@ -185,7 +185,6 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 				case 19: OpenSheet(RvNoSheet); ShowUi(rvui::Window::Lessons); break;
 				case 20: ShowShelf(rvui::Window::Finds); break;
 				case 21: RvAgreed(true); break;
-				case 22: bTerms = !bTerms; break;
 				case 23: ShowShelf(rvui::Window::Medals); break;
 				default: break;
 			}
@@ -277,13 +276,13 @@ void ARvHud::DrawStart(ARvPlayer& P, float S)
 	DrawRect(FLinearColor(0, 0, 0, (P.bMenu && !bAsks ? 0.2f : 0.35f) * Here), 0, 0, Canvas->ClipX, Canvas->ClipY);
 	if (!(P.bMenu || bAsks) || !Look) return; // A window is open that has the screen for itself.
 	const rvui::GameLoop::Menu& Can = P.World->Evening->Now.Offers;
-	rvui::StartMenu Menu{.can_continue = Can.can_continue, .can_go_back = Can.can_go_back, .guest = Can.guest, .company = Can.company, .date = Can.day ? std::string(TCHAR_TO_UTF8(*RvBare(RvOwn(UTF8_TO_TCHAR(TextOf(DateOf(Can.day)).c_str()))))) : std::string(), .credits = P.bCredits};
+	rvui::StartMenu Menu{.can_continue = Can.can_continue, .can_go_back = Can.can_go_back, .guest = Can.guest, .company = Can.company, .date = Can.day ? std::string(TCHAR_TO_UTF8(*RvBare(RvOwn(UTF8_TO_TCHAR(TextOf(DateOf(Can.day)).c_str()))))) : std::string()};
 
 	/* The signs take what they need, and the logo what is left. With very large letters there is no room for it. */
 	const double U = Look->Unit, Edge = 34 * S, Foot = Canvas->ClipY - 44 * S;
 	rvui::PageLook Like = PaperLook();
 	Like.tall = 0;
-	auto Make = [&](const rvui::PageLook& As) { return bAsks ? rvui::TermsPage(true, As, Look->Atlas) : rvui::StartPage(Menu, As, Look->Atlas); };
+	auto Make = [&](const rvui::PageLook& As) { return bAsks ? rvui::TermsPage(As, Look->Atlas) : rvui::StartPage(Menu, As, Look->Atlas); };
 	const rvui::Page Least = Make(Like);
 	const double Room = FMath::Min(353.0 * S, Foot - Edge - 20 * S - Least.high * U), Wide = Room * 2400 / 1460;
 	double Top = Edge;
@@ -295,7 +294,7 @@ void ARvHud::DrawStart(ARvPlayer& P, float S)
 		if (Covered <= 0) if (UTexture2D* Logo = Choice("riverfold-logo", bComes, int32(860 * S))) DrawTexture(Logo, LogoAt.Min.X, LogoAt.Min.Y, Wide, Room, 0, 0, 1, 1, FLinearColor::White, BLEND_Translucent);
 	}
 	Like.tall = (Foot - Top) / U;
-	DrawChoices(P, Make, Like, FMath::RoundToDouble((Canvas->ClipX - Least.wide * U) / 2), FMath::RoundToDouble(Top + 24 * S * Covered), Here, P.UiOver < 0 && !P.bCredits); // They rise a little while the loading picture goes.
+	DrawChoices(P, Make, Like, FMath::RoundToDouble((Canvas->ClipX - Least.wide * U) / 2), FMath::RoundToDouble(Top + 24 * S * Covered), Here, P.UiOver < 0); // They rise a little while the loading picture goes.
 }
 
 /** Below the money: one button for each window. */
@@ -422,7 +421,7 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 				Button(P, TEXT("+"), Bx, Y - 3 * S, S, ERvAct::Loud, 6 | (GRvTaste.music_loud + 1) << 4, false, GRvTaste.music_loud < 10);
 				Button(P, GRvTaste.music ? TEXT("On") : TEXT("Off"), Bx, Y - 3 * S, S, ERvAct::Loud, 7, GRvTaste.music, true);
 				Button(P, TEXT("Next song"), Bx, Y - 3 * S, S, ERvAct::Loud, 8, false, GRvTaste.music);
-				Button(P, TEXT("Credits"), Bx, Y - 3 * S, S, ERvAct::Menu, 13, P.bCredits, true);
+				Button(P, TEXT("Credits"), Bx, Y - 3 * S, S, ERvAct::Menu, 13, P.Shows(rvui::Window::Credits), true);
 				Y += 30 * S;
 			}
 			Y += 10 * S;

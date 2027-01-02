@@ -2123,54 +2123,6 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 		PaperBox(14 * S, 14 * S, 270 * S, 30 * S);
 		WriteText(FString::Printf(TEXT("%.0f fps   longest %.0f ms   Lumen %s"), P->Recent.Num() * 1000 / FMath::Max(1.0, Sum), Worst, P->World->IsLumenOn() ? TEXT("on") : TEXT("off")), Pale, 22 * S, 20 * S, Font, S);
 	}
-	if (P->bCredits)
-	{
-		/* Their licences ask that they are named in the game. */
-		static const TCHAR* const Names[] = {
-#include "RvCredits.inl"
-		};
-		const int32 Tunes = int32(Songs().size());
-		float Longest = 0, Tall = 0; // As wide as the longest line, so that every name is there as a whole.
-		for (const TCHAR* Name : Names) { float W = 0; GetTextSize(Name, W, Tall, Font, S); Longest = FMath::Max(Longest, W); }
-		const float Wide = FMath::Max(1010 * S, Longest + 28 * S), High = (74 + UE_ARRAY_COUNT(Names) * 20 + 42 + Tunes * 20 + 108) * S, X = FMath::Max(0.f, (Canvas->ClipX - Wide) / 2), Y = (Canvas->ClipY - High) / 2;
-		PaperBox(X, Y, Wide, High);
-		P->Buttons.Add({FBox2D(FVector2D(X, Y), FVector2D(X + Wide, Y + High)), ERvAct::Ui, -1000000 - RV_PANES}); // A click here is not for what lies below.
-		float Shut = X + Wide - 32 * S;
-		Button(*P, TEXT("x"), Shut, Y + 8 * S, S, ERvAct::Menu, 13, false, true);
-		WriteText(TEXT("Sounds in Riverfold"), Pale, X + 14 * S, Y + 10 * S, Font, S * 1.2f);
-		{
-			float Tw = 0;
-			GetTextSize(TEXT("Before you play"), Tw, Tall, Font, S);
-			float Bx = X + Wide - 56 * S - Tw;
-			Button(*P, TEXT("Before you play"), Bx, Y + 8 * S, S, ERvAct::Menu, 22, P->bTerms, true);
-		}
-		WriteText(TEXT("These recordings by others were cut, made even in loudness, turned into loops and mixed for the game."), Pale, X + 14 * S, Y + 38 * S, Font, S);
-		for (int32 i = 0; i < UE_ARRAY_COUNT(Names); i++) WriteText(Names[i], Pale, X + 14 * S, Y + (62 + i * 20) * S, Font, S);
-		const float My = Y + (74 + UE_ARRAY_COUNT(Names) * 20) * S;
-		WriteText(TEXT("Music in Riverfold"), Pale, X + 14 * S, My, Font, S * 1.2f);
-		for (int32 i = 0; i < Tunes; i++)
-		{
-			const Song& T = Songs()[i];
-			WriteText(FString::Printf(TEXT("\"%s\" by %s, %s, %s"), UTF8_TO_TCHAR(T.title), UTF8_TO_TCHAR(T.maker), UTF8_TO_TCHAR(T.license), UTF8_TO_TCHAR(T.link)), Pale, X + 14 * S, My + (30 + i * 20) * S, Font, S);
-		}
-		WriteText(TEXT("Letters: Nunito by The Nunito Project Authors and Bevan by The Bevan Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts"), Pale, X + 14 * S, My + (36 + Tunes * 20) * S, Font, S);
-		WriteText(TEXT("Encryption between players: Monocypher by Loup Vaillant, Michael Savage and Fabio Scotoni, in the public domain (CC0 1.0), https://monocypher.org"), Pale, X + 14 * S, My + (56 + Tunes * 20) * S, Font, S);
-		WriteText(TEXT("Names of towns: a selection from GeoNames, https://www.geonames.org, CC BY 4.0, https://creativecommons.org/licenses/by/4.0"), Pale, X + 14 * S, My + (76 + Tunes * 20) * S, Font, S);
-		/* Word for word as Epic asks in its terms for Unreal ("Proprietary Notices and Attribution"), in every language. The year: that of the version. */
-		static const TCHAR* const Engine[] = {
-			TEXT("Riverfold uses Unreal\u00AE Engine. Unreal\u00AE is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere."),
-			TEXT("Unreal\u00AE Engine, Copyright 1998 \u2013 2027, Epic Games, Inc. All rights reserved."),
-		};
-		for (int32 i = 0; i < 2; i++) WriteText(Engine[i], Pale, X + 14 * S, My + (96 + (i + Tunes) * 20) * S, Font, S);
-		if (P->bTerms && Look)
-		{
-			P->Buttons.Add({FBox2D(FVector2D::ZeroVector, FVector2D(Canvas->ClipX, Canvas->ClipY)), ERvAct::Ui, -1000000 - RV_PANES}); // First this.
-			auto Make = [&](const rvui::PageLook& As) { return rvui::TermsPage(false, As, Look->Atlas); };
-			const rvui::Page Is = Make(PaperLook());
-			DrawChoices(*P, Make, PaperLook(), FMath::RoundToDouble((Canvas->ClipX - Is.wide * Look->Unit) / 2), FMath::RoundToDouble((Canvas->ClipY - Is.high * Look->Unit) / 2));
-		}
-		return;
-	}
 	if (!P->bHelp || P->Window.bIsValid) return;
 	DrawHelp(*P, S);
 }

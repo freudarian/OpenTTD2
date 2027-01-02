@@ -119,4 +119,4 @@ Looked through on 2027-01-01. Everything that `WriteText` draws, the windows, th
 | The two example stories and the example add-ons | `Scripted/*.txt`, `AddOns/*` | An add-on can bring its own words: `file language nl` in add-ons.md |
 | A report that a player sends | `RvFillReports` | Nothing: who makes the game reads it |
 | The log, and answers of the server without a window | `UE_LOG`, `Server` | Nothing |
-| Names of companies, towns, models and makers; licences in the credits | `Languages/same.txt` | Nothing: they are names |
+| Names of companies, towns, models and makers; licences in the credits | `Languages/same.txt`; `Cell::exact` leaves a cell as it is | Nothing: they are names |

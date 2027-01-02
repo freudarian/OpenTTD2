@@ -730,7 +730,7 @@ static void Rides(World &w)
 	const auto step = [&](World &world) { world.Step(&threads); world.changed.clear(); };
 	std::map<std::pair<bool, uint32_t>, std::vector<Seen>> ways; // A train or not, and its number.
 	std::vector<std::shared_ptr<const Frozen>> saves;
-	for (int i = 0; i < ALL; i++) {
+	const auto watch = [&] { ways.clear(); saves.clear(); for (int i = 0; i < ALL; i++) {
 		if (i % EVERY == 0) saves.push_back(w.Freeze());
 		const auto see = [&](bool rail, const auto &all, const auto &list) {
 			for (const auto &[id, u] : list) { const Vec3 p = all.HeadOf(u); auto &way = ways[{rail, id}]; way.resize(size_t(i)); way.push_back({p.XY(), u.state, w.land.Height(p.x, p.y) > p.z + 4}); }
@@ -738,7 +738,8 @@ static void Rides(World &w)
 		see(true, *w.Rail(), w.Rail()->trains);
 		see(false, *w.Roads(), w.Roads()->vehicles);
 		step(w);
-	}
+	} };
+	watch();
 	/* It counts when each picture comes after the game was saved and opened too, and no other vehicle is there first. */
 	const auto good = [&](const std::string &save, uint32_t id, const std::vector<Seen> &way, const std::vector<Shown> &all) {
 		const int from = (all[0].tick - 27 * S) / EVERY * EVERY;
@@ -790,7 +791,6 @@ static void Rides(World &w)
 	}; };
 	static const char *const ROAD[] = {"48-ride-depot-in", "48-ride-depot-inside", "48-ride-depot-out"}, *const RAIL[] = {"48-ride-shed-in", "48-ride-shed-inside", "48-ride-shed-out"};
 	find("48-ride-depot", {false}, depot(ROAD));
-	find("48-ride-shed", {true}, depot(RAIL));
 	find("48-ride-end", {true}, [&](const auto &way, int i) -> std::vector<Shown> {
 		if (!began(way, i, TrainState::Turning)) return {};
 		int stood = i;
@@ -801,6 +801,12 @@ static void Rides(World &w)
 			{goes, "passes", "48-ride-end-after-outside", false, "the same train after it turned round: again the front or cab with the white lamps is at the end that goes ahead, and the red ones are behind"},
 			{goes + 8 * S, "passes", "48-ride-end-after", true, "in the driver's place at the other end, looking where the train goes now and not at its own cars"}};
 	});
+	/* Trains seldom go into a depot by themselves, so all are sent there, and then they go on. */
+	std::vector<std::pair<uint8_t, uint32_t>> trains;
+	for (const auto &[id, u] : w.Rail()->trains) if (u.Moves()) trains.push_back({u.company, id});
+	for (const auto &[company, id] : trains) w.Do({company, TrainCommand{SendToDepot{id, false}}}, Threads);
+	watch();
+	find("48-ride-shed", {true}, depot(RAIL));
 }
 
 /** From the driver's place, of the vehicles of the rivals after three years. */

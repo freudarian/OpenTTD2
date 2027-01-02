@@ -311,7 +311,7 @@ Open since 2027-01-01 on top of 47, not built in Unreal. Saves are version 18 (t
 
 4. New files of code since the first test compile (Ui/src/UiOpening.cpp and others), so the project files have to be made again.
 
-**What a player sees before the game**: `Scripts/dev.sh screens full-2020`, without mouse. 41 pictures in English and Dutch, 48 checks: the loading picture, the main menu, Credits, "Before you play", New game, Scenarios, Lessons, Help, Language, Saved games, Play together, High scores, Achievements, Settings, and the first lesson. Then `look-book`, a game that rv_looks makes for it, with a company of seventy years: the card of a medal, the achievements, and the history book with a brown photo (1925), a grey one (1958) and one in colour (1995). In between it presses Continue, and the report says how long the longest frame of that was. Look: no text is cut off or stands over another, and nothing is English in Dutch.
+**What a player sees before the game**: `Scripts/dev.sh screens full-2020`, without mouse. 45 pictures in English and Dutch, 48 checks (both counted from the code): the loading picture, the main menu, the credits with their pages for music and sounds, "Before you play", New game, Scenarios, Lessons, Help, Language, Saved games, Play together, High scores, Achievements, Settings, and the first lesson. Then `look-book`, a game that rv_looks makes for it, with a company of seventy years: the card of a medal, the achievements, and the history book with a brown photo (1925), a grey one (1958) and one in colour (1995). In between it presses Continue, and the report says how long the longest frame of that was. Look: no text is cut off or stands over another, and nothing is English in Dutch. When a frame after Continue takes more than 50 ms: `Scripts/dev.sh screens full-2020 -RvSlow`. It ends with the long frames after that click; each has lines "pause in frame" with the function that the game, the drawing or the card was in.
 
 **Playing over the internet**: [two-homes.md](two-homes.md) is the plan for the first try. Riverfold.Build.cs names a new library of Windows, iphlpapi.lib.
 
@@ -419,9 +419,10 @@ Not built in Unreal. No new files of the game, no assets. Another font inside th
 | --- | --- |
 | Station signs with the logo above them | start the game: the logo glides up from the loading picture and gets smaller without a jump or a blink, the signs appear below it |
 | All situations | without saved games "New game" is the large sign; with one "Continue" with the company and the date; Escape in a game brings "Back to the game" and two signs to leave; as a guest "Leave this game" |
-| "Before you play", once | the first start of a player: the sheet stands below the logo, and no key, no click elsewhere and no window works before "I agree". "Quit" closes the program, and the next start asks again. After "I agree" the signs come, and the next start goes straight to them. In the credits the button "Before you play" shows it again. To see it once more: take the line `Agreed` out of `GameUserSettings.ini` |
+| "Before you play", once | the first start of a player: the sheet stands below the logo, and no key, no click elsewhere and no window works before "I agree". "Quit" closes the program, and the next start asks again. After "I agree" the signs come, and the next start goes straight to them. The last page of the credits shows it again. To see it once more: take the line `Agreed` out of `GameUserSettings.ini` |
 | The strip with seven pictures | the words appear above a picture at the mouse; each window takes the place of the whole menu, and closing it brings the menu back |
 | No bars, names or money behind the menu, also with "Saved games" open | a click on the land behind it does nothing. Closing the window brings the signs back |
+| The credits are a window now, with the new file `UiCredits.cpp` | the heart in the strip, and F8 in a game: four pages, title and cross always in sight, the wheel goes through the recordings, and a click on a license or source opens the browser. In Dutch the titles of songs and recordings stay as their makers wrote them |
 | The speed in the corner is off for a new player | delete `GameUserSettings.ini`, start and begin a game: no speed in the corner; "Show the speed" in Settings brings it back. With settings of 47 or older, and never switched off: it stays |
 | Sizes | 3440 x 1440, 1920 x 1080 and 1280 x 720, with 100, 150 and 200 per cent: nothing is cut off, the logo gets smaller and then goes |
 
@@ -447,7 +448,7 @@ On claude/project-thread-4idv8z, not built in Unreal. Saves are version 18. No n
 | The window New game is 1,180 units wide: the choices at the left, a large map with the names of the towns at the right. Ten ready-made lands, towns in groups, exact numbers of towns and industries | [windows.md](windows.md), "A new game"; `Ui/src/start.cpp` | "New game": the map comes first, and some seconds later the icons on the ten lands become pictures. Click each land, and turn each choice: the map follows. At 1920 x 1080 and with windows at 150% |
 | A window may have several pictures of its own: three textures, found again by the key of the picture | `DrawImage` and `WatchSketch` in `RvShelf.cpp` | the map and the ten pictures stand still together. If they flicker or change places, look at `ImageShown` |
 | Names of real places from 30 countries | [maps.md](maps.md), "Names of towns" | a new game in "Fjords": Norwegian names |
-| GeoNames in the credits, one line more | `DrawAll` in `RvPlayer.cpp` | F8: the last line lies inside the panel, also at 1920 x 1080 |
+| GeoNames in the credits | `Ui/src/credits.cpp` | F8, the first page |
 | "Share" and "From a friend" | `TextOfWorld`, `ReadWorld` | Share, choose another land, From a friend, Ctrl + V, Ready: the first land is back |
 
 `-RvKeys` looks at the window as well, and now also waits for the pictures of the lands.
