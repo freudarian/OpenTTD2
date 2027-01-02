@@ -5939,6 +5939,21 @@ to Deze lijn is te kort voor zijn stroken. Maak hem minstens {1} m lang.
 
 # Sim layout
 
+en Choose another station to join with.
+to Kies een ander station om samen te voegen.
+
+# to
+
+en These stations are {1} m apart. At most {2} m is possible.
+to Deze stations liggen {1} m uit elkaar. Maximaal {2} m kan.
+
+# to
+
+en Together they would be {1} m long, and at most {2} m is possible.
+to Samen zouden ze {1} m lang zijn, en maximaal {2} m kan.
+
+# to
+
 en A part of the station would lie in the water.
 to Een deel van het station zou in het water liggen.
 
@@ -13219,6 +13234,11 @@ en {1} arrives in {2}. The people celebrate.
 to {1} komt aan in {2}. De mensen vieren feest.
 
 # Sim station_world
+
+en A line goes from one of them to the other. Take one of both out of its orders first.
+to Een lijn rijdt van het ene naar het andere. Haal eerst een van beide uit de opdrachten.
+
+# to
 
 en There are no stations here.
 to Hier zijn geen stations.

@@ -2710,6 +2710,10 @@ en A depot stands at the end of this track. Choose another place.
 # to
 en Choose another station to join with.
 # to
+en These stations are {1} m apart. At most {2} m is possible.
+# to
+en Together they would be {1} m long, and at most {2} m is possible.
+# to
 en There is no platform or stop here.
 # to
 en This belongs to the oil rig.

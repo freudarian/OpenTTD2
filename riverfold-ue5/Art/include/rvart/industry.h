@@ -122,7 +122,7 @@ Mover StockOf(const Placement &body);
 /**
  * Adds all its pieces, as it grazes, looks around or lies there. Without a colour of its own it gets a coat.
  * @param seconds The time of the world, not of its farm: animals don't graze faster when more goods leave.
- * @param pack The animal is listed there, and gives no pieces. Then some sheep are goats, and some pigs lie down.
+ * @param pack The animal is listed there, and gives no pieces. Then some sheep are goats.
  */
 void PoseStock(const Mover &body, double seconds, std::vector<Placement> &out, std::vector<Deer> *pack = nullptr);
 /** Adds what a mover is now, animals too. */

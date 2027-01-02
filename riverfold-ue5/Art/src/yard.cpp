@@ -701,7 +701,7 @@ std::vector<Placement> Greener::Run()
 			this->Put(piece::TROUGH, h - 1.4, h - 1.8, 1.1, 0);
 			this->Put(piece::HAY, -h + 2.2, h - 2.2, 1.7, this->r.In(0, 6), .8);
 			this->Put(piece::GARDEN_SHED, -h + 1.8, -h + 1.9, 1.7, 0, 1, Rgb(SHEDS[this->r.Below(5)]));
-			if (!cold && R > 7) this->Put(piece::COW_LYING, h * .2, -h * .5, 1.2, this->r.In(0, 6));
+			if (!cold && R > 7) this->Put(piece::COW, h * .2, -h * .5, 1.2, this->r.In(0, 6));
 			else for (double k : {-.45, .25}) this->Put(piece::SHEEP, h * k, -h * .4, .7, this->r.In(0, 6), .95);
 			for (int i = 0; i < 6; i++) this->Put(piece::HEN, this->r.Around(h * .8), this->r.Around(h * .8), .3, this->r.In(0, 6));
 			this->Fence(h, h, hot ? piece::MUD_WALL : piece::PICKETS, Rgb(hot ? 0xDDB88C : 0xB88B5C));
