@@ -1881,7 +1881,7 @@ void ARvWorld::WantMark(uint32 Edge)
 	Mark = E ? MakeMark(*E) : nullptr;
 }
 
-static TSharedPtr<FRvPreview> FreshOf(const rvui::Preview& Seen, const Terrain& Land) { return Seen.shown && Seen.after && !Seen.edges.empty() ? MakeFresh(*Seen.after, Seen.edges, Land, Seen.ok, Seen.lacks > 0, Seen.beyond) : nullptr; }
+static TSharedPtr<FRvPreview> FreshOf(const rvui::Preview& Seen, const Terrain& Land) { return Seen.shown && !Seen.blocked.empty() ? MakeBlocked(Seen.blocked, Land) : Seen.shown && Seen.after && !Seen.edges.empty() ? MakeFresh(*Seen.after, Seen.edges, Land, Seen.ok, Seen.lacks > 0, Seen.beyond) : nullptr; }
 void ARvWorld::WantFresh(const rvui::Preview* Seen) { Fresh = Seen ? FreshOf(*Seen, Shared->World->land) : nullptr; Ghost = nullptr; }
 
 void ARvWorld::Ponder(uint32 Turn, std::function<rvui::Preview(const Terrain&)> Work)

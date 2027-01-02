@@ -326,6 +326,15 @@ What it is: [tools.md](tools.md), "What one sees before the click". Written with
 
 - `Scripts/dev.sh look 49-place`: harbour (also one that is too shallow for some ships, and one that is dug deeper), headquarters, industry, large airport, railway station and a place that is refused. Nothing is built in them, the mouse is not used. Each must show the building about half clear, a line around its ground, a white arrow and the two buttons at the bottom; the harbour also the colours and numbers on the water.
 - **Speed with a large airport that follows the pointer**: `Scripts/dev.sh look 49-place-airport -RvHold=20 -RvHoldMoves -ResX=3440 -ResY=1440`, and once more with `-RvNoGhost`. Limits as always: 95% at most 18 ms, 99% at most 25 ms, none over 50. The building is made on the worker that already thinks about the tool; only giving its pieces to the engine is on the thread of the game (`UpdateGhost`).
+- **Repairs after the first pictures** (`49-pm-place-*`), not built in Unreal yet. **Materials again**: `M_ArtGlass` has four more numbers, "GhostRed", "GhostGreen", "GhostBlue" and "GhostStripe" (custom primitive data 2 to 5). Look at the same scenes again:
+  - every building has pale stripes in the colour of its outline and reads at once as a plan, also the headquarters, the sawmill and the airport;
+  - the panel stands beside the building, and covers neither the arrow nor the two buttons; an arrow is in view in every scene;
+  - the very first scene is not dark grey: the material is drawn once behind the loading picture (`ARvWorld::TryGhost`);
+  - "Colours on the water" has its three colours, and its first line is whole; no line runs over the bar at the top;
+  - no numbers of the depth where the building itself stands;
+  - `-deepened` no longer lies across a small river: that is refused now, so the scene looks for another place.
+- **Red places in the way**: the game can draw them (`Preview::blocked`, `MakeBlocked`), and the rules fill them in a later commit. Until then a refused building is red as a whole.
+- **Two stations become one**: the window of a station has the button "Join with" while another own station is near enough.
 - If it is too noisy or too pale: `GHOST_LEFT` in `RvGhost.cpp`, no new assets.
 - If the points of it crawl with the upscaler: in `M_ArtGlass` the noise of "Ghost" moves each picture, as that of the glass houses; take `View.StateFrameIndexMod8` out of that one line.
 

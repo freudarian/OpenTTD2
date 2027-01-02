@@ -650,6 +650,24 @@ en warehouse
 # to
 en workshop
 # to
+en houses
+# to
+en industries
+# to
+en roads or tracks
+# to
+en a station
+# to
+en water
+# to
+en land
+# to
+en slopes
+# to
+en land of others
+# to
+en other things
+# to
 
 # Sim cipher
 en Riverfold
@@ -2165,6 +2183,8 @@ en There is no water here.
 en Water can be made {1} to {2} m deep.
 # to
 en The water stays too shallow further out. Make a way to deep water first.
+# to
+en There is land where the ship must lie. Choose a place with wider water.
 # to
 en This shipyard no longer exists.
 # to
@@ -4057,8 +4077,6 @@ en If {1} less than {2}
 en If {1} at least {2}
 # to
 en its goal
-# to
-en a station
 # to
 en Stopped at {1}.
 # to
@@ -13998,7 +14016,7 @@ en It lies along the nearest road or track
 # to
 en It becomes a station of its own. Otherwise it joins your station beside it
 # to
-en Digs the water before it so deep that every ship on sale that fits can come. The panel beside the mouse has the price
+en Digs the water before it as deep as the ships on sale need, when deep water leads to it. The panel beside the mouse has the price
 # to
 en Show the area
 # to
@@ -14018,9 +14036,9 @@ en No way to your other docks for
 # to
 en No way to your docks for
 # to
-en The water before it is {1} m deep now. After this every ship on sale that fits can come. It costs {2}
+en The water before it is {1} m deep now. After this more ships can come. It costs {2}
 # to
-en The water before it is {1} m deep now. After this every ship on sale that fits can come.
+en The water before it is {1} m deep now. After this more ships can come.
 # to
 en Deepen to {1} m
 # to
@@ -16708,6 +16726,14 @@ en Let aircraft land again
 # to
 en Let nobody land for now. Aircraft on the ground may leave
 # to
+en Which one becomes part of {1}? That can't be undone
+# to
+en Join with
+# to
+en Makes one station of this one and one beside it. Travellers and goods change there without a new trip, and vehicles of both follow. It costs nothing
+# to
+en They are one station now
+# to
 en Cargo and travellers
 # to
 en Nothing waits yet. People and mail come when a first vehicle sets out for this stop, other cargo when it loads here.
@@ -17277,6 +17303,8 @@ en {1}It costs {2}. Nothing was built.
 en Comes back
 # to
 en Price at most
+# to
+en Red on the land
 # to
 
 # Ui towns

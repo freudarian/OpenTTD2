@@ -500,6 +500,7 @@ private:
 	void DrawFirst(ARvPlayer& P, float S);                ///< The strip with the sentence,
 	void DrawFirstLight(const ARvPlayer& P, float S);     ///< and a soft light around the button or the place that it is about.
 	void DrawTip(const ARvPlayer& P, const rvui::Preview& Seen, float S);
+	FBox2D ArrowBox = FBox2D(ForceInit), HandyBox = FBox2D(ForceInit); ///< Where the arrow at the front of a building and the buttons that turn it were drawn last: nothing else lies there.
 	void DrawHandy(ARvPlayer& P, float S);
 	void DrawLine(const ARvPlayer& P, float S);   ///< The panel, the side view and the marks for a road or track.
 	void DrawBar(const ARvPlayer& P, float S);

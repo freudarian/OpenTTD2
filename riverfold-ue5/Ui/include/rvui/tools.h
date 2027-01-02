@@ -62,7 +62,7 @@ struct Hand {
 
 /** Something to draw over the land, in the colour of its tone: Good is new, Bad goes away, Warning is in the way, Company is owned. */
 struct Mark {
-	enum class Shape : uint8_t { Line, Area, Circle, Spot, Arrow, Word } shape = Shape::Line; ///< Arrow: from the first point to the second, never smaller than it can be seen. Word: only `text`, without a sheet of paper behind it.
+	enum class Shape : uint8_t { Line, Area, Circle, Spot, Arrow, Word } shape = Shape::Line; ///< Arrow: from the first point to the second, never smaller than it can be seen. Each pair after that is another place for it, for when the one before is not on the screen or lies under a window. Word: only `text`, without a sheet of paper behind it.
 	std::vector<Vec3> points;              ///< Of a line; the corners of an area; or one place.
 	double wide = 4;                       ///< Metres: the width of a line, or the radius of a circle.
 	Tone tone = Tone::Good;
@@ -124,6 +124,7 @@ struct Preview {
 	std::shared_ptr<const rv::Network> after;
 	std::vector<uint32_t> edges;           ///< Of `after`: new or changed.
 	std::shared_ptr<const Ghost> ghost;    ///< The buildings. Null: none. Also of what is refused, when its place is known.
+	std::vector<rv::Hindrance> blocked;      ///< What is in the way of the building, to be drawn red. Only when it is refused.
 	Tone tone = Tone::Good;                ///< Of its outline: Good, Warning for possible but look out, Bad for not possible.
 	std::optional<Vec3> end;               ///< Of a new line: the next piece begins there.
 	Style style;                           ///< Of the player, for Panel().

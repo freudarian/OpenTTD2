@@ -223,6 +223,20 @@ Sheet MakeStation(const World &w, const Ask &ask)
 		what.buttons.push_back(Grey(b, no));
 	}
 	if (mine) if (std::optional<Button> dig = DeepenFor(w, ask, Deepen{t.id, 0, 0})) what.buttons.push_back(std::move(*dig));
+	/* Two stations of one company beside each other can become one. */
+	if (mine) {
+		Input other;
+		other.need = Need::Pick; other.question = "Which one becomes part of " + t.name + "? That can't be undone";
+		std::string why;
+		for (auto &[id, near] : all.all) if (id != t.id && near.company == t.company && std::hypot(double(near.x - t.x), double(near.y - t.y)) < 3e6 && rv::CannotJoin(*plan, ask.company, t.id, id).empty()) {
+			if (std::string no_way = w.CannotJoin(ask.company, t.id, id); !no_way.empty()) why = std::move(no_way);
+			else other.options.push_back({int32_t(id), "Station", near.name});
+		}
+		if (!other.options.empty() || !why.empty()) {
+			Button join = Press(8, "Station", "Join with", "Makes one station of this one and one beside it. Travellers and goods change there without a new trip, and vehicles of both follow. It costs nothing", other, [ask, id = t.id](const Given &g) { return Send(ask, {By(ask, StationCommand{JoinStations{id, uint32_t(g.number)}})}, "They are one station now"); });
+			what.buttons.push_back(Grey(std::move(join), other.options.empty() ? why : ""));
+		}
+	}
 	s.parts.push_back(what);
 
 	/* What waits, one row for each kind. A click shows more about it. */

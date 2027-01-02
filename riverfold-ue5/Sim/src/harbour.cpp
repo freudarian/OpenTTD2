@@ -216,6 +216,27 @@ std::string Blocked(const Place &place, const Surroundings *around, Vec2 back, V
 
 /* ---------------------------------------------------------------- Deeper water */
 
+/** Whether water of this depth goes on from a basin to far away. The first version only looked at the basin itself, and sold a harbour of 9 m at a brook of 3 m (first pictures of 49). */
+static bool LeadsAway(const Chart &chart, Vec2 quay, Vec2 along, Vec2 out, double half, double far, int32_t depth)
+{
+	constexpr double CELL = Chart::CELL;
+	std::vector<Vec2> open;
+	std::set<int> seen;
+	const auto look = [&](Vec2 p) { const int i = chart.IndexOf(p); if (i >= 0 && chart.depth[size_t(i)] >= depth && seen.insert(i).second) open.push_back(chart.PointOf(i)); };
+	/* A chart tells the least depth around each of its points, so deep water begins up to two of them away from the edge. */
+	for (double rim : {0.0, CELL, 2 * CELL}) {
+		for (double w = -half - rim; w <= half + rim; w += CELL / 2) look(quay + along * w + out * (far + rim));
+		for (double d = CELL; d <= far + rim; d += CELL / 2) for (double side : {-1.0, 1.0}) look(quay + along * (side * (half + rim)) + out * d);
+	}
+	while (!open.empty()) {
+		const Vec2 p = open.back();
+		open.pop_back();
+		if ((p - quay).Length() > tune::DIG_REACH + half) return true;
+		for (const Vec2 step : {Vec2{CELL, 0}, Vec2{-CELL, 0}, Vec2{0, CELL}, Vec2{0, -CELL}}) look(p + step);
+	}
+	return false;
+}
+
 DeepenPlan DigBefore(const Place &place, const Surroundings *around, const std::vector<Vec2> &water, double deck, double level, int32_t depth)
 {
 	DeepenPlan plan;
@@ -238,6 +259,10 @@ DeepenPlan DigBefore(const Place &place, const Surroundings *around, const std::
 		}
 		if (deep == all || land) break;
 	}
+	int dry = 0, all = 0;
+	for (double d = 2; d < DOCK_WATER; d += 4) for (double w = 2 - half; w < half; w += 4) { all++; dry += !place.Wet(quay + along * w + out * d); }
+	if (dry > all * tune::DIG_LAND) return fail(quay + out * (DOCK_WATER / 2), "There is land where the ship must lie. Choose a place with wider water.");
+	if (!LeadsAway(*place.chart, quay, along, out, half, far, depth)) return fail(quay + out * far, "The water stays too shallow further out. Make a way to deep water first.");
 	/* Everything in squares of 4 m: how much earth, and what is in the way. */
 	double earth = 0;
 	for (double d = 2; d < far; d += 4) for (double w = 2 - half; w < half; w += 4) {

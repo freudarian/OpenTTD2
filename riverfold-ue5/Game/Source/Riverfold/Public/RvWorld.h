@@ -280,6 +280,7 @@ public:
 	const rvui::Preview* PlanView() const { return Plan() ? &Preview->View : nullptr; }
 	const rv::Plan* Plan() const { return Preview && Planned.IsSet() ? &Preview->Plan : nullptr; } ///< The last plan that is ready.
 	void WantFresh(const rvui::Preview* Seen); ///< The new road or track of a tool of the bars, on the land. Null: nothing. Call it when the answer of the tool is another one.
+	void TryGhost(const FVector2D& At);      ///< Only while the game loads: call it in each frame that should show one. WantFresh(nullptr) takes it away.
 	bool HasGhost() const { return GhostShown && GhostShown == Ghost; } ///< The building of the tool stands on the land, half clear.
 	bool HasFresh() const { return Fresh && Fresh->Mesh; }
 	/** Works out on another thread what a click would do. While one is under way only the newest question waits. The answer, with the new road or track on the land, comes with Pondered. */
@@ -657,6 +658,9 @@ private:
 	UPROPERTY() TObjectPtr<USceneComponent> GhostRoot;
 	UPROPERTY() TMap<int32, TObjectPtr<UInstancedStaticMeshComponent>> GhostParts;
 	UPROPERTY() TObjectPtr<URvPatchComponent> GhostBody;
+	TSharedPtr<FRvGhost> TriedGhost;         ///< Of TryGhost.
+	FLinearColor GhostLook = FLinearColor(0, 0, 0, 100); ///< The colour of its stripes, and in A how far they are apart: centimetres.
+	void PaintGhost(UPrimitiveComponent* Part) const;
 	void UpdateGhost();
 	UInstancedStaticMeshComponent* GhostPart(int32 Piece);
 	std::vector<rv::Draft> DrawingMore, PlannedMore; ///< The drafts after the first, built with it.

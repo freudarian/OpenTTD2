@@ -22,6 +22,9 @@ Box Inside(Box box, const Screen &screen); ///< Moves and shrinks it until the t
 Box Cling(Box box, const Screen &screen, const std::vector<Box> &open, double near = 9);
 /** A place for what gives way to the windows, as the newspaper does: the nearest one to `best` where nothing is open. Nothing: there is no room. */
 std::optional<Box> Beside(const Box &best, const Screen &screen, const std::vector<Box> &open, double apart = 8);
+/** The place for the words about a building that is not there yet: where they cover the least of its ground and nothing of `taken`, such as the windows and the arrow at its front, and then as near to the mouse as possible.
+ *  @param grounds Corners on the screen. What lies behind the camera is left out. */
+Box BesideGround(Size words, rv::Vec2 mouse, const Screen &screen, const std::vector<std::vector<rv::Vec2>> &grounds, const std::vector<Box> &taken, double apart = 12);
 /** How far a window can be made wider or narrower, and lower. @param usual Its own width. */
 Size Fitting(Size wanted, double usual, const Screen &screen);
 
