@@ -326,6 +326,8 @@ On top of 1.0 (8ff1d657b). Joris chose eight points and the hedges on airports, 
 
 What only tests ask stands in `Sim/include/rv/test` and is left out of the name of the rules, which players compare before they play together (`Riverfold.Build.cs`, `Sim/tools/rules_name.cpp`).
 
+**The driver no longer looks back into an unfinished vehicle**, and every cab has a floor. Ten pieces again: `CAB_BRASS` to `CAB_TOY` (`dev.sh assets`). Everything about it: [driver-view.md](driver-view.md). Look: `Scripts/dev.sh look 49-back`, 16 pictures without the mouse. With the mouse: the head slows down at the end of its turn and comes back at once.
+
 ## Version 48
 
 This is 1.0. On top of 47, compiled on the PC in steps. Saves are version 18 (towns in groups); games of 46 and 47 still open.

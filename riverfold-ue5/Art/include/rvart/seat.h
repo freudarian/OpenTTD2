@@ -20,6 +20,7 @@ struct Seat {
 	V3 stretch{1, 1, 1};   ///< Makes the cab as wide and its windows as high as those of the vehicle.
 	V3 eye;                ///< Of the driver.
 	double down = .08;     ///< How far the driver looks down when nobody moves the mouse, in radians.
+	double side = 2.0944;  ///< From ahead up to where one may see, in radians: 120 degrees. Further back stand walls that have no inside. The tests say when it must be less.
 	bool both = false;     ///< A second one looks back from the other end.
 };
 Seat SeatOf(Road road);
