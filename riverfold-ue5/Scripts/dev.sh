@@ -1,5 +1,5 @@
 #!/bin/bash
-# For development: dev.sh build | animals [FOLDER] | assets [-RvArt] | shots NAME [game options] | package Development|Shipping | linux [check|Development|Shipping] | test NAME [game options] | costs NAME [game options] | cheap NAME [game options] | levels [game options] | draws [game options] | checks [NAME] [game options] | look [WORDS] [game options] | together [game options] | server [game options] | newcomer [game options] | first [game options] | firststart [Development|Shipping] [game options] | programs | film NAME | version [build] [long]
+# For development: dev.sh build | animals [FOLDER] | assets [-RvArt] | shots NAME [game options] | package Development|Shipping | linux [check|Development|Shipping] | test NAME [game options] | costs NAME [game options] | cheap NAME [game options] | levels [game options] | draws [game options] | checks [NAME] [game options] | look [WORDS] [game options] | together [game options] | server [game options] | newcomer [game options] | public [game options] | first [game options] | firststart [Development|Shipping] [game options] | programs | film NAME | version [build] [long]
 cd "$(dirname "$0")/.."
 # The pictures of what a player can choose, and the logo: the game reads them from its Content folder.
 mkdir -p Game/Content/Choices && cp -u Art/pictures/choices/*.png Art/pictures/opening/*.png Art/logo/riverfold-logo.png Game/Content/Choices/ 2>/dev/null
@@ -131,6 +131,15 @@ screens) n=${2:-full-2020}; shift; shift 2>/dev/null; Game; f=$d/Saved/Tests; o=
 	run 900 "$e" $p "$@" -RenderOffscreen -ResX=1920 -ResY=1080 -ForceRes -nosound -unattended -RvKeys -RvOnlyBars -RvChecks=screens -RvTest=screens -RvMenu=$n
 	cat "$f/screens.txt"; cp "$f"/screens-*.png "$o/" 2>/dev/null; echo "Pictures: $(ls "$o"/screens-*.png 2>/dev/null | wc -l) of 46 in $o"
 	[ ! -f "$d/Saved/slow.txt" ] || sed -n '/the click on Continue/,/start: /p' "$d/Saved/slow.txt" | grep "the click on\|the quick save\|a picture of the test\|the test begins\|long frame\|pause in\|reads at once\|waits for everything" | cut -c1-900 | head -60 ;;
+# One try with Epic's real list of games: signs in, puts a test game on it, finds it, takes it off. Only after a yes of Joris. Docs/connection.md, "One try with Epic". What is printed has no long codes and no addresses in it.
+public) shift; Game; f=$d/Saved/Tests; s=../Secrets/epic-relay.txt; l=$d/Saved/Logs/Riverfold.log
+	[ -s "$s" ] || { echo "FAILED public: there is no $s"; exit 1; }
+	rm -f "$f/public.txt"; hide() { sed -E 's/[0-9A-Za-z_+\/=-]{30,}/(long)/g; s/([0-9]{1,3}\.){3}[0-9]{1,3}/(address)/g'; }
+	run 420 "$e" $p "$@" -RenderOffscreen -ResX=1280 -ResY=720 -ForceRes -nosound -unattended -RvKeys -RvMap=5 -RvSize=5 -RvRivals=0 -RvYear=1960 -RvChecks=list -RvTest=public 2>&1 | hide
+	cat "$f/public.txt" | hide; grep "Riverfold: Epic" "$l" | hide
+	while IFS== read -r n v; do v=${v%$'\r'}; [ -z "$v" ] || echo "$n in the log: $(grep -cF -- "$v" "$l")"; done < "$s"
+	e=$(grep -iE "EOS|Epic|Riverfold" "$l"); echo "Names of 32 letters in the log: $(echo "$e" | grep -cE '(^|[^0-9a-f])[0-9a-f]{32}([^0-9a-f]|$)')"
+	echo "Addresses outside the home in the log: $(echo "$e" | grep -oE '(^|[^0-9.])([0-9]{1,3}\.){3}[0-9]{1,3}' | grep -oE '[0-9.]+$' | grep -cvE '^(0|10|127|169\.254|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\.')" ;;
 # A new player who only does what the line of help says, with the money of a new company: a whole bus line. See Docs/first-minutes.md.
 newcomer) shift; f=Packaged/Development/Windows/Riverfold/Saved/Tests; rm -f "$f/newcomer.txt"
 	run 900 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvKeys -RvLines=bus -RvByHelp -RvLimit -RvTest=newcomer -RvMap=5 -RvSize=8 -RvRivals=0 -RvYear=1960 "$@"

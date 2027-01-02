@@ -1639,6 +1639,42 @@ void ARvPlayer::PressChecks(float Delta)
 				Do([] { Run().bLoads = false; });
 			}
 		}
+		else if (Part == TEXT("list"))
+		{
+			/* A real try with Epic, for which Joris has to agree each time: Docs/connection.md, "One try with Epic". No port is opened and nobody is let in. */
+			rvui::Board* const Board = World->Loop().together.board.get(); // Not shared: when the program closes halfway, the end of the board takes the game off.
+			if (!Board) { Do([Check] { Check(false, TEXT("this game was built without the codes for Epic")); }); return; }
+			auto Turn = [Board] { Board->Update([](const std::string&, const uint8_t*, size_t) {}, [](const std::string&) {}); };
+			const online::Notice First{"Riverfold test", "test", "4 km, 1925", 3, 8, true, 0, ""};
+			auto Own = [Board]() -> const online::Notice* { for (const online::Notice& N : Board->Found()) if (!Board->Own().empty() && N.address == "relay:" + Board->Own()) return &N; return nullptr; };
+			/** Asks for the list every five seconds, until it is as it should be. */
+			auto Seek = [Do, Until, Turn, Board](std::function<bool()> Good) {
+				Do([] { Run().Solid = 0; });
+				Until(60, [Turn, Board, Good] { Turn(); if (FPlatformTime::Seconds() > Run().Solid) { Run().Solid = FPlatformTime::Seconds() + 5; Board->Look(); } return Board->Looked() && Good(); });
+			};
+			Do([Board] { Board->Cover(true); Board->Begin(); });
+			Until(60, [Turn, Board] { Turn(); return !Board->Own().empty(); });
+			Do([Check, Board] { Check(!Board->Own().empty(), TEXT("signed in, and the address of this home is hidden. ") + FString(UTF8_TO_TCHAR(Board->Problem().c_str()))); });
+			Do([Board, First] { if (!Board->Own().empty()) Board->Show(&First); });
+			Until(40, [Turn, Board] { Turn(); return Board->Shown(); });
+			Do([Check, Board] { Check(Board->Shown(), TEXT("Epic took the game. ") + FString(UTF8_TO_TCHAR(Board->Fault().c_str()))); });
+			Seek([Own] { return Own() != nullptr; });
+			Do([Check, Note, Board, Own, First] {
+				const online::Notice* N = Own();
+				Note(FString::Printf(TEXT("%d games on the list"), int32(Board->Found().size())));
+				Check(N != nullptr, TEXT("the search finds it, with our word in place of an address. ") + FString(UTF8_TO_TCHAR(Board->Fault().c_str())));
+				Check(N && N->name == First.name && N->version == First.version && N->map == First.map && N->players == First.players && N->most == First.most && N->password, TEXT("name, version, map, players and lock are as written"));
+			});
+			Do([Board, First] { online::Notice More = First; More.players = 4; if (!Board->Own().empty()) Board->Show(&More); });
+			Seek([Own] { return Own() && Own()->players == 4; });
+			Do([Check, Own] { Check(Own() && Own()->players == 4, TEXT("a change arrives")); });
+			/* These steps always come, whatever failed before. */
+			Do([Board] { Board->Show(nullptr); });
+			Until(5, [Turn] { Turn(); return false; }); // Epic needs a moment.
+			Do([Board, Own] { Run().Before = Own() != nullptr; });
+			Seek([Own] { return Own() == nullptr; });
+			Do([Check, Own] { Check(Run().Before && !Own(), TEXT("taken off: it was on the list, and the search does not find it any more")); });
+		}
 		else Do([Check] { Check(false, TEXT("there is no check with this name")); });
 	};
 

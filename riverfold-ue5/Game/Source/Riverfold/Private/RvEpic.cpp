@@ -6,6 +6,7 @@
 #include "rv/bridge.h"
 #include "HAL/PlatformProcess.h"
 #include "Misc/CommandLine.h"
+#include <algorithm>
 
 #if RV_RELAY
 #include "epic-relay.gen.h" // Beside the codes, in Secrets: Riverfold.Build.cs writes it.
@@ -149,6 +150,7 @@ namespace
 
 	private:
 		static constexpr const char* BUCKET = "Riverfold"; ///< Epic's word for what every search begins with.
+		static constexpr const char* HIDDEN = "relay"; ///< What stands on the list instead of the address of the host.
 		static constexpr const char* OWN = "Game"; ///< The name of the own session. Only this computer knows it.
 		EOS_HSessions Sessions = nullptr;
 		EOS_HSessionSearch Search = nullptr;
@@ -215,7 +217,7 @@ namespace
 			}
 			auto Then = [&Result](auto Next) { if (Result == EOS_EResult::EOS_Success) Result = Next(); };
 			/* Without this Epic writes the internet address of this home there, for everybody to read. So nothing goes out when it fails. */
-			Then([&] { EOS_SessionModification_SetHostAddressOptions Where = {}; Where.ApiVersion = EOS_SESSIONMODIFICATION_SETHOSTADDRESS_API_LATEST; Where.HostAddress = "relay"; return EOS_SessionModification_SetHostAddress(Change, &Where); });
+			Then([&] { EOS_SessionModification_SetHostAddressOptions Where = {}; Where.ApiVersion = EOS_SESSIONMODIFICATION_SETHOSTADDRESS_API_LATEST; Where.HostAddress = HIDDEN; return EOS_SessionModification_SetHostAddress(Change, &Where); });
 			Then([&] { EOS_SessionModification_SetPermissionLevelOptions Who = {}; Who.ApiVersion = EOS_SESSIONMODIFICATION_SETPERMISSIONLEVEL_API_LATEST; Who.PermissionLevel = EOS_EOnlineSessionPermissionLevel::EOS_OSPF_PublicAdvertised; return EOS_SessionModification_SetPermissionLevel(Change, &Who); });
 			for (const EOS_Sessions_AttributeData& Data : {Text("name", Card.name.c_str()), Text("version", Card.version.c_str()), Text("map", Card.map.c_str()), Number("players", Card.players), Number("most", Card.most), Number("password", Card.password), Number("beat", ++Beat)})
 				Then([&] { EOS_SessionModification_AddAttributeOptions One = {}; One.ApiVersion = EOS_SESSIONMODIFICATION_ADDATTRIBUTE_API_LATEST; One.SessionAttribute = &Data; One.AdvertisementType = EOS_ESessionAttributeAdvertisementType::EOS_SAAT_Advertise; return EOS_SessionModification_AddAttribute(Change, &One); });
@@ -252,7 +254,8 @@ namespace
 			About.ApiVersion = EOS_SESSIONDETAILS_COPYINFO_API_LATEST;
 			EOS_SessionDetails_Info* Info = nullptr;
 			if (EOS_SessionDetails_CopyInfo(Game, &About, &Info) != EOS_EResult::EOS_Success || !Info) return N;
-			if (Info->OwnerUserId) N.address = "relay:" + NameOf(Info->OwnerUserId);
+			/* A game with another word than ours there is none of ours, or Epic has put an internet address in its place. Together leaves out what has no address. */
+			if (Info->OwnerUserId && Info->HostAddress && FCStringAnsi::Strcmp(Info->HostAddress, HIDDEN) == 0) N.address = "relay:" + NameOf(Info->OwnerUserId);
 			EOS_SessionDetails_Info_Release(Info);
 			return N;
 		}
@@ -377,7 +380,7 @@ namespace
 		{
 			if (!Over(Data->ResultCode)) return;
 			GEpic->bPosting = false;
-			if (Data->ResultCode == EOS_EResult::EOS_Success) { GEpic->bMade = true; GEpic->ListTrouble.clear(); if (!GEpic->bOnList) GEpic->bChanged = true; return; }
+			if (Data->ResultCode == EOS_EResult::EOS_Success) { if (!GEpic->bMade) UE_LOG(LogTemp, Display, TEXT("Riverfold: Epic's list of games: the own game is on it")); GEpic->bMade = true; GEpic->ListTrouble.clear(); if (!GEpic->bOnList) GEpic->bChanged = true; return; }
 			GEpic->ListFails(TEXT("the own game was not taken"), Data->ResultCode);
 			/* Perhaps Epic has forgotten it. From the beginning, then. */
 			GEpic->WriteAgain();
@@ -388,6 +391,7 @@ namespace
 		{
 			if (EOS_EResult_IsOperationComplete(Data->ResultCode) != EOS_TRUE) return;
 			bGone = true;
+			UE_LOG(LogTemp, Display, TEXT("Riverfold: Epic's list of games: the own game is taken off: %s"), UTF8_TO_TCHAR(EOS_EResult_ToString(Data->ResultCode)));
 			if (GEpic) { GEpic->bPosting = GEpic->bMade = false; GEpic->bChanged = GEpic->bOnList; }
 		}
 		static void EOS_CALL OnFound(const EOS_SessionSearch_FindCallbackInfo* Data)
@@ -410,6 +414,10 @@ namespace
 				EOS_SessionDetails_Release(Game);
 			}
 			GEpic->EndSearch();
+			static uint32_t Told = UINT32_MAX;
+			const int32 Bad = int32(std::count_if(GEpic->Games.begin(), GEpic->Games.end(), [](const rv::online::Notice& N) { return N.address.empty(); }));
+			if (Told != Count) UE_LOG(LogTemp, Display, TEXT("Riverfold: Epic's list of games: %d found, %d of them without our word for the address"), int32(Count), Bad);
+			Told = Count;
 		}
 		static void EOS_CALL OnExpires(const EOS_Connect_AuthExpirationCallbackInfo*) { if (GEpic && !GEpic->bBusy) GEpic->SignIn(); }
 		static void EOS_CALL OnAsks(const EOS_P2P_OnIncomingConnectionRequestInfo* Data)
