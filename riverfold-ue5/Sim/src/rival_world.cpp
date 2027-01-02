@@ -1263,7 +1263,7 @@ bool World::Prepare(Rival &r)
 			if (!l.stops[0]) l.at[0] = {};
 		}
 		/* An oil rig has its landing already. */
-		if ((l.stops[1] = this->RigStop(l.to))) for (auto &[id, slab] : this->stations->Plan()->slabs) if (slab.station == l.stops[1]) l.at[1] = slab.At(slab.Length() / 2).XY();
+		if (const uint32_t rig = this->RigStop(l.to)) for (auto &[id, slab] : this->stations->Plan()->slabs) if (slab.station == rig) { l.stops[1] = rig; l.at[1] = slab.At(slab.Length() / 2).XY(); }
 		/* An airport of another line of its own needs no place and no price. */
 		for (int n = 0; n < 2 && turn % each == 0; n++) if (const auto [own, side] = this->OwnStop(r, n ? l.to : l.from, l.kind); own && !l.stops[n]) {
 			if (FieldOf(own->size).length < FieldOf(l.size).length && BestPlane(*this->economy, own->size, (a - b).Length(), l.cargo) < 0) continue;

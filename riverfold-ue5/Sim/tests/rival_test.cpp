@@ -550,6 +550,23 @@ static void TestShares()
 	int most = 0;
 	for (int k = 0; k < 12 && most < 2; k++) { Run(w, World::MONTH); uses.clear(); for (const RivalLine &l : r.lines) if (l.kind == RivalLine::Kind::Air) for (uint32_t s : l.stops) most = std::max(most, ++uses[s]); }
 	Check(most >= 2, "two lines share an airport", most);
+	/* From each other town to one where it has an airport: when the first place for the new one doesn't fit, it still knows its own. */
+	const std::vector<RivalLine> lines = r.lines;
+	int again = 0, forgot = 0;
+	for (const RivalLine &l : lines) if (l.kind == RivalLine::Kind::Air) for (auto &[id, t] : w.Cities()->list) {
+		if (again >= 3 || l.to.type != Party::Type::Town || l.to.id == id || l.from.id == id) continue;
+		r.plan = {}; r.plan.kind = l.kind; r.plan.size = l.size; r.plan.from = {Party::Type::Town, id}; r.plan.to = l.to;
+		r.stage = Rival::Stage::Looks; r.part = r.tries = 0;
+		bool had = false;
+		for (int k = 0; k < 400 && r.stage == Rival::Stage::Looks && r.tries < 4; k++) {
+			r.next = 0; r.turn = uint32_t(r.lines.size()); // No other work before it.
+			Run(w, 1);
+			had |= r.plan.stops[1] != 0;
+			if (had && r.tries > 1 && r.stage <= Rival::Stage::Checks && r.stage >= Rival::Stage::Looks) { again++; forgot += !r.plan.stops[1]; break; }
+		}
+		r.plan = {}; r.drafts.clear(); r.stage = Rival::Stage::Rests; r.part = r.tries = 0;
+	}
+	Check(again > 0 && !forgot, "of " + std::to_string(again) + " times it looked again, so often it forgot its own airport", forgot);
 }
 
 /** Several companies for many years, each year a copy that goes on in the same way. */
