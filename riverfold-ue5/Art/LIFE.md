@@ -53,7 +53,7 @@ for (const Placement &p : out) Loose.Add(p);
 
 | Kind | Where | Does |
 | --- | --- | --- |
-| Deer | Edge of a wood | Graze, look up, walk on, and run from trains, cars and people. The first is a stag. Some are young from May to September |
+| Deer | Edge of a wood, five to six herds on a square kilometre | Graze, look up, walk on, and run from trains, cars and people. The first is a stag. Some are young from May to September |
 | Camels | Desert | Walk on and rest |
 | Fox, rabbits | Woods and meadows | Trots; hops and sits |
 | Cat, dog | Between houses | Walks and sits down; runs about |

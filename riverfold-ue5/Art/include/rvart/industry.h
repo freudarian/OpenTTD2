@@ -112,6 +112,22 @@ struct Mover {
 /** Where a mover is. `run` is the time that its industry has worked: add `seconds * life / 100` to it in each frame. */
 Frame MovedAt(const Mover &mover, double run);
 
+/* ---- Farm animals. ---- */
+
+struct Deer; // life.h
+/** Whether a piece is the body of a farm animal: a cow on its feet or lying, a sheep, a pig or a hen. Who lists animals, still or moving, only lists this one piece: PoseStock gives it a head, a tail and a coat, so that nobody can forget those. */
+bool IsStock(int piece);
+/** An animal that was listed among still pieces, such as a hen in a garden. Its place decides what it does when. */
+Mover StockOf(const Placement &body);
+/**
+ * Adds all its pieces, as it grazes, looks around or lies there. Without a colour of its own it gets a coat.
+ * @param seconds The time of the world, not of its farm: animals don't graze faster when more goods leave.
+ * @param pack The animal is listed there, and gives no pieces. Then some sheep are goats, and some pigs lie down.
+ */
+void PoseStock(const Mover &body, double seconds, std::vector<Placement> &out, std::vector<Deer> *pack = nullptr);
+/** Adds what a mover is now, animals too. */
+void PoseMover(const Mover &mover, double run, std::vector<Placement> &out);
+
 /** Place for something that the engine makes. */
 struct Mark {
 	enum class Kind : uint8_t { Smoke, Steam, Dust, Lamp, Flame } kind = Kind::Smoke;
