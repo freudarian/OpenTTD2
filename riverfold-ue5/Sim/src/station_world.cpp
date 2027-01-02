@@ -257,6 +257,7 @@ Result World::Run(uint8_t player, const BuildStation &c, const Parallel &paralle
 	r.id = plan.station;
 	this->Pay(plan.cost, p, r);
 	if (!plan.fresh.empty() || !plan.pads.empty()) FitLand(this->land, *this->net, plan.fresh, plan.touched, parallel, p.land, plan.pads);
+	if (!plan.dig.empty()) this->land.Dig(plan.dig, parallel, p.land);
 	if (plan.trees > 0) this->Displease(p, r.end.XY(), -plan.trees, 150);
 	this->woods->Log(&p.woods);
 	this->scars.Log(&p.scars);

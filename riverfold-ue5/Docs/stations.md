@@ -122,3 +122,6 @@ People walk around what is in their way (`rv/walk.h`). The setting "Walking to s
 - It is free: friends may agree on a loan or a gift. Only the owner can rename, change or remove the station.
 - When the owner closes its stations again, orders to them stay, but vehicles do nothing there and travellers no longer count on them. The part goes when nothing is left in it.
 - **For the picture:** show parts (`part_of` set) in the window of the station, one tab for each company, and not as signs of their own. In the window of a company: one switch for the stations and one for the tracks.
+
+## Before it is built
+Every plan of a building (`StationPlan`, `HarbourPlan`, `SitePlan`, `HeadPlan`, and those of depots) has an `Outline`: the corners of its ground, the middle of its front and the direction out of it, also when the plan is refused but the place is known. With `show` the first three also have what would be built then. Always look at `ok` first. The rules never ask for `show`: it only costs time. `FoundIndustry` and `PlaceHead` have a turn, and -1 lets the place decide. `GroundOf` gives the corners of a station that stands. Test: `place_test shown` and `turned`.

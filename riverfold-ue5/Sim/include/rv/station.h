@@ -103,6 +103,7 @@ struct Layout {
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.berths, s.slabs, s.owners, s.next, s.next_station); a.Since(2, s.airport_rule); a.Since(2, s.airports_most); }
 };
 using LayoutPtr = std::shared_ptr<const Layout>;
+std::vector<std::vector<Vec3>> GroundOf(const Layout &layout, uint32_t station); ///< The corners of each part of a station, in order of its parts. Of a stop in a street the lane that it takes.
 uint32_t PartAt(const Layout &layout, Vec2 p, double room); ///< The platform, or the stop on a road, at a place. 0: none.
 /** Undo: the present layout without the change from @p before to @p after. Null when something else was changed later. */
 LayoutPtr LayoutWithout(const LayoutPtr &now, const Layout &before, const Layout &after);
@@ -128,7 +129,8 @@ struct StationDraft {
 	bool roof = false;                     ///< A landing for helicopters on the headquarters of the company, near a.
 	bool cover = false;                    ///< A building over the bays of a bus or truck yard. With `bays` 0: over the yard that is at a.
 	bool rails = false;                    ///< The yard with `bays` is for trams. On a track that is only for trams it always is.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.has_dir, s.dx, s.dy, s.along, s.tracks, s.other_side, s.both_sides, s.join, s.style, s.bays); a.Since(2, s.field); a.Since(2, s.door); a.Since(2, s.roof); a.Since(2, s.cover); a.Since(3, s.rails); }
+	int32_t deepen = 0;                    ///< Of a dock: the water becomes at least so many decimetres deep, for its price. 0: no digging.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.has_dir, s.dx, s.dy, s.along, s.tracks, s.other_side, s.both_sides, s.join, s.style, s.bays); a.Since(2, s.field); a.Since(2, s.door); a.Since(2, s.roof); a.Since(2, s.cover); a.Since(3, s.rails); a.Since(19, s.deepen); }
 };
 
 struct StationPlan {
@@ -153,6 +155,8 @@ struct StationPlan {
 	std::map<uint32_t, MovedTo> joined;     ///< Pieces of track that became one, because the platform lies beside more than one of them.
 	std::vector<Corridor> pads;            ///< Ground under the platforms.
 	int32_t depth = 0;                     ///< Decimetres of water at a dock.
+	Outline outline;
+	std::vector<Channel> dig;              ///< With StationDraft::deepen: the water that becomes deeper. It is in the price.
 	std::vector<Vec3> area;                ///< Points of the new part. Everything closer than `reach` is served.
 	double reach = 0;
 };
@@ -190,7 +194,7 @@ double ReachOf(StopKind kind);
 double ReachOf(const Berth &berth);       ///< Large docks serve a wider area.
 bool Carries(StopKind kind, Cargo cargo);  ///< People don't wait at a truck stop, and coal not at a bus stop.
 inline StopKind KerbFor(Cargo load) { return Carries(StopKind::Bus, load) ? StopKind::Bus : StopKind::Truck; } ///< Where a road vehicle with this load halts. Letters come from the houses, like people.
-StationPlan PlanStation(const Place &place, const LayoutPtr &layout, uint8_t company, const StationDraft &draft, const Area &area, const Surroundings *around = nullptr); ///< Around: World::Around(), as for MakePlan.
+StationPlan PlanStation(const Place &place, const LayoutPtr &layout, uint8_t company, const StationDraft &draft, const Area &area, const Surroundings *around = nullptr, bool show = false); ///< Around: World::Around(), as for MakePlan. Show: for the picture, `layout`, `after` and `station` are there also when the plan is refused, as far as the place is known.
 /** The same station somewhere else along the same track, or none. */
 struct StationSpot { bool found = false; StationDraft draft; StationPlan plan; double moved = 0; }; ///< Moved: metres along the track, below 0 from b towards a. Of an airport: from the place that was asked for.
 /** The nearest place along the track where a platform fits that was refused, or the other side of the track. @param draft With or without `along`, but near a track. @param reach Metres in both directions, at most 1500.

@@ -364,6 +364,7 @@ FieldGround GroundFor(const Place &place, const Surroundings *around, const Fiel
 	Vec2 start = wish.p - along * ((m.x0 + m.x1) / 2) - aside * ((m.y0 + m.y1) / 2);
 	if (old) start = PlanOf(*old)->start;
 	Slab &s = g.slab;
+	s.z = old ? old->z : place.Height(wish.p); // Until the ground says better.
 	s.width = m.y1 - m.y0; s.bays = field.stands; s.field = field;
 	const Vec2 middle = start + aside * ((m.y0 + m.y1) / 2), first = middle + along * m.x0, last = middle + along * m.x1;
 	const int parts = int(std::ceil((last - first).Length() / 2));
