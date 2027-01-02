@@ -49,6 +49,11 @@ void OfRiverfold(Sheet &s)
 	for (const Piece &p : PIECES) { Row r; r.key = s.parts.size() + list.rows.size(); r.cells = {Say(p.what), Exact(p.name), Exact(p.maker), Linked(p.license, p.terms), Linked(Short(p.link), p.link)}; list.rows.push_back(std::move(r)); }
 	list.total = int32_t(list.rows.size());
 	s.parts.push_back(std::move(list));
+	/* As the university asks. */
+	Part walks;
+	walks.title = "How people walk";
+	walks.rows = {Exactly("The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.", Tone::Dim, "http://mocap.cs.cmu.edu/")};
+	s.parts.push_back(std::move(walks));
 }
 
 /** Two makers, beside each other. All songs of one have the same licence and come from the same page. */

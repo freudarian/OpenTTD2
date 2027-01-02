@@ -42480,6 +42480,9 @@ to Versleuteling tussen spelers
 en Names of towns, a selection
 to Plaatsnamen, een selectie
 
+en How people walk
+to Hoe mensen lopen
+
 en Changed for the game: made equally loud, the loudest peaks made softer, silence at the ends cut off, and saved as Ogg Vorbis.
 to Aangepast voor het spel: even hard gemaakt, de hardste pieken verzacht, stilte aan het begin en einde weggeknipt en opgeslagen als Ogg Vorbis.
 

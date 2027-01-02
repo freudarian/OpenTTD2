@@ -342,7 +342,8 @@ Scripts/dev.sh cheap crowd-medium -RvCrowd=400 -RvOnly=stiff+nobody -RvQuality=1
 
 The 400 people are now all 19 bodies in turns, so this also says what 34 kinds cost in place of one.
 
-- Look at the pictures of `soft-near` again: arms and shoulders swing more, the stride is longer, only a small tie is seen on the chest, and hats, hair and faces differ. Skirts give way for the legs and don't tear.
+- People now walk like ten real ones (recordings, [near.md](near.md)). Only `T_People` changes for it, and two new files must compile: `ArtWalkData.cpp` in both modules. Look whether feet stay in place and arms hang naturally.
+- Look at the pictures of `soft-near` again: arms and shoulders swing as recorded, only a small tie is seen on the chest, and hats, hair and faces differ. Skirts give way for the legs and don't tear.
 - In a street in winter, in summer and of offices: everybody is there, those with short sleeves have bare arms of the colour of their face.
 - Who sits (benches, open decks of a ferry), rides a bicycle, and works at a building site: hands on the handlebars, tools in their hands, feet on the pedals, nobody sunk into a seat. Until now these were stiff.
 - `M_ArtSoft` now lets corners go 1.3 m in place of 0.9 (raised arms). Should people cost clearly more than in the last measurement, this is the first suspect: `SOFT_REACH`.
