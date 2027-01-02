@@ -582,36 +582,12 @@ static void TakeRoads(const World& W, const FRvMoment* Before, FRvMoment& M)
 		M.Gates = Gates;
 	}
 	if (Before && Before->Lanes == M.Lanes && Before->Arms) M.Arms = Before->Arms;
-	else
+	else M.Arms = std::make_shared<const std::vector<LampArm>>(Before && Before->Lanes && Before->Arms ? M.Lanes->Arms(Before->Lanes.get(), *Before->Arms) : M.Lanes->Arms());
+	M.Lamps.Init(0, int32(M.Arms->size()));
+	for (int32 i = 0; i < M.Lamps.Num(); i++)
 	{
-		auto Arms = MakeShared<TArray<FRvLampArm>, ESPMode::ThreadSafe>();
-		const Network& Net = *M.Lanes->net;
-		for (uint32 i = 1; i < Net.edges.size(); i++)
-		{
-			const Edge* E = Net.GetEdge(i);
-			const Street* S = M.Lanes->Of(i);
-			if (!E || !S || E->kind != Kind::Road) continue;
-			for (const bool bForward : {false, true})
-			{
-				const Way Towards{i, bForward};
-				if (!S->lanes[bForward]) continue;
-				const Crossing* C = M.Lanes->At(M.Lanes->EndOf(Towards));
-				if (!C || C->open || C->ring || C->arms < 3) continue;
-				const double End = M.Lanes->End(Towards), At = M.Lanes->OnEdge(Towards, End);
-				const Vec2 D = M.Lanes->Direction(Towards, End), P = E->path.At(At) + D.Left() * (M.Lanes->Kerb() * SpecOf(E->road).half);
-				FRvLampArm& A = Arms->AddDefaulted_GetRef();
-				A.Node = C->node; A.Edge = i; A.bForward = bForward; A.bWide = S->lanes[bForward] > 1; A.Kerb = SpecOf(E->road).kerb;
-				A.Place = FVector(P.x, P.y, E->Z(At));
-				A.Back = FVector(-D.x, -D.y, 0);
-			}
-		}
-		M.Arms = Arms;
-	}
-	M.Lamps.Init(0, M.Arms->Num());
-	for (int32 i = 0; i < M.Arms->Num(); i++)
-	{
-		const FRvLampArm& A = (*M.Arms)[i];
-		if (FVector2D::DistSquared(FVector2D(A.Place), View) < FMath::Square(900.0)) M.Lamps[i] = uint8(Road->LampOf(A.Node, Way{A.Edge, A.bForward}));
+		const LampArm& A = (*M.Arms)[i];
+		if (FVector2D::DistSquared(FVector2D(A.place.x, A.place.y), View) < FMath::Square(900.0)) M.Lamps[i] = uint8(Road->LampOf(A.node, Way{A.edge, A.forward}));
 	}
 	M.Shut.Init(false, M.Gates->Num());
 	for (int32 i = 0; i < M.Gates->Num(); i++) M.Shut[i] = Road->GateClosed((*M.Gates)[i].Edge, (*M.Gates)[i].Index);

@@ -299,6 +299,16 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
 
+## Version 49: lighter clicks in a full world
+
+No new assets, saves of 48, the same worlds: after 2,500 steps of a full world of 2050 the saved game is the same to the last byte as with 1.0.
+
+- **The woods lie in pages** (`Woods::patches`, as the network does). Until now each line that was built, each brush and each road of a rival copied all trees that somebody ever planted or felled: 7 ms in 2050, now less than 0.1.
+- **The arms of crossings with lights** come from the rules (`Lanes::Arms`), and after a change only from roads that changed: 0.4 ms instead of 9. `FRvLampArm` is gone.
+- In the cloud a click that builds takes 16 ms of rules and copies instead of 32, a step of 2050 7 ms instead of 10, and its slowest 1% 24 instead of 35.
+- Look at: traffic lights at a crossing, before and after a road is built on to it, and after driving on the left is chosen in a new game.
+- Measure: the flight of `full-2050` in Shipping, the row "drawing roads and tracks", longest (1.0: 67.9 ms at Ultra, 74.6 at High, 49.4 at Medium).
+
 ## Version 48, so far
 
 This is 1.0. On top of 47, compiled on the PC in steps. Saves are version 18 (towns in groups); games of 46 and 47 still open.

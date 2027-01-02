@@ -5,10 +5,19 @@
 
 namespace rv {
 
-static constexpr int PATCHES = 2 * REGION_HALF / int(Woods::PATCH) + 1, SPOTS = PATCHES * Woods::SIDE;
+static constexpr int PATCHES = Woods::PATCHES, SPOTS = PATCHES * Woods::SIDE;
 static int SpotOf(double metre) { return std::clamp(int(std::floor((metre + REGION_HALF) / Woods::SPOT)), 0, SPOTS - 1); }
 static int PatchOf(int i, int j) { return j / Woods::SIDE * PATCHES + i / Woods::SIDE; }
 static int InPatch(int i, int j) { return j % Woods::SIDE * Woods::SIDE + i % Woods::SIDE; }
+
+Woods::Woods(std::shared_ptr<const MapPlan> map) : map(std::move(map)) { this->patches.resize(MANY); }
+
+std::map<int, Woods::PatchPtr> Woods::Kept() const
+{
+	std::map<int, PatchPtr> out;
+	for (int id = 0; id < MANY; id++) if (const PatchPtr &patch = this->patches[size_t(id)]) out.emplace_hint(out.end(), id, patch);
+	return out;
+}
 
 /** The place of a tree within its spot never changes, so trees keep some distance. */
 Vec2 Woods::Place(int i, int j) const
@@ -19,7 +28,7 @@ Vec2 Woods::Place(int i, int j) const
 
 Vec2 Woods::Where(int i, int j) const
 {
-	if (i >= 0 && j >= 0 && i < SPOTS && j < SPOTS) if (auto patch = this->patches.find(PatchOf(i, j)); patch != this->patches.end()) if (const Own &t = (*patch->second)[InPatch(i, j)]; t.state == ROW) return {i * SPOT + (t.x + 0.5) * 0.05 - REGION_HALF, j * SPOT + (t.y + 0.5) * 0.05 - REGION_HALF};
+	if (i >= 0 && j >= 0 && i < SPOTS && j < SPOTS) if (const PatchPtr &patch = this->patches[size_t(PatchOf(i, j))]) if (const Own &t = (*patch)[InPatch(i, j)]; t.state == ROW) return {i * SPOT + (t.x + 0.5) * 0.05 - REGION_HALF, j * SPOT + (t.y + 0.5) * 0.05 - REGION_HALF};
 	return this->Place(i, j);
 }
 
@@ -86,15 +95,14 @@ Woods::Own Woods::Natural(int i, int j) const
 Woods::Own Woods::At(int i, int j) const
 {
 	if (i < 0 || j < 0 || i >= SPOTS || j >= SPOTS) return {};
-	auto patch = this->patches.find(PatchOf(i, j));
-	return patch == this->patches.end() ? this->Natural(i, j) : (*patch->second)[InPatch(i, j)];
+	const PatchPtr &patch = this->patches[size_t(PatchOf(i, j))];
+	return patch ? (*patch)[InPatch(i, j)] : this->Natural(i, j);
 }
 
 /** A copy of a patch that may be changed. */
 std::shared_ptr<Woods::Patch> Woods::Open(int patch) const
 {
-	auto old = this->patches.find(patch);
-	if (old != this->patches.end()) return std::make_shared<Patch>(*old->second);
+	if (const PatchPtr &old = this->patches[size_t(patch)]) return std::make_shared<Patch>(*old);
 	auto fresh = std::make_shared<Patch>();
 	for (int k = 0; k < SIDE * SIDE; k++) (*fresh)[k] = this->Natural(patch % PATCHES * SIDE + k % SIDE, patch / PATCHES * SIDE + k / SIDE);
 	return fresh;
@@ -110,7 +118,7 @@ void Woods::Put(int i, int j, Own now)
 
 void Woods::Set(int id, PatchPtr now)
 {
-	PatchPtr &place = this->patches[id];
+	PatchPtr &place = this->patches.Change(size_t(id));
 	if (this->log) this->log->push_back({id, place, now});
 	place = std::move(now);
 }
@@ -119,19 +127,16 @@ void Woods::Undo(const std::vector<Change> &changes)
 {
 	for (size_t n = changes.size(); n-- > 0;) {
 		const Change &c = changes[n];
-		auto now = this->patches.find(c.patch);
-		if (now == this->patches.end()) continue;
-		if (now->second == c.after) {
-			if (c.before) now->second = c.before; else this->patches.erase(now);
-			continue;
-		}
-		auto mixed = std::make_shared<Patch>(*now->second);
+		const PatchPtr now = this->patches[size_t(c.patch)];
+		if (!now) continue;
+		if (now == c.after) { this->patches.Change(size_t(c.patch)) = c.before; continue; }
+		auto mixed = std::make_shared<Patch>(*now);
 		int left = c.patch % PATCHES * SIDE, low = c.patch / PATCHES * SIDE;
 		for (int k = 0; k < SIDE * SIDE; k++) {
 			Own old = c.before ? (*c.before)[k] : this->Natural(left + k % SIDE, low + k / SIDE);
 			if ((*mixed)[k] == (*c.after)[k]) (*mixed)[k] = old;
 		}
-		now->second = mixed;
+		this->patches.Change(size_t(c.patch)) = mixed;
 	}
 }
 
@@ -318,11 +323,9 @@ void Woods::NextMonth(const Free &free, int part, int parts)
 	if (part == 0) this->month++;
 	const uint32_t seed = this->map->Choices().seed, now = uint32_t(this->month) * 64;
 	std::vector<std::pair<int, int>> sown; // Spots in other patches.
-	std::vector<int> all;
-	all.reserve(this->patches.size());
-	for (const auto &[id, patch] : this->patches) if (id % parts == part) all.push_back(id);
-	for (int id : all) {
-		PatchPtr old = this->patches[id];
+	for (int id = part; id < MANY; id += parts) {
+		const PatchPtr old = this->patches[size_t(id)];
+		if (!old) continue;
 		std::shared_ptr<Patch> next;
 		auto change = [&](int k) -> Own & { if (!next) next = std::make_shared<Patch>(*old); return (*next)[k]; };
 		int left = id % PATCHES * SIDE, low = id / PATCHES * SIDE;
@@ -353,10 +356,10 @@ void Woods::NextMonth(const Free &free, int part, int parts)
 			k = int(Hash(id, 3, seed + now) % (SIDE * SIDE));
 			if (Own t = (*old)[k]; t.state == 2 && this->month - t.born >= GROWN) {
 				int a = left + k % SIDE + int(Hash(id, 4, seed + now) % 5) - 2, b = low + k / SIDE + int(Hash(id, 5, seed + now) % 5) - 2;
-				if (a >= 0 && b >= 0 && a < SPOTS && b < SPOTS && PatchOf(a, b) != id && !this->patches.contains(PatchOf(a, b)) && Hash01(id, 6, seed + now) < 0.10) sown.push_back({a, b});
+				if (a >= 0 && b >= 0 && a < SPOTS && b < SPOTS && PatchOf(a, b) != id && !this->patches[size_t(PatchOf(a, b))] && Hash01(id, 6, seed + now) < 0.10) sown.push_back({a, b});
 			}
 		}
-		if (next) this->patches[id] = next;
+		if (next) this->patches.Change(size_t(id)) = next;
 	}
 	for (auto [i, j] : sown) {
 		Vec2 p = this->Place(i, j);
@@ -373,7 +376,7 @@ uint64_t Woods::Digest() const
 	auto add = [&](uint64_t v) { h = (h ^ v) * 1099511628211ull; h ^= h >> 29; };
 	add(uint64_t(this->month));
 	add(this->spreads);
-	for (const auto &[id, patch] : this->patches) { add(uint64_t(id)); for (const Own &t : *patch) if (t.state) { add(uint64_t(int64_t(t.born))); add(t.kind * 4u + t.state); if (t.state == ROW) add(t.x * 256u + t.y); } else add(3); }
+	for (int id = 0; id < MANY; id++) if (const PatchPtr &patch = this->patches[size_t(id)]) { add(uint64_t(id)); for (const Own &t : *patch) if (t.state) { add(uint64_t(int64_t(t.born))); add(t.kind * 4u + t.state); if (t.state == ROW) add(t.x * 256u + t.y); } else add(3); }
 	return h;
 }
 

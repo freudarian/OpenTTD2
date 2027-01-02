@@ -409,6 +409,10 @@ static void TestWild(uint32_t seed)
 	int built = 0, changed = 0;
 	double worst = 0;
 	std::map<std::string, int> no;
+	LanesPtr lanes = w.Roads()->Map();
+	std::vector<LampArm> arms = lanes->Arms();
+	bool lamps = true;
+	size_t most = 0;
 	for (int i = 0; i < 700 && healthy && exact; i++) {
 		const Command c = WildRoad(w, r, i % 2 ? w.town : game.map->Half() * 0.5, 450);
 		const uint64_t before = i % 5 == 0 ? w.Digest() : 0;
@@ -417,12 +421,14 @@ static void TestWild(uint32_t seed)
 		const Result res = w.Do(c, Threads);
 		if (std::holds_alternative<ChangeRoad>(c.what)) { worst = std::max(worst, Now() - t); changed += res.ok; if (!res.ok) no[res.message]++; }
 		if (!res.ok && before) exact &= w.Digest() == before;
+		if (const LanesPtr now = w.Roads()->Map(); now != lanes) { arms = now->Arms(lanes.get(), arms); lanes = now; lamps &= arms == now->Arms(); most = std::max(most, arms.size()); }
 		if (res.ok && w.Net() != net) { built++; healthy = Healthy(w, why); if (!healthy) { std::printf("  after command %d of kind %zu\n", i, c.what.index()); if (auto *b = std::get_if<Build>(&c.what)) std::printf("  kind %d road %d wish %d steady %d up %d %d beside %d\n", int(b->draft.kind), int(b->draft.road), int(b->draft.wish), b->draft.steady, b->draft.a_up, b->draft.b_up, int(b->draft.beside)); if (const char *at = std::strstr(why.c_str(), " at ")) { double x = 0, y = 0; std::sscanf(at, " at %lf, %lf", &x, &y); for (uint32_t id : w.Net()->Near(x - 30, y - 30, x + 30, y + 30)) { const Edge &e = *w.Net()->GetEdge(id); const Hit h = NearestOf(e, {x, y}); std::printf("  edge %u kind %d road %d: %.1f m away at %.1f of %.1f, height %.2f, bed %d%d%d land %.2f\n", id, int(e.kind), int(e.road), h.distance, h.s, e.Length(), e.Z(h.s), int(e.On(h.s - 4)), int(e.On(h.s)), int(e.On(h.s + 4)), w.land.Height(x, y)); } } } }
 	}
 	std::printf("  built %d, roads changed %d times, the longest took %.1f ms, %zu walls\n", built, changed, worst, w.Around()->lands->walls.size());
 	for (auto &[text, times] : no) std::printf("  %4d %s\n", times, text.c_str());
 	Check(healthy && built > 80 && changed > 15, "wild roads of all kinds leave a healthy network " + why, changed);
 	Check(exact, "a refused command changes nothing");
+	Check(lamps && most > 20, "arms of crossings where only the changed roads were looked at are the same as all of them anew", double(most));
 	World u(game, Threads);
 	const uint64_t first = Undone(u);
 	for (int i = 0; i < 60; i++) u.Do(WildRoad(u, r, game.map->Half() * 0.5, 350), Threads);
