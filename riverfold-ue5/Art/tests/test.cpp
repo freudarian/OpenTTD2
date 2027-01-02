@@ -1384,6 +1384,7 @@ static void PlaceFolk()
 /** People of one soft piece: their table, and a coat that no leg goes through. */
 static void SoftPeople()
 {
+	static_assert(SOFT_ROWS * piece::BODY_KINDS <= 16384, "no texture is higher");
 	for (int kind = 0; kind < piece::SOFT_KINDS; kind++) {
 		const SoftBody body = MakeSoft(piece::SOFT_GENT + kind);
 		const std::vector<float> table = SoftTable(piece::SOFT_GENT + kind);
@@ -1393,7 +1394,7 @@ static void SoftPeople()
 			for (int i = 0; i < 3; i++) { const float *m = &table[(size_t(row) * SOFT_BONES + c.bone[i]) * 12]; const auto line = [&](int k) { return m[k * 4] * c.p.x + m[k * 4 + 1] * c.p.y + m[k * 4 + 2] * c.p.z + m[k * 4 + 3]; }; d = d + V3{line(0), line(1), line(2)} * c.weight[i]; }
 			return c.p + d;
 		};
-		double reach = 0, jump = 0, low = 1, through = 0;
+		double reach = 0, jump = 0, blow = 0, low = 1, through = 0;
 		bool whole = true;
 		for (const auto &t : body.corners) for (const SoftCorner &c : t) whole &= std::abs(c.weight[0] + c.weight[1] + c.weight[2] - 1) < 1e-9;
 		CHECK(whole, "the weights of each corner are 1 together");
@@ -1404,7 +1405,7 @@ static void SoftPeople()
 				std::vector<V3> now;
 				for (const auto &t : body.corners) for (const SoftCorner &c : t) { const V3 p = bent(c, row), d = p - c.p; reach = std::max({reach, std::abs(d.x), std::abs(d.y), std::abs(d.z)}); low = std::min(low, p.z); now.push_back(p); }
 				/* Also from the last one to the first one. */
-				if (j) for (size_t k = 0; k < now.size(); k++) jump = std::max(jump, Len(now[k] - before[k]));
+				if (j) for (size_t k = 0; k < now.size(); k++) (clip < int(SoftClip::Hammers) ? jump : blow) = std::max(clip < int(SoftClip::Hammers) ? jump : blow, Len(now[k] - before[k]));
 				/* The coat around the hips, in 24 ways and steps of 4 cm: how far out its cloth is there, and whether a leg above its hem is farther. */
 				std::map<std::pair<int, int>, double> cloth;
 				std::map<int, double> hem;
@@ -1418,7 +1419,7 @@ static void SoftPeople()
 					double &d = cloth[{way(now[k]), int(now[k].z / .04)}]; d = std::max(d, out(now[k]));
 					double &h = hem.try_emplace(way(now[k]), 9).first->second; h = std::min(h, now[k].z);
 				}
-				for (size_t k = 0; k < now.size(); k++) if (body.paint[k / 3].second) {
+				if (clip < int(SoftClip::Sits) || clip > int(SoftClip::Cycles)) for (size_t k = 0; k < now.size(); k++) if (body.paint[k / 3].second) { // Who sits has it on the thighs: seen in pictures.
 					const auto c = cloth.find({way(now[k]), int(now[k].z / .04)});
 					if (c != cloth.end() && now[k].z > hem[way(now[k])] + .02) through = std::max(through, out(now[k]) - c->second);
 				}
@@ -1427,7 +1428,7 @@ static void SoftPeople()
 		}
 		std::printf("soft body %d: %zu triangles, reach %.2f, most between two frames %.3f, lowest %.3f, legs out of the coat %.3f\n", kind, body.corners.size(), reach, jump, low, through);
 		CHECK(reach < SOFT_REACH, "no corner goes farther than the engine is told");
-		CHECK(jump < .16, "no jump in a clip, nor at its end");
+		CHECK(jump < .16 && blow < .30, "no jump in a clip, nor at its end: %.2f, %.2f at work", jump, blow); // A hammer comes down fast.
 		CHECK(low > -.03, "nobody sinks into the ground");
 		CHECK(through < .03, "no leg goes through a coat");
 	}
