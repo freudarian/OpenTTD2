@@ -27,25 +27,28 @@ struct SoftMotion {
 	double much = 1;
 	double passed = 0;               ///< How far `at` went since the frame before, for the smoothing over time.
 };
-/** The piece of a body that has one, and -1 for the others: they are still made of stiff pieces. */
-constexpr int SoftOf(int body) { return body == piece::BODY_GENT ? piece::SOFT_GENT : -1; }
+/** What a soft piece is made of. `head`: 0 that of the body, or one of SoftHead. */
+struct SoftLook { int body, tone; bool bare = false; int head = 0; };
+const SoftLook &LookOf(int piece);
+/** The piece of somebody with such a body. `who` chooses between its heads. */
+int SoftOf(int body, bool bare, uint64_t who);
 constexpr bool IsSoft(int piece) { return piece >= piece::SOFT_GENT && piece < piece::SOFT_GENT + piece::SOFT_KINDS; }
 /** Metres of one step for somebody of size 1. */
-double SoftStep(SoftClip clip);
+double SoftStep(int piece, SoftClip clip);
 /** The motion in the three numbers that go along with an instance: Placement::stretch of a soft piece. The row of the first clip, that of the second one, and `much` in 255 steps with `passed` behind the point. */
 V3 SoftNumbers(int piece, const SoftMotion &motion);
 /** Where the left and the right hand are, for somebody of size 1 whose feet stand in the origin. */
-std::array<V3, 2> SoftHands(const SoftMotion &motion);
+std::array<V3, 2> SoftHands(int piece, const SoftMotion &motion);
 
 /* ---- Only to make the assets. ---- */
 
 /** Eight strips of a coat around the hips: how far its cloth is from the middle, for each 6 cm further down, and its lowest place. */
-struct SoftCoat { std::array<std::array<double, 12>, 8> wall{}; double hem = 0; };
+struct SoftCoat { std::array<std::array<double, 16>, 8> wall{}; double hem = 0; };
 struct SoftCorner { V3 p, n; int bone[3]; double weight[3]; };
 struct SoftBody { std::vector<std::array<SoftCorner, 3>> corners; std::vector<Paint> paint; SoftCoat coat; };
 SoftBody MakeSoft(int piece);
-/** SOFT_ROWS rows of SOFT_BONES times three lines of 4 numbers: what moves a corner of the piece, in metres. A corner p goes to p + the sum of its weights x (line · (p, 1)). */
-std::vector<float> SoftTable(const SoftCoat &coat);
+/** For the body of this piece, which all its heads share: SOFT_ROWS rows of SOFT_BONES times three lines of 4 numbers: what moves a corner of the piece, in metres. A corner p goes to p + the sum of its weights x (line · (p, 1)). */
+std::vector<float> SoftTable(int piece);
 /** Somebody soft as they stand there, bent and painted: for pictures made without Unreal, the same sum as in M_ArtSoft. */
 Shape Bend(const Placement &who);
 

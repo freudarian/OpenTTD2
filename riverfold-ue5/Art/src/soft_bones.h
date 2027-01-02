@@ -3,6 +3,11 @@
 #include "rvart/soft.h"
 #include "walk.h"
 
+namespace rv::art {
+/** Another head for the same body, 1 to 11: SoftLook::head. */
+Shape SoftHead(int head);
+}
+
 namespace rv::art::bones {
 
 /** The origin of the piece is at the hips. */
@@ -13,6 +18,11 @@ constexpr double HIPS = .86;  ///< Height of the hips in the piece. Below, in th
 constexpr double WAIST = .06; ///< Where the strips of a coat begin.
 double Rise(double a, double b, double x); ///< Softly from 0 at a to 1 at b.
 Frame Rest(int bone);                      ///< Where a bone is in the piece.
-Pose BonesOf(SoftClip clip, double at, const SoftCoat *coat, bool hangs = true); ///< From the ground between the feet. Without a coat its strips are left out.
+/** How a body walks: metres of a step, how far the back is bent, and how much its arms and shoulders swing. */
+struct Gait { double step, bent, swing; };
+Gait GaitOf(int body);
+Pose BonesOf(const Gait &gait, SoftClip clip, double at, const SoftCoat *coat, bool hangs = true); ///< From the ground between the feet. Without a coat its strips are left out.
+
+inline Paint SkinOf(int tone) { constexpr uint32_t ALL[] = {0xEDBB96, 0xC68A62, 0x8A5A40}; return Made(Surface::Plain, ALL[tone], .75); }
 
 }

@@ -794,7 +794,9 @@ A person was 7 to 13 stiff pieces, so legs went through coats and everybody look
 - **The body**: the chest and head of before, with trousers and sleeves without joints. Each corner follows one to three of 23 bones; eight of them are strips of the coat, which give way for a knee and fall back a moment later.
 - **The walk** is our own: hips against shoulders, weight from foot to foot, elbows that bend late. 16 clips of 32 frames (walking with a bag, an umbrella, a pram, a dog; standing, talking, reading) stand in the texture `T_People`, made by `RvMakeAssets`.
 - **The drawing**: an ordinary instance with Nanite. `M_ArtSoft` is `M_Art` and moves the corners with that texture. The instance carries six numbers: two colours in the first three, its motion in the last three (`SoftNumbers`).
-- Only the body with the long coat (`BODY_GENT`) is soft so far: the PC measures it before the others are made. `SoftOf` says which ones have one. `-RvNoSoft`: nobody.
+- All 19 bodies are soft, as 34 pieces: four more with short sleeves, and eleven with another head (hat, hair, beard, glasses, skin). `LookOf` is the list, and `SoftOf` chooses by the person. All heads of a body share its rows in `T_People` (19 x 512 rows, 5.4 MB). `-RvNoSoft`: nobody.
+- `GaitOf`: each body has its own step (0.46 m for an old lady, 0.67 m for most), its own bend of the back and swing of the arms. Skirts are made of the same eight strips as coats.
+- What lies on a chest (shirt, tie, lapels, buttons, scarf) follows its shape (`OnChest`). Until then it floated up to 4 cm before it, which one saw from the side.
 - `rvart_export` bends them too (`Bend`), with the same sum as the material.
 - Left out on purpose: feet slide a little in a bend and in the half second of starting and stopping, and somebody who waits has one habit (a telephone, a hand at the side) instead of several.
 

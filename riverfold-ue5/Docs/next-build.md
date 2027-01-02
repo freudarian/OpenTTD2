@@ -329,23 +329,22 @@ What it is: [tools.md](tools.md), "What one sees before the click". Written with
 - If it is too noisy or too pale: `GHOST_LEFT` in `RvGhost.cpp`, no new assets.
 - If the points of it crawl with the upscaler: in `M_ArtGlass` the noise of "Ghost" moves each picture, as that of the glass houses; take `View.StateFrameIndexMod8` out of that one line.
 
-## Version 49: a test person who is soft
+## Version 49: everybody is soft
 
-Not built in Unreal yet. 1995 pieces. What it is: [near.md](near.md), "Soft people". New are `T_People`, `M_ArtSoft` and `SM_Soft_Gent`; only these need making:
+2043 pieces in all. The first body was measured on the PC on 2 January 2027 (3440 x 1440, 400 people): 0.9 ms at Medium, where stiff ones cost 0.27, and about 2.6 ms at Ultra, where stiff ones cost the same. Now all 19 are made, in 34 pieces. Not built in Unreal since. What it is: [near.md](near.md), "Soft people". To make, as all people got a smile, and ties and buttons that lie on their clothes:
 
 ```
 Scripts/dev.sh build
-Scripts/dev.sh assets "-RvOnly=T_People+M_ArtSoft+SM_Soft_Gent"
+Scripts/dev.sh assets "-RvOnly=T_People+M_ArtSoft+SM_Body_Gent_Chest+SM_Body_Gent_Head+SM_Body_Lady_Chest+SM_Body_Lady_Head+SM_Body_Elder_Chest+SM_Body_Elder_Head+SM_Body_Granny_Chest+SM_Body_Granny_Head+SM_Body_Worker_Chest+SM_Body_Worker_Head+SM_Body_Casual_Chest+SM_Body_Casual_Head+SM_Body_Pack_Chest+SM_Body_Pack_Head+SM_Body_Coat_Chest+SM_Body_Coat_Head+SM_Body_Boy_Chest+SM_Body_Boy_Head+SM_Body_Girl_Chest+SM_Body_Girl_Head+SM_Body_Suit_A_Chest+SM_Body_Suit_A_Head+SM_Body_Suit_B_Chest+SM_Body_Suit_B_Head+SM_Body_Smart_Chest+SM_Body_Smart_Head+SM_Body_Straw_Chest+SM_Body_Straw_Head+SM_Body_Long_Chest+SM_Body_Long_Head+SM_Body_Tee_Chest+SM_Body_Tee_Head+SM_Body_Summer_Chest+SM_Body_Summer_Head+SM_Body_Puffer_Chest+SM_Body_Puffer_Head+SM_Body_Scarf_Chest+SM_Body_Scarf_Head+SM_Soft_Gent+SM_Soft_Lady+SM_Soft_Elder+SM_Soft_Granny+SM_Soft_Worker+SM_Soft_Casual+SM_Soft_Pack+SM_Soft_Coat+SM_Soft_Boy+SM_Soft_Girl+SM_Soft_Suit_A+SM_Soft_Suit_B+SM_Soft_Smart+SM_Soft_Straw+SM_Soft_Long+SM_Soft_Tee+SM_Soft_Summer+SM_Soft_Puffer+SM_Soft_Scarf+SM_Soft_Worker_Bare+SM_Soft_Straw_Bare+SM_Soft_Boy_Bare+SM_Soft_Girl_Bare+SM_Soft_Gent_1+SM_Soft_Gent_2+SM_Soft_Lady_3+SM_Soft_Lady_4+SM_Soft_Long_5+SM_Soft_Casual_6+SM_Soft_Casual_7+SM_Soft_Coat_8+SM_Soft_Suit_A_9+SM_Soft_Smart_10+SM_Soft_Scarf_11"
 Scripts/dev.sh package Development
 Scripts/dev.sh cheap crowd-medium -RvCrowd=400 -RvOnly=stiff+nobody -RvQuality=1
-Scripts/dev.sh cheap crowd-ultra -RvCrowd=400 -RvOnly=stiff+nobody -RvQuality=3
 ```
 
-Each of the last two takes about five minutes, without the mouse. 400 people walk over a meadow, all with the body that is soft, and the camera is 22 m from their middle. "As usual" they are soft, in the row `stiff` they are made as in 48, and in the row `nobody` they are gone. So the cost of 400 soft people is what `nobody` saves, and what `stiff` saves says whether the old ones are cheaper (then it is above 0). Of each row there is a picture in `Saved/Tests`.
+The 400 people are now all 19 bodies in turns, so this also says what 34 kinds cost in place of one.
 
-- Look at the pictures: coats bend, no leg comes through, legs are dark and coats have all colours, and the light lies right on their backs (the direction of the cloth comes through a VertexInterpolator). No smears behind legs and arms.
-- All stand stiffly and in one pose: `T_People` is not read, or the numbers 4 to 6 of the instance don't arrive. Everybody gone or torn apart: the bones in UV 1 to 3 of `SM_Soft_Gent` did not survive Nanite (then `Nanite.bEnabled = false` for that one piece tells).
-- The names of Epic that are new here, should the compiler stop: `UMaterialExpressionLocalPosition::IncludedOffsets`, `UMaterialExpressionPreviousFrameSwitch`, `UMaterialExpressionVertexInterpolator`, `UMaterial::MaxWorldPositionOffsetDisplacement`, `TRANSFORMSOURCE_Instance`, `TSF_RGBA16F`.
+- Look at the pictures of `soft-near` again: arms and shoulders swing more, the stride is longer, only a small tie is seen on the chest, and hats, hair and faces differ. Skirts give way for the legs and don't tear.
+- In a street in winter, in summer and of offices: everybody is there, those with short sleeves have bare arms of the colour of their face.
+- All stand stiffly in one pose, or somebody walks with the legs of another: `T_People` is still the one of a single body (it is 69 x 9728 now).
 
 ## Version 49: everybody who waits
 

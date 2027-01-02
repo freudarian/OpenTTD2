@@ -6,28 +6,62 @@ namespace rv::art {
 using namespace walk;
 using namespace bones;
 
-double SoftStep(SoftClip c) { return c == SoftClip::Brisk ? .645 : .62; }
+const SoftLook &LookOf(int piece)
+{
+	using namespace rv::art::piece;
+	static constexpr SoftLook ALL[] = {
+		{BODY_GENT, 0}, {BODY_LADY, 0}, {BODY_ELDER, 0}, {BODY_GRANNY, 1}, {BODY_WORKER, 1}, {BODY_CASUAL, 1}, {BODY_PACK, 2}, {BODY_COAT, 0}, {BODY_BOY, 0}, {BODY_GIRL, 1},
+		{BODY_SUIT_A, 0}, {BODY_SUIT_B, 2}, {BODY_SMART, 1}, {BODY_STRAW, 1}, {BODY_LONG, 0}, {BODY_TEE, 2, true}, {BODY_SUMMER, 1, true}, {BODY_PUFFER, 1}, {BODY_SCARF, 0},
+		{BODY_WORKER, 1, true}, {BODY_STRAW, 1, true}, {BODY_BOY, 0, true}, {BODY_GIRL, 1, true},
+		{BODY_GENT, 1, false, 1}, {BODY_GENT, 0, false, 2}, {BODY_LADY, 0, false, 3}, {BODY_LADY, 2, false, 4}, {BODY_LONG, 1, false, 5}, {BODY_CASUAL, 0, false, 6}, {BODY_CASUAL, 2, false, 7}, {BODY_COAT, 2, false, 8}, {BODY_SUIT_A, 1, false, 9}, {BODY_SMART, 0, false, 10}, {BODY_SCARF, 1, false, 11},
+	};
+	static_assert(std::size(ALL) == SOFT_KINDS);
+	return ALL[std::clamp(piece - SOFT_GENT, 0, SOFT_KINDS - 1)];
+}
+
+int SoftOf(int body, bool bare, uint64_t who)
+{
+	int found[8], n = 0;
+	for (int i = 0; i < piece::SOFT_KINDS && n < 8; i++) if (const SoftLook &l = LookOf(piece::SOFT_GENT + i); l.body == body && l.bare == bare) found[n++] = piece::SOFT_GENT + i;
+	return n ? found[who % n] : piece::SOFT_GENT + piece::BodyKind(body);
+}
+
+double SoftStep(int piece, SoftClip c) { return GaitOf(LookOf(piece).body).step * (c == SoftClip::Brisk ? 1.05 : 1); }
 
 V3 SoftNumbers(int piece, const SoftMotion &m)
 {
-	const double base = (piece - piece::SOFT_GENT) * SOFT_ROWS;
+	const double base = piece::BodyKind(LookOf(piece).body) * SOFT_ROWS;
 	auto row = [&](SoftClip c, double at) { return base + (static_cast<int>(c) + std::clamp(at - std::floor(at), 0.0, .9999)) * SOFT_FRAMES; };
 	return {row(m.first, m.at), row(m.second, m.then), std::round(255 * std::clamp(m.much, 0.0, 1.0)) + std::clamp(m.passed * SOFT_FRAMES / 8, 0.0, .999)};
 }
 
-std::array<V3, 2> SoftHands(const SoftMotion &m)
+std::array<V3, 2> SoftHands(int piece, const SoftMotion &m)
 {
 	std::array<V3, 2> out{};
 	for (int q = 0; q < 2; q++) {
 		const double w = q ? 1 - m.much : m.much;
 		if (w <= 0) continue;
-		const Pose b = BonesOf(q ? m.second : m.first, q ? m.then : m.at, nullptr);
+		const Pose b = BonesOf(GaitOf(LookOf(piece).body), q ? m.second : m.first, q ? m.then : m.at, nullptr);
 		for (int i = 0; i < 2; i++) out[i] = out[i] + b[i ? FORE_R : FORE_L].At(V3{.07, 0, -HAND} - ELBOW) * w;
 	}
 	return out;
 }
 
 namespace bones {
+
+Gait GaitOf(int body)
+{
+	using namespace rv::art::piece;
+	switch (body) {
+		case BODY_ELDER: return {.50, .13, .65};
+		case BODY_GRANNY: return {.46, .11, .65};
+		case BODY_LONG: return {.52, 0, .70};
+		case BODY_SMART: return {.54, 0, .85};
+		case BODY_LADY: case BODY_SUMMER: return {.58, 0, .90};
+		case BODY_BOY: case BODY_GIRL: return {.64, 0, 1.15};
+		default: return {.67, 0, 1};
+	}
+}
 
 double Rise(double a, double b, double x) { return Soft((x - a) / (b - a)); }
 
@@ -46,12 +80,12 @@ Frame Rest(int b)
 }
 
 /** `at` once around is two steps, or SOFT_SECONDS: everything below must be the same after a whole circle. */
-Pose BonesOf(SoftClip clip, double at, const SoftCoat *coat, bool hangs)
+Pose BonesOf(const Gait &body, SoftClip clip, double at, const SoftCoat *coat, bool hangs)
 {
 	using enum SoftClip;
 	const bool walks = clip < Stands;
-	const double on = walks ? 1 : 0, rest = 1 - on, step = SoftStep(clip), turn = 2 * Pi * at, sways = clip == Brisk ? 1.15 : .9, leans_ = clip == Brisk ? .035 : clip == Cane ? .05 : .01, much = clip == Brisk ? 1.15 : .92;
-	const Steps gait((40 + 2 * (at - std::floor(at))) * step, 1e9, step); // From far enough that nobody begins or ends.
+	const double on = walks ? 1 : 0, rest = 1 - on, step = body.step * (clip == Brisk ? 1.05 : 1), turn = 2 * Pi * at, sways = clip == Brisk ? 1.15 : .9, leans_ = clip == Brisk ? .035 : clip == Cane ? .03 : .01, much = (clip == Brisk ? 1.12 : .95) * body.swing;
+	const Steps steps((40 + 2 * (at - std::floor(at))) * step, 1e9, step); // From far enough that nobody begins or ends.
 	auto swing = [&](double late) { return -std::sin(turn - late) * on; }; // 1 when the left foot is in front.
 	/* Who stands puts their weight on one leg, and after a while on the other. */
 	const double leans = rest * std::sin(turn + .8 * std::sin(turn)), side = .030 * leans + .024 * sways * on * std::cos(turn), look = rest * .6 * std::sin(2 * turn) * std::sin(turn + 1);
@@ -64,7 +98,7 @@ Pose BonesOf(SoftClip clip, double at, const SoftCoat *coat, bool hangs)
 	for (int i = 0; i < 2; i++) {
 		const double k = i ? -1 : 1;
 		if (!walks) { const Frame f = feet.Moved({i ? .05 : 0, k * .085, 0}).Turned(k * .16); foot_at[i] = {rolled(f, 0), 0, f}; continue; }
-		const Steps::Foot foot = gait.Of(i);
+		const Steps::Foot foot = steps.Of(i);
 		auto place = [&](double s) { return feet.Moved({s - (40 + 2 * (at - std::floor(at))) * step, k * .070, 0}).Turned(k * .09); };
 		const Frame from = place(foot.from);
 		const double off = .9 * std::pow(std::clamp((foot.stands - .48) / .52, 0.0, 1.0), 1.7);
@@ -93,14 +127,14 @@ Pose BonesOf(SoftClip clip, double at, const SoftCoat *coat, bool hangs)
 		joint[i][0] = h; joint[i][1] = knee; joint[i][2] = end;
 	}
 	/* The back turns against the hips, and its upper part comes a little later. */
-	b[SPINE] = hip.Moved({0, 0, .08}).Turned(.12 * swing(.15)).Rolled(-.06 * leans - .045 * sways * on * std::cos(turn - .6)).Tipped(-.03 * on + leans_ * .5);
-	b[CHEST] = b[SPINE].Moved({0, 0, .22}).Turned(.13 * swing(.35) + .25 * look).Rolled(-.025 * sways * on * std::cos(turn - .9)).Tipped(leans_ + .010 * rest * std::sin(3 * turn) + .012 * on * std::cos(2 * turn - .8));
+	b[SPINE] = hip.Moved({0, 0, .08}).Turned((.06 + .09 * body.swing) * swing(.15)).Rolled(-.06 * leans - .045 * sways * on * std::cos(turn - .6)).Tipped(-.03 * on + leans_ * .5 + body.bent * .6);
+	b[CHEST] = b[SPINE].Moved({0, 0, .22}).Turned(.20 * body.swing * swing(.35) + .25 * look).Rolled(-.025 * sways * on * std::cos(turn - .9)).Tipped(leans_ + body.bent * .7 + .010 * rest * std::sin(3 * turn) + .012 * on * std::cos(2 * turn - .8));
 	const double reads = clip == Reads ? .24 : clip == Phones ? .32 : 0, nods = clip == Talks ? .05 * std::sin(6 * turn) : 0;
-	b[NECK] = b[CHEST].Moved({0, 0, .28}).Turned(-.06 * swing(.35) + .15 * look).Tipped(-leans_ * .6 + reads * .4);
-	b[HEAD] = b[NECK].Moved({0, 0, .08}).Turned(-.06 * swing(.35) + .6 * look).Tipped(-leans_ - .010 * on * std::cos(2 * turn - 1.2) + reads * .6 + nods).Rolled(.012 * on * std::cos(turn - 1.2));
+	b[NECK] = b[CHEST].Moved({0, 0, .28}).Turned(-.10 * body.swing * swing(.35) + .15 * look).Tipped(-leans_ * .6 - body.bent * .5 + reads * .4);
+	b[HEAD] = b[NECK].Moved({0, 0, .08}).Turned(-.10 * body.swing * swing(.35) + .6 * look).Tipped(-leans_ - body.bent * .6 - .010 * on * std::cos(2 * turn - 1.2) + reads * .6 + nods).Rolled(.012 * on * std::cos(turn - 1.2));
 	for (int i = 0; i < 2; i++) {
 		const double k = i ? -1 : 1, free = much * (i ? 1 : .82);
-		double forward = -k * .44 * free * swing(.25), bend = .20 + on * (.14 + .34 * free * std::max(0.0, -k * swing(.55) + .25)), out = .085 + .05 * rest + .02 * std::sin(turn) * on;
+		double forward = -k * .60 * free * swing(.25), bend = .20 + on * (.14 + .34 * free * std::max(0.0, -k * swing(.55) + .25)), out = .115 + .03 * rest + .02 * std::sin(turn) * on;
 		auto held = [&](double f, double e) { forward = f; bend = e; };
 		/* What the hands hold keeps them where they are. The left one first. */
 		if (i == 0) {
@@ -118,7 +152,7 @@ Pose BonesOf(SoftClip clip, double at, const SoftCoat *coat, bool hangs)
 			else if (clip == Phones) held(.69 + .02 * std::sin(2 * turn), 1.55);
 			else if (clip == HandAtSide) { held(-.24, .85); out += .30; }
 		}
-		const Frame arm = b[CHEST].Moved({-.005 + k * .018 * swing(.25), k * .166, SHOULDER - .30}).Rolled(k * (out - .02)).Tipped(-forward + bend * .35).Turned(-k * .12);
+		const Frame arm = b[CHEST].Moved({-.005 - k * .026 * body.swing * swing(.25), k * .166, SHOULDER - .30 + .010 * body.swing * on * std::cos(2 * turn - 1)}).Rolled(k * (out - .02)).Tipped(-forward + bend * .35).Turned(-k * .12);
 		b[i ? ARM_R : ARM_L] = arm; b[i ? FORE_R : FORE_L] = arm.Moved(ELBOW).Tipped(-bend).Turned(-k * .15);
 	}
 	/* The coat: eight strips around the hips. Each leans out as far as a leg needs, and falls back a little later. */
@@ -132,7 +166,7 @@ Pose BonesOf(SoftClip clip, double at, const SoftCoat *coat, bool hangs)
 			const double deep = -Dot(p, f.z), out = Dot(p, f.x), aside = std::abs(Dot(p, f.y));
 			if (deep < .08 || deep > WAIST - coat->hem + .05 || out < 0 || aside >= .19) continue;
 			const auto &wall = coat->wall[q];
-			const int d = std::clamp(static_cast<int>(deep / .06), 0, 11);
+			const int d = std::clamp(static_cast<int>(deep / .06), 0, 15);
 			const double leg = .080 * (1 - .25 * deep / .8) + .014, need = out + std::sqrt(std::max(0.0, leg * leg - std::pow(std::max(0.0, aside - .10), 2))), has = wall[d] > 0 ? wall[d] : wall[std::max(0, d - 1)];
 			if (has > 0) lean[q] = std::max(lean[q], std::atan2(need - has, deep));
 		}
@@ -140,7 +174,7 @@ Pose BonesOf(SoftClip clip, double at, const SoftCoat *coat, bool hangs)
 	}
 	if (hangs && walks) {
 		/* What it was a moment ago, for cloth that hangs on. */
-		const Pose was = BonesOf(clip, at - .09 / (2 * step), coat, false);
+		const Pose was = BonesOf(body, clip, at - .09 / (2 * step), coat, false);
 		for (int q = 0; q < 8; q++) lean[q] = std::max(lean[q], .65 * std::asin(std::clamp(-Dot(was[COAT + q].z, was[PELVIS].Turned(q * Pi / 4).x), -1.0, 1.0)));
 	}
 	for (int q = 0; q < 8; q++) b[COAT + q] = hip.Moved({0, 0, WAIST}).Turned(q * Pi / 4).Tipped(-lean[q]);
