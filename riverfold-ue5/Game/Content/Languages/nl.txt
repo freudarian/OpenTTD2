@@ -42497,8 +42497,10 @@ to Deze manier om de steden te verspreiden bestaat niet.
 en These names for towns are not here. An add-on may be missing.
 to Deze namen voor steden zijn er niet. Misschien ontbreekt er een add-on.
 
-en Play together also has a list of public games, which everybody can join. Your own game is only there when you choose Open to everybody.
-to Samen spelen heeft ook een lijst met openbare spellen, waar iedereen aan mee kan doen. Je eigen spel staat er alleen als je Openen voor iedereen kiest.
+en Play together also has a list of public games, which everybody can join.
+to Samen spelen heeft ook een lijst met openbare spellen, waar iedereen aan mee kan doen.
+en Your own game is only there when you choose Open to everybody.
+to Je eigen spel staat er alleen als je Openen voor iedereen kiest.
 
 en This game is open to everybody
 to Dit spel is open voor iedereen

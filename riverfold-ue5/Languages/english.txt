@@ -10610,7 +10610,9 @@ en Click on Play together in the game menu, and then on Open. Now others can joi
 # to
 en Send them the invitation that you copy there. Games at home are found without it.
 # to
-en Play together also has a list of public games, which everybody can join. Your own game is only there when you choose Open to everybody.
+en Play together also has a list of public games, which everybody can join.
+# to
+en Your own game is only there when you choose Open to everybody.
 # to
 en Each player can have a company, or several build together in one.
 # to
