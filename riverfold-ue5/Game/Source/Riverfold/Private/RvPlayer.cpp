@@ -2062,8 +2062,9 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	if (bAsks) return; // Nothing else before the player accepted that text.
 	if (!bStart)
 	{
-		DrawNames(*P, S);
-		DrawFloats(*P, S);
+		/* In a tunnel they would stand on its walls. */
+		const FVector Eye = P->World->ViewPoint;
+		if (P->World->Surface(Eye.X, Eye.Y) < Eye.Z + 4) { DrawNames(*P, S); DrawFloats(*P, S); }
 		if (!P->HasHand() && (P->Tool == RvDrawRoad || P->Tool == RvDrawTrack)) for (const rvui::Mark& M : P->Tip.marks) DrawMark(*P, M, S);
 		DrawPointed(*P, S);
 		if (P->Tool >= RvRaise && P->Tool <= RvFlatten && P->bHasPoint) Ring(*P, P->Point, P->Radius, Warm, 2 * S, true);
