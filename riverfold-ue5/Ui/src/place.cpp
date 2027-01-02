@@ -219,7 +219,7 @@ static bool AddShips(const Ground &g, const StationPlan *plan, Vec2 gate, int32_
 		if (!s.fits && deep >= s.needs) continue; // After the digging. Its way is only known then.
 		if (!s.fits && (!plan || s.has < s.needs)) { add(shallow, std::string(m.name) + " (" + Tenths(s.needs / 10.0) + " m)"); continue; }
 		if (!s.fits) { add(small, m.name); continue; }
-		const Sea &sea = *g.seas.at(m.size);
+		const Sea &sea = *rv::ItemOf(g.seas, m.size);
 		const std::vector<int> here = plan ? PortsOf(sea, layout, station, body) : std::vector<int>{sea.part[size_t(sea.Nearest(gate, 60))]};
 		bool any = false, way = false;
 		for (auto &[id, owner] : layout.owners) if (owner == g.company && id != station && !way) if (const std::vector<int> there = PortsOf(sea, layout, id, body); !there.empty()) { any = true; way = Joined(sea, g.canals.get(), here, there); }

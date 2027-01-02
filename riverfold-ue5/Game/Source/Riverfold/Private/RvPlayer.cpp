@@ -2,6 +2,7 @@
 #include "rvui/quality.h"
 #include "RvPaper.h"
 #include "RvWorld.h"
+#include "RvNear.h"
 #include "rvui/field.h"
 #include "rvui/opening.h"
 #include "rvui/start.h"

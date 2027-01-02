@@ -3,6 +3,8 @@
 #include "RvWorld.h"
 #include "RvOwn.h"
 #include "Engine/Canvas.h"
+#include "CanvasItem.h"
+#include "RenderUtils.h"
 #include "Engine/Engine.h"
 #include "rvart/icon.h"
 #include "rvui/start.h"
@@ -821,13 +823,18 @@ void ARvHud::DrawMark(const ARvPlayer& P, const rvui::Mark& M, float S, bool bLi
 			const FLinearColor Ink = Edge > 0 ? FLinearColor(0.02f, 0.03f, 0.02f) : FLinearColor::White;
 			const FVector2D Root = From - Way * Edge, Throat = From + Way * (Neck - Edge), Tip = From + Way * (Long + Edge * 1.8);
 			const FVector2D Thin = Side * (Half * 0.42 + Edge), Broad = Side * (Half + Edge * 1.6);
+			TArray<FCanvasUVTri> Triangles;
 			for (const auto& [P0, P1, P2] : {std::tuple{Root + Thin, Root - Thin, Throat + Thin}, std::tuple{Root - Thin, Throat - Thin, Throat + Thin}, std::tuple{Throat + Broad, Throat - Broad, Tip}})
 			{
-				FCanvasTriangleItem Item(P0, P1, P2, GWhiteTexture);
-				Item.SetColor(Ink);
-				Item.BlendMode = SE_BLEND_Translucent;
-				Canvas->DrawItem(Item);
+				FCanvasUVTri T;
+				T.V0_Pos = P0; T.V1_Pos = P1; T.V2_Pos = P2;
+				T.V0_UV = T.V1_UV = T.V2_UV = FVector2D(0.5, 0.5);
+				T.V0_Color = T.V1_Color = T.V2_Color = Ink;
+				Triangles.Add(T);
 			}
+			FCanvasTriangleItem Item(Triangles, GWhiteTexture);
+			Item.BlendMode = SE_BLEND_Translucent;
+			Canvas->DrawItem(Item);
 		}
 	}
 	else if (M.shape == rvui::Mark::Shape::Word)
