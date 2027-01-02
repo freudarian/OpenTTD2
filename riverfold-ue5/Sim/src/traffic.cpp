@@ -1524,13 +1524,15 @@ Strip Traffic::HouseWay(const CoachYard &yard, const Place &place, bool out) con
 	s.type = out ? Strip::Type::Out : Strip::Type::In;
 	(out ? s.to : s.lane) = lane;
 	s.bay = yard.building;
+	const RoadSpec &road = SpecOf(this->lanes->Get(yard.edge).road);
 	std::vector<Vec3> line;
 	for (int i = 0, n = int(std::ceil(length)); i <= n; i++) {
 		const double at = length * i / n, turn = std::min(at / HOUSE_BEND, PI / 2);
 		const double far = HOUSE_BEND * (1 - Cos(turn)) + std::max(0.0, at - bend);
 		const Vec2 p = on.XY() + along * (HOUSE_BEND * Sin(turn)) + yard.in * far;
-		const double z = yard.At(aside + far).z;
-		line.push_back({p.x, p.y, aside + far > yard.kerb ? std::clamp(place.Height(p), z, z + 0.35) : z}); // The gravel lies on the land where that is higher: art::BuildCoach.
+		const double off = aside + far, pavement = road.kerb * std::clamp((off - road.half) * 2, 0.0, 1.0) * std::clamp((yard.door - off) / (yard.door - yard.kerb), 0.0, 1.0); // Up the kerb, and from there down to the floor.
+		const double z = yard.At(off).z + pavement;
+		line.push_back({p.x, p.y, off > yard.kerb ? std::clamp(place.Height(p), z, z + 0.35) : z}); // The gravel lies on the land where that is higher: art::BuildCoach.
 	}
 	if (out) std::reverse(line.begin(), line.end());
 	s.end = LengthOf(line);

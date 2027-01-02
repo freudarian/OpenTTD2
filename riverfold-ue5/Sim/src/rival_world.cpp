@@ -1629,7 +1629,7 @@ bool World::Renews(const Rival &r, RivalLine &l)
 		l.rail = best;
 	}
 	size_t home = 0;
-	for (uint32_t id : l.vehicles) { const Unit &u = *this->UnitOf(r, l.kind, id); if (u.state == TrainState::InDepot && u.stopped) home++; else if (!u.to_depot || !u.stay) this->Tell(r, l.kind, SendToDepot{id, true}); }
+	for (uint32_t id : l.vehicles) { const Unit &u = *this->UnitOf(r, l.kind, id); if (u.state == TrainState::InDepot && u.stopped) home++; else if (u.state == TrainState::InDepot) this->Tell(r, l.kind, RunTrain{id, false}); else if (!u.to_depot || !u.stay) this->Tell(r, l.kind, SendToDepot{id, true}); } // One that is about to leave stays, or it would drive to the other end and back first.
 	if (home < l.vehicles.size()) return true;
 	const rv::Rail was = this->net->GetEdge(track[0])->rail;
 	/* First sold, because trains that stand in the depot could never leave it on a beam, and then the track may not change. */
