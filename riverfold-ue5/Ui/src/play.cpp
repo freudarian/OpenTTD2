@@ -132,7 +132,7 @@ Sheet Together::MakePlay(const Ask &ask)
 		now.kind = Part::Kind::Facts;
 		const on::Guest &g = *this->guest;
 		const bool away = this->away > 0, ended = away || g.Stands() == on::Guest::State::Ended, in = role == Role::Guest && !ended;
-		Cell state = Say(away ? this->Status() : ended ? "You are no longer in this game" : in && g.Text().empty() ? "You are in this game" : g.Text(), ended ? Tone::Bad : in ? Tone::Good : Tone::Normal);
+		Cell state = Say(away ? this->Status() : ended ? "You are no longer in this game" : in && g.Text().empty() ? "You are in this game" : this->ByRelay() ? this->Status() : g.Text(), ended ? Tone::Bad : in ? Tone::Good : Tone::Normal);
 		if (this->Progress() >= 0) state.share = this->Progress();
 		now.rows = {Fact("Game", Say(g.Room().rules.name)), Fact("Address", Say(First(this->address))), Fact("State", state)};
 		s.parts.push_back(now);

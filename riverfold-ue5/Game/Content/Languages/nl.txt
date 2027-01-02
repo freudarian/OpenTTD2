@@ -38890,6 +38890,12 @@ to Gasten krijgen een bestand van een add-on niet. {1}
 en Epic's relay does not answer. Try again later.
 to Verbinden via Epic lukt nu niet. Probeer het later opnieuw.
 
+en Your friend could not be reached, also not through Epic's relay. Ask whether the game is still open there, and whether Epic's relay is switched on. Otherwise open a game yourself, and let your friend join you.
+to Je vriend is niet bereikbaar, ook niet via Epic. Vraag of het spel daar nog openstaat, en of verbinden via Epic daar aanstaat. Open anders zelf een spel en laat je vriend bij jou meedoen.
+
+en Trying to reach your friend through Epic's relay. This can take a minute.
+to Je vriend wordt gezocht via Epic. Dit kan een minuut duren.
+
 # to
 
 en The game goes on. The host is now {1}.
