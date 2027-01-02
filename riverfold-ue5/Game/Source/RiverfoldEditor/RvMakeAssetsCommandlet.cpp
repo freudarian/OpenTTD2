@@ -151,7 +151,7 @@ static UMaterialParameterCollection* SkyValues()
 	Made = NewObject<UMaterialParameterCollection>(Package, TEXT("MPC_Sky"), RF_Public | RF_Standalone);
 	uint32 Number = 1;
 	/* Always the same ids, so that a material made earlier still finds them. */
-	for (const TCHAR* Name : {TEXT("Wet"), TEXT("White"), TEXT("Lamps"), TEXT("LampGlow"), TEXT("Windows"), TEXT("WindowGlow"), TEXT("World"), TEXT("Autumn"), TEXT("Bloom"), TEXT("Bare"), TEXT("Grass"), TEXT("FarSea"), TEXT("WindX"), TEXT("WindY"), TEXT("DriftX"), TEXT("DriftY"), TEXT("AllLand"), TEXT("PlainStreets"), TEXT("Grit"), TEXT("Reach")})
+	for (const TCHAR* Name : {TEXT("Wet"), TEXT("White"), TEXT("Lamps"), TEXT("LampGlow"), TEXT("Windows"), TEXT("WindowGlow"), TEXT("World"), TEXT("Autumn"), TEXT("Bloom"), TEXT("Bare"), TEXT("Grass"), TEXT("FarSea"), TEXT("WindX"), TEXT("WindY"), TEXT("DriftX"), TEXT("DriftY"), TEXT("AllLand"), TEXT("PlainStreets"), TEXT("Grit"), TEXT("Reach"), TEXT("PlainMeadows")})
 	{
 		FCollectionScalarParameter P;
 		P.ParameterName = Name;
@@ -314,12 +314,25 @@ float middle = size.x * 0.5, cut = step(RvHash(id + block * 31 + 5), 0.4);
 edge = min(lerp(edge, min(edge, abs(in2.x - middle)), cut), (0.5 - max(inblock.x, inblock.y)) * 1500); id.x += 0.5 * cut * step(middle, in2.x);
 float hedge = saturate((lerp(1.1, 3.2, smoothstep(260 * Reach, 430 * Reach, dist)) - edge) / max(fwidth(edge), 0.8) + 0.5) * saturate(9 / max(fwidth(edge), 0.01));
 float farmed = saturate(farm * 3 - 1.2);
+/* Grass from a middle height, where the blades end: soft patches, tufts that lie in one direction, and on some pastures the lanes of a mower. Nothing within 70 m, where there are real blades. Each part goes before it is smaller than two pixels, so that nothing shimmers. Off: -RvNoMeadows. */
+float middle1 = smoothstep(70, 240, dist) * (1 - smoothstep(2200 * Reach, 5000 * Reach, dist)) * (1 - PlainMeadows) * (1 - saturate(desert * 1.4)) * saturate(1.2 - forest * 1.5), lanes = 1; float3 patches = 1;
+[branch] if (max(middle1, All) > 0)
+{
+	float pixel2 = max(fwidth(P.x) + fwidth(P.y), 1e-3);
+	float2 L1 = float2(P.x * 0.8 + P.y * 0.6, P.y * 0.8 - P.x * 0.6);
+	float clumps = RvNoise(L1 / 7.3 + 13), tuft = RvNoise(float2(P.x * 0.62 + P.y * 0.16, P.y * 0.30 - P.x * 0.08));
+	float thick = mid * 0.40 + RvNoise(L1 / 24 + 50) * 0.35 + clumps * 0.25;
+	float mown = step(RvHash(id * 3 + block * 11 + 19), 0.45) * saturate(edge * 0.25 - 0.4) * max(farmed, saturate(1.2 - H / 130));
+	patches = 1 + middle1 * (lerp(float3(0.27, 0.15, 0.12), float3(-0.30, -0.19, -0.27), saturate(thick * 2.1 - 0.55)) + ((clumps - 0.5) * 0.20 * saturate(1.6 - pixel2 / 3.5) + (tuft - 0.5) * 0.42 * saturate(1.5 - pixel2 / 1.2)) * lerp(0.5, 1.2, thick));
+	meadow *= patches;
+	lanes = 1 + middle1 * mown * 0.085 * clamp(sin((size.x * RvHash(id + 3) > size.y ? F.x : F.y) * 0.42 + mid * 2.5) * 1.6, -1, 1) * saturate(1.6 - pixel2 / 3.0) * (0.45 + 0.55 * smoothstep(0.3, 0.6, mid));
+}
 float3 crop = 0;
 /* From here on each kind of land is only worked out where it shows. With All = 1 (-RvAllLand) everything is, to measure what that saves; the colours are the same. */
 [branch] if (max(farmed, All) > 0)
 {
 float pick = RvHash(id * 2 + block * 31);
-crop = pick < 0.24 ? float3(0.29, 0.220, 0.092) : pick < 0.42 ? float3(0.098, 0.148, 0.034) : pick < 0.56 ? float3(0.128, 0.084, 0.050) : pick < 0.66 ? float3(0.27, 0.240, 0.066) : pick < 0.86 ? float3(0.074, 0.128, 0.027) : meadow;
+crop = pick < 0.24 ? float3(0.29, 0.220, 0.092) : pick < 0.42 ? float3(0.098, 0.148, 0.034) : pick < 0.56 ? float3(0.128, 0.084, 0.050) : pick < 0.66 ? float3(0.27, 0.240, 0.066) : pick < 0.86 ? float3(0.074, 0.128, 0.027) : meadow * lanes;
 /* The year on the fields: young corn in spring; after the harvest stubble, and then ploughed land or green winter corn. */
 float yearly = RvIs(World, 0) + RvIs(World, 1), spring = saturate(Grass) * yearly, after = saturate(Autumn * 1.6 + Bare) * yearly, winter = Bare * yearly, sown = step(0.55, RvHash(id * 3 + block * 7 + 11));
 float3 young = lerp(float3(0.128, 0.084, 0.050), float3(0.094, 0.165, 0.036), 0.72), idle = lerp(lerp(float3(0.225, 0.178, 0.092), float3(0.118, 0.080, 0.050), winter), float3(0.084, 0.118, 0.038), sown * winter);
@@ -338,13 +351,13 @@ crop *= 1 + 0.05 * rows * lines * (1 - nearby) + 0.16 * (mid - 0.5);
 }
 crop = lerp(crop, float3(0.045, 0.095, 0.018), hedge * 0.85);
 }
-meadow = lerp(meadow, float3(0.060, 0.135, 0.022) * (0.8 + 0.4 * near1), jungle * 0.8);
+meadow = lerp(meadow, float3(0.060, 0.135, 0.022) * (0.8 + 0.4 * near1) * patches, jungle * 0.8);
 /* Open grass far from farms: pastures. Up close only their colour differs a little, and from high up a hedge stands between some of them. */
 float high = smoothstep(500, 1500, dist), open1 = saturate(1.2 - H / 130) * (1 - marsh) * (1 - RvIs(World, 2) * 0.8);
 [branch] if (max(open1, All) > 0)
 {
 open1 *= smoothstep(0.42, 0.54, RvFbm(P / 1700 + 21));
-float3 pasture = meadow * lerp(float3(0.84, 0.94, 0.88), float3(1.20, 1.07, 1.04), RvHash(id * 2 + block * 17 + 3));
+float3 pasture = meadow * lanes * lerp(float3(0.84, 0.94, 0.88), float3(1.20, 1.07, 1.04), RvHash(id * 2 + block * 17 + 3));
 pasture = lerp(pasture, float3(0.050, 0.086, 0.022), hedge * high * 0.6 * step(RvHash(id + block * 13), 0.6));
 meadow = lerp(meadow, pasture, open1);
 }
@@ -428,7 +441,7 @@ float a = 0, bx = 0, by = 0;
 Bump = normalize(normalize(N) - float3(bx - a, by - a, 0) * amount * 2.6 - float3(lean * wood, 0));
 Rough = lerp(lerp(lerp(0.92, 0.80, stony), 0.62, white), 0.35, marsh * puddle * 0.8 * close) - 0.25 * Wet * (1 - white);
 return col;
-)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"VC", nullptr}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"UV0", Uv(0)}, {"UV1", Uv(1)}, {"UV2", Uv(2)}, {"Wet", K.Weather(true)}, {"White", K.Weather(false)}, {"World", K.Sky(TEXT("World"))}, {"All", K.Sky(TEXT("AllLand"))}, {"Grass", K.Sky(TEXT("Grass"))}, {"Reach", K.Sky(TEXT("Reach"))}, {"Autumn", K.Sky(TEXT("Autumn"))}, {"Bare", K.Sky(TEXT("Bare"))}}, {{"Bump", CMOT_Float3}, {"Rough", CMOT_Float1}});
+)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"VC", nullptr}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"UV0", Uv(0)}, {"UV1", Uv(1)}, {"UV2", Uv(2)}, {"Wet", K.Weather(true)}, {"White", K.Weather(false)}, {"World", K.Sky(TEXT("World"))}, {"All", K.Sky(TEXT("AllLand"))}, {"Grass", K.Sky(TEXT("Grass"))}, {"Reach", K.Sky(TEXT("Reach"))}, {"Autumn", K.Sky(TEXT("Autumn"))}, {"Bare", K.Sky(TEXT("Bare"))}, {"PlainMeadows", K.Sky(TEXT("PlainMeadows"))}}, {{"Bump", CMOT_Float3}, {"Rough", CMOT_Float1}});
 		auto* Join = K.Code(TEXT("return float4(RGB, A);"), CMOT_Float4, {{"RGB", nullptr}, {"A", nullptr}});
 		auto* V = K.Add<UMaterialExpressionVertexColor>();
 		Connect(Join->Inputs[0].Input, V, 0);

@@ -295,10 +295,10 @@ public:
 	void TrainPlace(FVector& Place, FVector& Forward, int32 Train = 0) const;       ///< Metres.
 	static void SetLumen(bool bOn);
 	/* For measuring what each part of the picture costs: RvCosts.cpp. Never used in play. */
-	enum class ELeave : uint8 { Nothing, Trees, TreeShadows, Grass, Houses, FarHouses, HouseShadows, Near, Lines, Clouds, CloudShadows, Sun, LandColours, LandShadows, LooseShadows, WindowDress, Slopes, StreetWear };
+	enum class ELeave : uint8 { Nothing, Trees, TreeShadows, Grass, Houses, FarHouses, HouseShadows, Near, Lines, Clouds, CloudShadows, Sun, LandColours, LandShadows, LooseShadows, WindowDress, Slopes, StreetWear, Meadows };
 	void Leave(ELeave What);
 	void LeaveNear(bool bHide);
-	bool bNoSlopes = false, bPlainStreets = false;
+	bool bNoSlopes = false, bPlainStreets = false, bPlainMeadows = false;
 	static inline FRvRichness ChosenRichness; ///< What the player chose: RvShowScreen. Static, because worlds are made anew while the choice stays.
 	FRvRichness Showing;                ///< What this world shows now. RvCosts.cpp changes single numbers to measure them.
 	FRvRichness TakenRichness;       ///< The choice that Showing comes from.
