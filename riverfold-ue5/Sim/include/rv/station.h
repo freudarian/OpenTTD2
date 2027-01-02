@@ -215,6 +215,7 @@ LayoutPtr FollowJoin(const LayoutPtr &layout, const std::map<uint32_t, MovedTo> 
 bool HoldsStop(const Layout &layout, uint32_t edge); ///< The edge cannot be removed.
 /** Takes away landings on roofs whose headquarters is gone or has moved. The same pointer when nothing changes. Call it whenever a headquarters is built, moved or gone. */
 LayoutPtr WithRoofs(const LayoutPtr &layout, const std::vector<std::pair<uint8_t, Vec2>> &heads);
+double LongOf(const Slab &slab); ///< From the front of its line: nothing of it lies further away. A large airport is much longer than any platform.
 bool OnPlatform(const Layout &layout, Vec2 p, double room); ///< For roads, tracks and houses that may not come through.
 
 /* ---------------------------------------------------------------- Vehicles, as a station sees them */

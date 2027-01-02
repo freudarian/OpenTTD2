@@ -130,10 +130,11 @@ std::vector<Corridor> PadsOf(const Slab &slab)
 
 bool HoldsStop(const Layout &layout, uint32_t edge) { for (auto &[id, b] : layout.berths) if (b.edge == edge) return true; return false; }
 
+double LongOf(const Slab &s) { return std::max(PLATFORM_MOST, (s.line.back() - s.line.front()).Length() + s.width / 2) + 30; }
 static bool OnSlab(const Slab &s, Vec2 p, double room)
 {
 	if (s.bays) return OnBays(s, p, room);
-	if ((s.line.front() - p).Length() > PLATFORM_MOST + 30 + room) return false;
+	if ((s.line.front() - p).Length() > LongOf(s) + room) return false;
 	if (Far(s.line, p) < s.width / 2 + room) return true;
 	if (s.door >= 0 && (s.DoorAt().XY() - p).Length() < 3 + room) return true;
 	if (s.hall < 0) return false;
@@ -155,12 +156,11 @@ std::vector<Paved> PavedIn(const Layout *layout, const Rails *rails, const Stree
 {
 	std::vector<Paved> out;
 	auto add = [&](Vec2 p, double radius) { if (p.x > low.x - radius && p.y > low.y - radius && p.x < high.x + radius && p.y < high.y + radius) out.push_back({p, radius}); };
-	constexpr double FAR = PLATFORM_MOST + 30;
 	if (rails) for (auto &[id, d] : rails->depots) for (double at = 2; at < SHED; at += 4) add(d.p.XY() + d.in * at, SHED_HALF + 0.8);
 	if (streets) for (auto &[id, y] : streets->yards) for (double a : {-YARD_WIDE / 4, YARD_WIDE / 4}) for (double d : {YARD_DEEP / 4, YARD_DEEP * 3 / 4}) add(y.p.XY() + y.in * d + y.in.Left() * a, 6.1);
 	if (layout) for (auto &[id, s] : layout->slabs) {
-		Vec2 a = s.line.front();
-		if (a.x < low.x - FAR || a.y < low.y - FAR || a.x > high.x + FAR || a.y > high.y + FAR) continue;
+		const Vec2 a = s.line.front();
+		if (const double far = LongOf(s); a.x < low.x - far || a.y < low.y - far || a.x > high.x + far || a.y > high.y + far) continue;
 		if (s.bays) {
 			const Vec2 across = (s.line.back() - s.line.front()).Unit().Left();
 			for (double d = 3 - s.width / 2; d < s.width / 2; d += 4) for (size_t i = 0; i < s.line.size(); i += 2) add(s.line[i] + across * d, 3.3);

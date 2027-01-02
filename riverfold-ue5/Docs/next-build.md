@@ -372,6 +372,12 @@ Scripts/dev.sh assets "-RvOnly=SM_Coach_House+SM_Coach_House_Log+SM_Coach_House_
 - No lamp, tree or bench may stand on the pavement before such a way, no garden fence across it, and no grass may come through the floor.
 - When the vehicles drive in: the floor lies 3 cm above the line that they follow, and up to 35 cm where the land rises more. Wheels that sink deeper than a few centimetres are a fault.
 
+## Version 49: hedges on a large airport
+
+What lies more than 480 m from one end of an airport counted as open land (`OnSlab`, `PavedIn` in layout.cpp measured with the longest platform). So hedges, a tree and wild strips grew on its apron, and houses, roads, industries and marks could be put there too. Platforms, docks and yards are never that long. Now each part is as long as it is (`LongOf`); test `air_places`. Nothing that stands already is taken away.
+
+- Look again at the place of `riverfold-plan-49-real-06-airport-hedges-on-apron.png` in the project files. Also gone must be the thin green wedges across the taxiway in front: if they stay, they are something else.
+
 ## Version 49, so far
 
 On top of 1.0 (8ff1d657b). Joris chose eight points and the hedges on airports, all in one update. Saves are version 19 and games of 1.0 (version 18) open: `save_rich` plays on in one.

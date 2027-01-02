@@ -119,6 +119,24 @@ static void TestPlaces()
 	StationPlan p = PlanStation(t.Here(), none, 1, Draw(2, {0, 0}, {0.6, 0.8}), all);
 	Check(p.ok, "a town airport " + p.problem);
 	if (!p.ok) return;
+	/* All of an airport is taken, also where it is longer than any platform: in 49 hedges grew on the far half of a large one. */
+	for (int size : {1, 4, 8}) {
+		StationDraft large = Draw(size, {0, 0}, {0.6, 0.8});
+		large.field.length = int(FieldOf(size).most_length);
+		const StationPlan k = PlanStation(t.Here(), none, 1, large, all);
+		Check(k.ok, std::string(FieldOf(size).name) + " " + k.problem);
+		if (k.ok) for (auto &[id, slab] : k.layout->slabs) {
+			int open = 0, bare = 0;
+			const Vec2 left = (slab.line.back() - slab.line.front()).Unit().Left();
+			for (size_t i = 1; i + 1 < slab.line.size(); i++) for (double side : {-0.45, 0.0, 0.45}) {
+				const Vec2 q = slab.line[i] + left * (side * slab.width);
+				const std::vector<Paved> paved = PavedIn(k.layout.get(), nullptr, nullptr, q - Vec2{2, 2}, q + Vec2{2, 2});
+				open += !OnPlatform(*k.layout, q, 0);
+				bare += std::none_of(paved.begin(), paved.end(), [&](const Paved &c) { return (c.p - q).Length() < c.radius; });
+			}
+			Check(open == 0 && bare == 0, "all of it is taken, " + std::to_string(int((slab.line.back() - slab.line.front()).Length())) + " m long", open + bare);
+		}
+	}
 	const LayoutPtr one = p.layout;
 	Place here = t.Here();
 	here.layout = one.get();
