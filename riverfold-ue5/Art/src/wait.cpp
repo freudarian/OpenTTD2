@@ -54,26 +54,43 @@ Placement Waiter(const Frame &at, Random &r)
 	const int who = piece::WAITER_A + r.Below(4); const double size = r.In(.95, 1.04);
 	return {who, at, size, Rgb(COATS[r.Below(10)]), PLAIN};
 }
+
+/** Alone and in groups of two to five, and first with much room between them: only when there is no more of that the others stand closer. `middle`: a place to try, for so many who stand there and so many tries without luck. `thin`: too narrow for groups, so there are only pairs along y. */
+std::vector<Placement> InGroups(int most, bool thin, Random &r, const SafeFunction<V3(size_t there, int missed)> &middle, const SafeFunction<bool(const V3 &at, double room)> &free, const SafeFunction<Frame(const V3 &at, bool alone)> &place)
+{
+	constexpr double GAPS[] = {2.2, 1.5, 1.0, .62}, RINGS[] = {0, .36, .46, .55, .65};
+	std::vector<Placement> out;
+	std::vector<V3> used; // z: of a group, from its middle to who stands in it.
+	size_t gap = 0;
+	for (int tries = 0, missed = 0; out.size() < static_cast<size_t>(most) && tries < 20000; tries++) {
+		if (missed > 300 && gap + 1 < std::size(GAPS)) { gap++; missed = 0; }
+		const V3 at = middle(out.size(), missed);
+		const int pick = r.Below(100), group = pick < 30 ? 1 : thin || pick < 62 ? 2 : pick < 82 ? 3 : pick < 94 ? 4 : 5;
+		const double ring = RINGS[group - 1], to = thin ? Pi / 2 + r.Around(.05) : r.In(0, 2 * Pi);
+		if (std::ranges::any_of(used, [&](const V3 &q) { return std::hypot(q.x - at.x, q.y - at.y) < GAPS[gap] + ring + q.z; }) || !free(at, .28 + ring)) { missed++; continue; }
+		used.push_back({at.x, at.y, ring});
+		missed = 0;
+		for (int i = 0; i < group && out.size() < static_cast<size_t>(most); i++) {
+			/* Not a perfect circle, and they look at each other. Who is alone looks ahead, and some look around. */
+			const double a = to + 2 * Pi * i / group + (group > 2 ? r.Around(.12) : 0), far = group > 2 ? ring + r.Around(.05) : ring;
+			const V3 v{at.x + far * std::cos(a), at.y + far * std::sin(a), at.z};
+			out.push_back(Waiter(place(v, group == 1).Turned(group > 1 ? a + Pi + r.Around(.25) : r.Around(r.Chance(.3) ? Pi : .8)), r));
+		}
+	}
+	return out;
+}
 } // namespace
 
 std::vector<Placement> CrowdOn(const Frame &f, std::span<const V3> middles, double reach, const SafeFunction<bool(double, double, double)> &free, uint64_t seed)
 {
-	std::vector<Placement> out;
-	std::vector<V3> used; // z: of a group, from its middle to who stands in it.
+	if (middles.empty()) return {};
 	Random r = Dice(seed, 19);
 	size_t turn = 0;
-	for (int tries = 0, missed = 0; !middles.empty() && out.size() < CROWD_MOST && tries < 20000; tries++) {
-		const V3 &m = middles[turn % middles.size()];
-		const double far = std::min(reach, 1.5 + std::sqrt(1.3 * static_cast<double>(out.size()) / static_cast<double>(middles.size())) + missed * .05), way = r.In(0, 2 * Pi), away = far * std::sqrt(r.Unit());
-		const double x = m.x + away * std::cos(way), y = m.y + away * std::sin(way);
-		const int group = r.Chance(.45) ? 1 : r.Chance(.6) ? 2 : 3;
-		const double ring = group == 1 ? 0 : group == 2 ? .36 : .46, to = r.In(0, 2 * Pi);
-		if (!free(x, y, .28 + ring) || std::ranges::any_of(used, [&](const V3 &q) { return std::hypot(q.x - x, q.y - y) < .62 + ring + q.z; })) { missed++; if (missed % 40 == 0) turn++; continue; }
-		used.push_back({x, y, ring});
-		missed = 0; turn++;
-		for (int i = 0; i < group && out.size() < CROWD_MOST; i++) { const double a = to + 2 * Pi * i / group; out.push_back(Waiter(f.Moved({x + ring * std::cos(a), y + ring * std::sin(a), m.z + .01}).Turned(group == 1 ? r.Around(.8) : a + Pi + r.Around(.25)), r)); }
-	}
-	return out;
+	return InGroups(CROWD_MOST, false, r, [&](size_t there, int missed) {
+		const V3 &m = middles[turn++ % middles.size()];
+		const double away = std::min(reach, 3 + std::sqrt(5.0 * static_cast<double>(there) / static_cast<double>(middles.size())) + missed * .08) * r.Unit(), way = r.In(0, 2 * Pi);
+		return V3{m.x + away * std::cos(way), m.y + away * std::sin(way), m.z};
+	}, [&](const V3 &at, double room) { return free(at.x, at.y, room); }, [&](const V3 &at, bool) { return f.Moved({at.x, at.y, at.z + .01}); });
 }
 
 std::vector<Placement> InTurn(std::span<const std::vector<Placement>> all)
@@ -142,21 +159,18 @@ std::vector<Placement> BuildWaiting(const WaitArt &a, std::span<const Waiting> a
 	int people = 0; for (const Waiting &w : all) if (w.look == Goods::People) people += w.units;
 	people = std::min(people, CROWD_MOST);
 	const double middle = (a.from + a.to) / 2;
-	/* When the row at the edge is full they also stand behind it, up to the goods. */
+	/* From the edge up to the goods. */
 	const double front = std::max(a.stand0, a.stand1), back = std::min(a.stand0, a.stand1), goods = a.both ? std::abs(a.goods) : a.goods;
 	const double deep0 = goods < back ? std::min(back, goods + .9) : back, deep1 = goods > front ? std::max(front, goods - .9) : front;
-	std::vector<V3> used;
-	for (int i = 0; i < people; i++) {
-		Random r = Dice(a.seed + 7, i);
-		for (int tries = 0; tries < 40; tries++) {
-			const bool behind = tries >= 8;
-			const double s = middle + r.Around(std::min((a.to - a.from) / 2 - .5, 5.0 + i * .9)), side = a.both && r.Chance(.5) ? -1 : 1, x = side * (behind ? r.In(deep0, deep1) : r.In(back, front));
-			if ((a.taken && a.taken(s, x, behind ? .4 : .28)) || std::ranges::any_of(used, [&](const V3 &q) { return std::abs(q.x - s) < .55 && std::abs(q.y - x) < .5; })) continue;
-			used.push_back({s, x, 0});
-			out.push_back(Waiter(a.along(s).Moved({x, 0, .01}).Turned((x > 0 ? 0 : Pi) + r.Around(.7)), r));
-			break;
-		}
-	}
+	Random r = Dice(a.seed + 7, 0);
+	const bool thin = deep1 - deep0 < 1;
+	/* x and the way along. */
+	const std::vector<Placement> who = InGroups(people, thin, r, [&](size_t there, int missed) {
+		const double s = middle + r.Around(std::min((a.to - a.from) / 2 - .5, 5.0 + static_cast<double>(there) * .9 + missed * .1)), side = a.both && r.Chance(.5) ? -1 : 1;
+		return V3{side * r.In(deep0, deep1), s, 0};
+	}, [&](const V3 &at, double room) { const double x = a.both ? std::abs(at.x) : at.x, in = thin ? 0 : room - .28; return x >= deep0 + in && x <= deep1 - in && !(a.taken && a.taken(at.y, at.x, room)); },
+	[&](const V3 &at, bool alone) { return a.along(at.y).Moved({at.x, 0, .01}).Turned(alone && at.x < 0 ? Pi : 0); });
+	out.insert(out.end(), who.begin(), who.end());
 	return out;
 }
 

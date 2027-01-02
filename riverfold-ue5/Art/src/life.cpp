@@ -849,6 +849,7 @@ void PoseWaiters(std::span<const Placement> waiters, const LifeView &v, int whol
 		const double lean = .022 * std::sin(t * .55);
 		q.frame = w.frame.Turned(turn).Rolled(lean).Tipped(.012 * std::sin(t * .37));
 		out.push_back(q);
+		if (n % 5 == 2) Add(out, seed % 3 ? piece::HAND_CASE : piece::HAND_BAG, w.frame.Moved({-.04, .36, seed % 3 ? .34 : .31}), PLAIN); // What they have with them stands beside them.
 	}
 }
 
