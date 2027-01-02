@@ -46,6 +46,8 @@ static bool SafePath(const std::string &path)
 	return Small(path) != "addon.txt";
 }
 
+bool CanBeWritten(const std::string &path) { return SafePath(path); }
+
 /** A model may not name other files, or addresses in the internet. Everything must be inside it. */
 static bool WholeModel(const std::vector<uint8_t> &b)
 {
@@ -193,6 +195,24 @@ static bool WriteFile(const fs::path &file, const uint8_t *bytes, size_t size)
 	if (!error) return true;
 	fs::remove(fresh, error);
 	return false;
+}
+
+/** What the game itself may put there beside the files of an add-on. A scenario among the saved games has a name with a space. */
+static bool MayStandThere(const std::string &path) { return path == "addon.txt" || SafePath(path.rfind("Scenario ", 0) == 0 ? rv::Cut(path, 9) : path); }
+
+std::string WriteBelow(const fs::path &folder, const std::string &path, const std::vector<uint8_t> &bytes)
+{
+	std::error_code error;
+	fs::path file;
+	if (!MayStandThere(path)) return "Its name is not possible on every computer.";
+	if (fs::symlink_status(folder, error).type() == fs::file_type::symlink || !Below(folder, path, file)) return "Its folder leads somewhere else.";
+	fs::create_directories(file.parent_path(), error);
+	return WriteFile(file, bytes.data(), bytes.size()) ? "" : "It cannot be written. Perhaps the disk is full.";
+}
+bool ReadBelow(const fs::path &folder, const std::string &path, uint64_t most, std::vector<uint8_t> &out)
+{
+	fs::path file;
+	return MayStandThere(path) && Below(folder, path, file) && ReadFile(file, most, out);
 }
 
 std::string PutFile(const fs::path &root, const std::string &text, const FileNote &note, const std::vector<uint8_t> &bytes)

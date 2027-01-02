@@ -1,5 +1,6 @@
 // Riverfold: groups of vehicles, and the rules for renewal and replacement.
 #include "garage.h"
+#include "firm.h"
 #include "rv/tuning.h"
 #include "rv/safe.h"
 #include <algorithm>
@@ -13,7 +14,7 @@ using namespace rv;
 /** The pages for the four kinds, for a window that is always about one of them. */
 static Part Kinds(const Ask &ask, Window window)
 {
-	static const char *const ICONS[] = {"Train", "Bus", "Ship", "Aircraft"}, *const NAMES[] = {"Trains", "Road", "Ships", "Aircraft"};
+	static const char *const ICONS[] = {"Train", "Bus", "Ship", "Aircraft"}, *const NAMES[] = {"Trains", "Road vehicles", "Ships", "Aircraft"};
 	Part p;
 	p.kind = Part::Kind::Buttons;
 	for (int k = 0; k < 4; k++) { Button b = Press(1 + k, ICONS[k], NAMES[k], std::string("For ") + Word(Kind(k + 1), true), Go(About(ask, window, Kind(k + 1), 0))); b.shape = Shape::Tab; b.pressed = ask.kind == k + 1; p.buttons.push_back(b); }
@@ -111,7 +112,7 @@ Sheet MakeGroups(const World &w, const Ask &given)
 			Input c;
 			c.need = Need::Pick; c.question = "Colour of the group";
 			c.options.push_back({-1, "", "None", true, "", g->colour < 0});
-			for (int k = 0; k < COLOURS; k++) c.options.push_back({k, "", "Colour " + std::to_string(k + 1), true, "", g->colour == k, k});
+			for (int k = 0; k < COLOURS; k++) c.options.push_back({k, "", PaintName(k), true, "", g->colour == k, k});
 			r.buttons.push_back(Press(2, "Colours", "", "A colour for its vehicles, and to find it in lists", c, [ask, kind, id](const Given &v) { return Send(ask, {Tell(ask, kind, ChangeGroup{id, "", false, int32_t(v.number)})}); }));
 			r.buttons.push_back(NewGroup(ask, 3, id, g->name));
 			Input to;

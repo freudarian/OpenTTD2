@@ -46,11 +46,11 @@ static std::shared_ptr<const Ground> Moment(const World &w, const Hand &h, const
 	g->year = e.Today().year;
 	g->costs = e.settings[Setting::BuildingCosts]; g->index = e.costs_index;
 	g->creative = e.settings[Setting::Creative]; g->purse = PurseOf(w, h.ask.company);
-	g->day = e.clock.day; g->walking = e.settings[Setting::Walking];
+	g->day = e.clock.day; g->walking = e.settings[Setting::Walking]; g->flooding = e.settings[Setting::Flooding] != 0;
 	for (auto &[id, c] : e.companies) if (c.head.built) g->heads[id] = {Metres(c.head.x), Metres(c.head.y)};
 	for (auto &[id, s] : w.Stops()->all) if (s.only) g->only[id] = s.only;
 	g->longest = w.Rail()->LongestOf(h.ask.company);
-	if (h.ask.window == Window::Draw && h.ask.tab != 3) g->ride = RidingOn(w, h.ask.company, h.ask.tab == 0 ? rv::Kind::Track : rv::Kind::Road);
+	if (h.ask.window == Window::Draw && h.ask.tab != 3) g->ride = RidingOn(w, h.ask.company, h.ask.tab == 0 ? rv::Kind::Track : rv::Kind::Road, Rail(std::clamp(Or(h.ask, 0, 0), 0, int(Rail::COUNT) - 1))); // The first choice of that window: L_SORT.
 	if (h.ask.window == Window::ChangeTrack) for (auto &[id, t] : w.Rail()->trains) for (const Stretch &s : w.Rail()->ClaimOf(t)) g->busy.insert(s.edge);
 	if (h.ask.window == Window::Houses) g->house = w.Try(PutOf(h), g->no_house);
 	if (h.ask.window == Window::Draw) if (const rv::Kept *k = DrawingOf(w, h.ask)) g->drawing = *k;
@@ -231,16 +231,18 @@ static void AddSizes(const Terrain &land, const Hand &h, const Kit &kit, Preview
 
 Hand Take(const World &, const Ask &ask) { Hand h; h.ask = ask; return h; }
 
+static bool LeftBuilt(const Hand &h, Vec2 at, double far) { return (at - *h.built).Length() > std::max(2.0, far * 0.02); }
+
 Thought Think(const World &w, const Hand &h)
 {
 	Thought t;
 	const Kit *k = KitOf(h.ask.window);
-	if (!k || !k->work || !w.Money() || (!h.over && !h.down && !h.line.ends)) return t; // A whole line stays in the picture on the way to the button that builds it.
+	if (!k || !k->work || !w.Money() || (!h.over && !h.down && !h.line.ends) || (h.built && !LeftBuilt(h, h.at, h.far))) return t; // A whole line stays in the picture on the way to the button that builds it.
 	t.work = [g = Moment(w, h, *k), h, k](const Terrain &land) {
 		Preview p = k->grip == Kit::Grip::Brush && g->map && !g->map->Inside(h.at.x, h.at.y) ? Fail(k->name, "This is beyond the edge of the map.") : h.ask.kind == 1 && k->window >= Window::Draw && k->window <= Window::PlaceAirport ? TakeAway(*g, land, h) : k->work(*g, land, h);
 		AddSizes(land, h, *k, p);
 		if (p.lacks) for (Mark &m : p.marks) if (m.tone == Tone::Good) m.tone = Tone::Warning;
-		if (h.ask.taste) Dress(h.ask.taste->style, p);
+		if (h.ask.taste) Dress(*h.ask.taste, p);
 		return p;
 	};
 	/* A new answer when the hand has moved by a quarter of a metre, when something was built, and every two seconds.
@@ -295,8 +297,10 @@ std::string PriceWords(const Preview &p)
 	return what + (*p.cost < 0 ? "It brings in " + Cash(-*p.cost) : (p.most ? "It costs at most " : "It costs ") + Cash(*p.cost)) + ". Nothing was built.";
 }
 
-Reply Use(const World &w, const Hand &hand, const Mouse &m)
+Reply Use(const World &w, const Hand &before, const Mouse &m)
 {
+	Hand hand = before;
+	if (hand.built && ((m.down && !hand.down) || LeftBuilt(hand, m.at, m.far))) hand.built.reset();
 	Reply r;
 	r.hand = hand;
 	Hand &h = r.hand;

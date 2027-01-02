@@ -1,3 +1,4 @@
+#include "rvart/seat.h"
 #include "rvart/harbour.h"
 #include "rvart/street.h"
 #include <algorithm>
@@ -532,11 +533,13 @@ Piece PieceAt(int i)
 		"Lane_Cloth", "Lane_Arch",
 		"Stairs_Cold", "Stairs_Desert", "Stairs_Rain", "Stairs_Toy", "Footbridge_Cold", "Footbridge_Desert", "Footbridge_Rain", "Footbridge_Toy",
 		"Statue_Cold", "Statue_Desert", "Statue_Rain", "Statue_Toy", "Owner_Statue_Cold", "Owner_Statue_Desert", "Owner_Statue_Rain", "Owner_Statue_Toy", "Track_Pole", "Track_Span",
-		"Horse", "Horse_Head", "Donkey_Head", "Ox_Body", "Ox_Head", "Horse_Arm", "Horse_Thigh", "Horse_Shin", "Toy_Horse", "Cart_Shafts", "Cart_Reins", "Cart_Dray", "Cart_Van", "Cart_Carriage", "Cart_Shade", "Cart_Hoop", "Cart_Toy",
+		"Horse", "Horse_Head", "Donkey_Head", "Ox_Body", "Ox_Head", "Horse_Arm", "Horse_Thigh", "Horse_Shin", "Harness", "Harness_Small", "Yoke", "Toy_Horse", "Cart_Shafts", "Cart_Reins", "Cart_Dray", "Cart_Van", "Cart_Carriage", "Cart_Shade", "Cart_Hoop", "Cart_Toy",
 		"Sparrow", "Starling", "Pelican", "Crane", "Lark", "Mayfly", "Jackdaw", "Plover", "Sandpiper", "Bustard", "Siskin", "Martlet", "Toucan", "Condor", "Hawkmoth", "Merlin", "Tern", "Nightingale", "Goldcrest", "Falcon", "Dove", "Hummingbird", "Kingfisher", "Snowy_Owl", "Partridge", "Wide_Windows", "Cargo_Door", "Pelican_Left", "Pelican_Right", "Dove_Nose", "Tilt_Engine", "Jet_Round", "Jet_Thin", "Jet_Teeth", "Prop_Six", "Prop_Eight", "Rotor_Five", "Gear_Six",
 		"Terminal_Fold", "Terminal_Fold_End", "Tower_On_Roof", "Terminal_Wave", "Terminal_Wave_End", "Stag_Beetle", "Grasshopper", "Glowworm", "Silkworm", "Silkworm_Back", "Ant_Bus", "Butterfly_Bus", "Chiffchaff", "Redstart", "Robin_Van", "Pony", "Yak", "Musk_Ox", "Ibex", "Reindeer", "Smooth_Trailer", "Larch_Tram", "Rowan_Tram", "Willow_Tram", "Ginkgo_Tram", "Primrose", "Foxglove", "Gentian", "Edelweiss", "Clover", "Aspen", "Arrow_Coach", "Quick_Hopper", "Quick_Silo", "Quick_Van", "Quick_Flat", "Quick_Tank", "Quick_Stable", "Porpoise", "Pilchard", "Swordfish", "Manatee", "Fin_Whale", "Petrel", "Kittiwake", "Beluga", "Flying_Fish", "Bowhead", "Marlin", "Stiff_Sail", "Rotor_Sail",
+		"Cab_Brass", "Cab_Round", "Cab_Modern", "Cab_Tram", "Cab_Steam", "Cab_Desk", "Cab_Wheelhouse", "Cab_Bridge", "Cab_Cockpit", "Cab_Toy", "Cab_Needle", "Cab_Wheel_Brass", "Cab_Wheel_Round", "Cab_Wheel_Modern", "Cab_Wheel_Toy", "Cab_Helm", "Cab_Crank", "Cab_Regulator", "Cab_Lever", "Cab_Yoke",
 	};
-	static_assert(std::size(OTHER) == piece::GLASS_MAIN - piece::WINDOW);
+	static_assert(std::size(OTHER) == piece::DRIVER_HOOD - piece::WINDOW);
+	if (i >= piece::DRIVER_HOOD && i < piece::GLASS_MAIN) return {"Hood_" + PieceAt(BodyOfHood(i)).name};
 	static constexpr const char *LARGE[] = {"Glass_Main", "Glass_Main_Top", "Glass_Wing", "Glass_Wing_Top", "Glass_End", "Glass_End_Top", "Garden_Thing", "Garden_Basin", "Garden_Bed", "Garden_Rows", "Museum_Main", "Museum_Main_Top", "Museum_Right", "Museum_Right_Top", "Museum_Side", "Museum_Side_Top", "Museum_Thing", "View_Tower", "View_Tower_Low", "View_Tower_High", "View_Tower_Top"}, *WORLDS[] = {"Mild", "North", "Desert", "Jungle", "Toy"};
 	static_assert(std::size(LARGE) * std::size(WORLDS) == piece::GARDEN_LAWN - piece::GLASS_MAIN);
 	if (i == piece::GARDEN_LAWN) return {"Garden_Lawn"};

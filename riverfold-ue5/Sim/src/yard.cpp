@@ -239,6 +239,30 @@ bool Railway::ChangeFor(RealTrain &t, Cargo kind, int car, Scene &scene, Answer 
 	a = {true, "", cost, t.id};
 	return true;
 }
+bool Railway::ChangeAny(RealTrain &t, Scene &scene)
+{
+	std::map<Cargo, int64_t> waits = scene.stations.WaitsFor(t.caller);
+	std::vector<bool> full(t.cars.size());
+	for (size_t h = 0; h < t.holds.size() && h < t.hold_car.size(); h++) {
+		const Hold &hold = t.holds[h];
+		if (hold.load.Amount() == 0 || t.hold_car[h] >= full.size()) continue;
+		full[t.hold_car[h]] = true;
+		if (auto w = waits.find(hold.kind); w != waits.end()) w->second -= hold.room - hold.load.Amount();
+	}
+	bool any = false;
+	for (size_t i = 0; i < t.cars.size(); i++) {
+		const TrainModel &m = TrainModels()[t.cars[i].model];
+		if (full[i] || m.room <= 0) continue;
+		const Cargo now = t.cars[i].kind, kind = Stations::Most(waits, now, [&](Cargo c) { return m.Takes(c); });
+		if (kind != now) {
+			Answer a;
+			if (!this->ChangeFor(t, kind, int(i), scene, a, true)) { t.caller.why = a.message; break; }
+			any = true;
+		}
+		if (auto w = waits.find(kind); w != waits.end()) w->second -= RoomFor(m, kind);
+	}
+	return any;
+}
 template <> Answer Railway::Run(uint8_t company, const Refit &c, Scene &scene)
 {
 	Answer a;
@@ -407,6 +431,7 @@ bool Railway::Stale(const Unit &unit, const Economy &economy) const
 	const std::vector<RailCar> &cars = static_cast<const RealTrain &>(unit).cars;
 	return std::any_of(cars.begin(), cars.end(), [&](const RailCar &c) { return this->Renews(unit, c.model, c.built, TrainModels()[c.model].life, economy); });
 }
+uint64_t Railway::CanCarry(const Unit &unit) const { uint64_t out = 0; for (const RailCar &c : static_cast<const RealTrain &>(unit).cars) out |= KindsFor(TrainModels()[c.model]); return out; }
 int32_t Railway::LifeOf(const Unit &unit) const
 {
 	int32_t life = 99;

@@ -47,7 +47,8 @@ Sheet MakeRivals(const World &w, const Ask &ask)
 		row.key = id;
 		Cell who = Named(c);
 		who.face = PortraitOf(c);
-		row.cells = {who, Say(known ? NameOf(r->second.nature) : "", Tone::Dim), Say(known ? PlanOf(w, r->second) : ""), Number(known ? double(r->second.lines.size()) : 0, Measure::Count)};
+		const std::string plan = c.by_hand ? "A player plays it, and the computer waits" : known ? PlanOf(w, r->second) : "";
+		row.cells = {who, Say(known ? NameOf(r->second.nature) : "", Tone::Dim), Say(plan), Number(known ? double(r->second.lines.size()) : 0, Measure::Count)};
 		row.act = Go(Open(ask, Window::Company, id));
 		Input sure;
 		sure.need = Need::Sure; sure.question = "Close " + c.name + "? All that it has disappears.";
@@ -103,6 +104,12 @@ Sheet MakeCreative(const World &w, const Ask &ask)
 	cash.badge = "Plus";
 	Grey(cash, guest);
 	tools.buttons.push_back(Grey(cash, me ? "" : "You have no company."));
+	Input play_as;
+	play_as.need = Need::Pick; play_as.question = "Which company do you want to play? Yours goes on by itself, and you can come back.";
+	for (auto &[id, c] : e.companies) { Option o{int64_t(id), "", c.name}; o.now = id == ask.company; play_as.options.push_back(o); }
+	Button other = Press(8, "Companies", "Play as", "Go on as another company. The computer waits while you have one of its companies", play_as, [play, mine = ask.company](const Given &g) { return g.number == mine ? Act{} : play(What::Play, uint32_t(g.number), 1); });
+	Grey(other, guest);
+	tools.buttons.push_back(Grey(other, e.companies.size() > (me ? 1u : 0u) ? "" : "There is no other company."));
 	Input year;
 	year.need = Need::Number; year.question = "Which year"; year.least = 1800; year.most = 3000; year.number = std::clamp(e.Today().year, 1800, 3000);
 	Button calendar = Press(3, "Calendar", std::to_string(e.Today().year), "Go to 1 January of another year", year, [play](const Given &g) { return play(What::Year, 0, g.number); });
@@ -123,6 +130,24 @@ Sheet MakeCreative(const World &w, const Ask &ask)
 	tools.buttons.push_back(Grey(bad, guest));
 	tools.buttons.push_back(Grey(Press(7, "House", "Place a building", "A building of a chosen kind, beside a street", Go(Open(ask, Window::Houses))), all_free ? "" : "First choose All free."));
 	s.parts.push_back(std::move(tools));
+
+	/* The land and what stands on it. */
+	Part land;
+	land.kind = Part::Kind::Buttons; land.title = "Make the world";
+	const std::string first = all_free ? "" : "First choose All free.";
+	Ask river = Open(ask, Window::River), ground = Open(ask, Window::ShapeLand);
+	river.tab = 1; ground.tab = 4;
+	land.buttons.push_back(Grey(Press(30, "River", "New river", "Draw a river from its spring to the sea, a lake or another river", Go(river)), first));
+	land.buttons.push_back(Grey(Press(31, "Design", "Paint ground", "Desert, rocks or green land", Go(ground)), first));
+	for (const bool towns : {true, false}) {
+		Input many;
+		many.need = Need::Pick; many.question = towns ? "How many new towns" : "How many new industries";
+		for (const int n : {5, 10, 25, 50}) many.options.push_back({n, "", std::to_string(n)});
+		const uint32_t seed = uint32_t(w.tick * 64 + w.Cities()->list.size() + e.industries.size());
+		land.buttons.push_back(Grey(Press(towns ? 32 : 33, towns ? "Towns" : "Industries", towns ? "More towns" : "More industries", towns ? "Put new towns of all sizes at good places, everywhere on the map" : "Put new industries everywhere on the map, those that are missed most first", many,
+			[ask, towns, seed](const Given &g) { return Send(ask, {By(ask, FillMap{towns, int32_t(g.number), seed})}, towns ? "The new towns are there. Undo takes them away." : "The new industries are there. Undo takes them away."); }), first));
+	}
+	s.parts.push_back(std::move(land));
 
 	/* Mines and farms by hand. */
 	auto maker = [](const Industry &i) { return SpecOf(i.kind).type == WorksClass::Producer; };

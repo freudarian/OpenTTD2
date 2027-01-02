@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include "rvui/vehicles.h"
+#include "rvui/wash.h"
 #include <cmath>
 
 namespace rvui {
@@ -19,10 +20,10 @@ static const std::vector<MapTab> &MapTabs()
 		{MapView::Network, "Network", "All roads, tracks, canals and stations", "Track"},
 		{MapView::Owners, "Owners", "Who owns what", "Owners"},
 		{MapView::Towns, "Towns", "Where a council decides, and what it thinks of you", "Towns"},
-		{MapView::Service, "Service", "Which houses can reach a stop", "Catchment"},
+		{MapView::Service, "Coverage", "Which houses can reach a stop", "Catchment"},
 		{MapView::Traffic, "Traffic", "Where vehicles lose time", "Traffic"},
 		{MapView::Industries, "Industries", "How much of their products is taken away", "Industries"},
-		{MapView::Flows, "Flows", "What travels from station to station in a month", "Flows"},
+		{MapView::Flows, "Transport flows", "What travels from station to station in a month", "Flows"},
 		{MapView::Speed, "Speed", "How fast each road and track may be used", "Speed"},
 		{MapView::Shops, "Shops", "How full the shops of the towns are. Hide some goods to see one kind alone", "Shops"},
 		{MapView::Profit, "Profit", "Which of your lines earn money and which lose it, this year and last", "Money"},
@@ -120,8 +121,9 @@ void MapWindow::Take(const Ask &ask)
 	this->names = ask.Filter(2) == 0;
 	if (ask.about != this->town) { this->town = ask.about; this->go = ask.about != 0; }
 	const MapHide hide = HideOf(ask);
-	const bool same = hide == this->hide;
+	const bool clear = ask.taste && ask.taste->clear, same = hide == this->hide && clear == this->clear;
 	this->hide = hide;
+	this->clear = clear;
 	if (view == this->view && ask.company == this->company && same) return;
 	this->view = view;
 	this->company = ask.company;
@@ -212,7 +214,8 @@ void MapWindow::Update(const World &world, double seconds, const Parallel &paral
 			const int to = std::min(p.height, this->over_row + rows);
 			Vec2 low, high;
 			strip(p, this->over_row, to, low, high);
-			const std::vector<uint32_t> part = this->water ? DrawWater(world, this->ship, low, high, p.width, to - this->over_row, this->from.x < 1e8 ? &this->from : nullptr) : DrawMap(world, this->view, low, high, p.width, to - this->over_row, this->company, colours, this->hide);
+			std::vector<uint32_t> part = this->water ? DrawWater(world, this->ship, low, high, p.width, to - this->over_row, this->from.x < 1e8 ? &this->from : nullptr) : DrawMap(world, this->view, low, high, p.width, to - this->over_row, this->company, colours, this->hide);
+			if (this->clear) for (size_t i = 0; i < part.size(); i++) if (part[i]) part[i] = ClearAt(part[i], int(i % size_t(p.width)), this->over_row + int(i / size_t(p.width)));
 			std::copy(part.begin(), part.end(), p.pixels.begin() + ptrdiff_t(this->over_row) * p.width);
 			this->over_row = to;
 		} while (this->over_row < p.height && time());
@@ -335,6 +338,25 @@ std::string MapWindow::Ruler(double most, double &pixels, const Taste *taste) co
 
 /* ---------------------------------------------------------------- Under the mouse */
 
+/** Looks the colour up in the legend, on the point itself or at most two beside it, because roads are narrow. */
+std::string MapWindow::MeaningAt(const World &world, Vec2 place) const
+{
+	const MapPicture &p = this->over;
+	if (p.pixels.empty() || p.high.x <= p.low.x) return "";
+	const double metre = (p.high.x - p.low.x) / p.width;
+	const int x = int(std::floor((place.x - p.low.x) / metre)), y = int(std::floor((p.high.y - place.y) / metre));
+	for (int far = 0; far < 3; far++) for (int j = -far; j <= far; j++) for (int i = -far; i <= far; i++) {
+		const int a = x + i, b = y + j;
+		if (std::max(std::abs(i), std::abs(j)) != far || a < 0 || b < 0 || a >= p.width || b >= p.height) continue;
+		const uint32_t c = p.pixels[size_t(b) * size_t(p.width) + size_t(a)];
+		if (!(c >> 24)) continue;
+		const auto is = [&](uint32_t rgb) { return (((this->clear ? ClearAt(rgb, a, b) : rgb) ^ c) & 0xffffff) == 0; };
+		for (const MapKey &k : this->water ? KeysOfWater() : KeysOf(this->view)) if (is(k.rgb)) return k.name;
+		if (!this->water && this->view == MapView::Owners && world.Money()) for (auto &[id, company] : world.Money()->companies) if (is(this->ColourOf(world, id))) return company.name;
+	}
+	return "";
+}
+
 MapHit MapWindow::At(const World &world, double x, double y) const
 {
 	MapHit hit;
@@ -370,6 +392,7 @@ MapHit MapWindow::At(const World &world, double x, double y) const
 		if (SpecOf(i.kind).type == WorksClass::Producer) hit.more = std::to_string(i.Carried(12) / 10) + "% taken away in the last year";
 	}
 	if (hit.what != MapHit::What::Land) return hit;
+	hit.means = this->MeaningAt(world, hit.place);
 	if (const TownData *t = world.Cities()->At(hit.place)) {
 		/* Its name belongs to the tip, but only its middle can be clicked. */
 		hit.name = t->name;

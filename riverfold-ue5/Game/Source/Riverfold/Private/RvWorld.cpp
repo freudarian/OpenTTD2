@@ -218,6 +218,18 @@ static TSharedPtr<const FRvInfos, ESPMode::ThreadSafe> TakeInfos(const World& W,
 	return Out;
 }
 
+/** All vehicles are counted for it, so it is done again only after some days. */
+static rvui::Reached TakeFeats(const World& W)
+{
+	static FCriticalSection Lock;
+	static rvui::Reached Last;
+	static const World* Of = nullptr;
+	static int32 Day = -1, Whose = -1;
+	FScopeLock Held(&Lock);
+	if (Of != &W || Day != W.Money()->clock.day / 4 || Whose != int32(RvMe())) { Of = &W; Day = W.Money()->clock.day / 4; Whose = int32(RvMe()); Last = rvui::FeatsOf(W, RvMe()); }
+	return Last;
+}
+
 static TSharedPtr<const FRvBooks, ESPMode::ThreadSafe> TakeBooks(const World& W)
 {
 	auto Out = MakeShared<FRvBooks, ESPMode::ThreadSafe>();
@@ -228,6 +240,7 @@ static TSharedPtr<const FRvBooks, ESPMode::ThreadSafe> TakeBooks(const World& W)
 	if (const auto Mine = Careers.find(RvMe()); Mine != Careers.end() && !Mine->second.open.empty()) Out->StoryPage = Mine->second.open.front();
 	for (const News& N : W.Money()->news) if ((N.kind == NewsKind::Final || N.kind == NewsKind::GameOver) && (N.company == 0 || N.company == RvMe())) Out->End = N.id;
 	Out->Closed = rvui::BooksOf(W, RvMe());
+	Out->Feats = TakeFeats(W);
 	return Out;
 }
 
@@ -410,7 +423,7 @@ static TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> MakeSheet(URvEvening& 
 	}
 	const FRvSpend Spend(rvui::Cost::Sheets, true);
 	auto Made = MakeShared<rvui::Sheet, ESPMode::ThreadSafe>(Evening.Loop().Make(Ask));
-	if (Ask.window == rvui::Window::Saves) Evening.KeepPictures(*Made);
+	if (Ask.window == rvui::Window::Saves || Ask.window == rvui::Window::Tales) Evening.KeepPictures(*Made);
 	RvAddToSheet(W, Ask, *Made);
 	return Made;
 }
@@ -758,10 +771,11 @@ void ARvWorld::MakeWorld()
 	while (!Game.Now()) { Game.Update(0); FPlatformProcess::Sleep(0.002f); }
 	WaitedForWorld = FPlatformTime::Seconds() - Start;
 	RvSlowSay(TEXT("start: world made or loaded, ") + URvEvening::Shared());
-	Shared->World = Game.Now();
+	Shared->World = Game.Seen();
 	RvForgetLines();
 	Evening->Leaving = [Shared = Shared] { Shared->LetGo(); };
-	Evening->TakeTiles(); Evening->TakeDone();
+	Evening->Turning = [Shared = Shared, &Game] { if (!Shared->bStop) Shared->World = Game.Seen(); };
+	Evening->TakeTiles(); Evening->TakeDone(); Evening->TakeTurned();
 	for (int32 Slot = 0; Slot < RV_PANES; Slot++) GUiOpen[Slot] = false; // The windows of the last world.
 	if (static bool bFirst = true; bFirst) { bFirst = false; if (FParse::Param(FCommandLine::Get(), TEXT("RvMenu"))) Game.ToMenu(); }
 	Evening->Look();
@@ -805,7 +819,7 @@ void ARvWorld::EndPlay(const EEndPlayReason::Type Reason)
 	EndOwn();
 	/* The world belongs to the GameLoop, which goes on without this level: so wait for all who still look at it. */
 	if (Shared) Shared->LetGo();
-	if (Evening) Evening->Leaving = nullptr;
+	if (Evening) Evening->Leaving = Evening->Turning = nullptr;
 	Nodes.Empty();
 	RvEndMark("nobody looks at its world any more");
 	Super::EndPlay(Reason);
@@ -1160,7 +1174,7 @@ void ARvWorld::UpdateSky(float Delta)
 		if (Count) RainPart->AddInstances(Fresh, false, true, false);
 	}
 	if (!Count) return;
-	const double Wide = 56, Tall = 36, Speed = bSnow ? 1.6 : 11;
+	const double Wide = 56, Tall = 36, Speed = bSnow ? 1.6 : 11, Dry = !Driven.Is ? 2.5 : RvFleetOf(Driven.Id) == 2 ? 7.5 : 2.8; // It does not rain in a cab.
 	const FVector Middle = ViewPoint + ViewWay * 24;
 	const FVector Wind(Sky.wind.x, Sky.wind.y, 0);
 	const FQuat Lean = FRotationMatrix::MakeFromZX(FVector(0, 0, 1) * Speed - Wind * 0.6, FVector(1, 0, 0)).ToQuat();
@@ -1179,7 +1193,7 @@ void ARvWorld::UpdateSky(float Delta)
 		if (bSnow) { P.X += FMath::Sin(Seconds * 1.1 + i) * 0.5; P.Y += FMath::Cos(Seconds * 0.9 + i * 1.7) * 0.5; }
 		P = FVector(Wrap(P.X, Middle.X, Wide), Wrap(P.Y, Middle.Y, Wide), Wrap(P.Z, Middle.Z, Tall));
 		/* One right before the lens would be a broad stripe over the picture. */
-		const float Close = float(FMath::Clamp((FVector::Dist(P, ViewPoint) - 2.5) / 4, 0.0, 1.0));
+		const float Close = float(FMath::Clamp((FVector::Dist(P, ViewPoint) - Dry) / 4, 0.0, 1.0));
 		Where.Add(FTransform(bSnow ? FQuat::Identity : Lean, P * 100, (bSnow ? FVector(0.035) : FVector(0.011, 0.011, 0.5)) * FMath::Max(Close, 0.001f)));
 		Data.Append({0.86f * Day, 0.9f * Day, 0.96f * Day, bSnow ? 0.9f : 0.42f});
 	}
@@ -2440,7 +2454,8 @@ void ARvWorld::ShowSluices()
 void ARvWorld::Adopt(const FRvStepped& Step)
 {
 	ShowWaters(Step.Waters);
-	if (Step.Now->Tick != Moment->Tick) Earlier = Moment;
+	if (Step.bTurned) { Earlier.Reset(); Boarding = nullptr; CarDoors.Reset(); for (auto& Tick : UiNowTick) Tick = 0; } // Nothing moves from where it was in the other copy.
+	else if (Step.Now->Tick != Moment->Tick) Earlier = Moment;
 	Moment = Step.Now;
 	if (Step.Heard) Hear(*Step.Heard);
 	ShowSluices();
@@ -2459,11 +2474,12 @@ FRvStepped ARvWorld::TakeStep(FRvShared& Shared, URvEvening& Evening, const FRvM
 	Out.Tiles.insert(Out.Tiles.end(), W.changed.begin(), W.changed.end());
 	W.changed.clear();
 	const bool bDone = Evening.TakeDone();
+	Out.bTurned = Evening.TakeTurned();
 	if (W.tick == Before.Tick && !bDone && Out.Tiles.empty()) return Out;
 	TakeWaters(W, Out);
-	Out.Now = Take(Evening, W, &Before, bDone);
+	Out.Now = Take(Evening, W, Out.bTurned ? nullptr : &Before, bDone); // In the other copy it may be a year later or earlier.
 	const double T2 = FPlatformTime::Seconds();
-	if (W.tick / 10 != Before.Tick / 10) Shared.ReadNews();
+	if (W.tick / 10 != Before.Tick / 10 && !Evening.Loop().Shows() && !Out.bTurned) Shared.ReadNews(); // What happens behind the menu is no news.
 	Listener Ear;
 	bool bEars;
 	{ FScopeLock Hold(&Shared.EarLock); Ear = Shared.Ear; bEars = Shared.bEars; }
@@ -2543,7 +2559,7 @@ bool ARvWorld::Breathe(float Delta)
 	if ((SinceSheets += Delta) > 0.3f && !IsGone())
 	{
 		SinceSheets = 0;
-		for (int32 Slot = 0; Slot < RV_PANES; Slot++) if (GUiOpen[Slot] && (GUiAsk[Slot].window == rvui::Window::Saves || (GUiAsk[Slot].window >= rvui::Window::Play && GUiAsk[Slot].window <= rvui::Window::HouseRules)))
+		for (int32 Slot = 0; Slot < RV_PANES; Slot++) if (GUiOpen[Slot] && (GUiAsk[Slot].window == rvui::Window::Saves || GUiAsk[Slot].window == rvui::Window::Tales || GUiAsk[Slot].window == rvui::Window::Lessons || (GUiAsk[Slot].window >= rvui::Window::Play && GUiAsk[Slot].window <= rvui::Window::HouseRules)))
 			UiNow[Slot] = MakeSheet(*Evening, *Shared->World, GUiAsk[Slot]);
 	}
 	Evening->Look();
@@ -2597,7 +2613,7 @@ FRvDone ARvWorld::Do(const decltype(Command::what)& What)
 	TakeWaters(*Shared->World, Stepped); Slow.Part(TEXT("water"));
 	Adopt(Stepped); Slow.Part(TEXT("shows"));
 	BrushMs += (FPlatformTime::Seconds() - Start) * 1000;
-	if (!(GRvTaste.style == rvui::Style())) R.message = rvui::Written(GRvTaste.style, R.message); // As the windows write it.
+	if (!(GRvTaste.style == rvui::Style())) R.message = rvui::Written(GRvTaste, R.message); // As the windows write it.
 	return R;
 }
 

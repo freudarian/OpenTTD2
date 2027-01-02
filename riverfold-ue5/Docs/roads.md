@@ -30,7 +30,7 @@ The rules of gameplay file 10, for everything that drives on roads. Code: `Sim/i
 
 `SpecOf(RoadKind)` has everything about a kind: lanes, width, speed, year, price. `RulesOf(edge)` has the widths, slope and radius of this road. Never use the numbers of a street for all roads.
 
-- **Highway**: always one direction, from a to b. When it goes on from another one it takes over its direction. `OtherHalf(plan, left_hand)` gives the draft for the half beside it: build both with one `Build` and `more`. No houses, depots, stops or level crossings.
+- **Highway**: always one direction, from a to b. When it goes on from another one it takes over its direction. `OtherHalf(plan, left_hand)` gives the draft for the half beside it: build both with one `Build` and `more`. The tools do that unless "One way" is pressed, also for a whole road (`LineWish::both`). Where the first half ends on the side of another road the second one ends on it too, 28 m further along (more at an angle), because two crossings need that room; at the end of a road only one half can join, and the preview says so. A highway goes over the roads in between where it has room to climb. No houses, depots, stops or level crossings.
 - **Another kind** (`ChangeRoad`, with a and b on the road, or the same place for one stretch): `PlanRoadChange` gives the preview. When houses stand too close it is refused, and `RoadChange::houses` holds them. Ask the player, and send it again with `houses` set. A town keeps its streets, or gets wider ones, and its council has to agree.
 - **Where roads of different width meet** the wider one narrows in the crossing. `RoadSurface::verge` is the grass or gravel beside roads without a pavement: a surface of its own for the picture.
 - Changing back needs the old room: undo is refused when somebody has built there.
@@ -98,12 +98,16 @@ Since version 46 roads and tracks join, split and cross on a bridge, with level 
 - A new line stays on the bridge until it is clear of the other one (`ShareDeck`), and takes the same kind of bridge where it can.
 - Refused, each with its own sentence: a road and a track that would cross on a bridge; a bridge with an arch, a truss or cables beside the deck (`BridgeSpec::room`); a part that opens for ships; towns, which never join bridges by themselves; canals; and everything in a tunnel. A junction just outside the mouth does the same as one in a tunnel, and can be seen.
 - Two tracks that cross have no node, as on the ground.
+- What goes on from the end of a bridge with an arch or cables does not stand beside it (`RoomBeside`), so an arch can be followed by girders.
+- After 1935 a bridge longer than 1000 m gets cables, which leave no room for a junction. So a long elevated line is built in pieces of at most 1000 m; the refusals say so.
+- From one of two tracks beside each other a branch crosses the other one at 12 degrees or more: that needs a bend narrower than about 230 m, and the refusal says to turn off more sharply.
+- Another kind of bridge can be undone while trains are on it, just as it can be built then.
 
 **The tool Bridge** goes over the roads and tracks between its two clicks and never makes a crossing (`Planner::Leaps`: steady, and `Wish::Structures`), except from one deck to another of the same height. Where there is no room it says how far before and behind, or how high above the ground, the bridge must begin and end, each end with its own height. Played on hills at 180 places: 22 fitted at once, of 129 that were given distances 111 fitted with these, and of 144 that were given heights 136; in most of the others a house or an industry was in the way. It takes the kind of road that was being drawn, and its window shows that kind.
 
 For the picture: below a road junction the rules make walls, an underside and pillars, not where something runs below (`RoadSurface::deck`), and the bridges of the arms begin behind it. Two tracks beside a switch lie on two decks that overlap: `SharedSide(net, edge, s, left)` tells where no railing may stand. **When a track is built or taken away on a bridge, draw the other bridges near it again too**: a track that is only crossed does not change itself.
 
-Checked with `bridge_test deck`, `leap`, `deck_wild1` to `3`, `decked_road` and `decked_rail`.
+Checked with `bridge_test deck`, `leap`, `deck_wild1` to `3`, `decked_road`, `decked_rail` and `elevated`: a railway of two tracks on a bridge with crossovers, a branch from both, a line across and a depot, where four trains drive while things are built below them and undone.
 
 ## Yards with bays
 

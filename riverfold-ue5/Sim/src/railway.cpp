@@ -712,10 +712,11 @@ void Railway::Arrive(RealTrain &t, Scene &scene)
 	c.vehicle = t.id; c.company = t.company; c.fleet = Fleet::Trains; c.line = t.list;
 	c.stop = call ? -1 : this->StopOf(l->second, t.order);
 	c.kmh = scene.economy.settings[Setting::SlowWagons] ? t.made.kmh : t.made.engine_kmh;
+	if (!t.cars.empty()) c.ware = this->FirstWare() + t.cars[0].model;
 	int32_t built = scene.economy.clock.day;
 	for (const RailCar &car : t.cars) built = std::min(built, car.built);
 	c.age = (scene.economy.clock.day - built) / 365;
-	c.load = call ? Loading::Available : o->load; c.unload = call ? Unloading::Accepted : o->unload; c.refit = call ? NOTHING : o->refit;
+	c.load = call ? Loading::Available : o->load; c.unload = call ? Unloading::Accepted : o->unload; c.refit = call ? NOTHING : o->refit; c.any = !call && o->any ? this->MayBring(t, t.order, scene) : 0;
 	scene.stations.Begin(c, goal, this->PlaceHolds(t), t.holds, scene.economy);
 	t.state = TrainState::AtStation;
 	t.visited = b->second.station;
@@ -739,6 +740,12 @@ int32_t Railway::PlaceHolds(RealTrain &t) const
 /** Changes the empty wagons that can carry what the order wants. The others keep what they have. */
 void Railway::ChangeHere(RealTrain &t, Scene &scene)
 {
+	if (t.caller.any) {
+		const bool any = this->ChangeAny(t, scene);
+		this->PlaceHolds(t);
+		scene.stations.Changed(t.caller, t.holds, any);
+		return;
+	}
 	const Cargo kind = t.caller.refit;
 	bool any = false, can = false, full = false;
 	for (size_t i = 0; i < t.cars.size(); i++) {

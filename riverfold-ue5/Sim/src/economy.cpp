@@ -14,7 +14,7 @@ const SettingSpec &SpecOf(Setting setting)
 	static const SettingSpec specs[SETTINGS] = {
 		{"Climate", "Mild, north, south or toy world.", 0, 3, false, {0, 0, 0}},
 		{"First year", "The year in which the game starts.", 1850, 2100, false, {1925, 1925, 1925}},
-		{"Last year", "The final result is shown after this year. You can go on after it. 0: never.", 0, 3000, true, {2050, 2050, 2050}},
+		{"Final year", "The final result is shown after this year. You can go on after it. 0: never.", 0, 3000, true, {2050, 2050, 2050}},
 		{"Number of industries", "Per cent of the normal number.", 0, 400, true, {120, 100, 80}},
 		{"Changes of production", "Frozen, smooth, or lively with jumps.", 0, 2, true, {1, 1, 1}},
 		{"New industries by companies", "Not possible, on a place that you choose, mines only by searching, or both.", 0, 3, true, {3, 3, 2}},
@@ -65,6 +65,9 @@ const SettingSpec &SpecOf(Setting setting)
 		{"Rivals with ships", "Whether companies of the computer may begin new lines with ships. What they have stays.", 0, 1, true, {1, 1, 1}},
 		{"Rivals with aircraft", "Whether companies of the computer may begin new lines with aircraft. What they have stays.", 0, 1, true, {1, 1, 1}},
 		{"Real stocks", "Harder: a works needs all its supplies together, and takes no more when its stores are full. Otherwise it takes everything, and makes something of each supply by itself.", 0, 1, false, {0, 0, 1}},
+		{"Bribes", "Whether companies may offer a council money in secret.", 0, 1, true, {1, 1, 1}},
+		{"Exclusive rights", "Whether a company may ask that only its stations get people and mail of a town. Rights that somebody has already stay until their year is over.", 0, 1, true, {1, 1, 1}},
+		{"Giving money", "Whether companies may give each other money.", 0, 1, true, {1, 1, 1}},
 	};
 	return specs[std::min(int(setting), SETTINGS - 1)];
 }
@@ -179,7 +182,33 @@ static std::string Listed(const std::vector<Cargo> &kinds, const char *last)
 void Economy::Tell(NewsKind kind, int weight, uint8_t company, Party about, int32_t x, int32_t y, std::string text, std::string who, uint8_t actor, int32_t number)
 {
 	this->news.push_back({this->next_news++, this->clock.calendar, kind, uint8_t(weight), company, about, x, y, std::move(text), std::move(who), actor, number});
+	this->Remember(this->news.back());
 	if (this->news.size() > 400) this->news.pop_front();
+}
+
+bool ForBook(const News &n)
+{
+	switch (n.kind) {
+		case NewsKind::FirstArrival: case NewsKind::IndustryPlanned: case NewsKind::SubsidyWon: case NewsKind::ScenicLine: case NewsKind::GreatOpens: case NewsKind::TownNew: case NewsKind::TownBribe: case NewsKind::RightsGiven:
+		case NewsKind::CompanyBought: case NewsKind::CompanyForSale: case NewsKind::CompanyClosed: case NewsKind::Accident: case NewsKind::GoalDone: case NewsKind::StoryWon: case NewsKind::StoryLost: case NewsKind::Milestone: return n.actor != 0;
+		case NewsKind::VehicleOffer: return n.actor && !n.company; // Only when the company has said yes.
+		default: return false;
+	}
+}
+
+void Economy::Remember(const News &n)
+{
+	if (!ForBook(n)) return;
+	std::deque<News> &book = this->history[n.actor];
+	book.push_back(n);
+	if (book.size() > HISTORY) book.erase(book.begin() + HISTORY_BEGIN);
+}
+
+void Economy::Reach(uint8_t company, int32_t feat, int weight, const std::string &text, int32_t last, Party about, int32_t x, int32_t y)
+{
+	if (auto h = this->history.find(company); h != this->history.end()) for (const News &n : h->second) if (n.kind == NewsKind::Milestone && n.number >= feat && n.number <= std::max(feat, last)) return;
+	const std::string name = rv::ItemOf(this->companies, company).name;
+	this->Tell(NewsKind::Milestone, weight, company, about.type == Party::Type::None ? Party{Party::Type::Head, company} : about, x, y, name + text, name, company, feat);
 }
 
 void Economy::TellServed(const Industry &i, NewsKind kind, const std::string &text)
@@ -309,7 +338,7 @@ void Economy::Close(uint32_t id, Outside &outside, const std::string &why)
 	Industry i = rv::ItemOf(this->industries, id);
 	const Slots &slots = SlotsOf(i.kind);
 	for (size_t s = 0; s < slots.out.size(); s++) this->lost[int(slots.out[s])] += i.out[s];
-	this->Tell(NewsKind::IndustryCloses, 2, 0, {Party::Type::Industry, id}, i.site->x, i.site->y, i.name + " closes. " + why, i.name);
+	if (!why.empty()) this->Tell(NewsKind::IndustryCloses, 2, 0, {Party::Type::Industry, id}, i.site->x, i.site->y, i.name + " closes. " + why, i.name);
 	this->industries.erase(id);
 	Party gone{Party::Type::Industry, id};
 	std::erase_if(this->subsidies, [&](const auto &s) { return s.second.from == gone || s.second.to == gone; });
@@ -788,7 +817,10 @@ Paid Economy::Deliver(const Drop &drop, Packet &packet)
 				c->second.scenic = true;
 				this->Tell(NewsKind::ScenicLine, 1, 0, to, drop.x, drop.y, "Passengers of " + c->second.name + " enjoy the view, and pay " + std::to_string(more / 10) + "% more for the ride.", c->second.name, c->first);
 			}
-			c->second.now.kinds |= 1ull << int(part.kind);
+			if (const uint64_t bit = 1ull << int(part.kind); !(c->second.now.kinds & bit)) {
+				if (std::none_of(c->second.quarters.begin(), c->second.quarters.end(), [&](const Quarter &q) { return q.kinds & bit; })) this->Reach(c->first, int32_t(Feat::Cargo) + int32_t(part.kind), 0, std::string(" delivers its first ") + SpecOf(part.kind).name + ".", 0, to, drop.x, drop.y);
+				c->second.now.kinds |= bit;
+			}
 			c->second.delivered_ever += part.amount;
 		}
 		Flowed &flow = this->flows[{part.kind, part.from, to}];

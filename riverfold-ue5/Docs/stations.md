@@ -35,6 +35,14 @@ Orders to load: what is there, full with all kinds, full with any kind, nothing.
 
 **Another cargo on the way.** An order for a station with `refit` changes the vehicle there, after unloading and before loading. Only what is empty changes: single wagons of a train, or the whole of another vehicle. It costs a 120th part of the price of what changes (a 12th in a depot, with `REFIT_STOP` in tuning.h) and 10 seconds. Without money, or when nothing can carry it, the vehicle goes on with what it had, and `Caller::why` tells the reason for its window. Give `refit` to every stop of the list where it matters: coal there, iron ore back.
 
+**Whatever waits.** An order for a station with `any` (and `refit` NOTHING) changes what is empty for the cargo of which most waits there, at the same price.
+
+- It only takes what it can carry and what another stop of its orders takes, or where it unloads everything. So nothing stays aboard for ever. People and mail must want to go where it goes.
+- Each empty wagon counts what the ones before it already take, so one train can leave with coal and ore. When two cargoes are equal, or nothing waits, it keeps what it has and pays nothing.
+- While it waits for a full load, it looks again once in a second: an empty wagon for whose cargo nothing came takes another one.
+- Cargo that is made near the station begins to wait there as soon as such a vehicle comes. In the original only the cargo that a vehicle carries at that moment does, so at a new station this order finds nothing else there.
+- Only at stations, as in the original: in a depot nothing waits.
+
 ## For the picture
 
 - `Slab`: `line` and `At(s)` for the middle at the height of the top, `width` 4 or 7 m, `left` and `right` (not 0: a track on that side), `stairs` (where the stairs of a footbridge begin, the same on all platforms that were built together), `hall` with `HallAt()` and `HallFront()` for the station building. With `hall_way` not 0 the building stands so far to the left (below 0: right) of the platform, beyond the outer track, and its covered bridge comes down at `HallStairs()` on the platform. Left is `Direction.Left()`, so from x towards y. `PlatformSite` in `Art` has x to the right: check the side once on the screen.
@@ -77,13 +85,14 @@ world.Do({me, BuildStation{d}});
 - A platform beside a track that exists makes that part level, and the climb before and after it stays at 2.8% at most. The ramps are as short as possible. A track that was drawn in pieces counts as one track, from switch to switch (`rv::Run`, run.h). When the platform lies beside more than one piece, they become one piece, and trains, signals, waypoints and closed parts go along. A second track close beside it goes up and down with it where it can. Only bridges, tunnels, crossings, switches, depots and other platforms keep their height.
 - Reach: railway 420 m, bus 170 m, truck stop 200 m. Docks 450, 500 and 550 m (`DockOf`): half of what is around them is water. Airports: `FieldOf`.
 - A new part joins an own station within 70 m by itself. A station is at most 900 m wide.
-- Ratings start at 55% when the first vehicle comes. A line of 5 km with three trains at 60 km/h reaches about 70%. One month without a train costs about 5 to 10 points in a hundred, half a year brings it below 30%. After a year without vehicles nothing is collected.
+- **People and mail already wait at a new stop** when the first line sets out for it (`Stations::Opens`): as many as usually come in the first month, so it depends on the homes around the stop and on other stops that share them, and never more than 60 of each (`FIRST_WAIT`). In one town a company gets 240 of them in a year (`FIRST_YEAR`, `Stations::early`), because 60 people are worth more than a stop when they go far: so removing and opening again earns nothing. Once for each stop: a second line, or stopping and starting, brings nobody. Not where another company has the rights, and not for the cargo of works: that still comes when the first vehicle loads. The stop counts as served from that moment.
+- Ratings start at 55% when the first vehicle comes, for people and mail when it sets out. A line of 5 km with three trains at 60 km/h reaches about 70%. One month without a train costs about 5 to 10 points in a hundred, half a year brings it below 30%. After a year without vehicles nothing is collected.
 - People choose by time: half the time between two vehicles, the ride, 30 seconds for each change, and up to 30% more for a full vehicle. They take the vehicle that stands there when it is at most 20% slower than the best way.
 - Large and near places attract more. A place that takes five minutes attracts half as much. Everybody who went somewhere goes home again.
 - Not everybody travels: more and better destinations bring more travellers.
 - Where ships come, people wait eight times as long before they go home (`DOCK_PATIENCE`).
 - When a line closes, people on the platform look for another way. Without one they go home. Those aboard leave at the next stop and pay nothing.
-- Letters come from the houses, like people, and wait at the same stops. So a mail van halts at bus stops and can share the orders of a bus (`KerbFor`). Trucks halt at truck stops.
+- Letters come from the houses, like people, and wait at the same stops. So a mail van halts at bus stops and can share the orders of a bus (`KerbFor`). Trucks halt at truck stops. A van needs no bus: letters wait wherever it has been, also when nobody takes people there.
 - Mail also has a destination. All other cargo goes to anybody who takes it. The setting can be changed for each kind.
 - The setting "Share cargo": vehicles that wait for the same thing take turns of a second, so all fill up together. Normally the first is filled first.
 - Industries are served straight ahead: their goods come by carts and pipes, also over a river.

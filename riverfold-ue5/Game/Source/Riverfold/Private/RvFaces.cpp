@@ -144,7 +144,7 @@ UTexture2D* ARvHud::RidePicture(const ARvWorld& World, const rvui::Ride& Ride, i
 /* ---------------------------------------------------------------- Pictures of stories */
 
 /** A texture from a PNG that may come from a stranger. Kept as long as the bytes are the same; those are looked up twice in a second. Null: none, or it can't be read. */
-static UTexture2D* PngPicture(FRvPng& Is, TObjectPtr<UTexture2D>& Texture, uint64 Key, TFunctionRef<std::vector<uint8_t>()> Get)
+UTexture2D* ARvHud::PngOf(FRvPng& Is, TObjectPtr<UTexture2D>& Texture, uint64 Key, TFunctionRef<std::vector<uint8_t>()> Get)
 {
 	const double Now = FPlatformTime::Seconds();
 	if (Key == Is.Key && Now - Is.At < 0.5) return Texture;
@@ -169,9 +169,9 @@ static UTexture2D* PngPicture(FRvPng& Is, TObjectPtr<UTexture2D>& Texture, uint6
 }
 
 /** The picture of a page of the story: a PNG inside the saved game. The rules allow at most 300 kilobytes. */
-UTexture2D* ARvHud::StoryPicture(ARvWorld& World, uint32 Page) { return PngPicture(StoryPng, StoryTexture, Page, [&] { return World.StoryPicture(Page); }); }
+UTexture2D* ARvHud::StoryPicture(ARvWorld& World, uint32 Page) { return PngOf(StoryPng, StoryTexture, Page, [&] { return World.StoryPicture(Page); }); }
 /** The small picture of the screen in a saved game. */
-UTexture2D* ARvHud::SavePicture(ARvWorld& World, uint64 Key) { return PngPicture(SavePng, SaveTexture, Key, [&] { return World.Evening->SavePicture(Key); }); }
+UTexture2D* ARvHud::SavePicture(ARvWorld& World, uint64 Key) { return PngOf(SavePng, SaveTexture, Key, [&] { return World.Evening->SavePicture(Key); }); }
 
 /* ---------------------------------------------------------------- The best results of all games */
 

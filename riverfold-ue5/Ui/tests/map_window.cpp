@@ -51,6 +51,29 @@ static void TestMap()
 		Check(m.Over().number != old && drawn > 0 && s.parts.at(1).rows.size() > 3 && bad.empty(), b.text + ", pixels " + bad, double(drawn));
 		Keep(s, "map-" + b.text);
 		if (folder) Write(m, w, std::string(folder) + "/" + b.text + ".ppm");
+		/* The same for who is colour-blind. Whatever stands in the legend has its meaning in words, both ways. */
+		const std::vector<uint32_t> usual = m.Over().pixels;
+		auto silent = [&] {
+			int none = 0, said = 0;
+			for (int i = 0; i < 700; i += 7) for (int j = 0; j < 500; j += 7) for (const rv::MapKey &k : rv::KeysOf(m.View())) if (const uint32_t c = usual[size_t(j * 700 + i)]; c >> 24 && !((c ^ k.rgb) & 0xffffff)) {
+				const MapHit hit = m.At(w, i + .5, j + .5);
+				if (hit.what == MapHit::What::Land) (hit.means == k.name ? said : none)++;
+			}
+			return none ? -none : said;
+		};
+		const int words = silent();
+		auto taste = std::make_shared<Taste>();
+		taste->clear = true;
+		ask.taste = taste;
+		m.Take(ask);
+		rest();
+		size_t other = 0;
+		for (size_t i = 0; i < usual.size(); i++) { other += usual[i] != m.Over().pixels[i]; }
+		Check(words == silent() && words >= (m.View() == MapView::Owners || m.View() == MapView::Industries ? 0 : 1), b.text + ": every colour says what it means", words);
+		if (b.id != 1 + int32_t(MapView::Flows) && b.id != 1 + int32_t(MapView::Profit)) Check(other > 0, b.text + ", with clear colours", double(other));
+		if (folder) Write(m, w, std::string(folder) + "/" + b.text + "-clear.ppm");
+		ask.taste.reset();
+		m.Take(ask);
 	}
 	std::printf("  the longest frame took %.1f ms\n", longest);
 	ask.tab = int32_t(MapView::Owners);

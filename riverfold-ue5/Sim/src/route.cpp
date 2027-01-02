@@ -1,6 +1,7 @@
 // Riverfold: a way over the land. First a chain of points on a coarse grid, by A*, then as few straight parts as
 // possible, and a wide bend in each corner.
 #include "rv/route.h"
+#include "rv/streets.h"
 #include <algorithm>
 #include <array>
 #include <map>
@@ -562,7 +563,15 @@ private:
 			const double length = (to - at).Length();
 			if (length > keep * 0.9) {
 				const int parts = std::max(1, int(std::ceil(length / 700)));
-				for (int k = 0; k < parts; k++) out.drafts.push_back(this->Part(at + (to - at) * (double(k) / parts), at + (to - at) * (double(k + 1) / parts), way));
+				Vec2 begin = at;
+				for (int k = 1; k <= parts; k++) {
+					Vec2 end = at + (to - at) * (double(k) / parts);
+					/* A highway goes over the roads on its way, so each of its pieces needs room to climb before the next one. */
+					auto clear = [&](Vec2 q) { for (double d = -200; d <= 200; d += 10) if (FindSnap(this->net, Kind::Road, q + way * d).type != Snap::None) return false; return true; };
+					if (this->wish.kind == Kind::Road && this->wish.road == RoadKind::Highway && k < parts) for (double off : {0.0, 120.0, -120.0, 240.0, -240.0}) if (clear(end + way * off)) { end = end + way * off; break; }
+					out.drafts.push_back(this->Part(begin, end, way));
+					begin = end;
+				}
 				out.length += length;
 				at = to;
 			}
@@ -709,7 +718,8 @@ WholeLine FindLine(const Terrain &land, const Network &net, const std::vector<Ho
 					if (flat) d.own_grade = int32_t(std::llround(rules.grade * 500));
 				}
 				Layer now = done;
-				const bool good = now.Add(route.drafts);
+				bool good = now.Add(route.drafts);
+				if (wish.both) for (size_t i = done.plans.size(), n = now.plans.size(); good && i < n; i++) { now.Put(now.plans.size(), OtherHalf(now.plans[i], around.streets && around.streets->left_hand)); good = now.Ok(); }
 				/* A crossing costs nothing to build, but one train then waits for the other. So it is worth a bridge. */
 				const int crosses = leg.kind == Kind::Track ? now.Crosses(done.plans.size()) : 0;
 				const int64_t worth = good ? now.Cost(done.plans.size()) + crosses * tune::CROSSING_WORTH / 1000 * around.rate / 1000 : 0;
@@ -719,7 +729,7 @@ WholeLine FindLine(const Terrain &land, const Network &net, const std::vector<Ho
 			}
 		}
 		if (!best) {
-			if (bad) { done = std::move(*bad); problem = done.plans.back().problem; where = done.plans.back().where; }
+			if (bad) { done = std::move(*bad); problem = done.plans.back().problem; where = done.plans.back().where; if (problem.starts_with("Too short")) problem = "A piece of this line would be too short here."; }
 			out.problem = problem.empty() ? "There is no way between these places." : problem;
 			out.where = where; out.leg = i;
 			break;
@@ -727,7 +737,7 @@ WholeLine FindLine(const Terrain &land, const Network &net, const std::vector<Ho
 		done = std::move(*best);
 	}
 	if (out.problem.empty() && done.plans.size() > LINE_MOST) { out.problem = "This is too long for one time. Choose an end that is nearer, and go on from there."; out.where = done.plans.back().line.back(); }
-	for (const Plan &p : done.plans) out.length += p.length;
+	for (const Plan &p : done.plans) if (p.draft.beside == Draft::Beside::No) out.length += p.length;
 	out.cost = done.Cost(0);
 	out.crosses = wish.like.kind == Kind::Track ? done.Crosses(0) : 0;
 	out.plans = std::move(done.plans);

@@ -90,8 +90,11 @@ void URvEvening::Init()
 	Program = Setup.version;
 	bStopped = RvBeginBox(Setup.version, bTest) && !bTest;
 	Game = std::make_unique<rvui::GameLoop>(std::move(Setup));
+	Game->together.bridge = RvRelay();
 	Game->together.leaving = [this] { if (Leaving) Leaving(); };
 	Game->together.done = [this](const Command&, const Result& R, bool) { bDone = true; Tiles.insert(Tiles.end(), R.tiles.begin(), R.tiles.end()); };
+	Game->turned = [this](const std::vector<int>& Land) { bTurned = bDone = true; Tiles.insert(Tiles.end(), Land.begin(), Land.end()); if (Turning) Turning(); UE_LOG(LogTemp, Display, TEXT("Riverfold: behind the menu %s, %d pieces of land differ"), Game->Shows() ? TEXT("a copy of the world goes on") : TEXT("the show is over"), int32(Land.size())); };
+	Game->may_show = !FParse::Param(Line, TEXT("RvNoShow"));
 	Game->together.answered = [this](uint32_t Number, const Result& R) { Answers.push_back({Number, R}); };
 	Game->together.said = [this](const online::Chat& C) {
 		if (Heard.size() < 300) Heard.push_back(C);
@@ -102,7 +105,7 @@ void URvEvening::Init()
 	Game->together.server_said = [this](const std::string& Text) { if (Answered.size() < 300) Answered.push_back(Text); };
 	Game->together.files = [this](const std::string&) { bFiles = true; };
 	PlayerFile = FPaths::ProjectSavedDir() / (bTest ? TEXT("Tests/player.dat") : TEXT("player.dat"));
-	Game->together.file = TCHAR_TO_UTF8(*FPaths::ConvertRelativePathToFull(PlayerFile));
+	Game->together.show_file = [this] { FPlatformProcess::ExploreFolder(*FPaths::GetPath(FPaths::ConvertRelativePathToFull(PlayerFile))); };
 	if (TArray<uint8> Bytes; FFileHelper::LoadFileToArray(Bytes, *PlayerFile, FILEREAD_Silent))
 		if (!Game->together.Recall(std::vector<uint8_t>(Bytes.GetData(), Bytes.GetData() + Bytes.Num()))) UE_LOG(LogTemp, Warning, TEXT("Riverfold: player.dat is damaged, so the names and addresses for playing together are gone"));
 	KeptPlayer = Game->together.Remember();
@@ -113,6 +116,7 @@ void URvEvening::Init()
 	FString Open;
 	/* For tests: -RvOpen=NAME opens that saved game of the test folder at once. */
 	if (FParse::Value(Line, TEXT("RvOpen="), Open)) { Game->Start(); Game->Load(TCHAR_TO_UTF8(*Open)); }
+	else if (FCString::Strifind(Line, TEXT("RvMenu="))) Game->Start(); // For tests: in the main menu as for a player, with the newest saved game of the test folder behind it. The name is for the check.
 	else if (FParse::Param(Line, TEXT("RvRegion")))
 	{
 		/* The test region has no towns and no money, and can't be saved. */
@@ -137,7 +141,7 @@ void URvEvening::Shutdown()
 	Super::Shutdown();
 }
 
-bool URvEvening::Runs() const { return Game && Game->Now() && Game->Steady() && !Game->Still() && !Game->together.Paused(); }
+bool URvEvening::Runs() const { return Game && Game->Now() && !Game->Turns() && (Game->Shows() || (Game->Steady() && !Game->Still() && !Game->together.Paused())); }
 
 void URvEvening::Look()
 {
@@ -158,10 +162,17 @@ void URvEvening::Look()
 	Now.Done = Is.done;
 	if (Is.busy != Noted) { Noted = Is.busy; RvNote(Noted == rvui::GameLoop::Busy::No ? FString(TEXT("Ready")) : FString(UTF8_TO_TCHAR(Is.text.c_str()))); }
 	if (Is.busy == rvui::GameLoop::Busy::No) Now.Text.Reset(); else Now.Text = UTF8_TO_TCHAR(Is.text.c_str());
-	Now.Pace = Game->together.Paused() ? 0 : Game->together.Speed() / 100.0;
+	Now.Pace = Game->Shows() ? 1 : Game->together.Paused() ? 0 : Game->together.Speed() / 100.0;
 	const rvui::Together& With = Game->together;
 	const rvui::Together::Role Role = With.Is();
 	Now.bGuest = Role == rvui::Together::Role::Guest;
+	/* Two worlds that became different: only this text says where, and after the next loading nothing else shows it. */
+	static size_t Differed = 0;
+	if (const std::string Why = With.Differed(); Why.size() != Differed)
+	{
+		if (Why.size() > Differed) { const FString Text = UTF8_TO_TCHAR(Why.c_str() + Differed); UE_LOG(LogTemp, Warning, TEXT("Riverfold: the worlds differ. %s"), *Text); RvNote(TEXT("The worlds differ. ") + Text); }
+		Differed = Why.size();
+	}
 	const int32 Here = int32(Role) * 2 + With.Ended();
 	if (Here != WasHere) { WasHere = Here; Visit++; Answers.clear(); }
 	Now.bOthers = Now.bGuest || Role == rvui::Together::Role::Open;

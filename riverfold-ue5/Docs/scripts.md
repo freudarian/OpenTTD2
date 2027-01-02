@@ -94,7 +94,7 @@ Never take a word or an event away, and give it no other meaning: older games ho
 | `root(a)` | The square root, rounded down. | 1 |
 | `random(below)` | A number from 0 up to, but not including, this one. | 1 |
 | `pick(list)` | Something from the list, by chance. | 1 |
-| `money(amount)` | A text such as 1,250,000. | 5 |
+| `money(amount)` | A text such as $ 1,250,000. Each player sees it in the own money. | 5 |
 | `year()` | Of the calendar. | 2 |
 | `month()` | From 1 to 12. | 2 |
 | `today()` | The number of this day. Tomorrow is one more. | 1 |

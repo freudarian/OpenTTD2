@@ -1,5 +1,6 @@
 // Riverfold: cameras that move by themselves. See rvui/camera.h.
 #include "firm.h"
+#include "garage.h"
 #include "rvui/camera.h"
 #include "rvui/vehicles.h"
 #include "rvui/wash.h"
@@ -167,20 +168,19 @@ Shot Chaser::Step(double seconds, const World &w, const Subject &s, Way way, dou
 		return this->last = out;
 	}
 	if (way == Way::Round) this->turn += this->round * seconds;
-	double at = this->turn, up = this->slope;
+	double at = this->turn, up = this->slope, swing = way == Way::Round ? this->round : way == Way::Still ? 0 : this->swing;
 	switch (way) {
 		case Way::Beside: at = this->heading + 1.95; up = 0.16; break;
 		case Way::Behind: at = this->heading + TURN / 2; up = 0.32; break;
 		case Way::Above: at = this->heading + TURN / 2; up = 1.35; break;
 		default: break;
 	}
-	const Vec2 away{std::cos(at), std::sin(at)};
 	const Vec3 look{this->p.x, this->p.y, this->p.z + (s.kind ? 2.5 : 5)};
-	auto eye = [&](double slope) { return Vec3{look.x + away.x * std::cos(slope) * this->far, look.y + away.y * std::cos(slope) * this->far, look.z + std::sin(slope) * this->far}; };
-	/* Higher, until neither a hill nor a roof is before it. Also where it will be in a second and a half. */
+	auto eye = [&](double slope, double later) { const double a = at + swing * later; return Vec3{look.x + std::cos(a) * std::cos(slope) * this->far, look.y + std::sin(a) * std::cos(slope) * this->far, look.z + std::sin(slope) * this->far}; };
+	/* Higher, until neither a hill nor a roof is before it. Also where it will be in a second and a half, for it swings round in a bend. */
 	double need = up;
 	for (double later : {0.0, 1.5}) for (; need < 1.45; need += 0.05) {
-		const Vec3 e = eye(need);
+		const Vec3 e = eye(need, later);
 		const Vec2 go{this->v.x * later, this->v.y * later};
 		bool free = e.z >= ClearAt(w, e.XY() + go);
 		for (double k : {0.3, 0.5, 0.7, 0.85}) if (free) free = Lerp(look.z, e.z, k) > TopAt(w, Vec2{Lerp(look.x, e.x, k), Lerp(look.y, e.y, k)} + go, 3) + 1;
@@ -191,9 +191,61 @@ Shot Chaser::Step(double seconds, const World &w, const Subject &s, Way way, dou
 	/* A house that is suddenly there must not throw the camera up: at most 110 m/s2. */
 	Spring(this->lift, this->rising, std::min(need, this->lift + 110 / (2.2 * 2.2 * std::max(1.0, this->far))), 0, need > this->lift ? 2.2 : 0.7, seconds);
 	this->lift = std::max(0.0, this->lift);
-	out.eye = eye(std::min(1.5, up + this->lift)); out.at = look;
+	out.eye = eye(std::min(1.5, up + this->lift), 0); out.at = look;
 	out.eye.z = std::max(out.eye.z, LandAt(w, out.eye.XY()) + 2);
 	return this->last = out;
+}
+
+/* ---------------------------------------------------------------- The place of the driver */
+
+void Driver::Turn(double turn, double rise) { this->turn = std::clamp(this->turn + turn, -2.1, 2.1); this->rise = std::clamp(this->rise + rise, -.95, .8); }
+void Driver::Zoom(double times) { if (times > 0) this->high = std::clamp(this->high / times, 20.0, 65.0); }
+
+void Driver::Step(double seconds, const std::optional<Seat> &seat)
+{
+	seconds = std::clamp(seconds, 0.0, 0.1);
+	if (seat) {
+		const Vec3 &a = this->last.x, &b = seat->x;
+		const Vec3 d{seat->eye.x - this->last.eye.x, seat->eye.y - this->last.eye.y, seat->eye.z - this->last.eye.z};
+		/* A train that turns round: its driver sits at the other end now. The eyes were closed on the way. */
+		const bool jumps = !this->inside || a.x * b.x + a.y * b.y + a.z * b.z < .36 || d.x * d.x + d.y * d.y + d.z * d.z > 1600;
+		this->dark = jumps ? 1 : std::max(0.0, this->dark - seconds / OPEN);
+		this->inside = true;
+		this->last = *seat;
+	} else if (this->inside) {
+		this->dark = std::min(1.0, this->dark + seconds / CLOSE);
+		this->inside = this->dark < 1;
+	} else this->dark = std::max(0.0, this->dark - seconds / OPEN);
+	const double k = Near(14, seconds);
+	this->now_turn += (this->turn - this->now_turn) * k; this->now_rise += (this->rise - this->now_rise) * k; this->now_high += (this->high - this->now_high) * k;
+}
+
+Driver::Seat Driver::From(const std::optional<Seat> &seat) const
+{
+	Seat s = seat ? *seat : this->last;
+	const double c = std::cos(this->now_turn), q = std::sin(this->now_turn), up = this->now_rise - s.down, u = std::cos(up), r = std::sin(up);
+	const auto mix = [](Vec3 a, double k, Vec3 b, double l) { return Vec3{a.x * k + b.x * l, a.y * k + b.y * l, a.z * k + b.z * l}; };
+	const Vec3 flat = mix(s.x, c, s.y, q);
+	s.y = mix(s.y, c, s.x, -q); s.x = mix(flat, u, s.z, r); s.z = mix(s.z, u, flat, -r); s.down = 0;
+	return s;
+}
+
+double Driver::Lens(double shape) const { return std::atan(std::tan(this->now_high / 2 / 57.29577951) * std::clamp(shape, .5, 4.0)) * 2 * 57.29577951; }
+
+Dash DashOf(const World &w, uint8_t kind, uint32_t id)
+{
+	Dash d;
+	const Unit *u = kind ? Find(w, Kind(kind), id) : nullptr;
+	if (!u) return d;
+	d.name = u->name.empty() ? "Vehicle" : u->name; d.status = StatusOf(Eyes(w), Kind(kind), *u);
+	int64_t load = 0, room = 0;
+	for (const Hold &h : u->holds) { load += h.load.Amount(); room += h.room; }
+	if (room > 0) { d.full = std::clamp(double(load) / double(room), 0.0, 1.0); d.load = Count(load) + " of " + Count(room); }
+	int32_t kmh = 0;
+	for (uint16_t m : ModelsIn(Kind(kind), *u)) if (const int32_t k = ModelOf(Kind(kind), m).kmh; k > 0 && (!kmh || k < kmh)) kmh = k;
+	if (Kind(kind) == Kind::Plane) kmh = static_cast<const Plane &>(*u).kmh;
+	d.most = std::max(1.0, kmh / 3.6);
+	return d;
 }
 
 /* ---------------------------------------------------------------- The tour */
@@ -238,7 +290,7 @@ Tour::Scene Tour::Choose(const World &w, uint32_t number) const
 	return s;
 }
 
-static constexpr double FADE = 0.9, FLIGHT = 1800; ///< Seconds for each half of the darkness, and metres up to which it flies.
+static constexpr double FADE = 0.9, FLIGHT = 1800, CALM_FLIGHT = 700; ///< Seconds for each half of the darkness, and metres up to which it flies.
 
 Tour::Now Tour::Step(double seconds, const World &w, double part)
 {
@@ -259,12 +311,12 @@ Tour::Now Tour::Step(double seconds, const World &w, double part)
 		this->before = this->scene; this->old = this->chaser; this->old.Leave(); this->from = this->now;
 		this->scene = this->next; this->chaser = Chaser(); this->chaser.Begin(this->scene.turn, this->scene.round, this->scene.slope);
 		const double far = std::hypot(this->scene.p.x - this->now.at.x, this->scene.p.y - this->now.at.y);
-		this->fly = this->started && far < FLIGHT;
+		this->fly = this->started && far < (this->calm ? CALM_FLIGHT : FLIGHT);
 		/* The camera itself can go further than what it looks at, when it ends on the other side. So long that it never speeds up by more than about 90 m/s2. */
 		const double most = far + std::hypot(this->now.eye.x - this->now.at.x, this->now.eye.y - this->now.at.y) + this->scene.subject.far;
-		this->length = this->fly ? std::max(5 + far / 300, std::sqrt(5.8 * most / 90)) : 2 * FADE;
+		this->length = this->fly ? std::max(this->calm ? 7 + most / 60 : 5 + far / 300, std::sqrt(5.8 * most / 90)) : 2 * FADE * (this->calm ? 1.6 : 1);
 		this->blend = this->started ? 0 : 0.5; // The first scene comes out of the darkness.
-		this->left = this->scene.seconds + this->length; this->still = 0; this->started = true;
+		this->left = this->scene.seconds * (this->calm ? 1.25 : 1) + this->length; this->still = 0; this->started = true;
 		this->next = this->Choose(w, ++this->number);
 		out.begins = true;
 	}

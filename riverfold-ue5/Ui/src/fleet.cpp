@@ -15,7 +15,7 @@ static constexpr int32_t SECOND = 20;      ///< Ticks at normal speed.
 
 enum Columns : int32_t { NAME = 1, STATE, THIS_YEAR, LAST_YEAR, AGE, TRUST, WORTH, NUMBER, MODEL, ROOM, SPEED, LEFT, LENGTH, LATE, SORTS };
 /** The last column shows what the list is sorted by, when that has no column of its own. */
-static const char *const SORTED[] = {"", "", "", "", "", "", "Reliable", "Worth", "Number", "Model", "Room", "Top speed", "Years left", "Length", "Late"};
+static const char *const SORTED[] = {"", "", "", "", "", "", "Reliable", "Worth", "Vehicle number", "Model", "Room", "Top speed", "Years left", "Length", "Late"};
 static_assert(std::size(SORTED) == size_t(SORTS));
 
 /** Ticks that it stands on its way, because somebody else is there. */
@@ -173,7 +173,7 @@ Sheet MakeFleet(const World &w, const Ask &given)
 
 	Part kinds;
 	kinds.kind = Part::Kind::Buttons;
-	static const char *const ICONS[] = {"List", "Train", "Bus", "Ship", "Aircraft"}, *const NAMES[] = {"All", "Trains", "Road", "Ships", "Aircraft"};
+	static const char *const ICONS[] = {"List", "Train", "Bus", "Ship", "Aircraft"}, *const NAMES[] = {"All", "Trains", "Road vehicles", "Ships", "Aircraft"};
 	for (int k = 0; k < 5; k++) {
 		Ask then = About(ask, Window::Fleet, Kind(k), 0);
 		then.sort = ask.sort; then.down = ask.down; then.find = ask.find; then.filter = ask.filter; then.other = ask.other;
@@ -233,7 +233,7 @@ Sheet MakeFleet(const World &w, const Ask &given)
 		Input i;
 		i.need = Need::Pick; i.question = "Sort by what?";
 		static const std::pair<int32_t, const char *> BY[] = {{NAME, "Sign"}, {NUMBER, "List"}, {MODEL, "Train"}, {STATE, "Warning"}, {THIS_YEAR, "Money"}, {LAST_YEAR, "Money"}, {WORTH, "Sell"}, {AGE, "Age"}, {LEFT, "Renew"}, {TRUST, "Service"}, {SPEED, "Speed"}, {ROOM, "Goods"}, {LENGTH, "Wagon"}, {LATE, "Clock"}};
-		static const char *const WORDS[] = {"", "Name", "What it does", "Profit this year", "Profit last year", "Age"};
+		static const char *const WORDS[] = {"", "Name", "Status", "Profit this year", "Profit last year", "Age"};
 		for (auto [n, icon] : BY) i.options.push_back({n, icon, n < int32_t(std::size(WORDS)) ? WORDS[n] : SORTED[n], true, "", n == sort});
 		sieve.buttons.push_back(Press(31, "Sort", "Sort", "Sort the list. Choose the same once more for the other way round", i, [ask, sort, down](const Given &g) { Ask then = ask; then.down = g.number == sort ? !down : g.number != NAME && g.number != NUMBER && g.number != MODEL && g.number != STATE && g.number != LEFT; then.sort = int32_t(g.number); then.from = 0; return Go(then); }));
 	}
@@ -249,7 +249,7 @@ Sheet MakeFleet(const World &w, const Ask &given)
 	Part list;
 	list.kind = Part::Kind::Table;
 	list.empty = (kind == Kind::All ? all : many[size_t(kind)]) ? std::string("No vehicle fits this choice.") : std::string("You have no ") + Word(kind, true) + " yet. Buy one in a " + ShedWord(kind) + ".";
-	list.columns = {Title(ask, 0, "", "", false, false, "Click to choose a vehicle"), Title(ask, NAME, "Name", "Road vehicle 1000", false, false), Title(ask, 0, "", "MM", false, false, "What it carries"), Title(ask, STATE, "What it does", "", false, true), Title(ask, THIS_YEAR, "This year", "- $ 1,000,000", true), Title(ask, LAST_YEAR, "Last year", "- $ 1,000,000", true), Title(ask, AGE, "Age", "Age 25", true, false, "In years"), Title(ask, sort >= WORTH ? sort : int32_t(TRUST), SORTED[sort >= WORTH ? sort : int32_t(TRUST)], sort == MODEL ? "Westland Clipper 200" : sort == WORTH ? "$ 1,000,000" : "Reliable", sort != MODEL)};
+	list.columns = {Title(ask, 0, "", "", false, false, "Click to choose a vehicle"), Title(ask, NAME, "Name", "Road vehicle 1000", false, false), Title(ask, 0, "", "MM", false, false, "What it carries"), Title(ask, STATE, "Status", "", false, true), Title(ask, THIS_YEAR, "This year", "- $ 1,000,000", true), Title(ask, LAST_YEAR, "Last year", "- $ 1,000,000", true), Title(ask, AGE, "Age", "Age 25", true, false, "In years"), Title(ask, sort >= WORTH ? sort : int32_t(TRUST), SORTED[sort >= WORTH ? sort : int32_t(TRUST)], sort == MODEL ? "Westland Clipper 200" : sort == WORTH ? "$ 1,000,000" : "Reliable", sort != MODEL)};
 	Choose(items, ask, down, list);
 	s.from = list.from;
 	for (const Item &i : items) {

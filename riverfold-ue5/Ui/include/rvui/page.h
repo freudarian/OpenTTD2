@@ -27,6 +27,7 @@ enum class Ink : uint8_t {
 };
 
 /** One thing to draw. All sizes are units: the screen is 1080 units high, times the size that the player likes. From the upper left corner of the window. */
+constexpr int SIGNS = 2;                   ///< For Element::head.
 struct Element {
 	enum class Kind : uint8_t {
 		Skin,      ///< `skin`, for those that need it in colour `paint`.
@@ -36,7 +37,7 @@ struct Element {
 		Ride,      ///< `ride`: a vehicle, RIDE_WIDE to RIDE_HIGH. `alpha`.
 		Story,     ///< The picture of `key`: of a page of the story, or of a saved game.
 		Graph,     ///< `part`: its lines, as large as w and h. Kit::Graph has made it already.
-		View,      ///< `part`: the land through a camera of its own.
+		View,      ///< `part`: the land through a camera of its own, or its image: of that `piece` of `pieces` beside each other.
 		Icon,      ///< `name`, `badge`. Square, `alpha`.
 		Glyph,     ///< `glyph` in `ink`. Square.
 		Sign,      ///< The sign of line `part` of a graph, in `ink`. Square.
@@ -50,12 +51,14 @@ struct Element {
 	int32_t paint = -1;                    ///< A number for rv::art::PaintOf. -1: the usual one.
 	Ink ink = Ink::Ink;
 	int32_t rgb = 0;
-	bool head = false;                     ///< The bold font.
+	int32_t edge = -1;                     ///< Of a text on a picture: an edge in this colour, so that it can be read on everything. -1: none.
+	uint8_t head = 0;                      ///< 1: the bold font. SIGNS: the letters of the logo.
 	float alpha = 1;
 	rv::art::Glyph glyph = rv::art::Glyph::Left;
 	std::string text;
 	const char *name = "", *badge = "";
 	int32_t part = -1;
+	int32_t piece = 0, pieces = 1;
 	uint64_t key = 0;
 	std::optional<Face> face;
 	std::optional<Ride> ride;
@@ -67,6 +70,7 @@ struct Hit {
 		Window,    ///< Nothing happens, but the click is not for the land either.
 		Title,     ///< Pull here to move the window.
 		Close, Back,
+		Help,      ///< The question mark: open Sheet::help.
 		Button,    ///< `button`. With `option` 0 or more: button->Do({number: button->input.options[option].value}). Otherwise, when it needs something: ask that first.
 		Slide,     ///< `button`: a bar with a value. SlideTo() gives the number.
 		Act,       ///< `act`: of a row, a cell or the title of a column.
@@ -107,6 +111,7 @@ struct PageLook {
 	int64_t number = 0;                    ///< For a number.
 	bool caret = true;                     ///< It blinks.
 	uint8_t own = 1;                       ///< The company of the player: its colour is that of windows about nobody.
+	bool clear = false;                    ///< Taste::clear: the spots of legends get their colours and patterns from ClearAt().
 	rv::SafeFunction<int32_t(uint8_t company)> paint;                       ///< The number of its colour. None: the number of the company.
 	rv::SafeFunction<std::string(const std::string &)> say;                 ///< Every text goes through this: a translation. None: as it is.
 };
@@ -115,7 +120,7 @@ struct PageLook {
 class Kit {
 public:
 	virtual ~Kit() = default;
-	virtual double Wide(const std::string &text, double size, bool head) = 0;   ///< Units.
+	virtual double Wide(const std::string &text, double size, int head) = 0;   ///< Units. Head: as in Element.
 	/** The graph, made for that size in units, and kept until it changes. Null: later. */
 	virtual const rv::art::GraphPicture *Graph(const rv::art::GraphArt &art, double wide, double high) = 0;
 	virtual double Scale() const = 0;                                           ///< Pixels for one unit.
@@ -143,6 +148,8 @@ Page NotePage(const Preview &preview, const PageLook &look, Kit &kit);
 Page AskPage(const Button &asked, int corners, const PageLook &look, Kit &kit);
 /** The help for a new player (first.h): a strip of paper with one sentence, and a cross (Hit::What::Close). */
 Page StripPage(const NextStep &step, const PageLook &look, Kit &kit);
+/** An achievement that was just earned: a card for the top of the screen. */
+Page MedalPage(const struct MedalNote &note, const PageLook &look, Kit &kit);
 /** What a graph looks like. */
 rv::art::GraphArt GraphOf(const Part &part, const PageLook &look);
 
@@ -159,12 +166,12 @@ public:
 	Element &Add(Element::Kind kind, double x, double y, double w, double h);
 	void Skin(rv::art::Skin skin, double x, double y, double w, double h, int32_t paint = -1);
 	void Rule(double x, double y, double w, double h, Ink ink, int32_t paint = -1);
-	double Text(const std::string &text, double x, double middle, double size = 16, Ink ink = Ink::Ink, bool head = false, char side = 'l', int32_t paint = -1); ///< Returns the width. Side: l, m or r of x.
+	double Text(const std::string &text, double x, double middle, double size = 16, Ink ink = Ink::Ink, int head = 0, char side = 'l', int32_t paint = -1); ///< Returns the width. Side: l, m or r of x.
 	void Icon(const char *name, double x, double y, double size = 26, const char *badge = "", double alpha = 1, int32_t paint = -1);
 	void Glyph(rv::art::Glyph glyph, double x, double y, double size = 16, Ink ink = Ink::Ink);
-	double Wide(const std::string &text, double size = 16, bool head = false) { return text.empty() ? 0 : this->kit.Wide(text, size, head); }
-	std::string Cut(const std::string &text, double wide, double size = 16, bool head = false);
-	std::vector<std::string> Wrap(const std::string &text, double wide, double size = 16, bool head = false);
+	double Wide(const std::string &text, double size = 16, int head = 0) { return text.empty() ? 0 : this->kit.Wide(text, size, head); }
+	std::string Cut(const std::string &text, double wide, double size = 16, int head = 0);
+	std::vector<std::string> Wrap(const std::string &text, double wide, double size = 16, int head = 0);
 	std::string Say(const std::string &text) const { return this->look.say && !text.empty() ? this->look.say(text) : text; }
 	int32_t PaintOf(uint8_t company) const { return this->look.paint ? this->look.paint(company) : company ? company - 1 : 0; }
 	Hit &Listen(Hit::What what, double x, double y, double w, double h);

@@ -5,7 +5,7 @@
 R=$(cd "$(dirname "$0")/../.." && pwd); G="$R/Game/Source/Riverfold"; OUT=${OUT:-$(mktemp -d)}
 python3 -I "$R/Game/Check/strict/engine.py" "$OUT" && python3 -I "$R/Game/Check/strict/uht.py" "$OUT" || exit 1
 E="$R/Game/Source/RiverfoldEditor"; mkdir -p "$OUT/editor"; python3 -I "$R/Game/Check/strict/uht.py" "$OUT/editor" "$E" "$E" || exit 1
-[ -n "$MAC" ] && sed -i -E 's/\bwchar_t\b/char16_t/g; s/\bL##/u##/g; s/\bL(["'"'"'])/u\1/g' "$OUT"/*.h "$OUT"/*/*.h && MACS="-DPLATFORM_MAC=1" # See mac.sh: there letters of Unreal are 16 bits, and those of the system 32.
+[ -n "$MAC$LINUX" ] && sed -i -E 's/\bwchar_t\b/char16_t/g; s/\bL##/u##/g; s/\bL(["'"'"'])/u\1/g' "$OUT"/*.h "$OUT"/*/*.h && MACS="-DPLATFORM_${MAC:+MAC}${LINUX:+LINUX}=1" # MAC=1 (see mac.sh) or LINUX=1: there letters of Unreal are 16 bits, and those of the system 32.
 python3 -I "$R/Game/Check/strict/homes.py" "$OUT" # Is each type of Unreal defined where our stand-in says so?
 python3 -I "$R/Game/Check/strict/throws.py" # Without exceptions a throw ends the game.
 python3 -I "$R/Game/Check/strict/windows.py" # A name that windows.h has taken stops the build on Windows, as SHORT did.
@@ -16,7 +16,7 @@ python3 -I "$R/Game/Check/strict/pairs.py" # A name of [A, B] that the compiler 
 one() {
 	log="$OUT/$(basename "$1").log"; SRC="$G/Private"; MORE="-I$G/Public"
 	[ -f "$E/$(basename "$1")" ] && { SRC=$E; MORE="-I$OUT/editor -DRV_EDITOR"; }
-	${CXX:-clang++} $MACS -std=c++20 -DWITH_OGGVORBIS=1 -c -O0 -o "$OUT/$(basename "$1" .cpp).o" -fms-extensions -ferror-limit=0 -Wno-everything -Wreturn-type -Wunused-variable -Wuninitialized -Wglobal-constructors -I"$OUT" $MORE -I"$SRC" \
+	${CXX:-clang++} $MACS -std=c++20 -DWITH_OGGVORBIS=1 -DRV_RELAY=1 -c -O0 -o "$OUT/$(basename "$1" .cpp).o" -fms-extensions -ferror-limit=0 -Wno-everything -Wreturn-type -Wunused-variable -Wuninitialized -Wglobal-constructors -I"$OUT" $MORE -I"$SRC" \
 		-isystem "$R/Sim/include" -isystem "$R/Art/include" -isystem "$R/Ui/include" "$SRC/$(basename "$1")" 2>&1 | grep -E "error:|warning:" | cut -c1-300 > "$log"
 	grep Wglobal-constructors "$log" > "${log%.log}.early"; sed -i '/Wglobal-constructors/d' "$log"
 	echo "$(basename "$1"): $(grep -c error: "$log") errors, $(grep -c warning: "$log") warnings"; cat "$log"

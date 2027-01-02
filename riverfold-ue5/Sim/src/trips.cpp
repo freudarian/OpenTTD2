@@ -350,9 +350,9 @@ void Traffic::Arrive(RoadVehicle &v, Scene &scene)
 	Caller &c = v.caller;
 	c.vehicle = v.id; c.company = v.company; c.fleet = Fleet::Road; c.line = v.list;
 	c.stop = this->StopOf(rv::ItemOf(this->lists, v.list), v.order);
-	c.kmh = v.kmh;
+	c.kmh = v.kmh; c.ware = this->FirstWare() + v.model;
 	c.age = (scene.economy.clock.day - v.built) / 365;
-	c.load = o->load; c.unload = o->unload; c.refit = o->refit;
+	c.load = o->load; c.unload = o->unload; c.refit = o->refit; c.any = o->any ? this->MayBring(v, v.order, scene) : 0;
 	const int32_t length = v.Model().length;
 	for (Hold &h : v.holds) { h.from = 0; h.to = length; }
 	scene.stations.Begin(c, goal, length, v.holds, scene.economy);
@@ -367,7 +367,7 @@ void Traffic::AtStop(RoadVehicle &v, Scene &scene)
 	const bool ready = scene.stations.Handle(v.caller, v.holds, scene.economy);
 	if (v.caller.phase == Caller::Phase::Changing) {
 		const Cargo before = v.kind;
-		if (this->Emptied(v)) { Answer a; if (!this->ChangeFor(v, v.caller.refit, scene, a, true)) v.caller.why = a.message; }
+		if (this->Emptied(v)) { Answer a; if (!this->ChangeFor(v, NextCargo(v, v.kind, scene), scene, a, true)) v.caller.why = a.message; }
 		for (Hold &h : v.holds) { h.from = 0; h.to = v.Model().length; }
 		scene.stations.Changed(v.caller, v.holds, v.kind != before);
 	}

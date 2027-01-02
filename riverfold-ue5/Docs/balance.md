@@ -182,6 +182,8 @@ Measured in version 45 with a newcomer's lines in a town, without rivals, on six
 
 So a van beside a bus pays for itself in one to two years, and in four in the smallest town, where six vans find too few letters and lose money. A tram pays for itself in one year, and a line with six of them, rails and all, in two and a half to four (without the upkeep of stops).
 
+Since 47 the Magpie costs 14,000 and 4,000 a year (was 30,000 and 6,000, as in the table), and a van on stops without a bus gets letters too. Joris chose the price on 2027-01-01: a real van of 1.5 tonnes cost half of a truck of 5 tonnes.
+
 Before 45 no mail van ever earned anything: it looked for a truck stop, and letters wait only where people wait.
 
 ## The first ships and aircraft of 1925
@@ -198,6 +200,19 @@ Measured in version 45 as a newcomer, without rivals, on one map of 16 km from 1
 | Puffin, one, three and six | 360 | 854, 1,574 and 2,654 | 280, 1,010 and 1,482 | 4.3, 2.9 and 3.3 |
 | Dandelion, one, three and six | 60 | 484, 604 and 784 | 50, 114 and 226 | 10.9, 5.8 and 4.0 |
 
+- Since 47 the Walrus costs 520,000 (was 1,040,000, as in the table). Joris chose that on 2027-01-01: a real coaster of its size cost about half. Calculated, not played: one that takes what waits is back after 6.0 years, two that wait until they are full after 3.1.
+- Since 47 the first oil tanker, the Herring, costs 800,000 (was 1,120,000). Joris chose that on 2027-01-01: coasters of its size cost about £60,000 in 1927, half of a ship for 10,000 tonnes. Six games from 1925 to 1933 at the old price, with docks and shipyard: one that waits until it is full is back after 2.4 to 3.1 years, one that doesn't after 4.3 to 5.8. Calculated for the new price: 2 to 2.5 and 3.5 to 4.7.
 - More ships on one dock don't help when each of them sails nearly empty. At a farm only about a hundred tonnes ever wait, because the rating falls while nobody comes. A ship that waits there keeps the rating up. Two are enough for one farm.
 - So the orders of a ship now say when it leaves less than 35% full, and what helps.
 - Aircraft are cheap and airfields are not: the second and third one pay for the first.
+
+## Vehicles until 2050
+
+Before version 48 the last new bus came in 1996, the last truck in 1972, and there were 12 aircraft. Now 25 aircraft, 18 road vehicles, 11 ships and 13 engines and wagons more stand at the end of their lists, behind those of the toy world: saves, add-ons and pictures know a model by its number. Up to now they follow real vehicles in size, speed, load and year. After that they are guesses: batteries, hydrogen, no driver.
+
+- **How a new one is better.** Electric and driverless ones cost more to buy and much less to run. So they pay on a line that is busy all year, and an older one stays right for a short or poor line. Faster ones need a longer runway or wires, larger ones a deeper dock.
+- **The rule for prices.** Full on both ways, a new model earns its price back about as fast as the one before it. Calculated with `OutlookOf` of the rivals for lines of 600 m to 24 km.
+- **No model is useless.** `toys_models` fails when a model is worse than another one in everything for twenty years in which both are sold, and when no new one of a kind comes for too long.
+- **The end of a model.** A model goes off the market some years after its successor came. What runs stays, and "Renew" takes the successor when the company chose one.
+- **Pictures.** A model that has no picture of its own yet is drawn as the older one most like it (`DrawnAs` with the number of pictures, test `ui_shelf`).
+- The whole lists with sizes, looks and the real vehicles behind them are in the project files, `riverfold-vehicles-48/`.

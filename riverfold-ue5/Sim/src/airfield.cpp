@@ -29,10 +29,17 @@ const FieldSpec &FieldOf(int size)
 		{"International airport", 1962, 9999, 60, 66, 1650, 50, 23, 76, 45, 545, 8, 12, 2, 4, 2, 2400, 130, 2600 * K, 900, 45, 28},
 		{"Helicopter field", 1948, 9999, 24, 20, 0, 0, 10, 36, 16, 0, 1, 6, 0, 0, 0, 0, 8, 40 * K, 380, 0},
 		{"Helicopter field with a hangar", 1950, 9999, 24, 20, 0, 0, 10, 36, 16, 60, 2, 8, 1, 2, 0, 0, 10, 110 * K, 380, 0},
+		/* Since version 48, at the end, so that saves keep their numbers. */
+		{"Commuter airport", 1966, 9999, 30, 28, 640, 26, 10, 36, 20, 190, 4, 8, 1, 2, 1, 900, 12, 230 * K, 480, 12},
+		{"Intercontinental airport", 1988, 9999, 60, 66, 1800, 50, 23, 76, 45, 620, 14, 20, 3, 5, 2, 2600, 170, 4600 * K, 1050, 60, 30},
 	};
 	return all[std::clamp(size, 1, FIELDS) - 1];
 }
-bool Grows(int size, int into) { return into > size && into <= FIELDS && (FieldOf(into).length > 0) == (FieldOf(size).length > 0); }
+bool Grows(int size, int into)
+{
+	if (into < 1 || into > FIELDS || (FieldOf(into).length > 0) != (FieldOf(size).length > 0)) return false;
+	return FieldOf(size).length > 0 ? FieldOf(into).length > FieldOf(size).length : into > size;
+}
 bool Fits(const FieldSpec &f, double span, double body) { return span <= f.span + 1e-6 && body <= f.body + 1e-6; }
 
 /* ---------------------------------------------------------------- Lanes */

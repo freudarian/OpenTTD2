@@ -75,6 +75,7 @@ Frame AlongY(const Frame &g); ///< Axes for a round thing that lies along y.
 void Doorway(Shape &s, const Hull &h, double k, double x, double wide, double low, double high);
 /** Board above the windscreen that says where the bus goes. Its letters are only shapes, so that it fits every language. */
 void Board(Shape &s, const Hull &h, bool back, double half, double z0, double z1, const Paint &letters, const Paint &frame);
+extern thread_local bool no_wipers; ///< Set while the hood that a driver sees is made.
 void Wiper(Shape &s, const Hull &h, double u, double z, double lean, double high = .42);
 void Mirror(Shape &s, V3 at, double k, double size);
 /** Person that sits, with the seat at the origin, looking along x. */

@@ -1,5 +1,6 @@
 // Riverfold: what the windows for companies share, and the list of them.
 #include "firm.h"
+#include "rvui/medals.h"
 #include "rv/tuning.h"
 #include <algorithm>
 
@@ -62,6 +63,8 @@ const std::vector<Maker> &CompanyWindows()
 		{Window::Graphs, "Graphs", MakeGraphs, false},
 		{Window::League, "League", MakeLeague, true},
 		{Window::Final, "The result", MakeFinal, true},
+		{Window::History, "History", MakeHistory, true},
+		{Window::Medals, "Achievements", MakeMedals, true},
 	};
 	return LIST;
 }

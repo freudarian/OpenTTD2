@@ -685,9 +685,9 @@ void Ships::Arrive(Ship &s, Scene &scene)
 	Caller &c = s.caller;
 	c.vehicle = s.id; c.company = s.company; c.fleet = Fleet::Ships; c.line = s.list;
 	c.stop = this->StopOf(rv::ItemOf(this->lists, s.list), s.order);
-	c.kmh = s.kmh;
+	c.kmh = s.kmh; c.ware = this->FirstWare() + s.model;
 	c.age = (scene.economy.clock.day - s.built) / 365;
-	c.load = o->load; c.unload = o->unload; c.refit = o->refit;
+	c.load = o->load; c.unload = o->unload; c.refit = o->refit; c.any = o->any ? this->MayBring(s, s.order, scene) : 0;
 	this->PlaceHolds(s, scene);
 	scene.stations.Begin(c, s.berth, s.Model().length, s.holds, scene.economy);
 	s.state = TrainState::AtStation;
@@ -709,7 +709,7 @@ void Ships::AtDock(Ship &s, Scene &scene)
 	const bool ready = scene.stations.Handle(s.caller, s.holds, scene.economy);
 	if (s.caller.phase == Caller::Phase::Changing) {
 		const Cargo before = s.kind;
-		if (this->Emptied(s)) { Answer a; if (!this->ChangeFor(s, s.caller.refit, scene, a, true)) s.caller.why = a.message; }
+		if (this->Emptied(s)) { Answer a; if (!this->ChangeFor(s, NextCargo(s, s.kind, scene), scene, a, true)) s.caller.why = a.message; }
 		this->PlaceHolds(s, scene);
 		scene.stations.Changed(s.caller, s.holds, s.kind != before);
 	}

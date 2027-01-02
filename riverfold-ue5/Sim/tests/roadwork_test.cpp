@@ -259,6 +259,33 @@ static void TestHighway()
 	Check(Undone(w) == before, "undo brings back the land");
 }
 
+/** Both halves end on the roads at the ends, far enough apart for two crossings. */
+static void TestHalves()
+{
+	MapChoices c;
+	c.seed = 5; c.width = c.depth = 4; c.empty = true; c.trees = Amount::None;
+	NewGame g;
+	g.map = MapPlan::Make(c, Threads);
+	g.settings[Setting::FirstYear] = 1960; g.settings[Setting::Unlimited] = 1; g.settings[Setting::Rivals] = 0;
+	struct Case { const char *name; double lean; bool track; };
+	for (const Case &k : {Case{"between two streets", 0, false}, {"between two streets at an angle", 120, false}, {"the other way", -120, false}, {"over a railway", 0, true}}) for (bool back : {false, true}) for (bool left : {false, true}) {
+		World w(g, Threads);
+		std::string why;
+		const double lean = k.lean;
+		auto street = [&](double x) { return w.Do({1, Build{Road(RoadKind::Street, {x - lean, -200}, {x + lean, 200})}}, Threads).ok; };
+		bool made = street(-500) && street(500);
+		if (k.track) { Draft d; d.kind = Kind::Track; d.ax = Mm(0); d.ay = Mm(-700); d.bx = Mm(20); d.by = Mm(700); made &= w.Do({1, Build{d}}, Threads).ok; }
+		Check(made, std::string(k.name) + (back ? ", drawn back" : "") + (left ? ", on the left" : ""));
+		Draft first = Road(RoadKind::Highway, {back ? 500.0 : -500.0, 0}, {back ? -500.0 : 500.0, 0});
+		if (k.track) { first.straight = first.steady = true; first.wish = Draft::Wish::Structures; }
+		const Plan plan = MakePlan(w.land, *w.Net(), *w.Houses(), first, w.Around().get());
+		const Result r = w.Do({1, Build{first, {OtherHalf(plan, left)}}}, Threads);
+		int ends = 0, halves = 0;
+		for (const EdgePtr &e : w.Net()->edges) if (e && e->road == RoadKind::Highway && e->kind == Kind::Road) { halves++; for (uint32_t n : {e->a, e->b}) ends += w.Net()->GetNode(n)->edges.size() >= 3; }
+		Check(r.ok && halves == 2 && ends == 4 && Healthy(w, why), "  two halves with four joined ends " + r.message + why, ends);
+	}
+}
+
 static void TestChange()
 {
 	World w(Rich(4), Threads);
@@ -405,7 +432,7 @@ static void TestWild(uint32_t seed)
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x3e5b14e6fa36a700;
+	constexpr uint64_t EXPECTED = 0x1587287292b86892;
 	uint64_t digest[2];
 	const NewGame game = Rich(3);
 	auto play = [&](int k) {
@@ -575,7 +602,7 @@ static void TestPlots()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"crossings", TestCrossings}, {"kinds", TestKinds}, {"rails", TestRails}, {"sharp", TestSharp}, {"highway", TestHighway}, {"change", TestChange}, {"layers", TestLayers}, {"plots", TestPlots}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(6); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"crossings", TestCrossings}, {"kinds", TestKinds}, {"rails", TestRails}, {"sharp", TestSharp}, {"highway", TestHighway}, {"halves", TestHalves}, {"change", TestChange}, {"layers", TestLayers}, {"plots", TestPlots}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(6); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

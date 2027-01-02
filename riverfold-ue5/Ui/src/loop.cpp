@@ -142,15 +142,20 @@ static std::vector<SavedGame> ReadAll(const fs::path &folder)
 
 void GameLoop::Read()
 {
+	std::error_code error;
+	this->looked = fs::last_write_time(this->setup.saves, error); // Before reading: what comes meanwhile is seen the next time.
 	this->saves = ReadAll(this->setup.saves);
 	if (this->writing) this->writing->stale = true;
 }
+
+/** A scenario from the web (finds.cpp names its file) in which nobody has saved yet: the menu offers to go on with what the player played, not with this. */
+static bool IsNew(const SavedGame &s) { return s.file.starts_with("Scenario ") && s.world.empty(); }
 
 std::string GameLoop::NewestFile() const
 {
 	if (!this->line.empty()) return this->line.back().file;
 	if (this->writing) return this->writing->what.file;
-	for (const SavedGame &s : this->saves) if (s.problem.empty()) return s.file;
+	for (const SavedGame &s : this->saves) if (s.problem.empty() && !IsNew(s)) return s.file;
 	return "";
 }
 bool GameLoop::Has(const std::string &file) const
@@ -215,7 +220,7 @@ void GameLoop::Begin(std::unique_ptr<Job> next, bool go)
 void GameLoop::Newest()
 {
 	auto j = std::make_unique<Job>();
-	for (const SavedGame &s : this->saves) if (s.problem.empty()) j->files.push_back(s.file);
+	for (const SavedGame &s : this->saves) if (s.problem.empty() && !IsNew(s)) j->files.push_back(s.file);
 	const std::string now = this->NewestFile();
 	if (!now.empty() && (j->files.empty() || j->files[0] != now)) { std::erase(j->files, now); j->files.insert(j->files.begin(), now); }
 	if (!this->from.empty() && this->Has(this->from)) { std::erase(j->files, this->from); j->files.insert(j->files.begin(), this->from); }
@@ -314,8 +319,14 @@ void GameLoop::Work()
 						game.settings[Setting::FirstYear] = j.fresh.map.first_year;
 					}
 					if (game.map && !j.stop) j.world = std::make_unique<World>(game, parallel);
+					if (j.world && j.fresh.then) {
+						j.problem = j.fresh.then(*j.world, parallel);
+						j.world->Do({1, Settle{}}, parallel); // Nobody undoes what was there from the beginning.
+						j.world->changed.clear();
+					}
 				}
 			}
+			if (j.first && j.world) j.frozen = j.world->Freeze(); // It will lie behind the menu.
 			j.over = true;
 		});
 	}
@@ -332,6 +343,7 @@ void GameLoop::Arrived()
 		next->kind = j->kind; next->files = j->files; next->fresh = j->fresh; next->again = true;
 		const bool go = this->enter;
 		this->together.End();
+		this->EndShow();
 		this->Begin(std::move(next), go);
 		return;
 	}
@@ -344,6 +356,12 @@ void GameLoop::Arrived()
 	if (!j->problem.empty()) this->Tell(j->problem, false);
 	if (this->Own() && this->Touched()) this->SaveAs("", "", false); // Nobody loses a game by a wrong click.
 	this->together.Begin(std::move(j->world), j->company, j->book);
+	this->EndShow();
+	if (j->frozen && !this->enter && this->may_show) {
+		this->show = std::make_unique<Show>();
+		this->show->from = std::move(j->frozen);
+		this->show->thread = std::thread([s = this->show.get(), parallel = this->setup.parallel] { s->world = Thaw(*s->from, parallel); s->from = nullptr; s->over = true; }); // throws: no, as with a world on its way.
+	}
 	this->was = this->together.Is();
 	this->begun = this->enter;
 	this->menu = !this->enter;
@@ -351,6 +369,8 @@ void GameLoop::Arrived()
 	this->Clean(j->file);
 	this->world.clear();
 	this->played = false; this->branched = 0;
+	this->lesson = j->fresh.lesson;
+	if (j->fresh.opens != Window::None) this->Open(j->fresh.opens);
 	for (const SavedGame &s : this->saves) if (!j->file.empty() && s.file == j->file) {
 		this->played = !s.idle;
 		this->world = s.world; this->branched = s.began;
@@ -584,8 +604,42 @@ Together::Answer GameLoop::Do(const Command &command)
 
 bool GameLoop::Still() const { return this->closing || (this->together.Is() != Together::Role::Open && this->together.Is() != Together::Role::Guest && (this->menu || (this->job && this->enter))); }
 
+/** All land in which two worlds on the same map differ. */
+static std::vector<int> Between(const World &a, const World &b)
+{
+	std::vector<int> out;
+	const auto was = a.land.Edited(), is = b.land.Edited();
+	for (auto i = was.begin(), k = is.begin(); i != was.end() || k != is.end();) {
+		if (k == is.end() || (i != was.end() && i->first < k->first)) out.push_back(i++->first);
+		else if (i == was.end() || k->first < i->first) out.push_back(k++->first);
+		else { if (i->second != k->second) out.push_back(i->first); ++i; ++k; }
+	}
+	return out;
+}
+
+void GameLoop::Play(double seconds)
+{
+	if (this->last && this->last->over && this->last_for <= 0) this->last = nullptr;
+	else if (this->last && this->last_for > 0 && (this->last_for -= seconds) <= 0) {
+		this->last->over = false;
+		this->last->thread.join();
+		this->last->thread = std::thread([s = this->last.get()] { s->world = nullptr; s->over = true; }); // throws: no, as with a world on its way.
+	}
+	if (this->Turns()) {
+		if (!this->shown && !this->show->world) { this->show = nullptr; return; }
+		const std::vector<int> tiles = Between(*this->show->world, *this->Now());
+		this->shown = !this->shown;
+		this->shown_steps = 0; this->owed = 0;
+		if (this->turned) this->turned(tiles);
+		if (!this->shown) { this->last = std::move(this->show); this->last_for = 10; }
+	}
+	if (!this->shown) { if (this->show && this->show->over && !this->Wants()) this->show = nullptr; return; }
+	for (this->owed += std::min(seconds, 0.25); this->owed > World::STEP * 0.999 && this->shown_steps < SHOW_STEPS; this->owed -= World::STEP, this->shown_steps++) this->show->world->Step(&this->setup.parallel);
+}
+
 void GameLoop::Update(double seconds)
 {
+	this->Play(seconds);
 	this->Work();
 	this->together.hold = this->Still();
 	this->together.Update(seconds);
@@ -631,7 +685,7 @@ GameLoop::Menu GameLoop::Offers() const
 	m.guest = this->together.Is() == Together::Role::Guest;
 	m.can_continue = !newest.empty() || this->Own() || (this->job && !this->Now());
 	m.at_once = this->Own() && !this->Touched() && (newest.empty() || newest == this->from);
-	for (const SavedGame &s : this->saves) if (s.file == newest) m.newest = s.card.name;
+	for (const SavedGame &s : this->saves) if (s.file == newest) { m.newest = s.card.name; m.company = s.card.company; m.day = s.card.day; }
 	if (m.newest.empty()) m.newest = newest;
 	m.can_go_back = this->begun && this->Now();
 	m.can_save = this->Own();

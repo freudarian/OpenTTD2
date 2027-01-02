@@ -47,7 +47,7 @@ public:
 	uint32_t Turn() const;
 	double Full() const;                   ///< 0 to 1.
 
-	double Wide(const std::string &text, double size, bool head) override;
+	double Wide(const std::string &text, double size, int head) override;
 	const rv::art::GraphPicture *Graph(const rv::art::GraphArt &art, double wide, double high) override;
 	double Scale() const override;
 	rv::art::Mood Mood() const;

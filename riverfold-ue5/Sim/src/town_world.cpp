@@ -294,6 +294,9 @@ void World::TownMonth(TownData &t)
 	t.speed = all.SpeedOf(t, *this->map, day);
 	static constexpr int32_t STEPS[] = {500, 1000, 2000, 5000, 10000, 20000, 50000, 100000};
 	for (int32_t step : STEPS) if (t.people >= step && t.largest < step && t.past.size() > 1) this->economy->Tell(NewsKind::TownGrows, 1, 0, {Party::Type::Town, t.id}, t.x, t.y, t.name + " now has more than " + std::to_string(step) + " people.", t.name);
+	/* And who carries its people or mail shares in it. Ten steps for each town. */
+	for (int32_t i = 3; i < int32_t(std::size(STEPS)); i++) if (t.people >= STEPS[i] && t.largest < STEPS[i] && t.past.size() > 1 && t.id < 200000) for (const auto &[company, s] : t.served) if (s.people_month + s.mail_month > 0 && this->economy->companies.contains(company))
+		this->economy->Reach(company, int32_t(Feat::Town) + int32_t(t.id) * 10 + i, 0, " has helped " + t.name + " grow to more than " + std::to_string(STEPS[i]) + " people.", 0, {Party::Type::Town, t.id}, t.x, t.y);
 	t.largest = std::max(t.largest, t.people);
 	for (TownSpot &s : this->spots) if (s.id == t.id) { s.people = t.people; s.radius = t.Radius(); }
 	this->RefreshPay(t);
@@ -332,7 +335,9 @@ static Result No(std::string why) { Result r; r.message = std::move(why); return
 static Result Yes() { Result r; r.ok = true; return r; }
 static const char *ONLY_CREATIVE = "This is only possible in Creative.";
 
-Result World::Run(uint8_t, const FoundTown &c)
+Result World::Run(uint8_t, const FoundTown &c) { return this->Found(c, true); }
+
+Result World::Found(const FoundTown &c, bool tell)
 {
 	Towns &all = *this->towns;
 	if (!all.rules.founding && !this->Creative()) return No("Companies cannot found towns in this game.");
@@ -361,7 +366,7 @@ Result World::Run(uint8_t, const FoundTown &c)
 	if (!PlanMainStreet(this->LandFor(around.get()), probe, 110, plan)) return No("There is no room for a street here. Try a flatter place.");
 	t = probe;
 	t.name = c.name;
-	if (t.name.empty()) t.name = TownName(this->map->Choices().names, this->map->RiverDistance(p.x, p.y) < 300, false, z > 150, t.random, used);
+	if (t.name.empty()) t.name = TownName(this->map->Choices().names, this->map->RiverDistance(p.x, p.y) < 300, false, z > 150, false, t.random, used);
 	all.next_town++;
 	t.largest = c.people;
 	TownData &now = all.list.emplace(t.id, t).first->second;
@@ -374,7 +379,7 @@ Result World::Run(uint8_t, const FoundTown &c)
 	r.id = now.id;
 	Past unused;
 	this->Pay(cost, unused, r, Row::Towns);
-	this->economy->Tell(NewsKind::TownNew, 2, 0, {Party::Type::Town, now.id}, now.x, now.y, "A new town is founded: " + now.name + ".", now.name, this->payer);
+	if (tell) this->economy->Tell(NewsKind::TownNew, 2, 0, {Party::Type::Town, now.id}, now.x, now.y, "A new town is founded: " + now.name + ".", now.name, this->payer);
 	return r;
 }
 
@@ -388,6 +393,7 @@ Result World::Run(uint8_t, const AskTown &c)
 	const uint8_t me = this->payer;
 	if (!this->economy->companies.contains(me)) return No("This company does not exist.");
 	const int strict = this->economy->settings[Setting::Councils];
+	if (const std::string no = Forbidden(this->economy->settings, c.favour); !no.empty()) return No(no);
 	if (auto until = t.refused_until.find(me); until != t.refused_until.end() && until->second > day) return No("The council of " + t.name + " has not forgotten your bribe.");
 	if (strict > 0 && t.OpinionOf(me) < spec.opinion) return No("The council of " + t.name + " doesn't agree to " + spec.name + ", because your name is only " + OpinionWord(t.OpinionOf(me)) + ". Give the town good service, or plant trees near it.");
 	if (c.favour == Favour::Statue && std::find(t.statues.begin(), t.statues.end(), me) != t.statues.end()) return No("Your statue stands here already.");
@@ -663,15 +669,102 @@ Result World::Run(uint8_t, const RemoveTown &c)
 	auto t = this->towns->list.find(c.town);
 	if (t == this->towns->list.end()) return No("This town does not exist.");
 	if (!this->Creative()) return No(ONLY_CREATIVE);
-	const double r = t->second.Radius() * 1.6 + 200;
-	const Vec2 p = t->second.Centre();
-	for (const BuildingPtr &b : this->towns->buildings.Near(p - Vec2{r, r}, p + Vec2{r, r})) if (b->town == c.town) this->Demolish(*b);
-	this->towns->list.erase(t);
-	std::erase_if(this->towns->districts, [&](const District &d) { return d.plots == c.town; });
-	this->stations->rights.erase(c.town);
-	this->stations->pays.erase(c.town);
-	this->RefreshSpots();
+	this->DropTown(c.town);
 	return Yes();
+}
+
+void World::DropTown(uint32_t id)
+{
+	const TownData &t = rv::ItemOf(this->towns->list, id);
+	const double r = t.Radius() * 1.6 + 200;
+	const Vec2 p = t.Centre();
+	for (const BuildingPtr &b : this->towns->buildings.Near(p - Vec2{r, r}, p + Vec2{r, r})) if (b->town == id) this->Demolish(*b);
+	this->towns->list.erase(id);
+	std::erase_if(this->towns->districts, [&](const District &d) { return d.plots == id; });
+	this->stations->rights.erase(id);
+	this->stations->pays.erase(id);
+	this->RefreshSpots();
+}
+
+/* ---------------------------------------------------------------- Filling a map */
+
+Result World::Run(uint8_t player, const FillMap &c, const Parallel &)
+{
+	if (!this->map || !this->Creative()) return No(ONLY_CREATIVE);
+	if (c.count < 1 || c.count > 50) return No("Fill a map with 1 to 50 at a time.");
+	Past p;
+	p.first_street = uint32_t(this->net->edges.size());
+	Random random{uint64_t(c.seed) << 32 | uint64_t(this->map->Choices().seed)};
+	const Vec2 half = this->map->Half();
+	if (c.towns) {
+		/* Most are small. Each gets some tries, and then the map is full. */
+		for (int n = 0, failed = 0; n < c.count && failed < 150;) {
+			const double luck = random.Below(1000) / 1000.0;
+			FoundTown f;
+			f.people = 120 + int32_t(luck * luck * luck * 2800);
+			f.x = int32_t((random.Below(20001) / 10000.0 - 1) * half.x * 1000);
+			f.y = int32_t((random.Below(20001) / 10000.0 - 1) * half.y * 1000);
+			f.pattern = Pattern(random.Below(uint32_t(Pattern::COUNT)));
+			const Vec2 q{f.x / 1000.0, f.y / 1000.0};
+			if (this->map->Slope(q.x, q.y) > 0.08) { failed++; continue; }
+			const Result made = this->Found(f, false);
+			if (!made.ok) { failed++; continue; }
+			p.towns.push_back(made.id); n++; failed = 0;
+			/* It has been here for long, so its houses are ready and not all of one year. */
+			const TownData &t = rv::ItemOf(this->towns->list, made.id);
+			const double r = t.Radius() * 1.6 + 200;
+			const int32_t day = this->economy->clock.day, year = this->economy->Today().year;
+			for (const BuildingPtr &b : this->towns->buildings.Near(t.Centre() - Vec2{r, r}, t.Centre() + Vec2{r, r})) if (b->town == made.id) {
+				auto old = std::make_shared<Building>(*b);
+				old->year = std::max<int32_t>(year - 15 - int32_t(random.Below(55)), SpecOf(b->kind).from);
+				old->started = day - std::max(BUILD_DAYS, 365 * (year - old->year));
+				this->towns->buildings.Add(old);
+			}
+			this->homes_copy = nullptr;
+			this->towns->Count(made.id, day);
+		}
+	} else {
+		std::vector<bool> skip(size_t(WorksEnd()), false);
+		while (int(p.works.size()) < c.count) {
+			const Works kind = this->economy->NextKind(skip);
+			if (kind == Works::COUNT) break;
+			if (const uint32_t id = this->economy->OpenAnywhere(kind, *this, 300, 0)) p.works.push_back(id); else skip[size_t(kind)] = true;
+		}
+	}
+	this->RefreshSpots();
+	const size_t made = p.towns.size() + p.works.size();
+	if (!made) return No(c.towns ? "There is no place left for another town." : "There is no place left for another industry.");
+	Result r = Yes();
+	r.message = std::to_string(made) + (c.towns ? made == 1 ? " new town" : " new towns" : made == 1 ? " new industry" : " new industries") + (int(made) < c.count ? ". There is no room for more." : ".");
+	this->Remember(player, std::move(p));
+	return r;
+}
+
+/** What FillMap made goes again. Roads stay where somebody drives now. The land below it stays level. */
+void World::Unfill(const Past &p, std::vector<int> &tiles)
+{
+	for (const uint32_t id : p.works) if (this->economy->industries.contains(id)) this->economy->Close(id, *this, "");
+	std::vector<LandChange> log;
+	auto now = std::make_shared<Network>(*this->net);
+	std::vector<uint32_t> touched;
+	std::vector<EdgePtr> dropped;
+	for (const uint32_t id : p.towns) {
+		const auto t = this->towns->list.find(id);
+		if (t == this->towns->list.end()) continue;
+		const double r = t->second.Radius() * 1.6 + 200;
+		const Vec2 m = t->second.Centre();
+		this->DropTown(id);
+		for (const uint32_t edge : now->Near(m.x - r, m.y - r, m.x + r, m.y + r)) {
+			const EdgePtr e = edge >= p.first_street ? now->edges[edge] : nullptr;
+			if (!e || e->kind != Kind::Road || e->owner || !this->InUse(*e, true).empty()) continue;
+			this->DropEdge(*now, *e, touched);
+			dropped.push_back(e);
+		}
+	}
+	if (dropped.empty()) return;
+	this->SetNet(now);
+	this->FreeLand(dropped, log);
+	for (const LandChange &c : log) tiles.push_back(c.tile);
 }
 
 Result World::Run(uint8_t, const ChangeTownRules &c)

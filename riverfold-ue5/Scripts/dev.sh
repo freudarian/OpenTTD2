@@ -1,8 +1,8 @@
 #!/bin/bash
-# For development: dev.sh build | animals [FOLDER] | assets [-RvArt] | shots NAME [game options] | package Development|Shipping | test NAME [game options] | costs NAME [game options] | cheap NAME [game options] | levels [game options] | draws [game options] | checks [NAME] [game options] | look [WORDS] [game options] | together [game options] | server [game options] | newcomer [game options] | first [game options] | firststart [Development|Shipping] [game options] | programs | film NAME | version [build] [long]
+# For development: dev.sh build | animals [FOLDER] | assets [-RvArt] | shots NAME [game options] | package Development|Shipping | linux [check|Development|Shipping] | test NAME [game options] | costs NAME [game options] | cheap NAME [game options] | levels [game options] | draws [game options] | checks [NAME] [game options] | look [WORDS] [game options] | together [game options] | server [game options] | newcomer [game options] | first [game options] | firststart [Development|Shipping] [game options] | programs | film NAME | version [build] [long]
 cd "$(dirname "$0")/.."
 # The pictures of what a player can choose, and the logo: the game reads them from its Content folder.
-mkdir -p Game/Content/Choices && cp -u Art/pictures/choices/*.png Art/logo/riverfold-logo.png Game/Content/Choices/ 2>/dev/null
+mkdir -p Game/Content/Choices && cp -u Art/pictures/choices/*.png Art/pictures/opening/*.png Art/logo/riverfold-logo.png Game/Content/Choices/ 2>/dev/null
 UE=${UE:-/f/Engines/Unreal/UE_5.9/Engine}; P="$(cygpath -m "$PWD")/Game/Riverfold.uproject"
 # run SECONDS PROGRAM OPTIONS: starts a packaged game, waits, and tells how it ended. Git Bash shows only the lowest byte of the exit code (43 is 777003), so Windows itself is asked for the whole number.
 run() {
@@ -25,13 +25,15 @@ assets) shift; g=Game/Content/Generated; e="$UE/Binaries/Win64/UnrealEditor-Cmd.
 		find "$g" -mindepth 1 -maxdepth 1 ! -name Sound -exec rm -rf {} + || { echo "error: $g could not be emptied. Is the editor open? Nothing was made. git checkout -- $g brings the old ones back."; exit 1; }
 		echo "$g was emptied, except its sounds. If this fails, git checkout -- $g brings the old ones back."; fi ;; esac
 	"$e" "$P" -run=RvMakeAssets "$@" -unattended -nopause -nosplash 2>&1 | grep -E "SAVE|Error:|Fatal|Assert|Success" | cut -c1-300 ;;
-# The deer of the pack from Fab: only the files that the game asks for, from the folder of an Unreal project that has the whole pack. git must never have them. Docs/near.md, "Deer from a pack".
-animals) o="${2:-/f/Epic Games/animal temo/MyProject}/Content/Animals"; t=Game/Content/Animals; k=Forest_Animals
+# The deer, horses, donkeys and oxen of the pack from Fab: only the files that the game asks for, from the folder of an Unreal project that has the whole pack. git must never have them. Docs/near.md, "Deer from a pack".
+animals) o="${2:-/f/Epic Games/animal temo/MyProject}/Content/Animals"; t=Game/Content/Animals; k=Forest_Animals; h=Domestic_Animals; b=Savanna_Animals
 	git check-ignore -q "$t/x.uasset" || { echo "error: git does not ignore $t. Nothing was copied."; exit 1; }
-	for x in Materials/M_Color Textures/T_ColorPalette_1 {Skeletal_Meshes/$k/SKM_,Skeletons/$k/SKEL_,Physics_Assets/$k/PHYS_}{Deer_01,Deer_Female_01,Deer_Cub_01} Animations/$k/ANIM_{Deer_01_Anim_Deer,Deer_Cub_01_Anim_Deer_Cub}_{Idle,Gesture,Walk,Run}; do
+	for x in Materials/M_Color Textures/T_ColorPalette_1 {Skeletal_Meshes/$k/SKM_,Skeletons/$k/SKEL_,Physics_Assets/$k/PHYS_}{Deer_01,Deer_Female_01,Deer_Cub_01} Animations/$k/ANIM_{Deer_01_Anim_Deer,Deer_Cub_01_Anim_Deer_Cub}_{Idle,Gesture,Walk,Run} \
+		{Skeletal_Meshes/$h/SKM_,Physics_Assets/$h/PHYS_}{Horse_01,Horse_02,Horse_03,Horse_04,Horse_05,Donkey_01,Donkey_02} Skeletons/$h/SKEL_{Horse,Donkey}_01 Animations/$h/ANIM_{Horse_01_Anim_Horse,Donkey_01_Anim_Donkey}_{Idle,Walk,Run} \
+		{Skeletal_Meshes/$b/SKM_,Skeletons/$b/SKEL_,Physics_Assets/$b/PHYS_}Bull_01 Animations/$b/ANIM_Bull_01_Anim_Bull_{Idle,Walk,Run}; do
 		case $x in Skeletons*) x=${x}_Skeleton ;; Physics*) x=${x}_PhysicsAsset ;; esac
-		mkdir -p "$t/$(dirname "$x")"; cp "$o/$x.uasset" "$t/$x.uasset" || { echo "error: $x is missing, so the game will show its own deer."; exit 1; }
-	done; echo "$(find "$t" -name "*.uasset" | wc -l) of 19 files are in $t, and git sees $(git status --porcelain "$t" | wc -l) of them (it must be 0)" ;;
+		mkdir -p "$t/$(dirname "$x")"; cp "$o/$x.uasset" "$t/$x.uasset" || { echo "error: $x is missing, so the game will show its own animals."; exit 1; }
+	done; echo "$(find "$t" -name "*.uasset" | wc -l) of 47 files are in $t, and git sees $(git status --porcelain "$t" | wc -l) of them (it must be 0)" ;;
 shots) n=$2; shift 2; timeout 400 "$UE/Binaries/Win64/UnrealEditor-Cmd.exe" "$P" -game -RenderOffscreen -ResX=1720 -ResY=720 -ForceRes -unattended -nosplash -nosound -RvShots -RvTest=$n "$@" -stdout 2>&1 | grep -E "error:|Fatal|Assertion|Failed to compile|Ensure" | cut -c1-260 | sort | uniq -c | head -30 ;;
 # As shots, but with sound, so softly that nobody hears it. The log tells what plays.
 listen) n=$2; shift 2; timeout 400 "$UE/Binaries/Win64/UnrealEditor-Cmd.exe" "$P" -game -RenderOffscreen -ResX=1720 -ResY=720 -ForceRes -unattended -nosplash -RvSoundQuiet -RvSoundLog -RvShots -RvTest=$n "$@" -stdout 2>&1 | grep -E "error:|Fatal|Assertion|Failed to compile|Ensure" | cut -c1-260 | sort | uniq -c | head -30 ;;
@@ -53,6 +55,18 @@ package) m="Packaged/$2/Windows/MP3"; k="Packaged/MP3-kept-$2"; a="Packaged/$2/W
 	if [ -d "$b" ] && [ -d "Packaged/$2/Windows" ]; then mkdir -p "$a"; mv -n "$b"/* "$a"/; rmdir "$b" 2>/dev/null || echo "Some files stay in $b: put them into $a by hand."; fi
 	if [ -d "Packaged/$2/Windows" ]; then mkdir -p "$a"; for x in alpine-valley toy-box; do rm -rf "$a/$x"; cp -r "AddOns/$x" "$a/"; done; fi # The two examples are ours and always those of this version; all other add-ons stay.
 	if [ -d "Packaged/$2/Windows" ]; then mkdir -p "$m"; [ -e "$m/Read me.txt" ] || cp Scripts/mp3-readme.txt "$m/Read me.txt"; fi ;;
+# The game for Linux, made on Windows: Docs/linux.md says what has to be installed for it. One file comes out, because a zip made on Windows forgets which files are programs.
+linux) c=${2:-Shipping}; t=v26_clang-20.1.8-rockylinux8; l=$(cygpath -u "${LINUX_MULTIARCH_ROOT:-C:/UnrealToolchains/$t}"); n=
+	[ -d "$l/x86_64-unknown-linux-gnu" ] || { echo "TO DO: the compiler for Linux, $t. It is not in $l"; n=1; }
+	case $l in *"$t"*) ;; *) echo "TO DO: Unreal 5.9 takes only $t, and this is $l"; n=1;; esac
+	[ -d "$UE/Binaries/Linux" ] || { echo "TO DO: in the Epic launcher, Unreal 5.9, Options: tick Linux. There is no $UE/Binaries/Linux"; n=1; }
+	[ "$(df -Pk . | awk 'END { print int($4 / 1048576) }')" -ge 30 ] || { echo "TO DO: 30 GB free on this disk: $(df -Ph . | awk 'END { print $4 }') now"; n=1; }
+	[ -n "$n" ] && exit 1; [ "$c" = check ] && { echo "All is there for Linux."; exit; }
+	export LINUX_MULTIARCH_ROOT; LINUX_MULTIARCH_ROOT=$(cygpath -w "$l"); e=; Built && e=-nocompileeditor
+	"$UE/Build/BatchFiles/RunUAT.bat" BuildCookRun -project="$P" -platform=Linux -clientconfig=$c -build -cook -stage -pak -package -archive -archivedirectory="$(cygpath -m "$PWD")/Packaged/Linux-$c" -nop4 -utf8output -unattended -installed -NoCompileUAT $e -WaitForUATMutex -UbtArgs=-WaitMutex 2>&1 | grep -E "error|Error:|BUILD|AutomationTool exiting|COMMAND time|warning:" | cut -c1-260
+	d=Packaged/Linux-$c/Linux; [ -f "$d/Riverfold.sh" ] || { echo "error: nothing was packaged for Linux."; exit 1; }
+	mkdir -p "$d/AddOns" "$d/MP3"; cp -r AddOns/alpine-valley AddOns/toy-box "$d/AddOns/"; cp Scripts/mp3-readme.txt "$d/MP3/Read me.txt"
+	tar --mode=a+rx -czf "Packaged/riverfold-linux-$c.tar.gz" -C "Packaged/Linux-$c" --transform 's,^Linux,Riverfold,' Linux && ls -lh "Packaged/riverfold-linux-$c.tar.gz" ;;
 test) n=$2; shift 2; run ${SECONDS_MOST:-240} Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvTest=$n "$@"; cat Packaged/Development/Windows/Riverfold/Saved/Tests/$n.txt ;;
 # What each part of the picture costs, in one run of about 11 minutes: Docs/near.md, "What costs what".
 costs) n=$2; shift 2; SECONDS_MOST=${SECONDS_MOST:-2400} bash Scripts/dev.sh test "$n" -RvCosts "$@" ;;
@@ -99,6 +113,16 @@ look) n=$2; shift; shift; d=Packaged/Development/Windows/Riverfold; f=$d/Saved/T
 	while IFS= read -r l; do x=${l%%:*}; w=$(sed -n "s/^FAILED scenes: $x: //p" "$f/look.txt" 2>/dev/null | paste -sd ';'); [ -e "$o/look-$x.png" ] || w="there is no picture"
 		echo "look-$x:${w:+ DO NOT JUDGE THIS ONE, failed: $w. It should show:}${l#*:}"; done < "$f/SaveGames/list.txt" | tr -d '\r' > "$o/list.txt"
 	grep "DO NOT JUDGE" "$o/list.txt" | cut -c1-200; echo "Pictures: $(ls "$o"/look-*.png 2>/dev/null | wc -l) of $(wc -l < "$o/list.txt") in $o, and $(grep -c "DO NOT JUDGE" "$o/list.txt") failed" ;;
+# What a player sees before the game, in English and Dutch: the loading picture, the main menu and its windows, then Continue into a saved game with the longest frame, and the first lesson. No mouse. NAME is a saved game of the test folder, such as full-2020.
+# In the editor when there is no package of the code that dev.sh build made last.
+screens) n=${2:-full-2020}; shift; shift 2>/dev/null; d=Packaged/Development/Windows/Riverfold; e=$d/Binaries/Win64/Riverfold.exe; p=
+	[ "$e" -nt Game/Binaries/Win64/built.txt ] || { d=Game; e="$UE/Binaries/Win64/UnrealEditor-Cmd.exe"; p="$P -game"; }
+	f=$d/Saved/Tests; o=Packaged/Look
+	[ -f "$f/SaveGames/$n.riverfold" ] || { echo "FAILED screens: there is no $f/SaveGames/$n.riverfold"; exit 1; }
+	touch "$f/SaveGames/$n.riverfold" # The newest lies behind the menu.
+	rm -f "$f"/screens-*.png "$f/screens.txt" "$o"/screens-*.png; mkdir -p "$o"
+	run 900 "$e" $p "$@" -RenderOffscreen -ResX=1920 -ResY=1080 -ForceRes -nosound -unattended -RvKeys -RvOnlyBars -RvChecks=screens -RvTest=screens -RvMenu=$n
+	cat "$f/screens.txt"; cp "$f"/screens-*.png "$o/" 2>/dev/null; echo "Pictures: $(ls "$o"/screens-*.png 2>/dev/null | wc -l) of 29 in $o" ;;
 # A new player who only does what the line of help says, with the money of a new company: a whole bus line. See Docs/first-minutes.md.
 newcomer) shift; f=Packaged/Development/Windows/Riverfold/Saved/Tests; rm -f "$f/newcomer.txt"
 	run 900 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvKeys -RvLines=bus -RvByHelp -RvLimit -RvTest=newcomer -RvMap=5 -RvSize=8 -RvRivals=0 -RvYear=1960 "$@"

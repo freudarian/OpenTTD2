@@ -32,7 +32,7 @@ std::shared_ptr<const Frozen> World::Freeze() const
 	if (!this->map) return nullptr;
 	std::map<uint8_t, uint32_t> train_of;
 	for (auto [player, train] : this->train_of) train_of[player] = uint32_t(train);
-	return std::make_shared<const Frozen>(Frozen{this->map, this->map_digest, this->tick, this->town, this->land.Edited(), this->net, this->trains, train_of, this->Trees(), this->scars, *this->economy, *this->towns, *this->stations, *this->railway, this->traffic->Copy(), this->ships->Copy(), this->planes->Copy(), this->spots, this->lands, this->signs, this->next_sign, this->kept, this->locks, this->leaves, this->flood, this->story, this->disasters, this->rivals, this->scripts, &Goods(), uint8_t(this->railway->Waits(this->stations->Plan()) + 2 * this->traffic->Waits(this->stations->Plan()) + 4 * this->ships->Waits(this->stations->Plan()) + 8 * this->planes->Waits(this->stations->Plan()))});
+	return std::make_shared<const Frozen>(Frozen{this->map, this->map_digest, this->tick, this->town, this->land.Edited(), this->net, this->trains, train_of, this->Trees(), this->scars, this->map->Repainted(), *this->economy, *this->towns, *this->stations, *this->railway, this->traffic->Copy(), this->ships->Copy(), this->planes->Copy(), this->spots, this->lands, this->signs, this->next_sign, this->kept, this->locks, this->leaves, this->flood, this->story, this->disasters, this->rivals, this->scripts, &Goods(), uint8_t(this->railway->Waits(this->stations->Plan()) + 2 * this->traffic->Waits(this->stations->Plan()) + 4 * this->ships->Waits(this->stations->Plan()) + 8 * this->planes->Waits(this->stations->Plan()))});
 }
 
 World::World(std::shared_ptr<const MapPlan> plan) : land(plan), map(std::move(plan)), map_digest(map->Digest()), economy(std::make_unique<Economy>(0, Settings{}, Area{})), towns(std::make_unique<Towns>()), stations(std::make_unique<Stations>(0)), railway(std::make_unique<Railway>(0)), traffic(std::make_unique<Traffic>(0)), ships(std::make_unique<Ships>(0)), planes(std::make_unique<Planes>(0)), woods(std::make_unique<Woods>(map)), houses(std::make_shared<const std::vector<House>>()) {}
@@ -94,6 +94,7 @@ std::vector<uint8_t> Pack(const Frozen &game, SaveCard card, uint8_t company, co
 	if (!game.goods->used.empty()) jobs.push_back({"adds", [&](Saver &s) { s(game.goods->used); }}), jobs.push_back({"mine", [&](Saver &s) { for (int32_t n : game.goods->own) s(n); }});
 	jobs.push_back({"net ", [&](Saver &s) { game.net->Save(s); }});
 	jobs.push_back({"wood", [&](Saver &s) { s(*game.woods, game.scars); }});
+	if (game.paint) jobs.push_back({"hue ", [&](Saver &s) { game.paint->Save(s); }});
 	jobs.push_back({"econ", [&](Saver &s) { s(game.economy); }});
 	jobs.push_back({"town", [&](Saver &s) { game.towns.Save(s); }});
 	jobs.push_back({"stop", [&](Saver &s) { s(game.stations); }});
@@ -185,6 +186,40 @@ bool NameSave(std::vector<uint8_t> &bytes, const std::string &name, std::string 
 	return true;
 }
 
+/** What the parts say about each other. The last step of every world that comes out of a file or out of another world. @return They fit together. */
+bool World::Joined(uint8_t waits, const Parallel &parallel)
+{
+	if (!this->Holds(*this->stations->Plan(), *this->net) || !FitsOn(*this->railway->Plan(), *this->net) || !this->railway->Loaded(this->net) || !this->traffic->Loaded(this->net)) return false;
+	if (!this->ships->Loaded(Chart::Make(this->Here(), this->land.Reach(), parallel), this->net.get())) return false;
+	if (!this->planes->Loaded(this->stations->Plan())) return false;
+	this->charted = this->net;
+	this->charted_layout = this->stations->Plan();
+	this->ships->Knows(this->stations->Plan(), waits & 4);
+	this->planes->Knows(this->stations->Plan(), waits & 8);
+	this->railway->Knows(this->stations->Plan(), waits & 1);
+	this->traffic->Knows(this->stations->Plan(), waits & 2);
+	/* For windows that look before the first step. */
+	if (this->economy) for (Dispatch *d : {static_cast<Dispatch *>(this->railway.get()), static_cast<Dispatch *>(this->traffic.get()), static_cast<Dispatch *>(this->ships.get()), static_cast<Dispatch *>(this->planes.get())}) if (d) d->Heed(*this->economy);
+	return true;
+}
+
+std::unique_ptr<World> Thaw(const Frozen &game, const Parallel &parallel)
+{
+	std::unique_ptr<World> w(new World(game.map));
+	w->tick = game.tick; w->town = game.town; w->trains = game.trains; w->spots = game.spots;
+	for (auto [player, train] : game.train_of) w->train_of[player] = train;
+	w->net = game.net; w->lands = game.lands;
+	*w->woods = *game.woods; w->scars = game.scars;
+	*w->economy = game.economy; *w->towns = game.towns; *w->stations = game.stations; *w->railway = game.railway;
+	*w->traffic = std::move(const_cast<Traffic &>(*game.traffic->Copy())); // It can't be copied in another way, and this copy is nobody else's.
+	*w->ships = *game.ships; *w->planes = *game.planes;
+	w->signs = game.signs; w->next_sign = game.next_sign; w->kept = game.kept;
+	w->locks = game.locks; w->leaves = game.leaves; w->flood = game.flood;
+	w->story = game.story; w->disasters = game.disasters; w->rivals = game.rivals; w->scripts = game.scripts;
+	for (const auto &[tile, now] : game.tiles) w->land.Load(tile, now);
+	return w->Joined(game.waits, parallel) ? std::move(w) : nullptr;
+}
+
 std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel &parallel, std::string &problem, const MapProgress &progress, std::shared_ptr<const MapPlan> known)
 {
 	SaveCard card;
@@ -239,13 +274,23 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 		heights = l.Whole(8);
 		return true;
 	});
+	if (ok && card.version < 18 && int(choices.names) > 7) { // The styles of add-ons came after seven, and now after many more.
+		choices.names = NameStyle(int(choices.names) + int(NameStyle::COUNT) - 7);
+		ok = Known(choices.names);
+	}
 	if (!ok || !choices.Problem().empty()) return nullptr;
 	std::shared_ptr<const MapPlan> map = known;
-	if (!map || map->Digest() != digest) map = MapPlan::Make(choices, parallel, [&](const char *step, double done) { return !progress || progress(step, done * 0.3); });
+	/* The world that runs now keeps its own paint. */
+	if (!map || map->Digest() != digest || map->Repainted() || parts.contains("hue ")) map = MapPlan::Make(choices, parallel, [&](const char *step, double done) { return !progress || progress(step, done * 0.3); });
 	if (!map) { problem.clear(); return nullptr; }
 	if (map->Digest() != digest || HeightsOf(*map) != heights) { problem = "This version of Riverfold makes another land than the one that this game was saved with."; return nullptr; }
 
 	std::unique_ptr<World> w(new World(map));
+	if (parts.contains("hue ")) {
+		auto paint = std::make_shared<Painted>();
+		if (!read("hue ", [&](Loader &l) { return paint->Load(l); })) { problem = DAMAGED; return nullptr; }
+		map->Repaint(std::move(paint));
+	}
 	std::atomic<bool> good = true;
 	const uint32_t missed = MissedHere();
 	std::vector<std::vector<std::pair<int, TilePtr>>> tiles(land.size());
@@ -287,20 +332,14 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 	});
 	if (!good || !w->net->Sound()) return nullptr;
 	for (auto &[town, less] : w->stations->pays) for (auto &[kind, pay] : less) if (pay < tune::SHOP_LEAST || pay > 1000) return nullptr; // More than the usual price.
+	for (auto &[who, had] : w->stations->early) for (int32_t n : had) if (n < 0 || n > tune::FIRST_YEAR) return nullptr;
 	for (auto &list : tiles) for (auto &[tile, now] : list) w->land.Load(tile, std::move(now));
 
+	/* The history of the companies begins with what is still in the news. */
+	if (card.version < 18) for (const News &n : w->economy->news) w->economy->Remember(n);
 	if (card.version < 16) w->stations->Date(w->economy->Today().year);
 
-	/* What the parts say about each other. */
-	if (!w->Holds(*w->stations->Plan(), *w->net) || !FitsOn(*w->railway->Plan(), *w->net) || !w->railway->Loaded(w->net) || !w->traffic->Loaded(w->net)) return nullptr;
-	if (!w->ships->Loaded(Chart::Make(w->Here(), w->land.Reach(), parallel), w->net.get())) return nullptr;
-	if (!w->planes->Loaded(w->stations->Plan())) return nullptr;
-	w->charted = w->net;
-	w->charted_layout = w->stations->Plan();
-	w->ships->Knows(w->stations->Plan(), waits & 4);
-	w->planes->Knows(w->stations->Plan(), waits & 8);
-	w->railway->Knows(w->stations->Plan(), waits & 1);
-	w->traffic->Knows(w->stations->Plan(), waits & 2);
+	if (!w->Joined(waits, parallel)) return nullptr;
 	for (auto &[id, k] : w->kept) if (k.id != id || id >= w->next_sign || k.drafts.empty() || !w->economy->companies.contains(k.company)) return nullptr;
 	for (auto &[id, s] : w->signs) if (s.id != id || id >= w->next_sign || !w->economy->companies.contains(s.company)) return nullptr;
 	for (auto &[at, owner] : w->lands->owner) if (!w->economy->companies.contains(owner)) return nullptr;
@@ -316,8 +355,6 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 	for (const Train &t : w->trains) for (const Train::Part &p : t.path) if (!w->net->GetEdge(p.edge)) return nullptr;
 	if (MissedHere() != missed) return nullptr;
 	problem.clear();
-	/* For windows that look before the first step. */
-	if (w->economy) for (Dispatch *d : {static_cast<Dispatch *>(w->railway.get()), static_cast<Dispatch *>(w->traffic.get()), static_cast<Dispatch *>(w->ships.get()), static_cast<Dispatch *>(w->planes.get())}) if (d) d->Heed(*w->economy);
 	return w;
 }
 

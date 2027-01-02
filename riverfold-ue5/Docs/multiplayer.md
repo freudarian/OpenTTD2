@@ -14,7 +14,7 @@ For a game at home `rv/wire.h` gives the line and finds games. See connection.md
 - **`Update`** each frame with the seconds since the last time, on the thread of the game.
 - **`Aside`**: a way to run long work on another thread (making the copy, loading it, passwords). The game may not end before that work is done.
 - Room for the copy of the world when somebody joins: a few MB for 16 km, about 50 MB for a full world of 32 km after 70 years.
-- Finding a game: an invitation code, and passing through home routers. That is outside the rules.
+- Finding a game: an invitation, and passing through home routers (`connection.md`, "Outside the home").
 
 ## The host
 

@@ -45,6 +45,33 @@ void Stations::SetLine(uint32_t id, uint8_t company, const std::vector<uint32_t>
 
 void Stations::DropLine(uint32_t id) { this->lines.erase(id); }
 
+/** Who lives near a new stop has read the timetable: as many wait as usually come in the first month. So the first trip is not empty. Cargo of a works still waits for the first vehicle. In a year only so many for one company in one town, or a new stop each month would be worth more than an old one. */
+void Stations::Opens(uint32_t line, uint64_t carries, int32_t kmh, Economy &economy)
+{
+	auto l = this->lines.find(line);
+	if (l == this->lines.end()) return;
+	const std::vector<uint32_t> &stops = l->second.stops;
+	for (Cargo kind : {Cargo::People, Cargo::Mail}) if (carries & Bit(kind)) {
+		bool found = false;
+		for (uint32_t id : stops) {
+			auto at = this->all.find(id);
+			if (at == this->all.end()) continue;
+			Station &s = at->second;
+			if (s.part_of || !s.looked || !s.town || s.rated.contains(kind)) continue;
+			if (auto right = this->rights.find(s.town); right != this->rights.end() && right->second != s.company) continue;
+			if (std::none_of(this->layout->berths.begin(), this->layout->berths.end(), [&](const auto &b) { return b.second.station == id && Carries(b.second.kind, kind); })) continue;
+			if (!found) { l->second.carries |= Bit(kind); for (uint32_t goal : stops) this->FindWays(PlaceOf(goal) * 64 + uint32_t(kind)); found = true; }
+			Station::Rated &r = s.rated[kind];
+			r.rating = RATE_START; r.last = economy.clock.tick; r.kmh = kmh;
+			int32_t n = int32_t(std::min<int64_t>(int64_t(s.homes) * (kind == Cargo::People ? TRIPS : LETTERS) * RATE_START / 1000000, FIRST_WAIT));
+			int32_t &had = this->early[s.town * 256 + s.company][kind == Cargo::Mail];
+			n = std::min(n, FIRST_YEAR - had);
+			had += std::max(n, 0);
+			for (const int32_t group = std::max(2, (n + 7) / 8); n > 0; n -= group) this->Arrive(id, economy.Make(kind, std::min(n, group), {Party::Type::Town, s.town}), economy);
+		}
+	}
+}
+
 int64_t Stations::WayFrom(uint32_t station, uint32_t goal, Cargo kind) const
 {
 	if (PlaceOf(station) == PlaceOf(goal)) return 0;
@@ -171,9 +198,9 @@ uint32_t Stations::ChooseGoal(const Station &from, Cargo kind, bool may_stay)
 void Stations::Travel(Station &s, Economy &economy)
 {
 	const Party town{Party::Type::Town, s.town};
-	/* Without a rating, visitors find another way home. */
-	auto rated = s.rated.find(Cargo::People);
-	if (rated == s.rated.end() || s.town == 0) { s.back.clear(); return; }
+	/* Without anybody who takes people, visitors find another way home. Letters need only a mail van. */
+	if (!s.rated.contains(Cargo::People) || s.town == 0) s.back.clear();
+	if (s.town == 0) return;
 	auto leave = [&](Cargo kind, int32_t amount, uint32_t goal, bool home) {
 		Packet p = economy.Make(kind, amount, town);
 		p.station = s.id; p.x = s.x; p.y = s.y; p.goal = goal; p.home = home;

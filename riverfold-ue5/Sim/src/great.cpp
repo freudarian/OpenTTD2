@@ -7,14 +7,19 @@ namespace rv {
 
 /* Sizes as in rvart/great.h. */
 const GreatSpec GREAT[GREATS] = {
-	/* kind                    width depth people      price  days   raw made visits good days */
-	{BuildingKind::Park,          90,  70,   800,  300000000,  365,  300,   0,  300,  365},
-	{BuildingKind::MarketHall,    56,  36,  2000,  800000000,  548,  400, 200,  500,  365},
-	{BuildingKind::Theatre,       44,  58,  5000, 1600000000,  730,  600, 400,  900,  730},
-	{BuildingKind::Stadium,      130, 100, 10000, 4000000000, 1095, 1500, 900, 2000, 1095},
+	/* name               kind                   width depth people       price  days   raw made visits good days */
+	{"park",              BuildingKind::Park,        90,  70,   800,   300000000,  365,  300,    0,  300,  365},
+	{"market hall",       BuildingKind::MarketHall,  56,  36,  2000,   800000000,  548,  400,  200,  500,  365},
+	{"theatre",           BuildingKind::Theatre,     44,  58,  5000,  1600000000,  730,  600,  400,  900,  730},
+	{"stadium",           BuildingKind::Stadium,    130, 100, 10000,  4000000000, 1095, 1500,  900, 2000, 1095},
+	/* For a town that has all of those. The square and the glass tower have other names as ordinary buildings. */
+	{"botanical garden",  BuildingKind::Square,     110,  80, 20000, 10000000000, 1095, 1500,  900, 1500, 1095},
+	{"museum",            BuildingKind::Museum,      90,  60, 40000, 20000000000, 1460, 2000, 1500, 2000, 1095},
+	{"observation tower", BuildingKind::GlassTower,  50,  50, 70000, 40000000000, 1460, 1500, 3000, 3000, 1460},
 };
 
-int VisitsOf(BuildingKind great) { for (const GreatSpec &g : GREAT) if (g.kind == great) return g.visits; return 0; }
+const GreatSpec &GreatOf(BuildingKind kind) { for (const GreatSpec &g : GREAT) if (g.kind == kind) return g; return GREAT[0]; }
+const char *NameOf(const Building &b) { return b.great == GreatStep::None ? SpecOf(b.kind).name : GreatOf(b.kind).name; }
 
 /** What a climate has for building: something raw, and something from a factory. */
 static const Cargo RAW[4][2] = {{Cargo::Stone, Cargo::Wood}, {Cargo::Stone, Cargo::Wood}, {Cargo::Planks, NOTHING}, {Cargo::Buttons, NOTHING}};
@@ -84,9 +89,14 @@ void World::MonthOfGreat(TownData &t)
 		const int climate = std::clamp(e.settings[Setting::Climate], 0, 3);
 		const std::array<Cargo, 2> kinds{NearestOf(e, RAW[climate], t.Centre()), NearestOf(e, MADE[climate], t.Centre())};
 		const auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()}, 0);
-		for (int k = std::min<int>(g.below, GREATS) - 1; k >= 0; k--) {
+		/* First a usual one that it doesn't have yet, then something larger (also when there is no room for that one), and then one more of the same. The largest first. */
+		std::vector<int> order;
+		for (int k = GREATS_USUAL - 1; k >= 0; k--) if (!has[size_t(k)]) order.push_back(k);
+		for (int k = GREATS - 1; k >= GREATS_USUAL; k--) order.push_back(k);
+		for (int k = GREATS_USUAL - 1; k >= 0; k--) if (has[size_t(k)]) order.push_back(k);
+		for (const int k : order) {
 			const GreatSpec &spec = GREAT[k];
-			if (t.people < spec.people || has[size_t(k)] > (t.people - spec.people) / MORE_PEOPLE) continue;
+			if (k >= g.below || t.people < spec.people || has[size_t(k)] > (t.people - spec.people) / MORE_PEOPLE) continue;
 			if (kinds[0] == NOTHING && kinds[1] == NOTHING) break;
 			Building b;
 			if (!PlanGreat(this->LandFor(around.get()), t, spec, b)) continue;
@@ -101,7 +111,7 @@ void World::MonthOfGreat(TownData &t)
 			if (g.need[1] == 0) g.kind[1] = NOTHING;
 			g.part = spec.price * size / 1000 / GREAT_PARTS;
 			this->Stand(b);
-			e.Tell(NewsKind::GreatWished, 1, 0, me, g.x, g.y, t.name + " plans a great " + SpecOf(spec.kind).name + " and looks for a sponsor. The project costs " + MoneyText(e.Cost(g.part) * GREAT_PARTS) + ", in " + std::to_string(GREAT_PARTS) + " payments.", t.name);
+			e.Tell(NewsKind::GreatWished, 1, 0, me, g.x, g.y, t.name + " plans a great " + spec.name + " and looks for a sponsor. The project costs " + Dollars(e.Cost(g.part) * GREAT_PARTS) + ", in " + std::to_string(GREAT_PARTS) + " payments.", t.name);
 			return;
 		}
 		g.below = GREATS;
@@ -110,7 +120,7 @@ void World::MonthOfGreat(TownData &t)
 	}
 	const bool left = g.state == GreatWork::State::Building && g.paid < GREAT_PARTS && day - g.last > GREAT_GIVEN_UP;
 	if (left || (g.state == GreatWork::State::Wished && day - g.since >= WISH_STANDS)) {
-		if (left) e.Tell(NewsKind::GreatEnds, 1, 0, me, g.x, g.y, "Nobody pays for the great " + std::string(SpecOf(GREAT[g.which].kind).name) + " of " + t.name + " any more. The town clears the plot, and will ask for something else later.", t.name, g.patron);
+		if (left) e.Tell(NewsKind::GreatEnds, 1, 0, me, g.x, g.y, "Nobody pays for the great " + std::string(GREAT[g.which].name) + " of " + t.name + " any more. The town clears the plot, and will ask for something else later.", t.name, g.patron);
 		if (const BuildingPtr b = this->towns->buildings.Find(g.building, g.Middle())) { this->Demolish(*b); this->towns->Count(t.id, day); }
 		g.below = g.which ? g.which : uint8_t(GREATS);
 		end(REFUSED);
@@ -122,7 +132,7 @@ void World::MonthOfGreat(TownData &t)
 		uint8_t who = 0;
 		for (auto &[id, o] : t.opinion) {
 			auto c = e.companies.find(id);
-			if (o < LIKED || id == g.patron || c == e.companies.end() || !c->second.computer || (who && o <= t.OpinionOf(who))) continue;
+			if (o < LIKED || id == g.patron || c == e.companies.end() || !c->second.computer || c->second.by_hand || (who && o <= t.OpinionOf(who))) continue;
 			const auto &years = c->second.years;
 			const bool rich = c->second.cash - c->second.loan > most, earns = c->second.cash > part + MulDiv(300000000, e.costs_index, 1000000) && years.size() > 1 && years[years.size() - 2].Profit() * GREAT[g.which].days / 365 > most;
 			const auto busy = std::count_if(this->towns->list.begin(), this->towns->list.end(), [&](const auto &other) { return other.second.great.state == GreatWork::State::Building && other.second.great.patron == id; });
@@ -161,7 +171,7 @@ void World::MonthOfGreat(TownData &t)
 		this->payer = before;
 	}
 	const std::string who = c == e.companies.end() ? "" : " " + c->second.name + " is the sponsor.";
-	e.Tell(NewsKind::GreatOpens, 2, 0, me, g.x, g.y, "The great " + std::string(SpecOf(spec.kind).name) + " of " + t.name + " opens." + who, t.name, patron);
+	e.Tell(NewsKind::GreatOpens, 2, 0, me, g.x, g.y, "The great " + std::string(spec.name) + " of " + t.name + " opens." + who, t.name, patron);
 	g.below = GREATS;
 	end(REST);
 }

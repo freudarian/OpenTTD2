@@ -74,6 +74,7 @@ struct Canvas {
 		else if (p.kind == Element::Kind::Graph && sheet) { SizeOf(p, atlas.Scale(), w, h); pixels = atlas.Graph(GraphOf(sheet->parts[size_t(p.part)], look), p.w, p.h)->pixels; }
 		else if (p.kind == Element::Kind::View && sheet && sheet->parts[size_t(p.part)].image) { const Image &m = *sheet->parts[size_t(p.part)].image; w = m.wide; h = m.high; for (uint32_t c : m.pixels) for (int k : {16, 8, 0, 24}) pixels.push_back(uint8_t(c >> k)); }
 		else if (p.kind == Element::Kind::Picture) { const char *folder = std::getenv("RV_PICTURES"); if (folder) if (std::ifstream in(std::string(folder) + "/" + p.name + ".raw", std::ios::binary); in) { pixels.assign((std::istreambuf_iterator<char>(in)), {}); w = 360; h = 270; if (pixels.size() != 360 * 270 * 4) pixels.clear(); } }
+		else if (const char *story = p.kind == Element::Kind::Story || p.kind == Element::Kind::View ? std::getenv("RV_STORY") : nullptr) { std::ifstream in(story, std::ios::binary); pixels.assign((std::istreambuf_iterator<char>(in)), {}); w = 640; h = 360; if (pixels.size() != 640 * 360 * 4) pixels.clear(); } // Raw, 640 by 360.
 		else if (p.kind == Element::Kind::Ride) { const char *folder = std::getenv("RV_PICTURES"); if (folder) if (std::ifstream in(std::string(folder) + "/" + RideFile(rv::Goods(), *p.ride) + ".raw", std::ios::binary); in) { pixels.assign((std::istreambuf_iterator<char>(in)), {}); const auto of = [](uint8_t n) { const rv::art::V3 c = rv::art::PaintOf(n); return std::array<float, 3>{float(c.x), float(c.y), float(c.z)}; }; pixels = DyeRide(pixels, {of(p.ride->colours[0]), p.ride->colours[1] == p.ride->colours[0] ? std::array<float, 3>{1, 1, 1} : of(p.ride->colours[1])}); w = RIDE_WIDE; h = RIDE_HIGH; } }
 		if (pixels.empty()) { pixels.assign(64, 0); w = h = 4; for (int i = 0; i < 16; i++) { pixels[size_t(i) * 4] = 120; pixels[size_t(i) * 4 + 1] = 150; pixels[size_t(i) * 4 + 2] = 110; pixels[size_t(i) * 4 + 3] = 255; } }
 		canvas.Put(pixels.data(), w, h, s.x + float(x), s.y + float(y), s.w, s.h, s.u * float(w), s.v * float(h), s.uw * float(w), s.vh * float(h), p.alpha);
@@ -93,6 +94,7 @@ struct Canvas {
 	for (size_t a = 0; a < texts.size(); a++) for (size_t b = a + 1; b < texts.size(); b++) {
 		const Element &p = *texts[a], &q = *texts[b];
 		if (p.layer != q.layer || p.body != q.body) continue;
+		if (p.text == q.text && p.rgb != q.rgb) continue; // The shadow of a text on a sign.
 		if (p.x + p.w > q.x + 1 && q.x + q.w > p.x + 1 && std::abs(p.y - q.y) < (p.h + q.h) * .3) return "two texts over each other: " + p.text + " / " + q.text;
 	}
 	for (const Hit &h : page.hits) if (h.w <= 0 || h.h <= 0 || h.x < -5 || h.x + h.w > page.wide + 5) return "a place for the mouse that is not there: " + (h.button ? h.button->text + h.button->icon : std::to_string(int(h.what)));
@@ -109,7 +111,9 @@ struct Canvas {
 	static Atlas atlas;
 	if (sheet.gone) return;
 	PageLook look;
-	for (const double narrow : {1.0, .62}) for (const bool pulls : {false, true}) {
+	/* One with parts beside each other is wide, and must still work when it is not. */
+	const double usual = std::any_of(sheet.parts.begin(), sheet.parts.end(), [](const Part &p) { return p.side != Part::Side::Whole || p.kind == Part::Kind::Book || p.kind == Part::Kind::Medals; }) ? WideOf(Window::NewGame) : 720;
+	for (const double narrow : {usual / 720, 1.0, .62}) for (const bool pulls : {false, true}) {
 		look.wide = 720 * narrow; look.pulls = pulls; look.tall = 900;
 		const Page page = Lay(sheet, look, atlas);
 		if (const std::string bad = Crooked(page, &sheet); !bad.empty()) { std::printf("LAYOUT of %s (%.0f wide): %s\n", name.c_str(), look.wide, bad.c_str()); std::fflush(stdout); if (!std::getenv("RV_GO_ON")) std::exit(1); }
@@ -118,7 +122,7 @@ struct Canvas {
 	const char *folder = std::getenv("RV_PNG"), *only = std::getenv("RV_ONLY");
 	if (!folder || (only && ("," + std::string(only) + ",").find("," + name + ",") == std::string::npos)) return;
 	look.pulls = false;
-	look.wide = std::getenv("RV_WIDE") ? std::atof(std::getenv("RV_WIDE")) : 720;
+	look.wide = std::getenv("RV_WIDE") ? std::atof(std::getenv("RV_WIDE")) : usual;
 	for (const rv::art::Mood mood : {rv::art::Mood::Day, rv::art::Mood::Evening}) {
 		atlas.Set(std::getenv("RV_SCALE") ? std::atof(std::getenv("RV_SCALE")) : 4.0 / 3, mood);
 		const Page page = Lay(sheet, look, atlas);

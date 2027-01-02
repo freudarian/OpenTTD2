@@ -321,7 +321,21 @@ void Host::Seat(uint8_t player, uint8_t company)
 		if (company) for (size_t i = this->deeds.size(); i-- > 0 && d.list.size() < 200;) if (this->deeds[i].company == company) d.list.insert(d.list.begin(), this->deeds[i]);
 		this->Send(g, d);
 	}
+	this->Hands();
 	this->Refresh();
+}
+
+/** The computer waits while somebody plays its company, and goes on when nobody does. */
+void Host::Hands()
+{
+	const Economy *e = this->world->Money();
+	if (!e) return;
+	std::vector<std::pair<uint8_t, bool>> other;
+	for (auto &[id, c] : e->companies) if (c.computer) {
+		const bool played = std::any_of(this->book.accounts.begin(), this->book.accounts.end(), [company = id](const auto &a) { return a.second.company == company; });
+		if (c.by_hand != played) other.emplace_back(id, played);
+	}
+	for (auto [id, played] : other) this->Carry({0, StoryCommand{Sandbox{Sandbox::What::Play, id, played}}, 0});
 }
 
 /** Companies come and go in the world. */
@@ -522,6 +536,7 @@ void Host::Locks(const secret::Lock &game, const secret::Lock &managers)
 
 std::string Host::WhyNot(const Command &c, uint8_t player, bool host) const
 {
+	if (const StoryCommand *s = std::get_if<StoryCommand>(&c.what)) if (const Sandbox *b = std::get_if<Sandbox>(s); b && b->what == Sandbox::What::Play && player != this->me) return "Only who gives this game can play as another company.";
 	if (ForHost(c)) return host ? "" : "Only the host changes the rules of the game.";
 	if (std::holds_alternative<PlaceTrain>(c.what) && this->world->Map()) return "Trains come out of a depot.";
 	if (this->table.paused && !this->book.rules.build_paused) return "The game is paused.";
@@ -546,6 +561,7 @@ Result Host::Carry(const Command &command)
 	const EconomyCommand *e = std::get_if<EconomyCommand>(&command.what);
 	const StartCompany *start = e ? std::get_if<StartCompany>(e) : nullptr;
 	if (r.ok && start && !start->computer && command.player) { this->Seat(command.player, uint8_t(r.id)); rv::ItemOf(this->book.accounts, command.player).founded = uint8_t(r.id); }
+	if (const StoryCommand *s = std::get_if<StoryCommand>(&command.what); s && r.ok && command.player) if (const Sandbox *b = std::get_if<Sandbox>(s); b && b->what == Sandbox::What::Play) this->Seat(command.player, uint8_t(b->id));
 	Command told = command;
 	if (r.ok && start) told.company = uint8_t(r.id);
 	this->Note(*this->world, told, r);

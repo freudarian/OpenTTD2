@@ -1,5 +1,6 @@
 // Riverfold: the windows for playing together.
 #include "rvui/together.h"
+#include "rvui/finds.h"
 #include "rv/tuning.h"
 #include "rv/safe.h"
 #include <algorithm>
@@ -30,6 +31,9 @@ static Button Switch(int32_t id, const char *icon, const std::string &text, cons
 static bool GoodName(const std::string &t) { return !t.empty() && t.size() <= 60 && t.find_first_not_of(' ') != std::string::npos && IsText(t); }
 static const char *const DOORS[] = {"Open for everybody", "With a password", "Only who is invited"};
 
+/** Of several addresses of one game. */
+static std::string First(const std::string &all) { const std::string one = rv::Cut(all, 0, all.find(',')); return on::RelayOf(one).empty() ? one : "Epic's relay"; }
+
 static Part Tabs(const Ask &ask, bool world)
 {
 	Part tabs;
@@ -46,7 +50,7 @@ static Part Tabs(const Ask &ask, bool world)
 static std::string Megabytes(uint64_t bytes) { const uint64_t tenths = std::max<uint64_t>(1, (bytes * 10 + 524288) / 1048576); return std::to_string(tenths / 10) + "." + std::to_string(tenths % 10) + " MB"; }
 
 /** Pictures and sounds of add-ons that are not on this computer. For the windows Play and AddOns. */
-void Together::PartOfAddOns(Sheet &s)
+void Together::PartOfAddOns(Sheet &s, const Ask &ask)
 {
 	if (this->lacking.empty()) return;
 	Part p;
@@ -65,7 +69,41 @@ void Together::PartOfAddOns(Sheet &s)
 		sure.need = Need::Sure; sure.question = "Get " + std::to_string(many) + (many == 1 ? " file" : " files") + " (" + Megabytes(size) + ") from this host? Only do this with a host that you trust.";
 		p.buttons.push_back(Press(60, "Load", "Get them, " + Megabytes(size), "Get the pictures and sounds from the host, while you play. The game works without them too", sure, [this](const Given &) { return Run([this] { return this->Take(); }); }));
 	} else p.rows.push_back(Sentence(this->inside ? "The host does not have them either, or does not give them." : "The game works without them. Put the folder of the add-on with the others to see and hear everything.", Tone::Dim));
+	p.buttons.push_back(FindMore(ask, 61, FindKind::AddOn));
 	s.parts.push_back(std::move(p));
+}
+
+/** Nothing goes to Epic before this yes. */
+Button Together::AskRelay(int32_t id, const std::string &text, const std::string &tip, bool again)
+{
+	// shortcut: one sentence instead of terms. Before anybody outside gets the game, Joris has to approve the terms that Epic asks for (Docs/connection.md).
+	Input sure;
+	sure.need = Need::Sure; sure.question = "Use Epic's relay when a router lets nobody in? The game then goes through computers of Epic Games. Nobody needs an account, and what you do and write stays encrypted, but Epic sees your internet address and with whom you play. You can switch it off here later.";
+	return Press(id, "Shared", text, tip, sure, [this, again](const Given &) { return Run([this, again] { this->UseRelay(true); return again ? this->Join(this->called) : std::string(); }); });
+}
+
+/** Can friends outside this home come in? For the window Play of an open game. */
+Part Together::PartOfRouter() const
+{
+	using State = on::Router::State;
+	const on::Router::Answer way = this->router.Now();
+	const std::string port = std::to_string(this->wire.Port());
+	Part p;
+	p.title = "Can friends outside your home come in?";
+	if (this->came) p.rows.push_back(Sentence("Yes. Somebody from outside your home has reached this computer.", Tone::Good));
+	else if (on::OwnAddress().empty()) p.rows.push_back(Sentence("No. This computer has no network.", Tone::Bad));
+	else if (way.state == State::Asking) p.rows.push_back(Sentence("The game is asking your router to let them in. This takes a few seconds.", Tone::Dim));
+	else if (way.state == State::Open) p.rows.push_back(this->echoed ? Sentence("Yes. Your router lets them in. The game has called its own address on the internet, and that worked.", Tone::Good) : Sentence("Your router lets them in. Send the invitation: only a friend can try whether it really works.", Tone::Good));
+	else if (!way.Reached() && this->Relays() && !this->bridge->Own().empty()) p.rows.push_back(Sentence("Yes, through Epic's relay. Your router does not let them in, so the game goes through computers of Epic. That can be a little slower.", Tone::Good));
+	else if (!way.Reached() && this->Relays() && this->bridge->Problem().empty()) p.rows.push_back(Sentence("Your router does not let them in. The game is asking Epic's relay. This takes a few seconds.", Tone::Dim));
+	else if (way.six_open) p.rows.push_back(Sentence("Only some of them. Your router lets in friends who have the new kind of internet address (IPv6), and not every home has one. If it fails, let your friend open a game, and join there.", Tone::Warning));
+	else if (way.state == State::Shared) p.rows.push_back(Sentence("Probably not. Your router shares its internet address with others, because another router or your provider stands in between. Let your friend open a game, and join there.", Tone::Bad));
+	else {
+		p.rows.push_back(Sentence("Not yet. Your router did not let them in by itself. The easiest way is that your friend opens a game, and you join there.", Tone::Bad));
+		p.rows.push_back(Sentence("Or look in the settings of your router: switch on UPnP and try again here, or let TCP port " + port + " through to this computer, which is " + on::OwnAddress() + ".", Tone::Dim));
+	}
+	if (!this->came) p.rows.push_back(Sentence("Does a friend still not come in? The firewall of Windows can be in the way. Open \"Windows Security\", \"Firewall & network protection\", \"Allow an app through firewall\", and tick Riverfold for private and public networks.", Tone::Dim));
+	return p;
 }
 
 /* ---------------------------------------------------------------- Hosting and joining */
@@ -81,6 +119,12 @@ Sheet Together::MakePlay(const Ask &ask)
 		Part why;
 		why.rows.push_back(Sentence(this->problem, Tone::Bad));
 		s.parts.push_back(why);
+		if (this->bridge && !this->wishes.relay && !this->guest && this->address.find("relay:") != std::string::npos) {
+			Part other;
+			other.kind = Part::Kind::Buttons;
+			other.buttons.push_back(this->AskRelay(42, "Try Epic's relay", "Your friend's game can also be reached through computers of Epic Games", true));
+			s.parts.push_back(other);
+		}
 	}
 
 	if (role == Role::Joining || role == Role::Guest) {
@@ -90,7 +134,7 @@ Sheet Together::MakePlay(const Ask &ask)
 		const bool away = this->away > 0, ended = away || g.Stands() == on::Guest::State::Ended, in = role == Role::Guest && !ended;
 		Cell state = Say(away ? this->Status() : ended ? "You are no longer in this game" : in && g.Text().empty() ? "You are in this game" : g.Text(), ended ? Tone::Bad : in ? Tone::Good : Tone::Normal);
 		if (this->Progress() >= 0) state.share = this->Progress();
-		now.rows = {Fact("Game", Say(g.Room().rules.name)), Fact("Address", Say(this->address)), Fact("State", state)};
+		now.rows = {Fact("Game", Say(g.Room().rules.name)), Fact("Address", Say(First(this->address))), Fact("State", state)};
 		s.parts.push_back(now);
 		Part what;
 		what.kind = Part::Kind::Buttons;
@@ -137,7 +181,7 @@ Sheet Together::MakePlay(const Ask &ask)
 		}
 		what.buttons.push_back(Press(23, "Close", role == Role::Joining ? "Stop" : "Leave", role == Role::Joining ? "Don't join" : "Leave this game. Your company waits for you", Run([this] { this->Leave(); return std::string(); })));
 		s.parts.push_back(what);
-		if (in) this->PartOfAddOns(s);
+		if (in) this->PartOfAddOns(s, ask);
 		return s;
 	}
 
@@ -147,8 +191,12 @@ Sheet Together::MakePlay(const Ask &ask)
 	me.buttons.push_back(Grey(name, this->host ? "Your name can change before a game starts or when you join one." : ""));
 	s.parts.push_back(me);
 	Part copy;
-	copy.rows.push_back(Sentence("Your companies in the games of others belong to this computer. To keep them when it breaks, copy the file " + (this->file.empty() ? "player.dat" : this->file) + " to a safe place, and give it to nobody.", Tone::Dim));
+	copy.rows.push_back(Sentence("Your companies in the games of others belong to this computer. To keep them when it breaks, copy the file player.dat to a safe place, and give it to nobody.", Tone::Dim));
 	s.parts.push_back(copy);
+	Part folder;
+	folder.kind = Part::Kind::Buttons;
+	folder.buttons.push_back(Press(13, "Load", "Open the folder", "Shows the folder with player.dat on your computer", Run([this] { if (this->show_file) this->show_file(); return std::string(); })));
+	s.parts.push_back(folder);
 
 	Part own;
 	own.kind = Part::Kind::Buttons; own.title = this->open ? "Your game is open" : "Open your game to others";
@@ -164,19 +212,32 @@ Sheet Together::MakePlay(const Ask &ask)
 		shut.shape = Shape::Danger;
 		own.buttons.push_back(shut);
 	} else {
-		Button b = Press(35, "Host", "Open", "Others can join now. You go on playing", Run([this] { return this->Open(); }, "Others can join now."));
+		own.buttons.push_back(Grey(*std::make_unique<Button>(Press(35, "Host", "Open at home", "Others in your home can join now. You go on playing", Run([this] { return this->Open(); }, "Others in your home can join now."))), no));
+		Button b = Press(38, "Map", "Open over the internet", "Friends in other homes can join too. The game asks your router to let them in", Run([this] { return this->Open(true); }, "Now send the invitation to your friend."));
 		b.shape = Shape::Main;
 		own.buttons.push_back(Grey(b, no));
 	}
+	if (this->bridge && this->host && (!this->open || this->far)) {
+		if (this->wishes.relay) own.buttons.push_back(Switch(41, "Shared", "Epic's relay when needed", "When your router lets nobody in, friends come through computers of Epic Games. Press to end this", true, [this] { return this->UseRelay(false); }));
+		else own.buttons.push_back(this->AskRelay(41, "Epic's relay when needed", "When your router lets nobody in, friends can come through computers of Epic Games", false));
+	}
 	s.parts.push_back(own);
+	if (!this->open && this->host) {
+		this->MakeLock();
+		Part ask_first;
+		ask_first.rows.push_back(Sentence("Windows may ask about its firewall when you open. Allow Riverfold there, for public networks too: it asks only once.", Tone::Dim));
+		s.parts.push_back(ask_first);
+	}
 	if (this->open) {
 		Part how;
 		how.kind = Part::Kind::Facts;
 		const std::string at = on::OwnAddress();
 		const std::string able = this->Able(this->host->Leaves().list, 0);
 		how.rows = {Fact("Players", Say(std::to_string(this->host->People().size()) + " of " + std::to_string(this->host->Room().rules.most_players))), Fact("At home others find it by itself, or with", Say(at.empty() ? "no network" : at + ":" + std::to_string(this->wire.Port())))};
+		if (this->guarded) how.rows.push_back(Fact("Password for who comes without the invitation", Say(this->wishes.word)));
 		if (!able.empty()) how.rows.push_back(Fact("Can go on as the host when you stop", Say(able)));
 		s.parts.push_back(how);
+		if (this->far) s.parts.push_back(this->PartOfRouter());
 		std::string missing;
 		bool came = false;
 		for (const std::string &n : this->expected) { bool here = false; for (const on::Person &p : this->host->People()) here |= p.name == n; came |= here; if (!here) missing += (missing.empty() ? "" : ", ") + n; }
@@ -190,11 +251,12 @@ Sheet Together::MakePlay(const Ask &ask)
 		Part friends;
 		friends.kind = Part::Kind::Buttons; friends.title = "Invite a friend";
 		Act copy;
-		copy.copy = word; copy.done = "Copied. Send it to your friend, who can paste it under \"Play together\".";
-		Button invite = Press(36, "Copy", "Copy the invitation", "One word that says where your game is and how to know it. " + word, copy);
+		copy.copy = "Join my game in Riverfold: choose \"Play together\", then \"Invitation or address\", and paste this: " + word; copy.done = "Copied. Send it to your friend, who can paste it under \"Play together\".";
+		Button invite = Press(36, "Copy", "Copy the invitation", "A message for your friend, with one word that says where your game is and how to know it. " + word, copy);
 		invite.shape = Shape::Main;
-		friends.buttons.push_back(Grey(invite, word.empty() ? "This computer has no network." : ""));
-		friends.buttons.push_back(Field(37, "Sign", this->wishes.outside.empty() ? "Address at home" : this->wishes.outside, "The address in the invitation. For somebody outside your home: the one that your router has on the internet, or the one of a VPN. Empty: the one at home", "The address that your friend can reach", this->wishes.outside, [this](const std::string &t) -> std::string {
+		friends.buttons.push_back(Grey(invite, !word.empty() ? "" : !this->far ? "This computer has no network." : this->router.Now().state == on::Router::State::Asking ? "Wait for the router." : "Your address on the internet is not known. Fill it in first."));
+		if (const on::Router::Answer way = this->router.Now(); this->far && !this->came && !way.Reached() && way.state != on::Router::State::Asking) friends.buttons.push_back(Press(39, "Renew", "Ask the router again", "After you have changed something in the settings of your router", Run([this] { this->echo = 0; this->router.Ask(this->wire.Port(), this->pretended); return std::string(); })));
+		friends.buttons.push_back(Field(37, "Sign", !this->wishes.outside.empty() ? this->wishes.outside : this->far ? "Address on the internet" : "Address at home", "The address in the invitation. Only to fill in when the game cannot find it: the one that your router has on the internet, or the one of a VPN. Empty: the game finds it", "The address that your friend can reach", this->wishes.outside, [this](const std::string &t) -> std::string {
 			std::string host;
 			uint16_t port = 0;
 			if (!t.empty() && !on::ReadAddress(t, host, port)) return "This is not an address. It looks like 192.168.1.20 or name.example:28470.";
@@ -203,7 +265,7 @@ Sheet Together::MakePlay(const Ask &ask)
 		}));
 		s.parts.push_back(friends);
 		Part warn;
-		warn.rows.push_back(Sentence("Everything between the players is encrypted. For somebody outside your home, the router has to let port " + std::to_string(this->wire.Port()) + " through to this computer. A password keeps strangers out.", Tone::Dim));
+		warn.rows.push_back(Sentence(this->guarded ? "Everything between the players is encrypted. Who has the invitation can come in, so give it only to friends." : "Everything between the players is encrypted. A password keeps strangers out.", Tone::Dim));
 		s.parts.push_back(warn);
 		return s;                          // Who is a host does not look for other games.
 	}
@@ -229,7 +291,7 @@ Sheet Together::MakePlay(const Ask &ask)
 
 	Part other;
 	other.kind = Part::Kind::Buttons; other.title = "With an invitation or an address";
-	Button to = Field(40, "Search", this->wishes.address.empty() ? "Invitation or address" : this->wishes.address, "Join a game with an invitation, or with its address, such as 192.168.1.20", "The invitation, or the address of the game", this->wishes.address, [this](const std::string &t) { return this->Join(t); });
+	Button to = Field(40, "Search", this->wishes.address.empty() ? "Invitation or address" : First(this->wishes.address), "Join a game with an invitation, or with its address, such as 192.168.1.20", "The invitation, or the address of the game", this->wishes.address, [this](const std::string &t) { return this->Join(t); });
 	other.buttons.push_back(to);
 	s.parts.push_back(other);
 	if (!this->wishes.known.empty()) {
@@ -240,7 +302,7 @@ Sheet Together::MakePlay(const Ask &ask)
 		for (const Known &k : this->wishes.known) {
 			Row r;
 			r.key = ++key;
-			r.cells = {Say(k.name.empty() ? "Riverfold" : k.name), Say(k.address)};
+			r.cells = {Say(k.name.empty() ? "Riverfold" : k.name), Say(First(k.address))};
 			r.buttons.push_back(Press(1, "Next", "Come back", "Join it again as the same player", Run([this, a = k.address] { return this->Join(a); })));
 			r.buttons.push_back(Press(2, "Bin", "", "Take it off this list. You keep your company there", Run([this, a = k.address] { std::erase_if(this->wishes.known, [&](const Known &o) { return o.address == a; }); return std::string(); })));
 			before.rows.push_back(r);

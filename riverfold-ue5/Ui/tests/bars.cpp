@@ -211,7 +211,7 @@ static void TestBench()
 		Wheel(t, 1);
 		tried++;
 		const Preview right = See(*w, t);
-		if (!left.ok || !right.ok) continue;
+		if (!left.ok || !right.ok || left.commands.empty() || right.commands.empty()) continue; // Without a command it shows a depot that stands there already.
 		auto side = [&](const Preview &p) { const RoadDraft &d = std::get<BuildRoads>(p.commands.back().what).draft; return out.Dot(Vec2{d.x / 1000.0, d.y / 1000.0} - on); };
 		if (side(left) > 0 && (side(right) < 0) == (t.ask.Filter(0) % 2 == 0)) sides++;
 	}
@@ -300,6 +300,43 @@ static void TestBelow()
 	Check(dry >= 20 && !wrong, "and on dry land nobody hears of ships", wrong);
 }
 
+/** Curves where two tracks cross: both with one click, or one of them, and elsewhere the reason why not. */
+static void TestSlip()
+{
+	auto w = Rails(3);
+	const uint8_t who = Largest(*w);
+	Bench b;
+	b.Open(*w, Me(who), Window::RailBar);
+	b.Click(*w, Find(Make(*w, b.bar), BarItem::Slip)->act, true);
+	auto switches = [&] { int n = 0; for (const NodePtr &x : w->Net()->nodes) n += x && x->edges.size() > 2 && w->Net()->GetEdge(x->edges[0])->kind == rv::Kind::Track; return n; };
+	int crossed = 0, two = 0, one = 0, none = 0;
+	std::string why;
+	const auto edges = w->Net()->edges; // As it was before the crossings.
+	for (const EdgePtr &e : edges) {
+		if (!e || e->kind != rv::Kind::Track || e->owner != who || e->Length() < 300 || crossed >= 2) continue;
+		const Vec2 m = e->path.At(e->Length() / 2), along = e->path.Direction(e->Length() / 2), way = along * std::cos(0.35) + along.Left() * std::sin(0.35);
+		auto seen = [&] { Hand h = *b.hand; h.at = m + Vec2{2, 1}; h.over = true; return See(*w, h); };
+		if (!crossed) none += !seen().ok && seen().problem.find("must cross") != std::string::npos;
+		Draft d;
+		d.kind = rv::Kind::Track; d.steady = true;
+		const Vec2 from = m - way * 120, to = m + way * 120;
+		d.ax = int32_t(from.x * 1000); d.ay = int32_t(from.y * 1000); d.bx = int32_t(to.x * 1000); d.by = int32_t(to.y * 1000);
+		if (!w->Do({who, Build{d}, who}, Threads).ok || SlipsAt(*w->Net(), m, true, why).empty()) continue;
+		const int before = switches();
+		if (crossed) b.Click(*w, Find(Make(*w, b.hand->ask), "One curve")->act, false);
+		const Preview p = seen();
+		if (!p.ok) { std::printf("     %s\n", p.problem.c_str()); continue; }
+		Reply r;
+		int64_t paid = 0;
+		for (const bool down : {false, true}) { r = Use(*w, *b.hand, {m + Vec2{2, 1}, true, down, 300, 0.05}); b.hand = r.hand; }
+		if (!Carry(*w, p, r, why, paid)) { std::printf("     refused: %s\n", why.c_str()); continue; }
+		(crossed++ ? one : two) = switches() - before;
+	}
+	Check(none == 1, "where no tracks cross it says so", none);
+	Check(two == 4, "a slip with both curves has four switches", two);
+	Check(one == 2, "one with one curve has two", one);
+}
+
 /** A road between two towns says that it connects them, and only when they were apart. */
 static void TestConnects()
 {
@@ -347,7 +384,7 @@ static void TestLine()
 	b.Click(*w, Find(Make(*w, b.bar), BarItem::Road)->act, true);
 	auto frame = [&](Vec2 p, bool down) { Reply r = Use(*w, *b.hand, {p, true, down, 200, 0.05}); b.hand = r.hand; bool ok = true; for (const Command &c : r.act.commands) ok &= w->Do(c, threads).ok; if (!r.act.commands.empty()) b.Built(*w, ok); return !r.act.commands.empty() && ok; };
 	/* Somewhere on empty land. */
-	int chains = 0, joined = 0, arrived = 0, houses = 0;
+	int chains = 0, joined = 0, arrived = 0, houses = 0, built = 0, quiet = 0, talks = 0;
 	Random random;
 	random.state = 3;
 	for (int n = 0; n < 200 && (chains < 5 || arrived < 5); n++) {
@@ -356,6 +393,8 @@ static void TestLine()
 		b.hand->line = {};
 		frame(at, true); frame(at, false);
 		if (!frame(at + Vec2{100, 0}, true)) if (!frame(at + Vec2{100, 0}, false)) continue;
+		quiet += !See(*w, *b.hand).shown; frame(at + Vec2{101, 0}, false); quiet += !See(*w, *b.hand).shown;
+		frame(at + Vec2{110, 0}, false); talks += See(*w, *b.hand).shown; built++;
 		const Vec2 from = b.hand->line.from;
 		if (!b.hand->line.on || (from - at - Vec2{100, 0}).Length() > 3) continue;
 		/* The next point, and it arrives in the direction in which the player pulls. */
@@ -370,6 +409,7 @@ static void TestLine()
 	}
 	Check(chains >= 5 && joined == chains, "a road of several points goes on from its end", chains);
 	Check(arrived == chains, "and arrives in the chosen direction", arrived);
+	Check(quiet == built * 2 && talks == built, "nothing is said about the next piece until the mouse goes away from what was just built", built);
 	/* Depots away from everything bring their own road or track, and so near a track. */
 	for (const auto &[bar, tab] : {std::pair{Window::RailBar, 0}, std::pair{Window::RoadBar, 1}, std::pair{Window::TramBar, 2}}) {
 		b.Open(*w, Me(who), bar);
@@ -577,11 +617,48 @@ static void TestOver()
 	click({0, -200}); click({0, 200});
 	int roads = 0, highways = 0, bridges = 0;
 	for (const EdgePtr &e : w.Net()->edges) if (e) { roads++; highways += e->road == RoadKind::Highway; bridges += e->OnBridge(e->Length() / 2); }
-	Check(roads == 2 && highways == 2 && bridges == 1, "a bridge for a highway goes over another highway", roads * 100 + highways * 10 + bridges);
+	Check(roads == 4 && highways == 4 && bridges == 2, "a bridge for a highway goes over another highway, both with two directions", roads * 100 + highways * 10 + bridges);
 	const Sheet panel = Make(w, b.hand->ask);
 	const Button *kind = Find(panel, "Highway");
 	Check(kind && kind->pressed && Find(panel, "Avenue"), "and its window shows the kind of road");
 	Check(Wrong(panel, b.hand->ask).empty(), "which is a good window " + Wrong(panel, b.hand->ask));
+}
+
+/** A highway from one street to another over a third: drawn, in two pieces, as a whole road, and with one half only. */
+static void TestBoth()
+{
+	MapChoices c;
+	c.seed = 5; c.width = c.depth = 4; c.empty = true; c.trees = rv::Amount::None;
+	NewGame g;
+	g.map = MapPlan::Make(c, Threads);
+	g.settings[Setting::FirstYear] = 1960; g.settings[Setting::Unlimited] = 1; g.settings[Setting::Rivals] = 0;
+	for (int way = 0; way < 4; way++) {
+		World w(g, Threads);
+		for (double x : {-700.0, 0.0, 700.0}) { Draft d; d.kind = rv::Kind::Road; d.ax = d.bx = int32_t(x * 1000); d.ay = -300000; d.by = 300000; w.Do({1, Build{d}}, Threads); }
+		Bench b;
+		b.Open(w, Me(1), Window::RoadBar);
+		std::string why;
+		auto frame = [&](Vec2 p, bool down) { const Reply r = Use(w, *b.hand, {p, true, down, 300, 0.05}); b.hand = r.hand; if (r.act.commands.empty()) return; int64_t paid = 0; b.Built(w, Carry(w, {}, r, why, paid)); };
+		auto click = [&](Vec2 p) { frame(p, true); frame(p, false); };
+		b.Click(w, Find(Make(w, b.bar), way == 2 ? BarItem::WholeLine : BarItem::Road)->act, true);
+		b.Click(w, Find(Make(w, b.hand->ask), "Highway")->act, false);
+		if (way == 3) b.Click(w, Find(Make(w, b.hand->ask), "One way")->act, false);
+		click({-700, 0});
+		if (way == 1) click({-300, 60});
+		if (way == 2) { click({700, 0}); const Preview seen = See(w, *b.hand); why = seen.problem; for (const Sheet s = Make(w, b.hand->ask); const Part &p : s.parts) for (const Button &x : p.buttons) if (x.id == 45) { b.Click(w, x.act, false); break; } frame({700, 0}, false); frame({700, 0}, false); frame({700, 0}, false); }
+		else click({700, 0});
+		int there = 0, back = 0, ends = 0, over = 0;
+		for (const EdgePtr &e : w.Net()->edges) if (e && e->road == RoadKind::Highway) {
+			(e->one_way > 0 ? there : back)++;
+			for (uint32_t n : {e->a, e->b}) ends += w.Net()->GetNode(n)->edges.size() > 2;
+			bool up = false;
+			for (double s = 0; s < e->Length(); s += 4) up |= e->OnBridge(s);
+			over += up;
+		}
+		static const char *const NAMES[] = {"a highway", "in two pieces", "as a whole road", "only one way"};
+		const bool one = way == 3;
+		Check(there > 0 && back == (one ? 0 : there) && ends == (one ? 2 : 4) && over == (one ? 1 : 2), std::string(NAMES[way]) + " joins the streets at its ends and goes over the one between them " + why, there * 1000 + back * 100 + ends * 10 + over);
+	}
 }
 
 } // namespace rvui
@@ -597,6 +674,8 @@ int main(int argc, char **argv)
 	if (part.empty() || part == "whole") rvui::TestWhole();
 	if (part.empty() || part == "below") rvui::TestBelow();
 	if (part.empty() || part == "over") rvui::TestOver();
+	if (part.empty() || part == "both") rvui::TestBoth();
+	if (part.empty() || part == "slip") rvui::TestSlip();
 	if (part.empty() || part == "connects") rvui::TestConnects();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

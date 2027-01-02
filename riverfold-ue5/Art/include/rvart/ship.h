@@ -55,6 +55,7 @@ struct BoatArt {
 	double side = 1;             ///< Where the quay is: 1 left, -1 right.
 	double cranes = 0;           ///< Seconds since it began to load or unload. 0 when it does not: then its cranes lie down.
 };
+Frame BodyOf(const BoatArt &boat, const Frame &frame); ///< A hovercraft rests lower, and a ship on foils sails higher. The driver sits in this.
 /** All pieces of a ship, always the same number in the same order for the same kind of goods. A piece of -1 is not there now. */
 void PoseBoat(const BoatArt &boat, const Frame &frame, std::vector<Placement> &out);
 

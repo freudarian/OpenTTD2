@@ -124,6 +124,7 @@ void RvKeepLikes(bool bWrite)
 	{
 		GConfig->SetString(TEXT("Riverfold"), TEXT("Keys"), *RvPacked(rvui::TextOfKeys(GRvTaste)), GGameUserSettingsIni);
 		GConfig->SetString(TEXT("Riverfold"), TEXT("Likes"), *RvPacked(rvui::TextOfLikes(GRvTaste)), GGameUserSettingsIni);
+		GConfig->SetBool(TEXT("Riverfold"), TEXT("Speed"), GRvTaste.display.meter, GGameUserSettingsIni);
 		GConfig->SetString(TEXT("Riverfold"), TEXT("Frames"), *RvPacked(GRvFrames.Text()), GGameUserSettingsIni);
 		/* What can be seen through, near the mouse, which names, and dark windows: one digit for each. */
 		std::string See;
@@ -135,8 +136,11 @@ void RvKeepLikes(bool bWrite)
 		return;
 	}
 	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Keys"), Text, GGameUserSettingsIni)) rvui::ReadKeys(GRvTaste, RvUnpacked(Text));
+	/* Until 48 the speed stood in the corner for everybody, and the likes only tell what is not as usual. So who has settings without this word played before, and keeps it. */
+	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Loud0"), Text, GGameUserSettingsIni) && !GConfig->GetString(TEXT("Riverfold"), TEXT("Speed"), Text, GGameUserSettingsIni)) GRvTaste.display.meter = true;
 	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Likes"), Text, GGameUserSettingsIni)) rvui::ReadLikes(GRvTaste, RvUnpacked(Text));
-	else if (!GConfig->GetString(TEXT("Riverfold"), TEXT("Loud0"), Text, GGameUserSettingsIni)) GRvTaste.display.choose = true; // The first start on this computer. Who played before keeps the picture as it was.
+	else if (!GConfig->GetString(TEXT("Riverfold"), TEXT("Loud0"), Text, GGameUserSettingsIni)) { GRvTaste.display.choose = true; RvFirstTongue(); } // The first start on this computer. Who played before keeps the picture and the language as they were.
+	RvRestyle();
 	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Frames"), Text, GGameUserSettingsIni)) GRvFrames.Read(RvUnpacked(Text));
 	RvReadScreen();
 	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("See"), Text, GGameUserSettingsIni))
@@ -256,8 +260,14 @@ void ARvPlayer::DoDeed(Deed D)
 	switch (D)
 	{
 		case Deed::Follow: bFollow = !bFollow; return;
+		case Deed::Drive:
+			if (const rvui::Way Ride = rvui::Way::Ride; IsDriving()) RideAlong(nullptr);
+			else if (Chosen) RideAlong(&Ride);
+			else Tell(TEXT("Click on a vehicle first"), false);
+			return;
 		case Deed::Home: WantedFocus = FVector(World->Home().x, World->Home().y, 0); WantedDistance = 700; bFollow = false; return;
 		case Deed::NorthUp:
+			if (IsDriving()) RideAlong(nullptr);
 			if (K.Before && WantedPitch < -88) { FLook Back = *K.Before; Back.Focus = WantedFocus; Back.Distance = WantedDistance; const bool bWas = bFollow; LookLike(Back); bFollow = bWas; K.Before.Reset(); return; }
 			K.Before = LookNow();
 			WantedYaw = Yaw + FMath::Fmod(FMath::Fmod(90 - Yaw, 360.0) + 540, 360.0) - 180; // Along +y: as the map shows it.
@@ -330,7 +340,13 @@ void ARvPlayer::DoDeed(Deed D)
 		case Deed::Load: World->Loop().QuickLoad(); return;
 
 		case Deed::Chat: if (!World->Evening->Now.bOthers) return; break; // Alone there is nobody to talk with.
-		case Deed::Help: bHelp = false; break; // Whoever knows this window does not need the short list any more.
+		case Deed::Help:
+			bHelp = false; // Whoever knows this window does not need the short list any more.
+			if (const int32 Is = Panes.IndexOfByPredicate([](const FPane& P) { return P.Ask.window == rvui::Window::Help; }); Is >= 0 && Is == Panes.Num() - 1) ClosePane(Is);
+			else if (!bLand || World->Evening->Now.bMenu) ShowShelf(rvui::Window::Help);
+			else OpenUi(rvui::HelpHere(Who(), Bench.hand ? &*Bench.hand : bHand ? &Hand : nullptr, FrontUi()), -2); // -2: the tool stays in the hand.
+			return;
+		case Deed::KeyList: bHelp = false; break;
 		default: break;
 	}
 	/* All others are windows, or the same as a button in one. */
@@ -354,6 +370,14 @@ void ARvPlayer::MoveByKeys(APlayerController* PC, float Delta)
 {
 	FRvKeys& K = Hands();
 	const rvui::Speeds Speeds = rvui::SpeedsOf(GRvTaste.steering);
+	const double Closer = double(Held(Deed::Nearer)) - double(Held(Deed::Farther));
+	if (Closer != 0) WantedDistance = FMath::Clamp(WantedDistance * FMath::Exp(-1.6 * Closer * FMath::Abs(Speeds.wheel) * Delta), 6.0, 32000.0);
+	if (IsDriving()) // All of them turn the head.
+	{
+		WantedYaw += 75 * Speeds.turn * Delta * (double(Held(Deed::Right) || Held(Deed::TurnRight)) - double(Held(Deed::Left) || Held(Deed::TurnLeft)));
+		WantedPitch += 45 * Speeds.tilt * Delta * (double(Held(Deed::Forward)) - double(Held(Deed::Back)));
+		return;
+	}
 	const FRotator Flat(0, Yaw, 0);
 	const FVector Ahead = Flat.Vector(), Right = FRotationMatrix(Flat).GetScaledAxis(EAxis::Y);
 	FVector Go = FVector::ZeroVector;
@@ -374,8 +398,6 @@ void ARvPlayer::MoveByKeys(APlayerController* PC, float Delta)
 	if (!Go.IsZero()) { WantedFocus += Go * (FMath::Max(12.0, WantedDistance * 0.9) * (Held(Deed::Quicker) ? 2.8 : 1.0) * Speeds.move * Delta); bFollow = false; }
 	if (Held(Deed::TurnLeft)) WantedYaw += 75 * Speeds.turn * Delta;
 	if (Held(Deed::TurnRight)) WantedYaw -= 75 * Speeds.turn * Delta;
-	const double Closer = double(Held(Deed::Nearer)) - double(Held(Deed::Farther));
-	if (Closer != 0) WantedDistance = FMath::Clamp(WantedDistance * FMath::Exp(-1.6 * Closer * FMath::Abs(Speeds.wheel) * Delta), 6.0, 32000.0);
 }
 
 /** The right and the middle button: one turns the camera, the other pulls the land along. @return A short click with the right button. */
@@ -383,7 +405,8 @@ bool ARvPlayer::HoldMouse(APlayerController* PC, bool bMouse, const FVector2D& N
 {
 	FRvKeys& K = Hands();
 	auto Watches = [&](const char* Name) { return std::find(K.Watched.Names.begin(), K.Watched.Names.end(), Name) != K.Watched.Names.end(); };
-	const bool bRight = PC->IsInputKeyDown(EKeys::RightMouseButton), bMiddle = PC->IsInputKeyDown(EKeys::MiddleMouseButton) && !Watches("MiddleMouseButton"); // The player may have given the middle button another task.
+	const bool bLook = IsDriving() && PC->IsInputKeyDown(EKeys::LeftMouseButton) && (bDragging || !bOverBar) && UiDrag < 0 && !Dragging(); // In a cab every button turns the head.
+	const bool bRight = PC->IsInputKeyDown(EKeys::RightMouseButton) || bLook, bMiddle = PC->IsInputKeyDown(EKeys::MiddleMouseButton) && !Watches("MiddleMouseButton"); // The player may have given the middle button another task.
 	if (!bRight && !bMiddle)
 	{
 		const bool bShort = bDragging && K.bRight && Dragged < 6;
@@ -395,7 +418,7 @@ bool ARvPlayer::HoldMouse(APlayerController* PC, bool bMouse, const FVector2D& N
 		bDragging = true;
 		Dragged = 0;
 		K.bRight = bRight;
-		K.Pull = rvui::PullOf(GRvTaste.steering, bRight ? rvui::MouseButton::Right : rvui::MouseButton::Middle);
+		K.Pull = IsDriving() ? rvui::Pull::Turn : rvui::PullOf(GRvTaste.steering, bRight ? rvui::MouseButton::Right : rvui::MouseButton::Middle);
 		K.bGrab = K.Pull == rvui::Pull::Move && bHasPoint;
 		K.Grab = Point;
 		return false;

@@ -51,7 +51,8 @@ void RvTakePaints(const Economy& Money)
 		const auto Own = C.liveries.find(Livery(i));
 		const auto& Both = Own != C.liveries.end() ? Own->second : C.colours;
 		const uint16 Now = uint16((Both[0] % COLOURS + 1) | (Both[1] % COLOURS + 1) << 8);
-		if (((GPaints[uint8(Id)][i].exchange(Now, std::memory_order_relaxed) ^ Now) & 255) && i == int32(Livery::COUNT)) bOther = true;
+		const uint16 Was = GPaints[uint8(Id)][i].exchange(Now, std::memory_order_relaxed);
+		if (Was && ((Was ^ Now) & 255) && i == int32(Livery::COUNT)) bOther = true; // Of a new company nothing stands yet.
 	}
 	if (bOther) GPaintTurn++;
 }

@@ -227,7 +227,7 @@ Sheet MakeStation(const World &w, const Ask &ask)
 
 	/* What waits, one row for each kind. A click shows more about it. */
 	Part waits;
-	waits.kind = Part::Kind::Table; waits.title = "Cargo and travellers"; waits.empty = "Nothing is collected yet. That begins when the first vehicle loads here.";
+	waits.kind = Part::Kind::Table; waits.title = "Cargo and travellers"; waits.empty = "Nothing waits yet. People and mail come when a first vehicle sets out for this stop, other cargo when it loads here.";
 	waits.columns = {Title(ask, 0, "Cargo", "Copper ore", false, true), Title(ask, 0, "Waiting", "10,000", true), Title(ask, 0, "In a month", "10,000", true, false, "What usually comes to the station"), Title(ask, 0, "Went away", "10,000", true, false, "What usually gives up or spoils in a month"), Title(ask, 0, "Rating", "Rating", true, false, "A better rating brings more")};
 	const Station::Rated *one = nullptr;
 	Cargo kind = NOTHING;

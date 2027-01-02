@@ -77,7 +77,9 @@ public:
 	/** What commands have changed since the last time: tiles of the land. Of the thread that has the loop. */
 	std::vector<int> TakeTiles() { std::vector<int> Out; Out.swap(Tiles); return Out; }
 	bool TakeDone() { const bool bWas = bDone; bDone = false; return bWas; } ///< Any command was carried out since the last time.
+	bool TakeTurned() { const bool bWas = bTurned; bTurned = false; return bWas; } ///< Another copy of the same world is seen since the last time: the show behind the menu began or ended.
 	std::function<void()> Leaving;         ///< The world goes in a moment. ARvWorld lets go of it here.
+	std::function<void()> Turning;         ///< From now on GameLoop::Seen() is another one. The old one stays for a while.
 
 	/** A small picture of the screen for the list of saved games. Then does something, such as saving: at the latest half a second later, also without a picture. */
 	void Pose(TFunction<void()> Then);
@@ -103,7 +105,7 @@ private:
 	double SincePlayer = 0;                ///< When it was looked at.
 	std::unique_ptr<rvui::GameLoop> Game;
 	std::vector<int> Tiles;
-	bool bDone = false, bFiles = false, bPosing = false;
+	bool bDone = false, bTurned = false, bFiles = false, bPosing = false;
 	int32 WasHere = -1;                      ///< Role and end, in the last frame.
 public:
 	uint32 Files = 0;                        ///< So often a host has given files of an add-on: ARvWorld::UpdateOwn reads them.
@@ -116,3 +118,6 @@ private:
 	std::vector<uint8_t> Picture;          ///< The last small picture of the screen.
 	std::map<uint64, std::vector<uint8_t>> SavePictures;
 };
+
+/** Epic's relay, for playing together where no router lets anybody in. Null: this game was built without the codes for it. RvEpic.cpp. */
+std::unique_ptr<rv::online::Bridge> RvRelay();

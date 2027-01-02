@@ -3,6 +3,8 @@
 # The one line that did not pass was FSoundQualityInfo in Decoders/VorbisAudioInfo.h. [Module]: must be in the Build.cs.
 # New for version 31 and found in the documentation of 5.9: FPlatformMemoryConstants (GenericPlatform/GenericPlatformMemory.h, behind HAL/PlatformMemory.h),
 # OnHandleSystemError (Misc/CoreDelegates.h), FRHIGlobals::FGpuInfo (RHIGlobals.h). Not found there: GRHIAdapterName and GErrorHist as names of their own.
+# New for version 48 and found in the documentation of 5.9: FHttpModule, IHttpRequest, IHttpResponse, IHttpBase. The two delegates are aliases in IHttpRequest.h.
+# New for version 48, NOT yet proven by a build: the headers of Epic's library (modules EOSSDK and EOSShared). The types are as in https://dev.epicgames.com/docs/api-ref, IsInitialized and CreatePlatform of IEOSSDKManager were read on the PC.
 Animation/AnimSequence.h: UAnimSequence
 Animation/AnimSequenceBase.h: UAnimSequenceBase
 Animation/AnimationAsset.h: FAnimExtractContext FDeltaTimeRecord UAnimationAsset
@@ -13,6 +15,7 @@ Async/Future.h: TFuture
 Async/ParallelFor.h: EParallelForFlags
 BoneIndices.h: FSkeletonPoseBoneIndex
 Camera/CameraComponent.h: UCameraComponent
+Camera/CameraTypes.h: FMinimalViewInfo
 CanvasItem.h: ESimpleElementBlendMode FCanvasItem FCanvasTileItem FCanvasTriangleItem FCanvasUVTri
 Commandlets/Commandlet.h: UCommandlet
 Components/AudioComponent.h: FSoundAttenuationSettings UAudioComponent
@@ -76,11 +79,15 @@ HAL/PlatformTLS.h: FPlatformTLS
 HAL/RunnableThread.h: FRunnableThread
 HAL/ThreadManager.h: FThreadManager
 HighResScreenshot.h: FHighResScreenshotConfig
+HttpModule.h [HTTP]: FHttpModule
 ImageCore.h [ImageCore]: EGammaSpace ERawImageFormat::Type FImage FImageView
 ImageUtils.h: FImageUtils
 InputCoreTypes.h [InputCore]: EInputEvent EKeys FKey
 InputKeyEventArgs.h: FInputKeyEventArgs
 Interfaces/IAudioFormat.h [TargetPlatform]: FSoundQualityInfo
+Interfaces/IHttpBase.h [HTTP]: IHttpBase
+Interfaces/IHttpRequest.h [HTTP]: FHttpRequestCompleteDelegate FHttpRequestStreamDelegateV2 IHttpRequest
+Interfaces/IHttpResponse.h [HTTP]: IHttpResponse
 Kismet/GameplayStatics.h: UGameplayStatics
 Kismet/KismetMaterialLibrary.h: UKismetMaterialLibrary
 LocalVertexFactory.h: ERHIFeatureLevel::Type FLocalVertexFactory
@@ -155,3 +162,8 @@ UObject/UObjectGlobals.h: FCoreUObjectDelegates
 UnrealClient.h: FScreenshotRequest FViewport
 Windows/AllowWindowsPlatformTypes.h:
 Windows/HideWindowsPlatformTypes.h:
+IEOSSDKManager.h [EOSShared]: IEOSPlatformHandle IEOSSDKManager
+eos_common.h [EOSSDK]: EOS_EExternalCredentialType EOS_ELoginStatus EOS_EResult
+eos_connect.h [EOSSDK]: EOS_Connect_AddNotifyAuthExpirationOptions EOS_Connect_AuthExpirationCallbackInfo EOS_Connect_CreateDeviceIdCallbackInfo EOS_Connect_CreateDeviceIdOptions EOS_Connect_CreateUserCallbackInfo EOS_Connect_CreateUserOptions EOS_Connect_Credentials EOS_Connect_LoginCallbackInfo EOS_Connect_LoginOptions EOS_Connect_UserLoginInfo
+eos_p2p.h [EOSSDK]: EOS_EConnectionClosedReason EOS_EPacketReliability EOS_P2P_AcceptConnectionOptions EOS_P2P_CloseConnectionsOptions EOS_P2P_OnIncomingConnectionRequestInfo EOS_P2P_OnRemoteConnectionClosedInfo EOS_P2P_ReceivePacketOptions EOS_P2P_SendPacketOptions EOS_P2P_SetPacketQueueSizeOptions EOS_P2P_SocketId
+eos_sdk.h [EOSSDK]: EOS_Platform_ClientCredentials EOS_Platform_Options

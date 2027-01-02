@@ -288,11 +288,33 @@ static void TestRivals()
 	Check(no.empty() && w->Money()->companies.size() == many, "a new rival " + no);
 	Check(!p.On(1), "and no more than the setting allows");
 
+	/* What the host forbids is grey everywhere, with that reason. */
+	for (auto [rule, window, about, button] : {std::tuple{Setting::Bribes, Window::Town, w->Cities()->list.begin()->first, 47}, {Setting::TownRights, Window::Town, w->Cities()->list.begin()->first, 46}, {Setting::Gifts, Window::Company, uint32_t(std::prev(w->Money()->companies.end())->first), 42}}) {
+		p.ask = For(window, me, about); p.ask.tab = window == Window::Town; // The page of the council.
+		const std::string free = p.Press(button);
+		w->Do({me, EconomyCommand{ChangeSetting{rule, 0}}, me}, Threads);
+		const std::string shut = p.Press(button);
+		Check(free.find("in this game") == std::string::npos && free.find("In this game") == std::string::npos && free != "no button" && (shut.find("in this game") != std::string::npos || shut.find("In this game") != std::string::npos), SpecOf(rule).name + std::string(": ") + shut);
+		w->Do({me, EconomyCommand{ChangeSetting{rule, 1}}, me}, Threads);
+	}
 	p.ask = For(Window::Creative, me);
 	const int64_t cash = w->Money()->companies.at(me).cash;
 	Check(p.Press(2, 100000000).empty() && w->Money()->companies.at(me).cash == cash + 100000000 && w->Tale().used, "money");
+	/* As another company: only the command here, because who sits where belongs to Host. */
+	for (auto &[id, c] : w->Money()->companies) if (c.computer) { Check(p.Press(8, id).empty() && c.by_hand, "play as " + c.name); p.ask.company = id; Check(p.Press(8, id).empty() && p.Press(8, me).empty(), "and back"); p.ask.company = me; const_cast<Company &>(c).by_hand = false; break; }
 	Check(p.Press(3, 1999).empty() && w->Money()->Today().year == 1999, "another year");
 	Check(p.Press(1).empty() && w->Money()->settings[Setting::Creative] && p.Press(1).empty() && !w->Money()->settings[Setting::Creative], "all free, and not");
+	/* More towns and industries, and undo. */
+	Check(!p.On(30) && !p.On(31) && !p.On(32) && !p.On(33), "the world is made only when all is free");
+	p.Press(1);
+	const size_t towns = w->Cities()->list.size(), works = w->Money()->industries.size();
+	no = p.Press(33, 5);
+	Check(no.empty() && w->Money()->industries.size() > works, "more industries " + no);
+	no = p.Press(32, 5);
+	Check(no.empty() && w->Cities()->list.size() > towns, "more towns " + no);
+	for (int i = 0; i < 2; i++) { const Result r = w->Do({me, Undo{}, me}, Threads); Check(r.ok, "undo " + r.message); }
+	Check(w->Cities()->list.size() == towns && w->Money()->industries.size() == works, "and undo takes them away");
+	p.Press(1);
 	Check(p.Press(4).empty() && w->Tale().no_crashes && p.Press(5).empty() && w->Tale().remove_all, "no crashes, remove all");
 	Given at;
 	for (auto &[id, i] : w->Money()->industries) if (SpecOf(i.kind).type == WorksClass::Producer) { for (const SitePtr &site : *w->Money()->Sites()) if (site->id == id) at.place = {site->x / 1000.0, site->y / 1000.0}; Check(p.Press(10, at).empty() && p.ask.about == id, "choose a mine"); Check(p.Press(11, 200).empty() && i.level == 2000, "twice as much"); break; }
@@ -384,6 +406,13 @@ static void TestNewGame()
 	Check(shelf.sketch && shelf.sketch->image.pixels.size() == size_t(shelf.sketch->image.wide) * size_t(shelf.sketch->image.high), "a picture");
 	const auto plan = MapPlan::Make(shelf.map, Threads);
 	Check(shelf.sketch->towns == int32_t(plan->Towns().size()), "with the towns of the map");
+	Check(shelf.sketch->names.size() == std::min<size_t>(60, plan->Towns().size()) && shelf.sketch->apart > 500 && shelf.sketch->apart < 12000, "with their names, and how far apart they are", shelf.sketch->apart);
+	for (const TownPlace &t : plan->Towns()) if (t.name == shelf.sketch->names[0].text) {
+		const MapLabel &n = shelf.sketch->names[0];
+		const Vec2 half = plan->Half();
+		Check(std::abs(n.x - (.5 - t.p.x / half.x / 2)) < .02 && std::abs(n.y - (.5 - t.p.y / half.y / 2)) < .02, "each name at its town");
+		for (const TownPlace &o : plan->Towns()) Check(o.people <= t.people, "the largest town comes first");
+	}
 	look("new-game");
 	auto warned = [&](double memory, int32_t side) { Shelf other = shelf; other.memory = memory; other.map.width = other.map.depth = side; const Sheet s = Make(other, ask); for (const Part &p : s.parts) for (const Row &x : p.rows) for (const Cell &c : x.cells) if (c.text.starts_with("This computer has 8 GB")) return button(s, 1).enabled; return false; };
 	Check(warned(7.9, 32) && !warned(7.9, 16) && !warned(15.9, 32) && !warned(0, 32), "a map too large for the memory says so, and may be begun all the same");
@@ -393,9 +422,80 @@ static void TestNewGame()
 	Check(button(Make(shelf, ask), 24).pressed, "industries that take everything, when nothing is chosen");
 	for (int i : {1, 0}) Check(follow(button(Make(shelf, ask), 24 + i).act) && button(Make(shelf, ask), 24 + i).pressed && NextWorld(shelf, {}).settings[Setting::RealStocks] == i, "real stocks " + std::to_string(i));
 
+	/* Ready-made lands: a picture of each, one of them is on, and the size, the world and the year stay. */
+	Check(LandOf(shelf.map) == 0 && button(Make(shelf, ask), 40).pressed, "the first land, when nothing is chosen");
+	look("new-lands-signs");
+	shelf.lands = DrawLands(Threads);
+	Check(shelf.lands && shelf.lands->pixels.size() == size_t(shelf.lands->wide) * size_t(shelf.lands->high) && shelf.lands->wide % LANDS == 0, "pictures of the lands");
+	shelf.map.width = 4; shelf.map.depth = 2; shelf.map.seed = 77;
+	std::set<uint64_t> kinds;
+	for (int i = LANDS - 1; i >= 0; i--) {
+		Check(follow(button(Make(shelf, ask), 40 + i).act), "a land");
+		const Sheet s = Make(shelf, ask);
+		int on = 0;
+		for (int k = 0; k < LANDS; k++) on += button(s, 40 + k).pressed;
+		Check(on == 1 && button(s, 40 + i).pressed && shelf.map.width == 4 && shelf.map.depth == 2 && shelf.map.seed == 77 && shelf.map.Problem().empty(), std::string("the land ") + Lands()[size_t(i)].name);
+		kinds.insert(KeyOf(shelf.map));
+		const auto land = MapPlan::Make(shelf.map, Threads);
+		Check(land && !land->Towns().empty(), std::string("towns in ") + Lands()[size_t(i)].name);
+	}
+	Check(kinds.size() == size_t(LANDS), "all lands are different");
+	shelf.map = UsualMap();
+	look("new-lands");
+	/* The turning choices, the climates and the names: each step is another land, and the way back is there. */
+	for (int32_t id : {50, 51, 52, 53, 54, 55, 56, 64}) {
+		const Button b = button(Make(shelf, ask), id);
+		const MapChoices before = shelf.map;
+		int now = 0;
+		for (const Option &o : b.input.options) {
+			now += o.now;
+			if (o.now) continue;
+			Given g; g.number = o.value;
+			Check(follow(b.Do(g)) && KeyOf(shelf.map) != KeyOf(before) && shelf.map.Problem().empty(), b.text + ": " + o.text);
+			const Button after = button(Make(shelf, ask), id);
+			for (const Option &q : after.input.options) Check(q.now == (q.value == o.value), b.text + " stands at " + o.text);
+			shelf.map = before;
+		}
+		Check(now == 1, b.text + " stands somewhere");
+	}
+	for (int i : {1, 2, 3, 0}) Check(follow(button(Make(shelf, ask), 60 + i).act) && shelf.map.climate == Climate(i) && button(Make(shelf, ask), 60 + i).pressed, "a climate");
+	shelf.map.sea = 37; shelf.map.town_number = 120; shelf.map.depth = 2; shelf.map.width = 4;
+	{
+		const Sheet s = Make(shelf, ask);
+		auto at = [&](int32_t id) { const Button b = button(s, id); for (const Option &o : b.input.options) if (o.now) return o.text; return std::string(); };
+		Check(at(50) == "37% of the map" && at(52) == "At most 120" && at(56) == "4 by 2 km", "what the other pages chose stands there too: " + at(50) + ", " + at(52) + ", " + at(56));
+		Given g; g.number = 3;
+		Check(follow(button(s, 52).Do(g)) && shelf.map.towns == rv::Amount::Many && shelf.map.town_number == 0, "and a choice takes its place");
+	}
+
+	/* A world as a text. */
+	shelf.map.names = NameStyle::Japan; shelf.map.spread = Spread::Groups; shelf.map.site_number = 33; shelf.map.seed = 4294967295u;
+	shelf.settings[Setting::FirstYear] = 1955;
+	const std::string text = button(Make(shelf, ask), 8).act.copy;
+	Check(text.size() > 20 && text.size() < 90, "a short text: " + text, double(text.size()));
+	Shelf friends;
+	std::swap(shelf, friends);
+	{
+		const Button paste = button(Make(shelf, ask), 9);
+		Given g;
+		for (const std::string &bad : {std::string(), std::string("hello"), text.substr(0, text.size() - 2), text.substr(1), "RF-" + text.substr(8), std::string("RF-") + std::string(5000, 'x')}) {
+			g.text = bad;
+			const Act a = paste.Do(g);
+			Check(!a.map && a.run && !a.run().empty(), "not a world: " + bad.substr(0, 20));
+		}
+		for (size_t i = 3; i < text.size(); i++) { std::string other = text; other[i] = other[i] == 'A' ? 'B' : 'A'; MapChoices out; if (i + 1 < text.size()) Check(!ReadWorld(other, out).empty(), "one wrong letter", double(i)); }
+		g.text = "Try this one: " + text + " (it has a lovely bay)";
+		Check(follow(paste.Do(g)) && shelf.settings[Setting::FirstYear] == 1955, "the text of a friend, in the middle of a letter");
+		friends.map.first_year = 1955;
+		Check(KeyOf(shelf.map) == KeyOf(friends.map), "it gives the same land");
+	}
+	shelf.map.town_wishes.push_back({});
+	Check(!button(Make(shelf, ask), 8).enabled, "places of its own don't fit into a text");
+	{ auto lands = friends.lands; auto sketch = friends.sketch; shelf = Shelf(); shelf.lands = lands; shelf.sketch = sketch; }
+
 	/* All rows of all pages: each step that a click can take, and the way back. */
 	int rows = 0;
-	for (int tab = 0; tab < 4; tab++) {
+	for (int tab = 1; tab < 5; tab++) {
 		Check(follow(button(Make(shelf, ask), 10 + tab).act), "to page " + std::to_string(tab));
 		const Sheet first = look("new-game" + std::to_string(tab));
 		for (const Row &r : first.parts.back().rows) {
@@ -414,13 +514,14 @@ static void TestNewGame()
 				Given g; g.number = v;
 				moved = follow(b.Do(g)) && shown() != b.text;
 				Check(moved, "a choice that changes nothing: " + r.cells[0].text + " " + std::to_string(v));
-				if (tab < 2 || r.key >= 200) Check(KeyOf(shelf.map) != KeyOf(before.map), "the land knows of it: " + r.cells[0].text);
+				if (tab < 3 || r.key >= 200) Check(KeyOf(shelf.map) != KeyOf(before.map), "the land knows of it: " + r.cells[0].text);
 				shelf = before;
 			}
 			Check(moved, "nothing to choose: " + r.cells[0].text);
 			Check(shelf.map.Problem().empty(), "it leaves a map that works: " + r.cells[0].text);
 		}
 	}
+	ask.tab = 0;
 	Check(rows > 25, "many choices: " + std::to_string(rows));
 	Check(follow(button(Make(shelf, ask), 2).act) && KeyOf(shelf.map) != shelf.sketch->key, "another world");
 	look("new-other");
@@ -432,8 +533,9 @@ static void TestNewGame()
 	Check(!button(Make(shelf, ask), 1).enabled && !DrawSketch(shelf.map, Threads), "not with a map that can't be made");
 	/* The pictures of some other lands, to look at. */
 	if (std::getenv("RV_PNG")) for (int i = 0; i < 4; i++) {
-		shelf.map = {}; ask.tab = 0;
-		shelf.map.climate = Climate(i); shelf.map.seed = uint32_t(20 + i); shelf.map.width = i == 1 ? 16 : 8; shelf.map.relief = Relief(i);
+		shelf.map = UsualMap(); ask.tab = 0;
+		shelf.map.seed = uint32_t(20 + i); shelf.map.width = shelf.map.depth = i == 1 ? 16 : 8;
+		UseLand(shelf.map, i == 0 ? 1 : i == 1 ? 4 : i == 2 ? 7 : 8);
 		shelf.sketch = DrawSketch(shelf.map, Threads);
 		look("new-land" + std::to_string(i));
 	}

@@ -6,6 +6,7 @@
 #include "RvNear.h"
 #include "RvWorld.h"
 #include "Camera/CameraComponent.h"
+#include "Camera/CameraTypes.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -68,6 +69,13 @@ struct FRvEyes
 	TOptional<rvui::Way> Along;              ///< Riding along with the vehicle that is followed. None: the player turns the camera.
 	rvui::Chaser Chase;
 
+	/* In the place of the driver: Along is Way::Ride. The keys, the mouse and the wheel go on to change what the camera of the player wants, and here that turns the head. */
+	rvui::Driver Driver;
+	rvui::Dash Dash;
+	uint32 DashOf = 0;
+	uint32 SitsIn = 0;
+	double DashAge = 0, OldYaw = 0, OldPitch = 0, OldFar = 0;
+
 	struct FView
 	{
 		rvui::Chaser Chase;
@@ -77,6 +85,7 @@ struct FRvEyes
 		double Since = 1e9, Owed = 0;
 		FVector Eye = FVector::ZeroVector;
 		bool bPicture = false;
+		int32 Faded = 0;                     ///< As a photo of an older time: see RvFade.
 	};
 	FView Views[RV_PANES];
 
@@ -116,6 +125,29 @@ FRvEyes& ARvPlayer::Cameras()
 	return *Eyes;
 }
 bool ARvPlayer::IsTravelling() const { return Eyes && (Eyes->Tour || Eyes->Whole); }
+/** -RvNoCabs: riding along looks from before the front, without a cab. */
+static bool HasCabs() { static const bool bOn = RvHas(TEXT("Cabs")); return bOn; }
+bool ARvPlayer::IsDriving() const { return Eyes && Eyes->Along && *Eyes->Along == rvui::Way::Ride && HasCabs(); }
+/** Where the driver sits in the vehicle as it was drawn last. */
+static std::optional<rvui::Driver::Seat> SeatNow(const ARvWorld& World)
+{
+	const auto& D = World.Driven;
+	if (!D.Is) return {};
+	auto V = [](const rv::art::V3& P) { return rv::Vec3{P.x, P.y, P.z}; };
+	rvui::Driver::Seat S;
+	S.eye = V(D.Is->At(D.Seat.eye)); S.x = V(D.Is->x); S.y = V(D.Is->y); S.z = V(D.Is->z); S.down = D.Seat.down;
+	return S;
+}
+
+/** Epic's order of a frame: all actors, then the cameras. So the vehicle has its place already, and the eyes never tremble in the cab. */
+void ARvPlayer::CalcCamera(float Delta, FMinimalViewInfo& Out)
+{
+	Super::CalcCamera(Delta, Out);
+	if (!IsDriving() || !World || !Eyes->Driver.Inside() || Eyes->Tour || Eyes->Whole) return;
+	const rvui::Driver::Seat S = Eyes->Driver.From(SeatNow(*World));
+	Out.Location = At(S.eye) * 100;
+	Out.Rotation = FRotationMatrix::MakeFromXZ(At(S.x), At(S.z)).Rotator();
+}
 bool ARvPlayer::EyesReady(int32 What) const
 {
 	if (!Eyes) return false;
@@ -165,9 +197,9 @@ void ARvPlayer::Travel(bool bOn)
 	if (E.Shot) Here = *E.Shot;
 	else { Here.eye = Of(Last); Here.at = Of(Last + FRotator(Pitch, Yaw, 0).Vector() * FMath::Max(Distance, 20.0)); }
 	E.Along.Reset();
-	E.bAsked = !bMenu;
+	E.bAsked = !World->Evening->Now.bMenu;
 	E.bLetGo = true;
-	E.Tour = MakeUnique<rvui::Tour>(FPlatformTime::Cycles(), uint8(E.bAsked ? 1 : 0));
+	E.Tour = MakeUnique<rvui::Tour>(FPlatformTime::Cycles(), uint8(E.bAsked ? RvMe() : 0), !E.bAsked);
 	E.Shot.Reset();
 	E.Owed = 0;
 	if (!E.bAsked) return;
@@ -178,10 +210,17 @@ void ARvPlayer::Travel(bool bOn)
 void ARvPlayer::RideAlong(const rvui::Way* Way)
 {
 	FRvEyes& E = Cameras();
+	if (IsDriving()) E.Veil = 1;
 	if (!Way || !Chosen) { E.Along.Reset(); E.Shot.Reset(); return; }
 	if (!E.Along) { E.Chase = rvui::Chaser(); E.Owed = 0; if (WantedDistance > 400) WantedDistance = 90; }
 	E.Along = *Way;
 	bFollow = true;
+	if (!IsDriving()) return;
+	ChooseTool(RvLook); DropHand();
+	WantedDistance = FMath::Max(WantedDistance, 20.0);
+	WantedPitch = FMath::Max(WantedPitch, -60.0); // From straight above, the limit of the pitch would hold the head of the driver.
+	E.Driver = rvui::Driver(); E.Shot.Reset(); E.DashAge = 1e9; E.SitsIn = Chosen;
+	E.OldYaw = WantedYaw; E.OldPitch = WantedPitch; E.OldFar = WantedDistance;
 }
 
 /** Comes first in each frame. @return The player has no hands now: no key and no button does anything else. */
@@ -198,11 +237,13 @@ bool ARvPlayer::MoveEyes(APlayerController* PC, float Delta)
 	if (!bHands) E.bLetGo = E.bHeldBack = false;
 
 	/* Behind the main menu, as long as nobody has begun to play: then Play goes straight on at the place of the player. */
-	const bool bBehind = bMenu && !World->Evening->Now.Offers.can_go_back && bLand && World->Now().Books && !bKeys && !bTest;
+	const bool bBehind = World->Evening->Now.bMenu && !World->Evening->Now.Offers.can_go_back && bLand && World->Now().Books && !bKeys && !bTest;
 	if (bBehind && !E.Tour) Travel(true);
 	if (E.Tour && !E.bAsked && !bBehind) Travel(false);
 	if (E.Tour && E.bAsked && bHands && !E.bLetGo) Travel(false);
+	if (IsDriving() && (Tool != RvLook || HasHand() || Chosen != E.SitsIn)) RideAlong(nullptr); // To build, or to follow another one, one gets out.
 	if (E.Along && (!bFollow || !Chosen || bMenu)) { E.Along.Reset(); if (!E.Tour) E.Shot.Reset(); }
+	World->Driven.Id = IsDriving() && !E.Tour ? Chosen : 0;
 
 	/* The window for photos: the hour, the weather and the lens, only here and only as long as it is open. */
 	const FPane* Window = Panes.FindByPredicate([](const FPane& P) { return P.Ask.window == rvui::Window::Photo; });
@@ -248,6 +289,32 @@ bool ARvPlayer::MoveEyes(APlayerController* PC, float Delta)
 		Take(E, Is.shot, Goes, bJump);
 		if (const FString Name = Words(Is.name); !(Name == E.Name)) { E.Name = Name; E.NameAge = 0; }
 		E.Next = At(Is.next);
+		E.Owed = 0;
+	}
+	else if (World->Driven.Id)
+	{
+		E.Driver.Turn(FMath::DegreesToRadians(WantedYaw - E.OldYaw), FMath::DegreesToRadians(WantedPitch - E.OldPitch));
+		E.Driver.Zoom(E.OldFar / FMath::Max(WantedDistance, 1.0));
+		WantedYaw = E.OldYaw; WantedPitch = E.OldPitch; WantedDistance = E.OldFar;
+		const std::optional<rvui::Driver::Seat> Seat = SeatNow(*World);
+		E.Driver.Step(Delta, Seat);
+		E.DashAge += Delta;
+		if ((E.DashAge > 0.3 || E.DashOf != Chosen) && World->Glance([&](const rv::World& Is) { E.Dash = rvui::DashOf(Is, uint8(RvFleetOf(Chosen) + 1), Chosen); }))
+		{
+			E.DashAge = 0; E.DashOf = Chosen; World->Driven.Most = E.Dash.most;
+			if (E.Dash.name.empty()) bFollow = false; // It is sold.
+		}
+		if (E.Driver.Inside())
+		{
+			const rvui::Driver::Seat S = E.Driver.From(Seat);
+			if (!E.Shot && FVector::Dist(At(S.eye), Last) > 300) { E.bLoads = true; E.Frames = 0; E.Waited = 0; }
+			rvui::Shot New;
+			New.eye = S.eye; New.at = Of(At(S.eye) + At(S.x) * 60);
+			const FIntPoint Size = GEngine->GameViewport && GEngine->GameViewport->Viewport ? GEngine->GameViewport->Viewport->GetSizeXY() : FIntPoint(16, 9);
+			New.lens = E.Driver.Lens(double(Size.X) / FMath::Max(1, Size.Y));
+			Take(E, New, 0, true);
+		}
+		else E.Shot.Reset(); // In a depot one looks from outside.
 		E.Owed = 0;
 	}
 	else if (E.Along && W)
@@ -362,6 +429,7 @@ void ARvPlayer::ShowViews(const rv::World* W, double Part, float Delta)
 	C->MaxViewDistanceOverride = 600000;
 	C->bCameraCutThisFrame = !V.bPicture || FVector::Dist(Eye, V.Eye) > 300;
 	C->SetWorldLocationAndRotation(Eye * 100, (At(New.at) - Eye).Rotation());
+	RvFade(C->PostProcessSettings, V.Faded);
 	C->CaptureSceneDeferred(); // Together with the large picture of this frame.
 	V.Eye = Eye;
 	V.bPicture = true;
@@ -385,10 +453,12 @@ void ARvHud::DrawView(ARvPlayer& P, int32 Slot, const rvui::Part& Part, const FB
 	if (V.Subject.kind != Part.subject.kind || V.Subject.id != Part.subject.id || FMath::Abs(V.Subject.p.x - Part.subject.p.x) > 1 || FMath::Abs(V.Subject.p.y - Part.subject.p.y) > 1 || GFrameCounter - V.Seen > 300) { V.Chase.Jump(); V.bPicture = false; V.Since = 1e9; }
 	V.Subject = Part.subject;
 	V.Way = Part.way;
+	V.Faded = Part.faded;
 	if (!bCovered) V.Seen = GFrameCounter;
 	const FVector2D Size = Box.GetSize();
 	if (V.bPicture && P.Films.IsValidIndex(Slot) && P.Films[Slot]) DrawTexture(P.Films[Slot], Box.Min.X, Box.Min.Y, Size.X, Size.Y, Uv.Min.X, Uv.Min.Y, Uv.GetSize().X, Uv.GetSize().Y, FLinearColor::White, BLEND_Opaque);
 	else DrawRect(FLinearColor(0.012f, 0.03f, 0.028f), Box.Min.X, Box.Min.Y, Size.X, Size.Y);
+	if (Part.faded > 1 && Look) for (double Line = 0; Line < Size.Y; Line += 3 * Look->Unit) DrawRect(FLinearColor(0.74f, 0.62f, 0.42f, 0.2f), Box.Min.X, Box.Min.Y + Line, Size.X, FMath::Max(1.0, Look->Unit)); // As an engraving in an old book.
 }
 
 /* ---------------------------------------------------------------- Pictures */
@@ -585,7 +655,7 @@ bool ARvHud::DrawEyes(ARvPlayer& P, float S)
 		if (W < Wide - 1) { DrawRect(Bar, 0, 0, (Wide - W) / 2, High); DrawRect(Bar, (Wide + W) / 2, 0, (Wide - W) / 2, High); }
 		if (H < High - 1) { DrawRect(Bar, 0, 0, Wide, (High - H) / 2); DrawRect(Bar, 0, (High + H) / 2, Wide, (High - H) / 2); }
 	}
-	const float Dark = float(E.bLoads ? 1.0 : E.Shot && E.Tour ? E.Shot->dark : E.Veil);
+	const float Dark = float(E.bLoads ? 1.0 : E.Shot && E.Tour ? E.Shot->dark : P.IsDriving() ? FMath::Max(E.Veil, E.Driver.Dark()) : E.Veil);
 	if (Dark > 0.003f) DrawRect(FLinearColor(0, 0, 0, Dark), 0, 0, Wide, High);
 	if (!E.Tour) return false;
 	const float Shown = float(FMath::Clamp(E.NameAge - 0.6, 0.0, 1.0) * FMath::Clamp(9 - E.NameAge, 0.0, 1.0)) * (1 - Dark);
@@ -622,6 +692,9 @@ void ARvPlayer::CameraButton(int32 Which)
 		case RvCameraTravel: E.bWindow = false; Travel(true); break;
 		case RvCameraFolder: IFileManager::Get().MakeDirectory(*PictureFolder(), true); FPlatformProcess::ExploreFolder(*PictureFolder()); break;
 		case RvCameraOwn: RideAlong(nullptr); break;
+		case RvCameraHorn: Honk(Chosen); break;
+		case RvCameraAhead: E.Driver.LookAhead(); break;
+		case RvCameraInfo: { rvui::Ask Next = From; Next.window = rvui::Window::Vehicle; Next.about = Chosen; Next.kind = uint8(RvFleetOf(Chosen) + 1); OpenUi(Next); break; }
 		case RvCameraHome: DoDeed(rvui::Deed::Home); break;
 		case RvCameraAbove: DoDeed(rvui::Deed::NorthUp); break;
 		case RvCameraLand: E.bWindow = false; DoDeed(rvui::Deed::HideAll); break;
@@ -638,12 +711,32 @@ void ARvHud::DrawCameras(ARvPlayer& P, float S)
 	if (!P.Eyes || !HasEyes()) return;
 	FRvEyes& E = *P.Eyes;
 	UFont* Font = GEngine->GetMediumFont();
+	const bool bDrives = P.IsDriving() && !E.Dash.name.empty() && E.DashOf == P.Chosen;
+	if (bDrives)
+	{
+		/* What the driver sits in, where it goes, and what one can do here. */
+		const FString Name = RvAsIs(Words(E.Dash.name)), Does = RvSay(Words(E.Dash.status)), Load = E.Dash.load.empty() ? FString() : RvSay(TEXT("Load")) + TEXT(" ") + RvAsIs(Words(E.Dash.load));
+		float Nw = 0, Dw = 0, Lw = 0, H = 0;
+		GetTextSize(Name, Nw, H, Font, 1.15f * S); GetTextSize(Does, Dw, H, Font, S); GetTextSize(Load, Lw, H, Font, S);
+		const bool bHorn = P.Honk(P.Chosen, true), bAside = E.Driver.Aside();
+		const float Right = (bHorn ? 216 : 180) * S, W = FMath::Min(Canvas->ClipX - 20 * S, FMath::Max(Nw + (Lw > 0 ? Lw + 24 * S : 0) + Right, Dw) + 32 * S), X = (Canvas->ClipX - W) / 2, Y = 72 * S;
+		PaperBox(X, Y, W, 66 * S);
+		P.Buttons.Add({FBox2D(FVector2D(X, Y), FVector2D(X + W, Y + 66 * S)), ERvAct::Ui, -1000000 - RV_PANES});
+		WriteText(Name, GRvInks.Gold, X + 14 * S, Y + 9 * S, Font, 1.15f * S);
+		if (Lw > 0) WriteText(Load, GRvInks.Ink, X + 38 * S + Nw, Y + 11 * S, Font, S);
+		WriteText(Does, GRvInks.Ink, X + 14 * S, Y + 40 * S, Font, S);
+		float Bx = X + W - Right;
+		if (bHorn) IconButton(P, int32(rv::art::Icon::Sound), TEXT("Sound the horn"), Bx, Y + 4 * S, S, ERvAct::Sheet, RvCameraHorn, false, true, 30);
+		IconButton(P, int32(rv::art::Icon::Up), TEXT("Look ahead again. Pull with the mouse to look around"), Bx, Y + 4 * S, S, ERvAct::Sheet, RvCameraAhead, false, bAside, 30);
+		IconButton(P, int32(rv::art::Icon::Info), TEXT("Open the window of this vehicle"), Bx, Y + 4 * S, S, ERvAct::Sheet, RvCameraInfo, false, true, 30);
+		Button(P, TEXT("Get out"), Bx, Y + 7 * S, S, ERvAct::Sheet, RvCameraOwn, false, true);
+	}
 	if (E.Writing > 0 || FPlatformTime::Seconds() < E.TellUntil)
 	{
 		const FString Text = E.Writing > 0 ? FString(TEXT("Writing the picture...")) : TEXT("Saved: ") + E.Told;
 		float W = 0, H = 0;
 		GetTextSize(Text, W, H, Font, S);
-		const float Bw = W + (E.Writing > 0 ? 28 : 190) * S, X = (Canvas->ClipX - Bw) / 2, Y = 72 * S;
+		const float Bw = W + (E.Writing > 0 ? 28 : 190) * S, X = (Canvas->ClipX - Bw) / 2, Y = (bDrives ? 146 : 72) * S;
 		PaperBox(X, Y, Bw, 38 * S);
 		P.Buttons.Add({FBox2D(FVector2D(X, Y), FVector2D(X + Bw, Y + 38 * S)), ERvAct::Ui, -1000000 - RV_PANES});
 		WriteText(Text, GRvInks.Ink, X + 14 * S, Y + 10 * S, Font, S);
@@ -682,8 +775,8 @@ void ARvHud::DrawCameras(ARvPlayer& P, float S)
 	}
 	Ly += 6 * S;
 	if (!bRides) { WriteText(TEXT("Follow a vehicle, and here you can ride along with it."), GRvInks.Soft, X + 14 * S, Ly + 4 * S, Font, 0.95f * S); return; }
-	static const rv::art::Icon Pictures[] = {rv::art::Icon::Renew, rv::art::Icon::Locked, rv::art::Icon::Look, rv::art::Icon::Next, rv::art::Icon::Down, rv::art::Icon::Seen};
-	const TCHAR* Tips[] = {TEXT("Go round it slowly"), TEXT("Look from one side"), TEXT("Travel beside it"), TEXT("Travel behind it"), TEXT("Look from above"), TEXT("Ride along, and look ahead")};
+	static const rv::art::Icon Pictures[] = {rv::art::Icon::Renew, rv::art::Icon::Locked, rv::art::Icon::Look, rv::art::Icon::Next, rv::art::Icon::Down, rv::art::Icon::Drive};
+	const TCHAR* Tips[] = {TEXT("Go round it slowly"), TEXT("Look from one side"), TEXT("Travel beside it"), TEXT("Travel behind it"), TEXT("Look from above"), TEXT("See the world as its driver does")};
 	static_assert(UE_ARRAY_COUNT(Pictures) == int32(rvui::Way::COUNT));
 	WriteText(TEXT("Go along"), GRvInks.Ink, X + 14 * S, Ly + 4 * S, Font, S);
 	Bx = X + 96 * S;

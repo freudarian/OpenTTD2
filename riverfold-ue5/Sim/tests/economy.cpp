@@ -379,7 +379,7 @@ static void TestPlaces()
 	/* Find a good place, without the money for it. */
 	SitePlan plan;
 	for (int n = 0; n < 4000 && !plan.ok; n++) { Vec2 p{-6000.0 + n * 37 % 12000, -6000.0 + n * 91 % 12000}; plan = e.Plan(Works::CoalMine, int32_t(p.x) * 1000, int32_t(p.y) * 1000, t.Here()); }
-	refuse("without enough money", Works::CoalMine, plan.site.Middle(), "This costs 26,000,000");
+	refuse("without enough money", Works::CoalMine, plan.site.Middle(), "This costs $ 26,000,000");
 	e.companies.at(me).Post(Row::Other, 50 * 100000000ll);
 	int64_t cash = e.companies.at(me).cash;
 	Answer a = e.Do(me, FoundIndustry{Works::CoalMine, plan.site.x, plan.site.y}, t);
@@ -618,6 +618,9 @@ static void TestCompany()
 		/* Many gifts of a month are one line in the news. */
 		Economy rich = e;
 		rich.companies.at(me).cash = rich.companies.at(me).loan + 100000000;
+		rich.settings[Setting::Gifts] = 0;
+		Check(!rich.Do(me, GiveMoney{two, 100}, t).ok, "no gifts when the host forbids them");
+		rich.settings[Setting::Gifts] = 1;
 		const size_t had = rich.news.size();
 		for (int i = 1; i <= 500; i++) rich.Do(me, GiveMoney{two, 100 * i}, t);
 		Check(rich.news.size() == had + 1 && rich.news.back().number == 125250 && rich.news.back().text.find("125,250") != std::string::npos, rich.news.back().text, double(rich.news.size()) - double(had));
@@ -649,6 +652,23 @@ static void TestCompany()
 	e.companies.at(me).Post(Row::EarnTrains, 60 * 100000000ll);
 	run(100);
 	Check(c.head.size > 0 && c.quarters.back().rating > 400, "it grows with the performance", c.quarters.back().rating);
+	{
+		/* Its history: each step once, the highest that it passed, and nothing of it is in the book of another. */
+		auto told = [&](const Economy &w, int32_t feat) { int n = 0; if (const auto h = w.history.find(me); h != w.history.end()) for (const News &i : h->second) n += i.kind == NewsKind::Milestone && i.number == feat; return n; };
+		const int32_t hundred = int32_t(Feat::Vehicles) + 3;
+		Check(told(e, int32_t(Feat::Headquarters)) == 1 && told(e, hundred) + told(e, hundred + 1) == 1, "the office and the vehicles are in its history", t.facts[me].vehicles);
+		Economy on = e;
+		const size_t had = on.history.at(me).size();
+		on.Do(me, PlaceHead{int32_t(p.x * 1000) + 60000, int32_t(p.y * 1000), 0}, t);
+		t.facts[me].vehicles = 5;
+		for (int i = 0; i < 70 * tune::DAY_TICKS; i++) on.Step(t);
+		t.facts[me].vehicles = 120;
+		for (int i = 0; i < 70 * tune::DAY_TICKS; i++) on.Step(t);
+		Check(told(on, int32_t(Feat::Headquarters)) == 1 && told(on, hundred) + told(on, hundred + 1) == 1 && on.history.at(me).size() >= had, "and come only once", double(on.history.at(me).size()));
+		for (const auto &[id, h] : on.history) for (const News &n : h) Check(n.actor == id && ForBook(n), "each in its own book: " + n.text);
+		for (int i = 0; i < 2000; i++) on.Tell(NewsKind::SubsidyWon, 0, me, {}, 0, 0, std::to_string(i), "", me);
+		Check(on.history.at(me).size() <= 1500 && on.history.at(me).front().text == e.history.at(me).front().text && on.history.at(me).back().text == "1999", "a long book keeps its beginning and its end", double(on.history.at(me).size()));
+	}
 	int64_t cost = e.PlanHead(me, int32_t(p.x * 1000) + 60000, int32_t(p.y * 1000), t).cost;
 	Check(cost > tune::HEAD_COST && cost < ValueOf(c, t.facts[me]) / 50, "moving costs a small part of the value", double(cost));
 	Rating r = RatingOf(c, t.facts[me], 1000000);
@@ -891,7 +911,7 @@ static void TestWild()
 /** The same on every computer, see TestSame in test.cpp. */
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x84e2656184bcfe62;
+	constexpr uint64_t EXPECTED = 0xcb44bdf85609c80d;
 	Chaos c(12);
 	for (int i = 0; i < 8 * YEAR; i++) c.Tick();
 	std::printf("digest: 0x%016llx\n", static_cast<unsigned long long>(c.e.Digest()));

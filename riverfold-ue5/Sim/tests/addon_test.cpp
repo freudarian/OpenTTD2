@@ -102,6 +102,15 @@ static void TestLanguage()
 		Check(Pretend("Open").size() > 8 && Pretend("").empty(), Pretend("Open the depot of this company"));
 		wrong.clear();
 	}
+	{
+		Language l;
+		const bool good = l.Read("language nl\nen {1} and {2}\nto {1} en {2}\nen Coal and steel for {1}\nto Kolen en staal voor {1}\nen coal\nto kolen\nen iron mine\nto ijzermijn\nen The {1} stops.\nto De {1} stopt.\nen {1} is full.\nto {1} is vol.\nen {1}th of {2}\nto {1}e van {2}\nen Growth of {1}\nto Groei van {1}\nen towns\nto steden\n", wrong);
+		auto says = [&](const char *from, const char *to) { const std::string now = l.Say(from); if (now != to) std::printf("     \"%s\": \"%s\"\n", from, now.c_str()); return now == to; };
+		Check(good && says("Coal and steel for Ashby and coal", "Kolen en staal voor Ashby en kolen") && says("The coal stops. The iron mine stops.\nCoal", "De kolen stopt. De ijzermijn stopt.\nKolen"), "the sentence that leaves the least English wins, sentence by sentence and line by line");
+		Check(says("Iron mine is full.", "IJzermijn is vol.") && says("Iron mine is full. Coal.", "IJzermijn is vol. Kolen.") && says("Growth of towns", "Groei van steden"), "a capital, no full stop, and no word that is cut in two");
+		l.last = [](const std::string &s) { return s + "!"; };
+		Check(says("coal", "kolen!"), "and what still happens to it");
+	}
 	for (const char *bad : {"en {0} x\n", "en {1}{2} x\n", "en {1}\n", "to first\n", "en a {1} a {1}\n", "en a\nto {1}\n", "what is this\n", "en \xff\xfe\n", "en }\n", "en\n"}) { Language l; const size_t n = wrong.size(); Check(!l.Read(bad, wrong) && wrong.size() > n, std::string("refused: ") + (wrong.empty() ? "" : wrong.back().text)); }
 	/* Nonsense must not hang or crash. */
 	Random r{5};
@@ -375,7 +384,7 @@ station long-hall
 
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0xafd11786e55d28bf;
+	static constexpr uint64_t EXPECTED = 0x6059e23250529b72;
 	const uint64_t now = Play(false, 60);
 	std::printf("  0x%016llx\n", (unsigned long long)now);
 	Check(now == EXPECTED, "a game with add-ons is the same as on other computers");

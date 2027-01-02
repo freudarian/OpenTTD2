@@ -224,6 +224,7 @@ public:
 	void Say(Chat chat);
 	bool Look(const Manage &what, std::string *problem = nullptr); ///< Removing, pausing, rules and so on.
 	void Password(const std::string &text, uint32_t rounds = secret::ROUNDS);        ///< Of the game. Empty: none. Takes a part of a second.
+	void Password(const secret::Lock &made) { this->lock = made; } ///< The same, when it was made before, beside the game.
 	void ManagerPassword(const std::string &text, uint32_t rounds = secret::ROUNDS); ///< For looking after the game from another program. Empty: not possible.
 	void Join(uint8_t company);                           ///< The player here joins a company, or watches (0).
 	void SetDoor(Entry entry, const std::string &password = {}, uint32_t rounds = secret::ROUNDS); ///< Of one's own company.
@@ -391,6 +392,7 @@ private:
 	void Flush();
 	void Refresh();
 	void Seat(uint8_t player, uint8_t company);
+	void Hands();
 	uint8_t CompanyOf(uint8_t player) const { auto a = this->book.accounts.find(player); return a == this->book.accounts.end() ? 0 : a->second.company; }
 	void Deliver(Chat chat);
 	void MoveOn(Visitor &g, Stage stage) { g.stage = stage; g.since = this->now; this->table_changed = true; }

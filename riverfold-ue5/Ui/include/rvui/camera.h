@@ -50,12 +50,44 @@ private:
 	Shot last;
 };
 
+/** The eyes of who sits in the place of the driver. The vehicle carries them, leaning and climbing with it, and the mouse turns the head. The large camera only. See Docs/driver-view.md. */
+class Driver {
+public:
+	/** Where the driver sits, as the vehicle is drawn in this picture. */
+	struct Seat {
+		Vec3 eye, x{1, 0, 0}, y{0, 1, 0}, z{0, 0, 1}; ///< x ahead, y where a larger direction turns to, z up. Each of length 1.
+		double down = .08;                 ///< Radians that the driver looks down.
+	};
+	void Turn(double turn, double rise);   ///< Turns the head, in radians. As far as a neck can.
+	void Zoom(double times);               ///< Above 1: nearer.
+	void LookAhead() { this->turn = this->rise = 0; }
+	/** @param seat None: the vehicle is in a depot, or behind its door. Then it gets dark, and `Inside` ends. */
+	void Step(double seconds, const std::optional<Seat> &seat);
+	bool Inside() const { return this->inside; } ///< Otherwise look from outside.
+	bool Aside() const { return std::abs(this->turn) > .3 || std::abs(this->rise) > .3; }
+	double Dark() const { return this->dark; }
+	/** What the eyes see from there. `down` is 0 in it. Without a seat: as it was. */
+	Seat From(const std::optional<Seat> &seat) const;
+	double Lens(double shape) const;       ///< Degrees that the picture is wide. Shape: width by height.
+private:
+	bool inside = false;
+	double turn = 0, rise = 0, now_turn = 0, now_rise = 0, high = 50, now_high = 50, dark = 0;
+	Seat last;
+};
+
+/** For the line below the view of the driver, and the dials. Name empty: it is gone. */
+struct Dash {
+	std::string name, status, load;        ///< Load: "34 of 40", or empty.
+	double most = 1, full = 0;             ///< Its highest speed in metres in a second, and how full it is from 0 to 1.
+};
+Dash DashOf(const rv::World &world, uint8_t kind, uint32_t id);
+
 /** The camera that travels by itself: behind the main menu, and in a game when nobody touches anything. One scene after another, first of all the vehicles of the player.
  *  Near scenes are joined by a flight, others by a moment of darkness. */
 class Tour {
 public:
-	/** @param seed From the clock of the computer. @param company Whose vehicles come first. 0: all are equal. */
-	explicit Tour(uint32_t seed, uint8_t company = 0) : seed(seed), company(company) {}
+	/** @param seed From the clock of the computer. @param company Whose vehicles come first. 0: all are equal. @param calm For behind the menu: longer scenes, and it flies slowly and only to what is near. */
+	explicit Tour(uint32_t seed, uint8_t company = 0, bool calm = false) : seed(seed), company(company), calm(calm) {}
 	struct Now {
 		Shot shot;
 		std::string name;                  ///< Of what is to be seen: "Bramweir", "Kestrel 12". For a line at the lower edge.
@@ -71,6 +103,7 @@ private:
 	Scene Choose(const rv::World &world, uint32_t number) const;
 	uint32_t seed, number = 0;
 	uint8_t company;
+	bool calm;
 	bool started = false, chosen = false, fly = false;
 	Scene scene, next;
 	Chaser chaser, old;

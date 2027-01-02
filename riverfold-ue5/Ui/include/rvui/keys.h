@@ -16,7 +16,7 @@ namespace rvui {
 /** Everything that has a key. Kept by its word (see SpecOf), so the order may change. */
 enum class Deed : uint16_t {
 	/* The camera. */
-	Forward, Back, Left, Right, TurnLeft, TurnRight, Quicker, Nearer, Farther, Follow, Home, NorthUp,
+	Forward, Back, Left, Right, TurnLeft, TurnRight, Quicker, Nearer, Farther, Follow, Drive, Home, NorthUp,
 	KeepPlace1, KeepPlace2, KeepPlace3, KeepPlace4, GoPlace1, GoPlace2, GoPlace3, GoPlace4,
 	/* What is shown. */
 	Names, Glass, GlassTrees, GlassHouses, GlassIndustries, GlassStations, GlassBridges, GlassWires, Light, HideAll, Picture,
@@ -27,7 +27,7 @@ enum class Deed : uint16_t {
 	/* While something is placed: a depot, a station, signals. */
 	TurnIt, TurnBack, More, Fewer, NextSort,
 	/* Windows. */
-	Help, Map, Money, Towns, Industries, Stations, News, Vehicles, Trains, RoadVehicles, Ships, Aircraft, Groups, Company, Graphs, League, Subsidies, Goals, Settings, Chat, Credits, CloseAll, Inspect, Console, ///< The last two only with Taste::makers. The console is a matter of the game: see console.h.
+	Help, KeyList, Map, Money, Towns, Industries, Stations, News, Vehicles, Trains, RoadVehicles, Ships, Aircraft, Groups, Company, Graphs, League, Subsidies, Goals, Settings, Chat, Credits, CloseAll, Inspect, Console, ///< The last two only with Taste::makers. The console is a matter of the game: see console.h.
 	/* The game. */
 	Pause, Faster, Slower, Save, Load,
 	/* Music. */

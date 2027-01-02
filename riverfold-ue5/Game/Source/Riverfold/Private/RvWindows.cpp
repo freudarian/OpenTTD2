@@ -6,6 +6,7 @@
 #include "rvart/bar.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
+#include "Engine/Texture2D.h"
 #include "GameFramework/PlayerController.h"
 #include "Misc/Paths.h"
 #include "HAL/PlatformProcess.h"
@@ -17,6 +18,7 @@
 #include "rvui/own_music.h"
 #include "rvui/game.h"
 #include "rvui/makers.h"
+#include "rvui/opening.h"
 #include "rvui/places.h"
 
 using namespace rv;
@@ -85,6 +87,15 @@ void ARvPlayer::WatchWorld()
 		Once.sound = Books->Closed.good ? Sound::Fanfare : Sound::Warning; Once.everywhere = true; Once.loud = 0.7;
 		World->SoundOnce(Once);
 	}
+	/* Achievements. They belong to the player, so they go into the settings at once. */
+	if (std::vector<rvui::MedalNote> Notes; rvui::Earn(Books->Feats, GRvTaste, &Notes))
+	{
+		RvKeepLoud(true);
+		for (const rvui::MedalNote& Each : Notes) Medals.Add(Each);
+		Noted Once;
+		Once.sound = Sound::Applause; Once.everywhere = true; Once.loud = 0.7;
+		World->SoundOnce(Once);
+	}
 	SeenYear = Books->Closed.year ? Books->Closed.year : FMath::Max(SeenYear, 1); // A company without a whole year: its first books come, too.
 	/* A vehicle that needs attention, in a small window. One at a time: the next one waits until this one is read. */
 	if (!Shows(rvui::Window::Advice) && !World->Evening->Now.bMenu) if (const auto Is = World->NextAdvice())
@@ -146,7 +157,7 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 		case ERvAct::Sheet: OpenSheet(Sheet == B.Value ? int32(RvNoSheet) : B.Value); break;
 		case ERvAct::Town: ShowUi(rvui::Window::Town, B.Value); break;
 		case ERvAct::Station: ShowUi(rvui::Window::Station, B.Value); break;
-		case ERvAct::Show: if (B.Value == int32(rvui::Window::Here)) AskHere(); else ShowUi(rvui::Window(B.Value), 0, 0, true); break;
+		case ERvAct::Show: if (B.Value == int32(rvui::Window::Here)) AskHere(); else if (B.Value == int32(rvui::Window::Help)) DoDeed(rvui::Deed::Help); else ShowUi(rvui::Window(B.Value), 0, 0, true); break;
 		case ERvAct::Pace: World->SetPace(B.Value); break;
 		case ERvAct::Menu:
 			switch (B.Value)
@@ -165,10 +176,17 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 				case 10: ShowShelf(rvui::Window::Languages); break;
 				case 11: ShowShelf(rvui::Window::AddOns); break;      // This one and the next are for the next game.
 				case 12: ShowShelf(rvui::Window::Settings); break;
-				case 13: bCredits = !bCredits; break;
+				case 13: bCredits = !bCredits; bTerms = false; break;
 				case 14: OpenSheet(RvNoSheet); ShowConsole(); break;
 				case 15: OpenSheet(RvNoSheet); { rvui::Ask From; From.company = RvMe(); From.player = RvSeat(); From.taste = std::make_shared<const rvui::Taste>(GRvTaste); OpenUi(rvui::InspectOf(From, rvui::Sort::Nothing, 0)); } break;
 				case 16: ShowShelf(rvui::Window::Scores); break;
+				case 17: ShowShelf(rvui::Window::Help); break;
+				case 18: OpenSheet(RvNoSheet); ShowUi(rvui::Window::Tales); break;
+				case 19: OpenSheet(RvNoSheet); ShowUi(rvui::Window::Lessons); break;
+				case 20: ShowShelf(rvui::Window::Finds); break;
+				case 21: RvAgreed(true); break;
+				case 22: bTerms = !bTerms; break;
+				case 23: ShowShelf(rvui::Window::Medals); break;
 				default: break;
 			}
 			break;
@@ -221,6 +239,65 @@ TArray<FString> ARvHud::Wrap(const FString& Text, float Wide, UFont* Font, float
 	return Lines;
 }
 
+/** The player once said yes to the short text that comes before everything else. Tests don't wait for it. Now: says it. */
+bool RvAgreed(bool bNow)
+{
+	static int32 Has = [] {
+		const TCHAR* Line = FCommandLine::Get();
+		if (FParse::Param(Line, TEXT("RvKeys")) || FParse::Param(Line, TEXT("RvShots")) || FCString::Strifind(Line, TEXT("RvTest="))) return rvui::TERMS;
+		int32 Is = 0;
+		GConfig->GetInt(TEXT("Riverfold"), TEXT("Agreed"), Is, GGameUserSettingsIni);
+		return Is;
+	}();
+	if (bNow) { Has = rvui::TERMS; GConfig->SetInt(TEXT("Riverfold"), TEXT("Agreed"), Has, GGameUserSettingsIni); RvKeepSoon(); }
+	return Has >= rvui::TERMS;
+}
+
+/** A page whose buttons do what ARvPlayer::PressSheet says, as the main menu. */
+void ARvHud::DrawChoices(ARvPlayer& P, TFunctionRef<rvui::Page(const rvui::PageLook&)> Make, rvui::PageLook Like, double X, double Y, float Alpha, bool bFree)
+{
+	const double U = Look->Unit;
+	rvui::Page Page = Make(Like);
+	float Mx = 0, My = 0;
+	if (bFree && MouseAt(Mx, My) && (Like.hover = Page.At((Mx - X) / U, (My - Y) / U)) >= 0)
+	{
+		Like.down = GetOwningPlayerController()->IsInputKeyDown(EKeys::LeftMouseButton);
+		Page = Make(Like);
+	}
+	DrawSmall(Page, X, Y, FLinearColor(1, 1, 1, Alpha));
+	if (Alpha > 0.5f) for (const rvui::Hit& Hit : Page.hits) if (Hit.what == rvui::Hit::What::Give) P.Buttons.Add({FBox2D(FVector2D(X + Hit.x * U, Y + Hit.y * U), FVector2D(X + (Hit.x + Hit.w) * U, Y + (Hit.y + Hit.h) * U)), ERvAct::Menu, Hit.give});
+}
+
+/** The main menu: the logo, and signs as at a station, over the world that goes on behind it. See Docs/opening.md. */
+void ARvHud::DrawStart(ARvPlayer& P, float S)
+{
+	const float Here = 1 - Covered;
+	LogoAt = FBox2D(ForceInit);
+	const bool bAsks = !RvAgreed();
+	DrawRect(FLinearColor(0, 0, 0, (P.bMenu && !bAsks ? 0.2f : 0.35f) * Here), 0, 0, Canvas->ClipX, Canvas->ClipY);
+	if (!(P.bMenu || bAsks) || !Look) return; // A window is open that has the screen for itself.
+	const rvui::GameLoop::Menu& Can = P.World->Evening->Now.Offers;
+	rvui::StartMenu Menu{.can_continue = Can.can_continue, .can_go_back = Can.can_go_back, .guest = Can.guest, .company = Can.company, .date = Can.day ? std::string(TCHAR_TO_UTF8(*RvBare(RvOwn(UTF8_TO_TCHAR(TextOf(DateOf(Can.day)).c_str()))))) : std::string(), .credits = P.bCredits};
+
+	/* The signs take what they need, and the logo what is left. With very large letters there is no room for it. */
+	const double U = Look->Unit, Edge = 34 * S, Foot = Canvas->ClipY - 44 * S;
+	rvui::PageLook Like = PaperLook();
+	Like.tall = 0;
+	auto Make = [&](const rvui::PageLook& As) { return bAsks ? rvui::TermsPage(true, As, Look->Atlas) : rvui::StartPage(Menu, As, Look->Atlas); };
+	const rvui::Page Least = Make(Like);
+	const double Room = FMath::Min(353.0 * S, Foot - Edge - 20 * S - Least.high * U), Wide = Room * 2400 / 1460;
+	double Top = Edge;
+	if (Room > 140 * S)
+	{
+		LogoAt = FBox2D(FVector2D((Canvas->ClipX - Wide) / 2, Edge), FVector2D((Canvas->ClipX + Wide) / 2, Edge + Room));
+		Top += Room + 20 * S;
+		bool bComes = false;
+		if (Covered <= 0) if (UTexture2D* Logo = Choice("riverfold-logo", bComes, int32(860 * S))) DrawTexture(Logo, LogoAt.Min.X, LogoAt.Min.Y, Wide, Room, 0, 0, 1, 1, FLinearColor::White, BLEND_Translucent);
+	}
+	Like.tall = (Foot - Top) / U;
+	DrawChoices(P, Make, Like, FMath::RoundToDouble((Canvas->ClipX - Least.wide * U) / 2), FMath::RoundToDouble(Top + 24 * S * Covered), Here, P.UiOver < 0 && !P.bCredits); // They rise a little while the loading picture goes.
+}
+
 /** Below the money: one button for each window. */
 void ARvHud::DrawMenu(ARvPlayer& P, float S)
 {
@@ -242,37 +319,6 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 			TopButton(P, int32(art::Scene::Desk), int32(art::Icon::Players), TEXT("Who is here, and who may join which company"), Px, 14 * S, S, ERvAct::Show, int32(rvui::Window::Players), P.Shows(rvui::Window::Players), true);
 		}
 	}
-	if (P.bMenu)
-	{
-		/* The main menu, over the world that goes on behind it. */
-		const float Mw = 360 * S, Mh = 504 * S, Mx = (Canvas->ClipX - Mw) / 2, My = (Canvas->ClipY - Mh) / 2;
-		DrawRect(FLinearColor(0, 0, 0, 0.35f), 0, 0, Canvas->ClipX, Canvas->ClipY);
-		PaperBox(Mx, My, Mw, Mh);
-		WriteText(TEXT("Riverfold"), Gold, Mx + 28 * S, My + 22 * S, GEngine->GetMediumFont(), 2.6f * S);
-		const rvui::GameLoop::Menu& Can = P.World->Evening->Now.Offers;
-		struct FLine { FString Text; int32 Value; bool bCan; };
-		FString Last = Str(Can.newest).Left(26);
-		const FLine Lines[] = {
-			{Last.IsEmpty() ? FString(TEXT("Play")) : RvSay(TEXT("Continue")) + TEXT(": ") + RvAsIs(Last), 0, Can.can_continue},
-			{TEXT("Back to the game"), 4, Can.can_go_back},
-			{TEXT("New game"), 1, true},
-			{TEXT("Saved games"), 6, true},
-			{TEXT("Play together"), 7, true},
-			{TEXT("High scores"), 16, true},
-			{TEXT("Sound, music and choices"), 2, true},
-			{Can.guest ? TEXT("Leave this game") : TEXT("Save and quit"), Can.guest ? 8 : 3, true},
-			{Can.guest ? TEXT("Quit") : TEXT("Quit without saving"), Can.guest ? 3 : 5, true},
-			{TEXT("Language"), 10, true}};
-		for (int32 i = 0; i < int32(UE_ARRAY_COUNT(Lines)); i++)
-		{
-			float Bx = Mx + 28 * S;
-			const float By = My + (88 + i * 38 + (i >= 7 ? 12 : 0) + (i >= 9 ? 8 : 0)) * S;
-			if (Lines[i].Value == 10) { Icon(int32(art::Icon::Language), Bx, By + 2 * S, 26 * S); Bx += 32 * S; } // Also for who cannot read the word.
-			Button(P, Lines[i].Text, Bx, By, S * 1.25f, ERvAct::Menu, Lines[i].Value, (Lines[i].Value == 10 && P.Shows(rvui::Window::Languages)) || (Lines[i].Value == 16 && P.Shows(rvui::Window::Scores)), Lines[i].bCan);
-			if (Lines[i].Value == 10) Button(P, TEXT("Credits"), Bx, By, S * 1.25f, ERvAct::Menu, 13, P.bCredits, true);
-		}
-		return;
-	}
 	/* One button for each window that a player needs often. All others open from these. */
 	struct FTop { art::Scene Land; art::Icon Sign; const TCHAR* Name; rvui::Deed Deed; rvui::Window Which; };
 	using enum rvui::Window;
@@ -286,12 +332,18 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 		{art::Scene::Desk, art::Icon::News, TEXT("News"), rvui::Deed::News, News},
 		{art::Scene::Town, art::Icon::Companies, TEXT("All companies"), rvui::Deed::League, League},
 		{art::Scene::Land, art::Icon::Info, TEXT("What is here?"), rvui::Deed::Here, Here}};
-	const int32 Count = 2 + UE_ARRAY_COUNT(Tops);
-	float X = Canvas->ClipX / 2 - FMath::Max(MoneyHalf + 22 * S, 204 * S) - (Count * 41 - 3) * S; // Its right end stays beside the money.
+	const float Room = Canvas->ClipX / 2 - FMath::Max(MoneyHalf + 22 * S, 204 * S); // Its right end stays beside the money.
+	const int32 Few = 3 + UE_ARRAY_COUNT(Tops);
+	const bool bAll = Room > ((Few + 2) * 41 + 5) * S; // On a narrow screen the book and the medals are only in the window of the company.
+	const int32 Count = bAll ? Few + 2 : Few;
+	float X = Room - (Count * 41 - 3) * S;
 	Ledge(X, 14 * S, (Count * 41 - 3) * S, S, 0.62f);
 	TopButton(P, int32(art::Scene::Land), int32(art::Icon::Map), RvWithKey(TEXT("Map"), rvui::Deed::Map), X, 14 * S, S, ERvAct::Sheet, 1001, P.bChart, true);
 	for (const FTop& T : Tops) TopButton(P, int32(T.Land), int32(T.Sign), RvWithKey(T.Name, T.Deed), X, 14 * S, S, ERvAct::Show, int32(T.Which), T.Which == Here ? P.bUiAsked && P.UiAskedSlot < 0 : P.Shows(T.Which), true);
+	if (bAll) TopButton(P, int32(art::Scene::Desk), int32(art::Icon::Story), TEXT("History book: what your company did, year after year"), X, 14 * S, S, ERvAct::Show, int32(rvui::Window::History), P.Shows(rvui::Window::History), true);
+	if (bAll) TopButton(P, int32(art::Scene::Desk), int32(art::Icon::Medal), TEXT("Achievements: the medals that you have earned"), X, 14 * S, S, ERvAct::Show, int32(rvui::Window::Medals), P.Shows(rvui::Window::Medals), true);
 	TopButton(P, int32(art::Scene::Desk), int32(art::Icon::Game), TEXT("Game: sound, music, settings and saved games"), X, 14 * S, S, ERvAct::Sheet, RvGame, P.Sheet == RvGame, true);
+	TopButton(P, int32(art::Scene::Desk), int32(art::Icon::Help), RvWithKey(TEXT("Help: short pages about everything"), rvui::Deed::Help), X, 14 * S, S, ERvAct::Show, int32(rvui::Window::Help), P.Shows(rvui::Window::Help), true);
 }
 
 /** Names of towns and stations. A click opens their window. */
@@ -377,7 +429,7 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 			Say(TEXT("As you like it"), Gold, 0, 1.05f);
 			{
 				float Bx = X + 170 * S;
-				Button(P, RvWithKey(TEXT("Keys"), rvui::Deed::Help), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Keys), false, true);
+				Button(P, RvWithKey(TEXT("Keys"), rvui::Deed::KeyList), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Keys), false, true);
 				Button(P, RvWithKey(TEXT("Mouse, money, units and rules"), rvui::Deed::Settings), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Settings), false, true);
 				Button(P, TEXT("Language"), Bx, Y - 3 * S, S, ERvAct::Menu, 10, false, true);
 				if (GRvTaste.makers)

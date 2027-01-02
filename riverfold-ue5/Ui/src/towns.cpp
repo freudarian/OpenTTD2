@@ -143,7 +143,8 @@ static Part Council(const World &w, const Ask &ask, const TownData &t)
 		} else b = Press(40 + k, ICONS[k], NAMES[k], TIPS[k], act);
 		b.tip += ". " + Cash(price) + ".";
 		std::string no;
-		if (auto u = t.refused_until.find(me); u != t.refused_until.end() && u->second > day) no = "The council has not forgotten your bribe. It listens again after " + Date(w.Money()->clock.calendar + u->second - day) + ".";
+		if (const std::string never = Forbidden(w.Money()->settings, Favour(k)); !never.empty()) no = never;
+		else if (auto u = t.refused_until.find(me); u != t.refused_until.end() && u->second > day) no = "The council has not forgotten your bribe. It listens again after " + Date(w.Money()->clock.calendar + u->second - day) + ".";
 		else if (w.Money()->settings[Setting::Councils] > 0 && t.OpinionOf(me) < f.opinion) {
 			const std::string now = OpinionWord(t.OpinionOf(me)), least = OpinionWord(f.opinion);
 			no = (now == least ? "Your name is nearly good enough for this." : "For this your name must be at least " + least + ". It is " + now + ".") + " Good service and trees near the town help.";
@@ -166,7 +167,7 @@ static void AddGreat(Sheet &s, const World &w, const Ask &ask, const TownData &t
 	const GreatSpec &spec = GREAT[g.which];
 	const int32_t day = e.clock.day;
 	const bool asks = g.state == GreatWork::State::Wished;
-	const std::string name = std::string("great ") + SpecOf(spec.kind).name;
+	const std::string name = std::string("great ") + spec.name;
 	const Company *sponsor = Firm(w, g.patron);
 	Part say, what;
 	say.title = Capital(name); what.kind = Part::Kind::Facts;
@@ -303,7 +304,7 @@ Sheet MakeTown(const World &w, const Ask &ask)
 		Part out = graph;
 		out.title = "Passengers and mail that left, with all companies";
 		graph.lines = {{"Live here", Tone::Good, 0, {}}, {"Work here", Tone::Dim, 0, {}}};
-		out.lines = {{"People", Tone::Good, 0, {}}, {"Mail", Tone::Warning, 0, {}}};
+		out.lines = {{"Passengers", Tone::Good, 0, {}}, {"Mail", Tone::Warning, 0, {}}};
 		int32_t back = int32_t(t.past.size());
 		for (const TownData::Month &m : t.past) {
 			const std::string when = back % 12 == 0 ? std::to_string(back / 12) + (back == 12 ? " year ago" : " years ago") : "";

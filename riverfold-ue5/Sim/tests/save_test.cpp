@@ -41,6 +41,20 @@ static void Play(World &w, Random &r, int times, int steps)
 	}
 }
 
+/** The choices of the map that came with version 18. Without them a loaded game would stand on other land. */
+static void TestChoices()
+{
+	MapChoices c;
+	c.seed = 5; c.width = c.depth = 4; c.spread = Spread::Groups; c.town_number = 7; c.site_number = 11;
+	NewGame g;
+	g.map = MapPlan::Make(c, Threads);
+	World a(g, Threads);
+	std::string why;
+	const std::unique_ptr<World> b = Unpack(SaveNow(a), Threads, why);
+	Check(b && b->Digest() == a.Digest() && b->Map()->Digest() == a.Map()->Digest(), "a world with towns in groups comes back " + why);
+	if (b) Check(b->Map()->Choices().spread == Spread::Groups && b->Map()->Choices().town_number == 7 && b->Map()->Choices().site_number == 11, "with its choices");
+}
+
 static void TestExact()
 {
 	const NewGame game = SmallGame(12, 4);
@@ -58,8 +72,11 @@ static void TestExact()
 	double freeze = Now() - t;
 	const uint64_t digest = a.Digest();
 	a.Do({1, Settle{}}, Threads);
-	Random ra = r, rb = r;
+	Random ra = r, rb = r, rc = r;
 	Play(a, ra, 40, 300); // Writing later gives the moment of freezing.
+	const std::unique_ptr<World> c = Thaw(*frozen, Threads);
+	Check(c && c->Digest() == digest, "so does a second world from that moment");
+	if (c) { Play(*c, rc, 40, 300); Check(c->Digest() == a.Digest(), "which goes the same way as the first"); }
 	const std::vector<uint8_t> bytes = Pack(*frozen, card, 1, Threads);
 	std::string why;
 	t = Now();
@@ -292,7 +309,7 @@ static void TestLarge()
 }
 
 /** An older game opens, goes on and can be saved. */
-static void Opens(const char *name)
+static void Opens(const char *name, bool has_years = false)
 {
 	std::string why;
 	std::ifstream in(std::string(DATA) + name, std::ios::binary);
@@ -300,8 +317,12 @@ static void Opens(const char *name)
 	Check(v != nullptr, std::string(name + 1) + " opens " + why);
 	if (!v) return;
 	bool dated = true;
-	for (auto &[id, s] : v->Stops()->Plan()->slabs) dated &= s.rig || s.year == v->Money()->Today().year;
+	for (auto &[id, s] : v->Stops()->Plan()->slabs) dated &= s.rig || (has_years ? s.year > 1900 && s.year <= v->Money()->Today().year : s.year == v->Money()->Today().year);
 	Check(dated, "and its platforms have a year");
+	size_t pages = 0, news = 0;
+	for (auto &[id, h] : v->Money()->history) pages += h.size();
+	for (const News &n : v->Money()->news) news += ForBook(n);
+	Check(pages == news, "the history of its companies begins with the last news", double(pages));
 	for (int i = 0; i < 3000; i++) v->Step();
 	auto copy = Unpack(Pack(*v->Freeze(), {}, 1, Threads), Threads, why, {}, v->Map());
 	Check(copy && copy->Digest() == v->Digest(), "goes on, and can be saved again " + why, double(v->Roads()->vehicles.size()));
@@ -320,6 +341,7 @@ static void TestRich()
 	Opens("/version7_rich.save");
 	Opens("/version8_rich.save"); // Made with the rules of 28.
 	Opens("/version9_rich.save"); // The last one with every height as it lay in memory.
+	Opens("/version17_rich.save", true); // Of 46 and 47.
 }
 
 /** A game that version 1 saved: with a train between two towns and a bus stop, before there were road vehicles. */
@@ -371,7 +393,7 @@ static void TestSettings()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"exact", TestExact}, {"damage", TestDamage}, {"greedy", TestGreedy}, {"files", TestFiles}, {"large", TestLarge}, {"older", TestOlder}, {"rich", TestRich}, {"settings", TestSettings}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"exact", TestExact}, {"choices", TestChoices}, {"damage", TestDamage}, {"greedy", TestGreedy}, {"files", TestFiles}, {"large", TestLarge}, {"older", TestOlder}, {"rich", TestRich}, {"settings", TestSettings}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

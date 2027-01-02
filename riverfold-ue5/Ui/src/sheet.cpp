@@ -8,7 +8,7 @@
 
 namespace rvui {
 
-std::string Cash(int64_t cents) { return cents < 0 ? "- $ " + rv::MoneyText(-cents) : "$ " + rv::MoneyText(cents); }
+std::string Cash(int64_t cents) { return rv::Dollars(cents); }
 std::string Count(int64_t number)
 {
 	std::string s = std::to_string(number < 0 ? -number : number);
@@ -186,9 +186,13 @@ uint64_t DigestOf(const Sheet &s)
 	Mix m;
 	m.Put(s.title); m.Put(s.icon); m.Put(uint64_t(s.company) | uint64_t(s.gone) << 8); m.Put(uint64_t(s.from));
 	if (s.back) m.Put(*s.back);
+	if (s.help) m.Put(*s.help);
 	for (const Part &p : s.parts) {
-		m.Put(uint64_t(p.kind)); m.Put(p.title); m.Put(p.empty); m.Put(uint64_t(p.from)); m.Put(uint64_t(p.total)); m.Put(uint64_t(p.measure) | uint64_t(p.bars) << 8);
-		if (p.kind == Part::Kind::View) { m.Put(uint64_t(p.subject.kind) | uint64_t(p.subject.id) << 8 | uint64_t(p.way) << 40); m.Put(p.subject.p.x); m.Put(p.subject.p.y); m.Put(p.subject.far); if (p.image) m.Put(p.image->key); }
+		m.Put(uint64_t(p.kind)); m.Put(p.title); m.Put(p.empty); m.Put(p.picture); m.Put(uint64_t(p.from)); m.Put(uint64_t(p.total)); m.Put(uint64_t(p.measure) | uint64_t(p.bars) << 8);
+		if (p.kind == Part::Kind::View || p.kind == Part::Kind::Book) { m.Put(uint64_t(p.faded)); m.Put(uint64_t(p.subject.kind) | uint64_t(p.subject.id) << 8 | uint64_t(p.way) << 40); m.Put(p.subject.p.x); m.Put(p.subject.p.y); m.Put(p.subject.far); }
+		m.Put(uint64_t(p.side));
+		if (p.image) m.Put(p.image->key);
+		for (const MapLabel &k : p.marks) { m.Put(k.x); m.Put(k.y); m.Put(k.text); }
 		for (const Column &c : p.columns) { m.Put(uint64_t(c.id)); m.Put(c.title); m.Put(uint64_t(c.sorted)); }
 		for (const Row &r : p.rows) m.Put(r);
 		for (const Button &b : p.buttons) m.Put(b);

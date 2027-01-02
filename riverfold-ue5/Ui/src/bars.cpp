@@ -34,6 +34,7 @@ static const std::vector<Bar> &AllBars()
 			{I::WholeLine, W::Draw, 0, "Curve", "Whole line", "Click both ends. The game finds the way, and shows its price before you build"},
 			{I::SecondTrack, W::Draw, 0, "Plus", "Second track", "Beside a track that is there"},
 			{I::Loop, W::Draw, 0, "TurnRound", "Passing loop", "A second track that leaves yours and comes back, so that trains can pass"},
+			{I::Slip, W::Draw, 0, "Join", "Slip", "Curves where two tracks cross, so that trains can change from one to the other"},
 			DEMOLISH,
 			{I::Depot, W::PlaceDepot, 0, "Depot", "Depot", "Here you buy trains", Deed::Depot},
 			{I::Waypoint, W::Points, 0, "Waypoint", "Waypoint", "A place on the way, for orders"},
@@ -60,7 +61,7 @@ static const std::vector<Bar> &AllBars()
 			{I::Tunnel, W::Draw, 1, "Tunnel", "Tunnel", "Through a hill"},
 			{I::Change, W::ChangeRoad, 0, "ConvertRoad", "Change roads", "Another kind of road, one way, rails for trams or a toll"},
 			{I::Paths, W::Draw, 1, "Footpath", "Paths", "For people on foot, and bicycles", Deed::COUNT, {{0, int(RoadKind::Footpath)}}},
-			{I::YardHall, W::Improve, 1, "Hall", "Building", "Over the bays of a yard"},
+			{I::YardHall, W::Improve, 1, "Hall", "Roof over bays", "Over the bays of a yard"},
 			BRIDGE, CLEAR,
 		}},
 		{W::TramBar, {
@@ -80,7 +81,7 @@ static const std::vector<Bar> &AllBars()
 			{I::Shipyard, W::PlaceDepot, 3, "Shipyard", "Shipyard", "Here you buy ships", Deed::Depot},
 			{I::Dock, W::PlaceDock, 0, "Dock", "Dock", "Where ships load and unload", Deed::Station},
 			{I::Buoy, W::Points, 0, "Buoy", "Buoy", "A place on the water, for orders"},
-			{I::River, W::River, 0, "River", "Deepen a river", "Make room for larger ships"},
+			{I::River, W::River, 0, "River", "River", "Make room for larger ships"},
 			CLEAR,
 		}},
 		{W::AirBar, {
@@ -117,6 +118,11 @@ const std::vector<BarLook> &Bars()
 	};
 	return LIST;
 }
+ItemLook LookOf(Window bar, BarItem item)
+{
+	if (const Bar *b = BarFor(bar)) for (const Entry &i : b->items) if (i.id == item) return {i.icon, i.name, i.tip, i.from};
+	return {};
+}
 bool BarExists(const World &w, Window bar)
 {
 	const int32_t year = w.Money() ? w.Money()->Today().year : 0;
@@ -128,7 +134,7 @@ Window BarOf(BarItem item) { for (const Bar &b : AllBars()) for (const Entry &i 
 
 /* ---------------------------------------------------------------- The bar as a window */
 
-/* Ask::about: the chosen button. Ask::filter[0]: the kind of track or road. Ask::other: 1 when the switch "Take away" is on. */
+/* Ask::about: the chosen button. Ask::filter[0]: the kind of track or road. Ask::other: 1 when the switch "Remove mode" is on. */
 static int32_t YearOf(const World &w) { return w.Money()->Today().year; }
 static int KindNow(const Ask &bar, int32_t year)
 {
@@ -192,7 +198,7 @@ static Sheet MakeBar(const World &w, const Ask &ask)
 	if (ask.window != Window::LandBar) {
 		Ask off = ask;
 		off.other = ask.other == 1 ? 0 : 1;
-		Button b = Press(int32_t(BarItem::TakeAway), "Bin", "Take away", "While this is on, each tool takes away what it otherwise builds, and only that", Go(off));
+		Button b = Press(int32_t(BarItem::TakeAway), "Bin", "Remove mode", "While this is on, each tool takes away what it otherwise builds, and only that", Go(off));
 		b.pressed = ask.other == 1;
 		last.buttons.push_back(std::move(b));
 	}
@@ -297,6 +303,7 @@ void Bench::Built(const World &, bool ok)
 	const Taste *t = this->bar.taste ? this->bar.taste.get() : this->hand->ask.taste.get();
 	/* A line goes on until the player ends it, and a brush until it is let go. */
 	const Kit *k = KitOf(this->hand->ask.window);
+	if (k && k->grip != Kit::Grip::Brush) this->hand->built = this->hand->at;
 	if (t && !t->keep_tool && !this->hand->line.on && k && k->grip != Kit::Grip::Brush) this->Leave();
 }
 void Bench::PutAway(Window tool) { if (this->hand && this->hand->ask.window == tool) { rvui::Cancel(*this->hand); this->Leave(); } }

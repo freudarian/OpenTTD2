@@ -111,7 +111,7 @@ It has no switch, but does nothing while it is closed. Key M, or its button.
 ### 12. Languages and add-ons (`RvShelf`): [shelf.md](shelf.md)
 
 - No switch, but in English nothing is translated. If a text is wrong, compare with `-RvLanguage=en`.
-- `-RvLanguage=nl` starts, although there is no translation yet. `-RvFresh -RvUse=alpine-valley` begins with an add-on, and its buses are drawn.
+- `-RvLanguage=nl` starts, in Dutch. `-RvFresh -RvUse=alpine-valley` begins with an add-on, and its buses are drawn.
 - "Languages" opens over the main menu and closes again.
 
 ## Speed, before it goes to Joris
@@ -298,6 +298,66 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
+
+## Version 48, so far
+
+Open since 2027-01-01 on top of 47, not built in Unreal. Saves are version 18 (towns in groups); games of 47 still open.
+
+**First on the PC:**
+
+1. `Scripts/dev.sh animals`, which must now end with 47 of 47 files, or the package stops.
+2. The materials and all assets again: `Scripts/dev.sh assets`. 1994 pieces; the last line must say "SAVED all 2123 files" (calculated, never run). Without the materials everything of a company is white.
+3. `RvMakeAssets -RvSounds`, 125 sounds.
+
+4. New files of code since the first test compile (Ui/src/UiOpening.cpp and others), so the project files have to be made again.
+
+**What a player sees before the game**: `Scripts/dev.sh screens full-2020`, without mouse. 29 pictures in English and Dutch: the loading picture, the main menu, Credits, "Before you play", New game, Scenarios, Lessons, Help, Language, Saved games, Play together, High scores, Settings, and the first lesson. In between it presses Continue, and the report says how long the longest frame of that was. Look: no text is cut off or stands over another, and nothing is English in Dutch.
+
+**Playing over the internet**: [two-homes.md](two-homes.md) is the plan for the first try. Riverfold.Build.cs names a new library of Windows, iphlpapi.lib.
+
+**Epic's relay** (`RvEpic.cpp`, compiled and signed in on the PC with 48; [connection.md](connection.md), "The codes for Epic"). The codes are in `Secrets/epic-relay.txt` on the PC. New: the plugin EOSShared, so the project files have to be made again. Then start once with `-RvTryRelay` and look for codes in the logs, as that page says. Above all in the line "[Boot] EOSSDK Platform Properties" of Riverfold.log: `LogEOSSDK=Warning` in DefaultEngine.ini has to keep it away, and nobody has seen yet whether that setting comes early enough.
+
+**Carts, and depots and airports of a region**: `look 48-cart` shows a cart from close by and fails when none is drawn. In 1925 there is one cart for about two hundred people, so a picture of any street seldom has one. `look 48-depot`, `look 48-airport`: a rail depot, a road depot and an international airport, each in the cold, the desert and the rainforest.
+
+**Colour-blind mode** ([windows.md](windows.md), "For who is colour-blind"; not built in Unreal). No assets and no materials. To look at, with the switch in the settings on: the map with Traffic and Towns, with the legend beside it; "See through" with Speed limits, where the pattern must be seen from near and from far; then the switch off again, and everything must look as before. Always there: pale crosses on a road that can't be built (they must lie on the red and not tremble), and light signals of four kinds, where the plates of entrance and combined stand on a corner.
+
+**The colours of a company** (asked for after the pictures of 47): `look 48-colours`. Three pictures of the same place, with a bus, a mail van and the window: another first colour for all, another one for buses alone, another second colour for all.
+
+**From the driver's place, second part** (branch 35n5rn, joined with 39bbd824c, not built in Unreal; all about it: [driver-view.md](driver-view.md)).
+
+No new pieces and no materials. The hoods (`DRIVER_HOOD` and the 85 behind it) have to be made again: their fixed wipers are gone. Without that, a wiper that stands still is seen beside one that moves, and nothing else is wrong.
+
+| What | How to see it |
+| --- | --- |
+| Wipers that move in rain and snow | `look 48-driver-rain` |
+| A cab for vehicles with a model from an add-on | `look 48-box-driver` |
+| Sounds from outside are muffled in a cab, and more in a tunnel. It uses the low-pass filter of each `UAudioComponent` (`SetLowPassFilterEnabled`, `SetLowPassFilterFrequency`) | listen: the list in driver-view.md |
+| Horns of buses and trucks, six recordings that Joris chose by listening: `RvMakeAssets -RvSounds` again, 125 sounds in the log | the button in the bar of the driver, or a second click on a bus or truck whose window is open |
+
+Off: `-RvNoHush` (all sounds as before), `-RvNoCabs` (no cab, no wipers).
+
+**From the driver's place, third part** (after the first pictures of 47 from the game; not built in Unreal).
+
+53 new hoods, 1994 pieces in all with the great works: **all assets again**, because the numbers behind them move. `far_data.cpp` needed only its first number, since nothing that has a shape for far away stands behind the hoods.
+
+| What | How to see it |
+| --- | --- |
+| The bars for building, and the button that takes back, are away while one rides along: they covered the steering wheel. Messages stand lower then | `look 47-driver`: nothing at the bottom. `look 48-ride-depot` fails when a bar is there |
+| The instrument with sky and land was a brown box. Now it is round, and two yellow wings in it lean as the aircraft does | `look 47-driver-plane`, in a bend |
+| Rides through a tunnel, into depots and out, and a train at the end of its line | `look 48-ride`, 13 pictures |
+| Seats, cabs and hoods for all new vehicles of 48. The ones without a driver are seen from their front, and the Beluga from its mast | get in, in a game of 1960 (Stag beetle: half a cab beside its bonnet), 1930 (Sparrow: open, behind two wings) and 2035 (Flying fish: the view rises with it) |
+
+**The world lives behind the main menu** (branch 35n5rn, not built in Unreal; how: [loop.md](loop.md), "The show behind the menu"). The camera travelled there since 30, but the world stood still, so no vehicle ever drove and every scene with one broke off after nine seconds. Now a copy of the saved game goes on, with longer scenes and slow flights. No assets.
+
+What to look at, with a saved game that has vehicles and without touching the mouse:
+
+1. Start the game and wait three minutes in the menu: vehicles drive, and the camera follows some of them. The log says "behind the menu a copy of the world goes on".
+2. Press Continue. The view must be at the place of the saved game at once, with its date and money, and the log says "the show is over, N pieces of land differ". Look with `-RvSlow` how long that one frame is: it looks at the whole world anew. If it is long, tell the thread "Design first person vehicle view".
+3. Wait ten minutes in the menu, then Continue: no house, street or vehicle of the show may be left behind.
+4. From the menu: a new game, loading another game, and Quit.
+
+Off: `-RvNoShow`.
+
 ## Version 48, models
 
 Not built in Unreal. No change of saves or rules, no new sounds, 1832 pieces. **The materials and all assets again**: all vehicles have a place for the second colour, and M_Art, M_ArtGlass and M_ArtOwn read two colours from one tint. With only one of the two made again, vehicles have wrong colours.
@@ -315,9 +375,113 @@ Not built in Unreal. No change of saves or rules, no new sounds, 1832 pieces. **
 | The smallest dock is a quay along the ships, a pier 9 m wide and a yard on the shore, with water between them, instead of one deck of 60 x 40 m. Small boats float at narrow side bridges, and none lies on the planks. Same length, same place, same rules. Code only (`BuildDock` in `Art/src/harbour.cpp`). A landing closer than 32 m to deep water stays one deck | `riverfold-art/unreal-life/landing-with-piers.png`. A landing on a flat shore and one on a steep shore: nobody walks on the water, and no boat lies on dry land |
 | Three larger great works in all five worlds, with their building steps: a botanical garden, a museum and an observation tower. 106 new pieces, wrapper `ArtGreatLarge.cpp`. They only come with the rules 4ed1ccad2 of the maps thread and `GREATS_ASKED = GREATS` | `riverfold-art/unreal-great-works/larger-great-works.png` and `larger-great-works-as-parts.png`. Each of the six steps: no gap between walls and roof, the crane stands beside the tower and not in it. Finished: people stand on the paving and not in a wall, pigeons on the path of the garden, the tower is there from 5 km. Far away the whole garden must keep its glass. Off with -RvNoGreats |
 
-## Version 47, models
+## Version 48, the animals of the pack before carts
 
-On top of e71fee584, not built in Unreal. No change of saves or rules. **19 new pieces, 1637 in all**, no materials: `Scripts/dev.sh assets -RvOnly=SM_Track_Pole+SM_Track_Span+SM_Horse+SM_Donkey_Head+SM_Ox_+SM_Toy_Horse+SM_Cart_`, which must end with "SAVED all 19 files" (calculated, never run). **Two new sounds**: `RvMakeAssets -RvSounds`, the log must say 119 sounds.
+Chosen by Joris. Not built in Unreal.
+
+| New | To look at |
+|---|---|
+| The pack's horses, donkeys and oxen go before carts up to 160 m from the camera ([near.md](near.md), "Horses, donkeys and oxen from the pack") | a town of 1930 from 15 m in the mild, desert and rainforest world: collar, straps and yoke lie on the animal, hooves stand still on the road, nobody is upside down or smeared. Off with -RvNoPackCarts. To measure: a full street with and without it |
+
+## Version 48, the help window
+
+Not built in Unreal. One new file, `UiHelp.cpp`; seven pictures for `Game/Content/Choices`, copied by `dev.sh` as all others; no assets. [help.md](help.md).
+
+| What | How to see it |
+| --- | --- |
+| The help: 20 pages with a picture each, a search and links | the question mark at the top left, "Help" in the main menu, F1. Every picture is there, and nothing is cut off at 100 and 150 per cent |
+| A question mark in the title of most windows | open Towns and click on it: the page about towns. A click on the title beside it still pulls the window along |
+| "Show me" | the page "Your first bus line", Bus stop: the bar of the roads opens, and a gold frame stands around the button for ten seconds. Also while the strip for the first line is there: then only this frame |
+| A "?" beside a refusal | with the tool Station on a steep slope, click: the question mark stands at the right of the words and opens the page about stations. The tool stays in the hand |
+| F1 was the list of keys, and is the help now. The list has Shift + F1, and a button on the page "Mouse and keys" | `-RvTest=keys` |
+| The row of small buttons at the top left is one longer | it does not touch the left edge at 1440 x 1080 |
+
+## Version 48, the loading picture
+
+Not built in Unreal. One new file, `UiOpening.cpp`; seven pictures `opening-*.png` for `Game/Content/Choices`, copied by `dev.sh`; another `Splash.bmp`. No assets, materials or sounds. [opening.md](opening.md).
+
+| What | How to see it |
+| --- | --- |
+| The train drives to its station while the game gets ready | start the packaged game: first the small picture with the logo, then the same landscape on the whole screen. The train comes from the left, drives once over the whole bridge, never jumps back, and stands in the station when the picture fades |
+| No jump of brightness | the change from the picture to the world, by day and with dark windows: about one second, and the menu can be clicked during it |
+| A strip with a tip and the percentage | nothing is cut off at 100 and 150 per cent, in English and Dutch. Another tip after ten seconds |
+| Loading from the menu | Continue, a new game, a lesson: the picture comes softly over the world, Escape stops it. What is seen in the quarter of a second before it covers all is the world without windows |
+| Time stands still behind it | a new game begins on its first day, also after a long first start |
+
+To measure: a first start with and without this change takes as long. The picture of the landscape takes 20 MB of the graphics card.
+
+## Version 48, the main menu
+
+Not built in Unreal. No new files of the game, no assets. Another font inside the program (`bevan.inl`), and five new skins in the atlas. [opening.md](opening.md).
+
+| What | How to see it |
+| --- | --- |
+| Station signs with the logo above them | start the game: the logo glides up from the loading picture and gets smaller without a jump or a blink, the signs appear below it |
+| All situations | without saved games "New game" is the large sign; with one "Continue" with the company and the date; Escape in a game brings "Back to the game" and two signs to leave; as a guest "Leave this game" |
+| "Before you play", once | the first start of a player: the sheet stands below the logo, and no key, no click elsewhere and no window works before "I agree". "Quit" closes the program, and the next start asks again. After "I agree" the signs come, and the next start goes straight to them. In the credits the button "Before you play" shows it again. To see it once more: take the line `Agreed` out of `GameUserSettings.ini` |
+| The strip with seven pictures | the words appear above a picture at the mouse; each window takes the place of the whole menu, and closing it brings the menu back |
+| No bars, names or money behind the menu, also with "Saved games" open | a click on the land behind it does nothing. Closing the window brings the signs back |
+| The speed in the corner is off for a new player | delete `GameUserSettings.ini`, start and begin a game: no speed in the corner; "Show the speed" in Settings brings it back. With settings of 47 or older, and never switched off: it stays |
+| Sizes | 3440 x 1440, 1920 x 1080 and 1280 x 720, with 100, 150 and 200 per cent: nothing is cut off, the logo gets smaller and then goes |
+
+## Version 48, lessons and scenarios
+
+Not built in Unreal. New files `UiLessons.cpp` and `UiTales.cpp`; `SimTales.cpp` of the maps thread; five pictures `Tale*.png` for `Game/Content/Choices`, copied by `dev.sh`. [lessons.md](lessons.md), [scenarios.md](scenarios.md).
+
+| What | How to see it |
+| --- | --- |
+| "Scenarios" and "Lessons" in the main menu | they open, and closing them brings the menu back |
+| Six lessons | "Lessons", "Two trains on one track", "Begin this lesson": the camera stands above the track, one train drives, and the strip says "Click on Railway". Do what it says: after about four minutes both trains have passed each other. The pin in the strip goes to the light, and the arrow at the end to the list, where the lesson has a tick |
+| The light of a lesson stands on the land | "Your first railway": two places far apart, each with a gold ring when it is their turn |
+| A lesson from a game | F1, "Your first bus line", "Lesson": it asks before it leaves the game |
+| The scenarios of the game | each of the five: its picture, its text, and after "Begin this scenario" the window with the goals |
+| The player's own | Goals, Editor, save one: it stands in the list, with its picture |
+
+## For version 48: a new window for a new game
+
+On claude/project-thread-4idv8z, not built in Unreal. Saves are version 18. No new assets.
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| The window New game is 1,180 units wide: the choices at the left, a large map with the names of the towns at the right. Ten ready-made lands, towns in groups, exact numbers of towns and industries | [windows.md](windows.md), "A new game"; `Ui/src/start.cpp` | "New game": the map comes first, and some seconds later the icons on the ten lands become pictures. Click each land, and turn each choice: the map follows. At 1920 x 1080 and with windows at 150% |
+| A window may have several pictures of its own: three textures, found again by the key of the picture | `DrawImage` and `WatchSketch` in `RvShelf.cpp` | the map and the ten pictures stand still together. If they flicker or change places, look at `ImageShown` |
+| Names of real places from 30 countries | [maps.md](maps.md), "Names of towns" | a new game in "Fjords": Norwegian names |
+| GeoNames in the credits, one line more | `DrawAll` in `RvPlayer.cpp` | F8: the last line lies inside the panel, also at 1920 x 1080 |
+| "Share" and "From a friend" | `TextOfWorld`, `ReadWorld` | Share, choose another land, From a friend, Ctrl + V, Ready: the first land is back |
+
+`-RvKeys` looks at the window as well, and now also waits for the pictures of the lands.
+
+## Version 48, first money, currencies, switches for the host, and playing as another company
+
+Not built in Unreal. Saves are version 18; older ones open, with everything allowed. No assets.
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| People and mail already wait at a new stop when its first line sets out. The first bus money comes after about 3 minutes instead of 8 | [stations.md](stations.md), "Choices"; [first-minutes.md](first-minutes.md) | build a first bus line: press Start, and people stand at both stops before the bus is there |
+| Amounts change with the chosen money. Every sentence of the rules now writes "$ " before an amount (`Dollars`), and the windows change it | [likes.md](likes.md), "Choices" | Settings, "Your choices", Money: Yen. The money above the land, prices beside the mouse, the newspaper, graphs, and a field such as the loan all change; "For 100 dollars" stands beside "Own sign" |
+| The host can forbid bribes, exclusive rights and giving money | Settings, Towns and Money | turn "Bribes" off: the button in the window of a town is grey and says why |
+| Playing as another company | [scenarios.md](scenarios.md), "The sandbox" | Creative, "Play as": all windows, colours and the money above belong to the other company; its computer waits until you leave it |
+| Repaired: a vehicle that waited at a crossing drove on into nothing for good when the crossing grew over the whole of it, because a road there was made wider (`Traffic::Allowed`) | traffic.cpp | nothing to see |
+| Repaired: with debts the money above the land kept the sign of the dollar | RvPlayer.cpp | a company below nothing, with euros |
+
+## Version 48, history book and achievements
+
+Not built in Unreal. New files `UiAnnals.cpp` and `UiMedals.cpp`, one icon (`Medal`) and seven skins in the atlas, no assets. Saves are version 18. [medals.md](medals.md), and [windows.md](windows.md), "The history book".
+
+| What | How to see it |
+| --- | --- |
+| The history book | the book in the row of small buttons at the top left, or "History book" in the window of your company. At 1440 x 1080 the row has no room for the book and the medal, and then leaves them out. In a game of 46 it begins with the last news. Turn the pages with the arrows, choose a year, and another company |
+| Its photos are brown until 1929, grey until 1985, then in colour | three years of an old game: the photo comes within a few seconds, and keeps its colour when the newspaper opens at the same time |
+| Achievements | the medal beside it, and the medal in the strip of the main menu. Point at one: what it asks, and how far you are |
+| A card when one is earned | build a first train line: at the first train a medal comes down at the top, with a sound, and goes again. Two at once come one after the other. It covers no button that is needed |
+| They stay | close the game, start it again: the medals are still there, also in the main menu |
+| Nothing in Creative | the window says why |
+
+## Version 47, so far
+
+Open since 2027-01-01 on top of 46 (e71fee584 and its repair), not built in Unreal. Saves stay version 17.
+
+**125 new pieces, 1743 in all**, one icon (`Drive`), no materials. All assets have to be made, because the numbers of the pieces behind them move: `Scripts/dev.sh assets` must end with "SAVED all 1872 files" (calculated, never run). **Two new sounds**: `RvMakeAssets -RvSounds`, the log must say 119 sounds.
 
 | What | Where | How to see it |
 | --- | --- | --- |
@@ -325,6 +489,23 @@ On top of e71fee584, not built in Unreal. No change of saves or rules. **19 new 
 | Depots, garages, hangars and terminals belong to their region in the cold, desert and rainforest worlds | [look.md](look.md), "Depots, hangars and terminals of a region" | a depot and a large airport in each of the three, built after 1985. Off with -RvNoRegions |
 | Horses, donkeys and oxen with carts in the streets of towns until 1940 | [near.md](near.md), "Horses and carts" | a new game of 1930, a town from 50 m: one animal before each cart, feet on the street; after 1940 none. Off with -RvNoCarts |
 | The hooves of carts: a trot, a walk in bends | [atmosphere.md](atmosphere.md) | stand beside a cart: as many beats as steps |
+| Everything of a company has the colour that it chose. Until 46 vehicles, stations and depots took a colour from the number of the company, and the choice in the company window only changed windows and faces | `RvPaint` in RvHomes.cpp | Company window, Colours: another first colour for the whole company. Vehicles change at once, stations, depots, airports, shipyards, headquarters, signs and the map within a second or two. Then another one for buses only: only buses change. Company 1 of an older save may look different from before: it has the colour of its windows now. The second colour is chosen and saved, but no model has a place for it yet |
+| Letters wait also where only mail vans stop, the first mail van and cargo ship are cheaper | [balance.md](balance.md) | nothing to see |
+| The tool Bridge names a height for each end on a hill | [roads.md](roads.md) | the tool Bridge over a valley: its window tells how high to begin |
+| After something was built nothing is said beside the mouse until it has moved away (`Hand::built`). Until 46 a red "Too short" or "in the way" looked like a failure | `Use` and `Think` in `Ui/src/tools.cpp` | `look 46-try-lane`, `46-try-beside`, `46-try-dock`: no red words |
+| The words beside the mouse go to a side where no window covers them | `DrawWordsAtMouse` in RvPaper.cpp | `look 39-connects`: the whole row "Connects" |
+| Scenes of 46 that showed something else: the street lay on a hill, the window covered the refused line, a building covered the mail van | `Decks` in `Ui/tools/looks.cpp`, `Record` in `Sim/tools/scene.h` | `look 46-deck-street`, `46-try-refused`, `46-mail-van` |
+
+**From the driver's place**: see [driver-view.md](driver-view.md).
+
+| What | How to see it |
+| --- | --- |
+| A seat, a cab and the own front for each vehicle | `look 47-driver`: five pictures. Then the list "Look at this first on the PC" in driver-view.md |
+| The camera gets its place in `CalcCamera`. The name of the function, its two arguments and the header `Camera/CameraTypes.h` are from memory: Epic's page could not be read to its end | when the compiler refuses it: RvPlayer.h and RvEyes.cpp, one place each |
+| **Repaired:** trains that turned round looked the wrong way, with their lamps at the wrong end (`RvTraffic.cpp`, `RvLooksBack` is gone) | a train from outside, before and after a terminus: front, lamps, smoke, doors |
+| Repaired: `rvart_bake_far` asked for a piece with the number -1 and could stop. `far_data.cpp` had a shape for it that nobody used | nothing to see |
+
+Off: `-RvNoCabs` (the camera in front of the vehicle, as before), `-RvCabLight=0` (no lamp in the cab).
 
 ## Version 46
 
@@ -597,7 +778,7 @@ All of it uses the graphics card, and none of it the mouse, except number 5. No 
 | A town clears the plot of a great work that nobody pays for in four years (from the maps thread) | [towns.md](towns.md); no new code in Unreal | the plot becomes empty land, and nothing of the fence stays |
 | The camera of a scene rises gently when something is built in front of it | `Chaser` in `Ui/src/camera.cpp` | nothing jumps in the journey behind the menu |
 | Worn paths from bus stops to houses in other streets, railings and steps where a street runs above the land, dressed corners beside stops and depots (from the models thread) | [near.md](near.md), "Paths, steps and corners that come by themselves"; `Stops` and `Stairs` in `RvNear.cpp` | build a bus stop in a town: the lawn makes room for the path. Off with -RvNoPaths, -RvNoStairs, -RvNoCorners |
-| The paces of a new game are called Normal (as cheap as "Quick" in 37), Slow and Very slow | `Ui/src/start.cpp` | New game: "Prices" |
+| The paces of a new game are called Normal (as cheap as "Quick" in 37), Slow and Very slow | `Ui/src/start.cpp` | New game: "Pace of building" |
 | People at work in harbours, shipyards and airports, worn concrete | `AddHands` in `RvHomes.cpp` | a harbour where something waits, by day, from 100 m; off with -RvNoPortLife |
 | Harbours and airports in the look of their world | `AddDock` and `AddAirport` in `RvHomes.cpp` | the north, the desert and the toy world; off with -RvNoPortWorlds |
 | Paving from the steps of a finished great work to the pavement | `Greats` in `RvNear.cpp` | a finished theatre; before there was lawn |
@@ -769,7 +950,7 @@ It needs the names: `Riverfold-Win64-Shipping.pdb` must be in `Game/Binaries/Win
 | `scenes` | A start of its own, without the mouse, also in `dev.sh version`. Opens sixteen small saved games that `Sim/tools/scenes.cpp` makes in about a minute: the climates north, south and toy with their own industries and the bare ground of the desert, a flood behind a beach, a jet that crashes at a small airport, people who change from one bus to another, a lumber works that fells trees, and a great work of a town that opens. New in 39: a truck brings wood to a paper works, copper ore to a smelter and yarn to a kite works, trucks hand their coal to a train and have their share, a town in the snow gets food and one in the desert the last of its food and water, and later in both a new building begins. Each is saved up to 40 seconds before it happens. About ten minutes, a guess | whether it looks right: `scenes-scene-*`, and `-before` where something happens |
 | `language` | Game, Language, the first translation, English | `language` |
 | `loads` | F5, then F9 three times: the same roads and vehicles, and the memory after each time | - |
-| `keys` | F1, scrolls to the map, clicks, Ctrl + K | `keys`, with the question |
+| `keys` | F1 opens the help, then the window with all keys: scrolls to the map, clicks, Ctrl + K | `keys`, with the question |
 | `restart` | The second start: the map still opens with Ctrl + K. Then M is back | `restart` |
 | `host`, `guest` | Only with `Scripts/dev.sh together`: see below | `togetherhost-*`, `togetherguest-*` |
 | `server` | Only with `Scripts/dev.sh server`: see below | `joinserver-*` |

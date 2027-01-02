@@ -119,10 +119,11 @@ int32 ARvPlayer::FrontPane(int32 Index)
 void ARvPlayer::OpenUi(const rvui::Ask& Wanted, int32 From, bool bInPlace, bool bShelf)
 {
 	rvui::Ask Ask = Wanted;
-	/* The languages always come from the shelf, and a window of the shelf stays one. */
+	/* The languages and what is on the web always come from the shelf, and a window of the shelf stays one. */
 	const bool bSame = Panes.IsValidIndex(From) && Panes[From].bShelf && Panes[From].Ask.window == Ask.window;
-	bShelf |= Ask.window == rvui::Window::Languages || Ask.window == rvui::Window::Reports || Ask.window == rvui::Window::Scores || (Panes.IsValidIndex(From) && Panes[From].bShelf);
+	bShelf |= Ask.window == rvui::Window::Languages || Ask.window == rvui::Window::Reports || Ask.window == rvui::Window::Scores || Ask.window == rvui::Window::Finds || (Panes.IsValidIndex(From) && Panes[From].bShelf);
 	RvNote(FString::Printf(TEXT("Opens window %d, about %u"), int32(Ask.window), uint32(Ask.about)));
+	if (Ask.window == rvui::Window::Lessons || Ask.window == rvui::Window::Tales) bShelf = false; // The GameLoop makes these, also when a page of the help in the main menu opens them.
 	if (bShelf) ShelfChoice(Ask, bSame);
 	if (Ask.window == rvui::Window::News) KeepNews(&Ask, !Panes.IsValidIndex(From) || Panes[From].Ask.window != Ask.window);
 	if (From == -1) { ChooseTool(RvLook); Sheet = RvNoSheet; } // The map stays open beside it.
@@ -143,7 +144,7 @@ void ARvPlayer::OpenUi(const rvui::Ask& Wanted, int32 From, bool bInPlace, bool 
 		return;
 	}
 	if (Panes.IsValidIndex(From) && !Panes[From].bTool && !Panes[From].bBar && (bInPlace || Panes[From].Ask.window == Ask.window)) { Panes[From].Ask = Ask; Panes[From].bShelf = bShelf; SendUi(From); return; }
-	for (int32 i = 0; i < Panes.Num(); i++) if (!Panes[i].bTool && !Panes[i].bBar && Panes[i].bShelf == bShelf && Panes[i].Ask.window == Ask.window && Panes[i].Ask.about == Ask.about && Panes[i].Ask.kind == Ask.kind && (Ask.window != rvui::Window::View || Ask.about || Panes[i].Ask.filter == Ask.filter)) { Panes[i].Ask = Ask; SendUi(FrontPane(i)); return; }
+	for (int32 i = 0; i < Panes.Num(); i++) if (!Panes[i].bTool && !Panes[i].bBar && Panes[i].bShelf == bShelf && Panes[i].Ask.window == Ask.window && (Panes[i].Ask.about == Ask.about || Ask.window == rvui::Window::Help) && Panes[i].Ask.kind == Ask.kind && (Ask.window != rvui::Window::View || Ask.about || Panes[i].Ask.filter == Ask.filter)) { Panes[i].Ask = Ask; SendUi(FrontPane(i)); return; }
 	/* The last place is for a tool. When all others are taken, the oldest window goes. */
 	auto Count = [this] { int32 N = 0; for (const FPane& P : Panes) N += !P.bTool && !P.bBar; return N; };
 	while (Count() >= RV_PANES - 2)
@@ -448,7 +449,11 @@ void ARvPlayer::EndUi(const FUiWork& Work)
 		/* What the player likes, at once, and kept in the settings file. The songs in the folder are not a choice. */
 		const auto Mine = GRvTaste.mine;
 		const auto Kept = GRvTaste.kept;
-		GRvTaste = *Act.taste; GRvTaste.mine = Mine; GRvTaste.kept = Kept;
+		const auto Tongue = GRvTaste.tongue;
+		const auto Won = GRvTaste.medals; // One may have been earned since the window was made.
+		const bool bRestyle = !(GRvTaste.style == Act.taste->style);
+		GRvTaste = *Act.taste; GRvTaste.mine = Mine; GRvTaste.kept = Kept; GRvTaste.tongue = Tongue; GRvTaste.medals = Won;
+		if (bRestyle) RvRestyle();
 		for (int32 i = 0; i < 5; i++) GRvLoud[i + 1] = GRvTaste.loud[i];
 		RvKeepLoud(true);
 		RvShowScreen();
@@ -459,6 +464,7 @@ void ARvPlayer::EndUi(const FUiWork& Work)
 	if (Act.shoot) TakePicture(*Act.shoot);
 	if (Act.open_music) FPlatformProcess::ExploreFolder(*RvPathText(RvOwnMusic()->Folder()));
 	if (!Act.copy.empty()) { FPlatformApplicationMisc::ClipboardCopy(*Words(Act.copy)); Tell(TEXT("Copied"), true); }
+	if (Act.web.compare(0, 8, "https://") == 0) FPlatformProcess::LaunchURL(*Words(Act.web), nullptr, nullptr);
 	if (Act.map) RvShelf().map = *Act.map;
 	if (Act.reports != rvui::Act::Reports::No) { if (const FString Why = RvDoReports(Act); !Why.IsEmpty()) Tell(Why, false); }
 	if (Act.start) { StartNew(); return; }
@@ -479,8 +485,17 @@ void ARvPlayer::EndUi(const FUiWork& Work)
 		}
 		if (Act.look)
 		{
+			if (IsDriving()) RideAlong(nullptr);
 			GoTo(FVector2D(Act.look->p.x, Act.look->p.y), Act.look->far);
 			if (Act.look->follow) { Chosen = Act.look->follow; bFollow = true; }
+			if (const rvui::Way Ride = rvui::Way::Ride; Act.look->follow && Act.look->drive) RideAlong(&Ride);
+		}
+		if (Act.show)
+		{
+			/* From a page of the help: the bar opens, and a light shows the button for a while. */
+			const std::vector<rvui::BarLook>& All = rvui::Bars();
+			for (int32 i = 0; i < int32(All.size()); i++) if (All[i].bar == Act.show->bar && Bench.bar.window != Act.show->bar) { OpenBar(i); break; }
+			HelpAt = *Act.show; HelpAtFor = 10;
 		}
 		if (Act.close) { ClosePane(PaneOf(Slot)); return; }
 	}
@@ -723,7 +738,7 @@ UTexture2D* ARvHud::Choice(const char* Name, bool& bComes, int32 Wide)
 
 static FLinearColor SeenColour(rvui::Tone Tone, uint8 Company)
 {
-	return Tone == rvui::Tone::Bad ? UiBad : Tone == rvui::Tone::Warning ? UiGold : Tone == rvui::Tone::Company ? RvPaintColour(Company) : Tone == rvui::Tone::Dim ? UiDim : Tone == rvui::Tone::Good ? UiGood : UiInk;
+	return Tone == rvui::Tone::Bad ? UiBad : Tone == rvui::Tone::Warning ? UiGold : Tone == rvui::Tone::Company ? RvPaintColour(Company) : Tone == rvui::Tone::Dim ? UiDim : Tone == rvui::Tone::Good ? GRvTaste.clear ? FLinearColor(0.35f, 0.7f, 1) : UiGood : UiInk;
 }
 
 /** One mark over the land, drawn on the screen. */

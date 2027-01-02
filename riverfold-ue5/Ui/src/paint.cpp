@@ -27,6 +27,7 @@ namespace rvui {
 
 #include "../third/fonts/nunito_text.inl"
 #include "../third/fonts/nunito_head.inl"
+#include "../third/fonts/bevan.inl"
 
 using rv::art::V3;
 using K = Element::Kind;
@@ -78,10 +79,10 @@ struct Atlas::Inside {
 	std::unordered_map<Key, Place, Mix> letters, icons;
 	std::unordered_map<Key, Panel, Mix> panels;
 	std::unordered_map<uint32_t, Place> swatches;
-	std::vector<std::unique_ptr<Font>> fonts;                              // 0 the text, 1 the bold one, then others.
+	std::vector<std::unique_ptr<Font>> fonts;                              // 0 the text, 1 the bold one, 2 that of signs, then others.
 	struct Metric { float advance = 0; int glyph = 0; int8_t font = -1; };
-	std::unordered_map<uint32_t, Metric> metrics[2];
-	std::unordered_map<uint64_t, float> pairs[2];
+	std::unordered_map<uint32_t, Metric> metrics[3];
+	std::unordered_map<uint64_t, float> pairs[3];
 	struct Kept { rv::art::GraphPicture picture; uint64_t used = 0; };
 	std::map<uint64_t, Kept> graphs;
 	uint64_t clock = 0;
@@ -134,15 +135,15 @@ struct Atlas::Inside {
 	}
 	bool Time() { if (this->drawn && std::chrono::steady_clock::now() > this->until) { this->missing = true; return false; } this->drawn = true; return true; }
 
-	const Metric &Of(uint32_t c, bool head)
+	const Metric &Of(uint32_t c, int head)
 	{
 		auto [at, fresh] = this->metrics[head].try_emplace(c);
 		Metric &m = at->second;
 		if (!fresh) return m;
 		if (Silent(c)) return m;
 		if (c == 0xA0) c = ' ';
-		for (size_t i = 0; i < this->fonts.size(); i++) {
-			if (i == size_t(head ? 0 : 1)) continue;
+		for (size_t k = 0; k + 1 < this->fonts.size(); k++) {
+			const size_t i = k == 0 ? size_t(head) : k == 1 ? size_t(std::min(head, 1)) : k + 1; // A sign takes what its font has not from the bold one.
 			const int g = stbtt_FindGlyphIndex(&this->fonts[i]->info, int(c));
 			if (!g) continue;
 			int advance = 0, left = 0;
@@ -153,7 +154,7 @@ struct Atlas::Inside {
 		if (c != '?') { const Metric q = this->Of('?', head); return this->metrics[head][c == ' ' ? ' ' : c] = q; }
 		return m;
 	}
-	float Pair(uint32_t a, uint32_t b, const Metric &ma, const Metric &mb, bool head)
+	float Pair(uint32_t a, uint32_t b, const Metric &ma, const Metric &mb, int head)
 	{
 		if (ma.font != mb.font || ma.font < 0) return 0;
 		auto [at, fresh] = this->pairs[head].try_emplace(uint64_t(a) << 32 | b, 0.f);
@@ -162,7 +163,7 @@ struct Atlas::Inside {
 	}
 	int Pixels(double size) const { return std::max(6, int(std::lround(size * this->scale))); }
 	/** Calls each(metric, x) with x in pixels. Returns the width. */
-	template <class F> double Walk(const std::string &t, int px, bool head, F each)
+	template <class F> double Walk(const std::string &t, int px, int head, F each)
 	{
 		double x = 0;
 		uint32_t last = 0;
@@ -204,7 +205,7 @@ struct Atlas::Inside {
 	const Panel &PanelOf(rv::art::Skin skin, int32_t paint)
 	{
 		using S = rv::art::Skin;
-		const bool coloured = skin == S::Title || skin == S::Main || skin == S::MainOver || skin == S::MainDown || skin == S::Fill;
+		const bool coloured = skin == S::Title || skin == S::Main || skin == S::MainOver || skin == S::MainDown || skin == S::Fill || skin == S::Cover;
 		const int32_t p = coloured ? std::max(0, paint) % 16 : 0;
 		Panel &panel = this->panels[{uint64_t(skin) | uint64_t(p) << 8 | uint64_t(this->mood) << 16, uint64_t(std::lround(this->scale * 4096))}];
 		if (panel.at.there || this->full) return panel;
@@ -289,13 +290,14 @@ Atlas::Atlas(int side) : in(std::make_unique<Inside>())
 	this->in->dirty.push_back({0, 0, side, side});
 	this->in->Open(reinterpret_cast<const uint8_t *>(NUNITO_TEXT), NUNITO_TEXT_SIZE);
 	this->in->Open(reinterpret_cast<const uint8_t *>(NUNITO_HEAD), NUNITO_HEAD_SIZE);
+	this->in->Open(reinterpret_cast<const uint8_t *>(BEVAN), BEVAN_SIZE);
 }
 Atlas::~Atlas() = default;
 void Atlas::Set(double scale, rv::art::Mood mood) { this->in->scale = std::clamp(scale, .25, 8.0); this->in->mood = mood; }
 bool Atlas::AddFont(const uint8_t *file, size_t size)
 {
-	if (this->in->fonts.size() >= 6 || !this->in->Open(file, size)) return false;
-	for (int i = 0; i < 2; i++) { this->in->metrics[i].clear(); this->in->pairs[i].clear(); }
+	if (this->in->fonts.size() >= 7 || !this->in->Open(file, size)) return false;
+	for (int i = 0; i < 3; i++) { this->in->metrics[i].clear(); this->in->pairs[i].clear(); }
 	return true;
 }
 void Atlas::Begin(double milliseconds)
@@ -323,7 +325,7 @@ uint32_t Atlas::Ground(rv::art::Skin skin, int32_t paint)
 	return uint32_t(q[3]) << 24 | uint32_t(q[0]) << 16 | uint32_t(q[1]) << 8 | q[2];
 }
 bool Atlas::Has(uint32_t letter) const { for (size_t i = 0; i < this->in->fonts.size(); i++) if (stbtt_FindGlyphIndex(&this->in->fonts[i]->info, int(letter))) return true; return false; }
-double Atlas::Wide(const std::string &text, double size, bool head) { return this->in->Walk(text, this->in->Pixels(size), head, [](const Inside::Metric &, double) {}) / this->in->scale; }
+double Atlas::Wide(const std::string &text, double size, int head) { return this->in->Walk(text, this->in->Pixels(size), head, [](const Inside::Metric &, double) {}) / this->in->scale; }
 bool Atlas::Ahead()
 {
 	Inside &a = *this->in;
@@ -404,21 +406,25 @@ Mesh Atlas::Weave(const Page &page)
 			case K::Sign: whole(a.GlyphAt(100 + i.part, a.ColourOf(i.ink, i.paint, i.rgb), px(i.w)), x0, y0, i.alpha, i.body); break;
 			case K::Text: {
 				const int size = a.Pixels(i.h);
-				const Inside::Font &f = *a.fonts[i.head ? 1 : 0];
+				const Inside::Font &f = *a.fonts[i.head];
 				const double s = stbtt_ScaleForMappingEmToPixels(&f.info, float(size));
 				const int base = y0 + int(std::lround((f.ascent + f.descent) * s / 2));
-				const uint32_t rgb = a.ColourOf(i.ink, i.paint, i.rgb);
-				const double from = i.x * k;
-				a.Walk(i.text, size, i.head, [&](const Inside::Metric &m, double x) {
-					const double at = std::floor((from + x) * 4 + .5) / 4, whole_part = std::floor(at);
-					const Inside::Place &p = a.Letter(m, size, int((at - whole_part) * 4 + .25), rgb);
-					if (p.there && p.w) quad(float(whole_part) + float(p.dx), float(base + p.dy), float(p.w), float(p.h), float(p.x), float(p.y), float(p.w), float(p.h), i.alpha, i.body);
-				});
+				auto write = [&](uint32_t rgb, double dx, int dy) {
+					const double from = i.x * k + dx;
+					a.Walk(i.text, size, i.head, [&](const Inside::Metric &m, double x) {
+						const double at = std::floor((from + x) * 4 + .5) / 4, whole_part = std::floor(at);
+						const Inside::Place &p = a.Letter(m, size, int((at - whole_part) * 4 + .25), rgb);
+						if (p.there && p.w) quad(float(whole_part) + float(p.dx), float(base + dy + p.dy), float(p.w), float(p.h), float(p.x), float(p.y), float(p.w), float(p.h), i.alpha, i.body);
+					});
+				};
+				if (i.edge >= 0) for (const auto &[dx, dy] : {std::pair{-1, -1}, {1, -1}, {-1, 1}, {1, 1}, {0, -1}, {0, 1}, {-1, 0}, {1, 0}}) write(a.ColourOf(Ink::Exact, -1, i.edge), dx * 1.25, dy);
+				write(a.ColourOf(i.ink, i.paint, i.rgb), 0, 0);
 				break;
 			}
 			default: {
 				Stroke s;
 				s.piece = int32_t(n);
+				s.u = float(i.piece) / float(i.pieces); s.uw = 1 / float(i.pieces);
 				s.x = float(x0); s.y = float(y0); s.w = float(px(i.x + i.w) - x0); s.h = float(px(i.y + i.h) - px(i.y));
 				if (i.body) {
 					if (s.y >= bottom || s.y + s.h <= top || s.h <= 0) break;

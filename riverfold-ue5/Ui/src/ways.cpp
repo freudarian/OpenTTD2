@@ -345,7 +345,7 @@ static Preview PointWork(const Ground &g, const Terrain &land, const Hand &h)
 		p.facts = {Fact("A click", Say("changes its name, or takes it away"))};
 		Input in;
 		in.need = Need::Text; in.question = "Another name. Leave it empty to take the point away"; in.text = old.name;
-		p.ask = Press(1, old.on == Point::On::Water ? "Buoy" : old.on == Point::On::Air ? "Aircraft" : "Waypoint", "Name", "Give it another name, or take it away", in, [ask = h.ask, old](const Given &given) {
+		p.ask = Press(1, old.on == Point::On::Water ? "Buoy" : old.on == Point::On::Air ? "Aircraft" : "Waypoint", "Rename", "Give it another name, or take it away", in, [ask = h.ask, old](const Given &given) {
 			const int32_t x = Mm(old.p.x), y = Mm(old.p.y);
 			if (given.text.empty() && old.on == Point::On::Air) return Send(ask, {By(ask, PlaneCommand{DropPoint{old.id}})}, old.name + " is gone");
 			if (given.text.empty()) {
@@ -411,7 +411,7 @@ Preview DemolishWork(const Ground &g, const Terrain &land, const Hand &h)
 		p.what = "Pull down a building"; p.marks = {Round(b->p.XY(), 12, Tone::Bad)};
 		if (b->Homes()) p.facts.push_back(Fact("Homes", Number(b->Homes(), Measure::Count)));
 		if (b->Jobs()) p.facts.push_back(Fact("Jobs", Number(b->Jobs(), Measure::Count)));
-		if (SpecOf(b->kind).once) return none("The town will not give up this building.");
+		if (SpecOf(b->kind).once || b->great != rv::GreatStep::None) return none("The town will not give up this building.");
 		Finish(g, p, g.Cost(PullPrice(*b)));
 		return p;
 	}

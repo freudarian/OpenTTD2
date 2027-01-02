@@ -31,6 +31,9 @@ static bool Apart(const World &w, std::string &why)
 	std::map<std::pair<int, int>, std::vector<Dot>> dots;
 	bool fine = true;
 	auto add = [&](const Mover &m) {
+		double whole = 0;
+		for (const Strip &x : m.way) whole += x.Length();
+		if (m.speed > 0 && m.Tail() > whole) { if (fine) why = "a vehicle drives on behind the end of its way, tick " + std::to_string(w.tick); fine = false; } // A crossing grew over it while it waited there.
 		for (double b = 0.4; b < m.body; b += 1.2) {
 			Vec3 p;
 			if (!t.Point(m, b, p)) continue;
@@ -426,7 +429,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x5069fb6eade35145;
+	constexpr uint64_t EXPECTED = 0x554e0800b357556e;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);

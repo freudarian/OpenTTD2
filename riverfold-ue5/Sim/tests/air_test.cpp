@@ -93,7 +93,7 @@ static void TestPlaces()
 	for (uint32_t seed : {2u, 5u}) {
 		Country t(seed, false);
 		Random r{7};
-		for (int size : {1, 2, 3, 4, 5}) {
+		for (int size : {1, 2, 3, 4, 5, 7, 8}) {
 			int built = 0;
 			double most = 0, sum = 0;
 			std::map<std::string, int> why;
@@ -110,7 +110,7 @@ static void TestPlaces()
 			}
 			std::printf("      map %u, %s: %d of 400 places, %.1f ms each, at most %.1f, about %lld thousand\n", seed, FieldOf(size).name, built, sum / 400, most, (long long)(built ? cost / built / 100000 : 0));
 			if (size == 4) for (auto &[s, n] : why) std::printf("         %3d %s\n", n, s.c_str());
-			Check(built >= (size == 4 ? 1 : size == 3 ? 2 : 10), "there are places for it", built);
+			Check(built >= (size == 8 || size == 4 ? 1 : size == 3 ? 2 : 10), "there are places for it", built);
 		}
 	}
 	/* Growing, noise, and removing. */
@@ -145,6 +145,12 @@ static void TestPlaces()
 	Check(city && city->id == one->slabs.begin()->first && q.station == p.station && (PlanOf(*city)->start - PlanOf(one->slabs.begin()->second)->start).Length() < 0.01, "the same one, from the same place");
 	d.bays = 6;
 	Check(!PlanStation(here, one, 1, d, all).ok, "but no field for helicopters");
+	/* The newer sizes stand at the end of the list, and grow by their runways. */
+	Check(Grows(1, 7) && Grows(7, 2) && Grows(4, 8) && Grows(5, 6) && !Grows(7, 1) && !Grows(8, 4) && !Grows(2, 7) && !Grows(6, 7) && !Grows(6, 5), "an airport grows into one with a longer runway");
+	d.bays = 8;
+	q = PlanStation(here, one, 1, d, all);
+	Check(q.ok && q.layout->slabs.begin()->second.field.size == 8 && q.layout->berths.size() == size_t(FieldOf(8).stands), "it becomes an intercontinental airport " + q.problem, double(q.cost) / 100);
+	for (const PlaneModel &m : PlaneModels()) { bool home = false; for (int size = 1; size <= FIELDS; size++) if (const FieldSpec &f = FieldOf(size); f.until >= m.from && f.from <= std::max<int>(m.from, 1919) && Fits(f, m.span / 10.0, m.length / 10.0) && (m.Rises() == (f.length <= 0)) && m.runway <= f.most_length) home = true; Check(home, std::string("the ") + m.name + " has an airport in its first year"); }
 	const StationPlan gone = PlanRemoval(one, 1, {0, 0});
 	Check(gone.ok && gone.layout->berths.empty() && gone.layout->slabs.empty(), "it can be removed", double(gone.cost) / 100);
 
@@ -460,7 +466,7 @@ static void TestEarn()
 		const uint32_t id = t.Buy(a, x.model, {Sky::To(a), Sky::To(b)});
 		if (!id) { Check(false, "bought"); continue; }
 		const int64_t price = t.pl.planes.at(id).value;
-		int64_t earned = 0, before = 0, sales = 0, was = 0;
+		int64_t earned = 0, before = 0, sales = 0, was = 0, first = 0;
 		for (int i = 0; i < 3 * 365 * tune::DAY_TICKS; i++) {
 			t.Step();
 			const Plane &s = t.pl.planes.at(id);
@@ -468,7 +474,9 @@ static void TestEarn()
 			const bool turn = t.e.Today().month == 1 && t.e.Today().day == 1 && std::abs(s.earned) < std::abs(was);
 			earned += now - (turn ? 0 : before); sales += s.earned - (turn ? 0 : was);
 			before = now; was = s.earned;
+			if (t.landings < 3) first = sales; // The first flight each way: people wait for it already, which says nothing about the price.
 		}
+		earned -= first; sales -= first;
 		std::printf("      %s over %.0f km: %.0f thousand in a year, %.0f after costs, for a price of %.0f, %d landings\n", x.model, x.far / 1000, double(sales) / 3 / 1e5, double(earned) / 3 / 1e5, double(price) / 1e5, t.landings);
 		Check(earned > 0, std::string("the ") + x.model + " pays");
 		Check(earned / 3 < price, "but not back within a year", double(earned) / 3 / double(price));
@@ -480,6 +488,13 @@ static void TestEarn()
 		Cargo now = t.pl.planes.at(id).kind;
 		for (int i = 0; i < 4 * 365 * tune::DAY_TICKS && turns < 3; i++) { t.Step(); if (t.pl.planes.at(id).kind != now) { now = t.pl.planes.at(id).kind; turns++; } }
 		Check(turns == 3, "an aircraft changes for people and mail in turn", turns);
+		/* Now it takes what waits most. */
+		people.any = mail.any = true; people.refit = mail.refit = NOTHING;
+		Check(t.Do(SetOrders{id, {people, mail}}).ok, "orders for any cargo");
+		const int64_t letters = t.e.delivered[int(Cargo::Mail)], guests = t.e.delivered[int(Cargo::People)];
+		for (int i = 0; i < 3 * 365 * tune::DAY_TICKS; i++) t.Step();
+		std::printf("      with any cargo: %d people and %d mail\n", int(t.e.delivered[int(Cargo::People)] - guests), int(t.e.delivered[int(Cargo::Mail)] - letters));
+		Check(t.e.delivered[int(Cargo::People)] > guests, "an aircraft takes what waits most");
 	}
 }
 
@@ -724,7 +739,7 @@ static void TestSame()
 	Check(wrong == 0, "a damaged save is refused", wrong);
 	t.Good("all kinds");
 	std::printf("      digest 0x%016llx\n", (unsigned long long)one);
-	constexpr uint64_t EXPECTED = 0xa0f03d78b840d381;
+	constexpr uint64_t EXPECTED = 0x74ece2845f924e98;
 	Check(one == EXPECTED, "the same as on every other computer");
 }
 

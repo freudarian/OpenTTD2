@@ -11,6 +11,7 @@
 #include "rvui/tools.h"
 #include "rvui/vehicles.h"
 #include "rvart/station.h"
+#include "rvart/street.h"
 #include <set>
 
 using rvui::Window;
@@ -554,6 +555,16 @@ static void Worlds(Climate climate, const std::string &word)
 	Keep(save, w);
 }
 
+/** All roads and tracks so near to a place are high bridges. */
+static bool Decks(const World &w, Vec2 p, double far)
+{
+	int count = 0;
+	for (uint32_t id : w.Net()->Near(p.x - far, p.y - far, p.x + far, p.y + far)) {
+		const Edge &e = *w.Net()->GetEdge(id);
+		for (double s = 0; s <= e.Length(); s += 2) if (const Vec3 q = e.At(s); (q.XY() - p).Length() < far) { if (!e.OnBridge(s) || q.z - w.land.Height(q.x, q.y) < 7) return false; count++; }
+	}
+	return count > 0;
+}
 /** Junctions on bridges. */
 static void OnDecks()
 {
@@ -562,19 +573,20 @@ static void OnDecks()
 	const Vec2 reach = w.Map()->Half() - Vec2{800, 800};
 	int k = 0;
 	/* A bridge of 400 m, 10 m above land without houses, and a second line that starts on it or lies across it. */
-	const auto pair = [&](const std::string &name, Kind kind, Vec2 a, Vec2 b, double up) {
+	const auto pair = [&](const std::string &name, Kind kind, Vec2 a, Vec2 b, double up, Vec2 mid = {}) {
 		for (; k < 20000; k++) {
 			const Vec2 p{(Hash01(k, 1, 46) * 2 - 1) * reach.x, (Hash01(k, 2, 46) * 2 - 1) * reach.y}, far{420, 420};
 			if (!w.Homes()->Near(p - far, p + far).empty() || !w.Net()->Near(p.x - 420, p.y - 420, p.x + 420, p.y + 420).empty() || w.Trees()->Count(p, 60) > 3) continue;
 			const auto line = [&](Vec2 from, Vec2 to, double high) { Draft d; d.kind = kind; d.steady = true; d.a_up = 10000; d.b_up = Mm(high); d.ax = Mm(p.x + from.x); d.ay = Mm(p.y + from.y); d.bx = Mm(p.x + to.x); d.by = Mm(p.y + to.y); return w.Do({1, Build{d}}, Threads).ok; };
 			if (!line({-200, 0}, {200, 0}, 10)) continue;
-			if (line(a, b, up)) return p;
+			/* The price decides what is a bridge: on a hill only the ends were one, and the picture showed a street on the grass. */
+			if (line(a, b, up) && Decks(w, p + mid, 45)) return p;
 			w.Do({1, Undo{}}, Threads);
 		}
 		Check(false, "decks: a place for " + name);
 		return Vec2{};
 	};
-	const Vec2 street = pair("a street", Kind::Road, {0, 0}, {60, -190}, 10), rail = pair("a switch", Kind::Track, {-150, 0}, {190, -60}, 10), cross = pair("a crossing", Kind::Track, {60, -190}, {-60, 190}, 10);
+	const Vec2 street = pair("a street", Kind::Road, {0, 0}, {60, -190}, 10), rail = pair("a switch", Kind::Track, {-150, 0}, {190, -60}, 10, {-90, 0}), cross = pair("a crossing", Kind::Track, {60, -190}, {-60, 190}, 10);
 	for (const Vec2 p : {street, rail}) Check(std::any_of(w.Net()->nodes.begin(), w.Net()->nodes.end(), [&](const auto &n) { return n && n->edges.size() > 2 && (n->p.XY() - p).Length() < 200; }), "decks: the second line joins the first");
 	Shot(save, "46-deck-street", street, 60, 75, -32, "clean", "a street that splits on a bridge, from above: one surface with its lines and pavements" + walls);
 	Shot(save, "46-deck-street-below", street, 35, 26, 20, "clean", "the same junction from below: walls, an underside without holes and square pillars that stand in the ground, and the three bridges begin right behind it");
@@ -680,7 +692,9 @@ static void Tools()
 			refused = true;
 			std::printf("      %d, %d: %s\n", n, j, r.message.c_str());
 			char first[120]; std::snprintf(first, sizeof first, "try 0 %d 0 refused %.2f %.2f %.2f %.2f", int(I::WholeLine), from.x, from.y, to.x, to.y);
-			Shot(save, "46-try-refused", (from + to) * 0.5, TurnOf((to - from).Unit()), (to - from).Length() * 1.5, -45, first, "a whole line that can't be built: a red line to its end, and beside the mouse why not. The game goes on");
+			const Vec2 on = (to - from).Unit();
+			const double high = (to - from).Length() * 1.5; // In the left part of the picture, as in Connects.
+			Shot(save, "46-try-refused", (from + to) * 0.5 - on * high * 0.05 + on.Left() * high * 0.36, TurnOf(on), high, -50, first, "a whole line that can't be built: a red line to its end, and beside the mouse why not. The game goes on");
 		}
 		if (!refused) w.Do({1, Undo{}}, Threads);
 	}
@@ -702,6 +716,156 @@ static void Mail()
 	Check(runs, "mail: a van with the orders of a bus");
 	Months(w, 4); // Until letters wait.
 	if (runs) Record("look-mail", "mail", w, 20 * 600, [&] { return w.Roads()->HeadOf(w.Roads()->vehicles.at(van)).XY(); }, 40, 30, -20, "46-mail-van", "a mail van that stands at a bus stop and has taken letters there");
+}
+
+/** From the driver's place into a depot and out, through a tunnel, and at the end of a line. The vehicles drive by themselves, so this looks for what happens in the next ten minutes. */
+static void Rides(World &w)
+{
+	constexpr int S = int(1 / World::STEP + 0.5), ALL = 600 * S, EVERY = 10 * S, APART = 7 * S;
+	struct Seen { Vec2 p; TrainState state = TrainState::InDepot; bool under = false; };
+	struct Shown { int tick; const char *what, *name; bool drives; std::string shows; }; ///< When the picture is taken: 2 seconds after what it waits for.
+	const Parallel threads = Threads;
+	const auto step = [&](World &world) { world.Step(&threads); world.changed.clear(); };
+	std::map<std::pair<bool, uint32_t>, std::vector<Seen>> ways; // A train or not, and its number.
+	std::vector<std::shared_ptr<const Frozen>> saves;
+	for (int i = 0; i < ALL; i++) {
+		if (i % EVERY == 0) saves.push_back(w.Freeze());
+		const auto see = [&](bool rail, const auto &all, const auto &list) {
+			for (const auto &[id, u] : list) { const Vec3 p = all.HeadOf(u); auto &way = ways[{rail, id}]; way.resize(size_t(i)); way.push_back({p.XY(), u.state, w.land.Height(p.x, p.y) > p.z + 4}); }
+		};
+		see(true, *w.Rail(), w.Rail()->trains);
+		see(false, *w.Roads(), w.Roads()->vehicles);
+		step(w);
+	}
+	/* It counts when each picture comes after the game was saved and opened too, and no other vehicle is there first. */
+	const auto good = [&](const std::string &save, uint32_t id, const std::vector<Seen> &way, const std::vector<Shown> &all) {
+		const int from = (all[0].tick - 27 * S) / EVERY * EVERY;
+		if (all[0].tick < 27 * S || all.back().tick >= int(way.size()) || way[size_t(from)].state == TrainState::InDepot) return false;
+		for (size_t i = 1; i < all.size(); i++) if (all[i].tick < all[i - 1].tick + APART) return false;
+		const std::vector<uint8_t> bytes = Pack(*saves[size_t(from / EVERY)], {}, 1, Threads);
+		std::string why;
+		const auto again = Unpack(bytes, Threads, why, {}, w.Map());
+		if (!again) return false;
+		int tick = from;
+		for (const Shown &a : all) {
+			const Vec2 p = way[size_t(a.tick - 2 * S)].p;
+			while (tick < a.tick && !Happened(*again, a.what, p)) { step(*again); tick++; }
+			if (tick >= a.tick || (way[size_t(tick)].p - p).Length() > 13) return false;
+			for (const int end = tick + 2 * S; tick < end; tick++) step(*again);
+		}
+		dates[save] = TextOf(again->Money()->Today());
+		Write(save, bytes);
+		tick = from;
+		for (const Shown &a : all) {
+			const Vec2 p = way[size_t(a.tick - 2 * S)].p;
+			Picture(save, a.what, p, a.drives ? 0 : 150, 60, -15, (a.tick - tick) / S + 30, a.name, (a.drives ? "drive " : "follow ") + std::to_string(id), a.shows);
+			tick = a.tick;
+		}
+		return true;
+	};
+	const auto find = [&](const char *save, std::initializer_list<bool> rails, auto &&pictures) { // True: a train. The first kind that does it is taken.
+		if (!wanted.empty() && std::string(save).find(wanted) == std::string::npos && wanted.find(save) == std::string::npos) return;
+		for (const bool rail : rails) for (const auto &[who, way] : ways) if (who.first == rail) for (int i = 1; i < int(way.size()); i++) if (const std::vector<Shown> all = pictures(way, i); !all.empty() && good(save, who.second, way, all)) return;
+		Check(false, std::string(save) + ": somebody rides there");
+	};
+	const auto until = [](const std::vector<Seen> &way, int i, auto &&ends) { while (i < int(way.size()) && !ends(way[size_t(i)])) i++; return i; };
+	const auto began = [](const std::vector<Seen> &way, int i, TrainState state) { return way[size_t(i)].state == state && way[size_t(i - 1)].state != state; };
+	find("48-ride-tunnel", {true, false}, [&](const auto &way, int i) -> std::vector<Shown> {
+		if (!way[size_t(i)].under || way[size_t(i - 1)].under) return {};
+		const int out = until(way, i, [](const Seen &s) { return !s.under; });
+		return {{i - S, "passes", "48-ride-tunnel-in", true, "the mouth of a tunnel right in front of a train, bus or truck. The way goes into it, and the hill is not in the cab"},
+			{(i + out) / 2, "passes", "48-ride-tunnel-inside", true, "in the tunnel: dark outside, with the walls around the way. The dashboard can be read, and nothing of the land above shows through"},
+			{out + S, "passes", "48-ride-tunnel-out", true, "out of the tunnel again: the land is as bright as before it, not white and not dark"}};
+	});
+	const auto depot = [&](const char *const *names) { return [&, names](const auto &way, int i) -> std::vector<Shown> {
+		if (!began(way, i, TrainState::InDepot)) return {};
+		const int leaves = until(way, i, [](const Seen &s) { return s.state != TrainState::InDepot; }), out = until(way, leaves, [&](const Seen &s) { return (s.p - way[size_t(i)].p).Length() > 30; }) + 2 * S;
+		int near = i;
+		while (near > 0 && (way[size_t(near)].p - way[size_t(i)].p).Length() < 35) near--;
+		return {{near, "passes", names[0], true, "on the way into its depot, with the open door in front"},
+			{i + 2 * S, "inside", names[1], true, "the depot from outside while the vehicle stands in it. The camera is not in a wall, and no cab hangs in the air"},
+			{out, "passes", names[2], true, "in the driver's place again, on the way out of the depot, and looking ahead"}};
+	}; };
+	static const char *const ROAD[] = {"48-ride-depot-in", "48-ride-depot-inside", "48-ride-depot-out"}, *const RAIL[] = {"48-ride-shed-in", "48-ride-shed-inside", "48-ride-shed-out"};
+	find("48-ride-depot", {false}, depot(ROAD));
+	find("48-ride-shed", {true}, depot(RAIL));
+	find("48-ride-end", {true}, [&](const auto &way, int i) -> std::vector<Shown> {
+		if (!began(way, i, TrainState::Turning)) return {};
+		int stood = i;
+		while (stood > 0 && (way[size_t(stood)].p - way[size_t(i - 1)].p).Length() < 30) stood--;
+		const int turned = until(way, i, [](const Seen &s) { return s.state != TrainState::Turning; }), goes = until(way, turned, [&](const Seen &s) { return turned < int(way.size()) && (s.p - way[size_t(turned)].p).Length() > 15; }) + 2 * S;
+		return {{stood - 8 * S, "passes", "48-ride-end-before", true, "an engine that comes to the end of its line"},
+			{stood, "passes", "48-ride-end-before-outside", false, "the same train from outside: its front with the white lamps is at the end that goes ahead"},
+			{goes, "passes", "48-ride-end-after-outside", false, "the same train after it turned round: again the front or cab with the white lamps is at the end that goes ahead, and the red ones are behind"},
+			{goes + 8 * S, "passes", "48-ride-end-after", true, "in the driver's place at the other end, looking where the train goes now and not at its own cars"}};
+	});
+}
+
+/** From the driver's place, of the vehicles of the rivals after three years. */
+static void Drivers()
+{
+	MapChoices c;
+	c.seed = 3; c.width = c.depth = 8; c.first_year = 1960;
+	NewGame g;
+	g.map = MapPlan::Make(c, Threads);
+	g.settings[Setting::FirstYear] = 1960; g.settings[Setting::Rivals] = 7; g.settings[Setting::RivalMonths] = 1; g.settings[Setting::RivalSkill] = 2; g.settings[Setting::Unlimited] = 1;
+	World w(g, Threads);
+	Months(w, 36);
+	/* One that drives fast: it stands in no depot and at no stop. */
+	const auto drive = [&](const auto &list, const char *name, const char *shows, auto &&is, const char *rain = nullptr) {
+		uint32_t id = 0;
+		double most = 2;
+		for (const auto &[i, u] : list) if (u.speed > most && is(u)) { most = u.speed; id = i; }
+		Check(id, std::string("drivers: ") + name);
+		if (id) Shot("look-drivers", name, Largest(w).Centre(), 0, 60, -20, "drive " + std::to_string(id), std::string("from the driver's place of ") + shows + ". One looks over its own front, in the colour of its company. The cab is neither black nor glaring, nothing of it trembles, and the bar at the top shows name, speed and load");
+		if (id && rain) Shot("look-drivers", rain, Largest(w).Centre(), 0, 60, -20, "drive " + std::to_string(id) + " 4", std::string("the same place in ") + shows + ", in the rain: two wipers move over the glass, both the same way, and rest below it between two strokes at the most for a moment. The rain falls outside and not in the cab");
+	};
+	const auto any = [](const auto &) { return true; };
+	const auto people = [](const auto &u) { return RoadModels()[u.model].load == Cargo::People; };
+	drive(w.Roads()->vehicles, "47-driver-bus", "a bus", people, "48-driver-rain");
+	drive(w.Roads()->vehicles, "47-driver-truck", "a truck", [&](const auto &u) { return !people(u); });
+	drive(w.Rail()->trains, "47-driver-train", "an engine", any);
+	drive(w.Fleet()->ships, "47-driver-ship", "a ship, from its bridge", any);
+	drive(w.Air()->planes, "47-driver-plane", "an aircraft", any);
+	Keep("look-drivers", w);
+	if (wanted.empty() || wanted.find("48-ride") != std::string::npos || std::string("48-ride-").find(wanted) != std::string::npos) Rides(w);
+}
+
+/** The window with the colours of the company, and a bus and a mail van near each other that wear them. */
+static void Paints()
+{
+	World w = Begin(6, Climate::Mild, 1960);
+	std::vector<uint32_t> stops;
+	std::vector<Vec2> at;
+	const uint32_t yard = Stops(w, Largest(w), 2, 300, stops, at);
+	uint16_t truck = 0;
+	while (truck < RoadModels().size() && (RoadModels()[truck].load != Cargo::Mail || RoadModels()[truck].tram || !OnSale(RoadModels()[truck], 1960, 0))) truck++;
+	uint32_t one = 0, other = 0;
+	const bool runs = yard && stops.size() == 2 && truck < RoadModels().size() && Drive(w, yard, Bus(1960), stops, &one) && Drive(w, yard, truck, stops, &other);
+	Check(runs, "colours: a bus and a mail van");
+	if (!runs) return;
+	const Parallel threads = Threads;
+	const auto place = [&](uint32_t id) { return w.Roads()->HeadOf(w.Roads()->vehicles.at(id)).XY(); };
+	const auto moves = [&](uint32_t id) { return w.Roads()->vehicles.at(id).speed > 1; };
+	int tick = 0;
+	for (; tick < 20 * 900 && !(moves(one) && moves(other) && (place(one) - place(other)).Length() < 40); tick++) { w.Step(&threads); w.changed.clear(); }
+	Check(tick < 20 * 900, "colours: they are near each other", tick * World::STEP);
+	const Vec2 p = (place(one) + place(other)) * .5;
+	const auto shot = [&](const char *name, Paint paint, const char *shows) {
+		Check(w.Do({1, EconomyCommand{paint}}, Threads).ok, std::string(name) + ": painted");
+		const std::string save = std::string("look-") + name;
+		Shot(save, name, p, 40, 45, -45, Open(Window::Company, 1, 0, int(rvui::CompanyTab::Colours)), shows);
+		Keep(save, w);
+	};
+	const std::array<uint8_t, 2> was = w.Money()->companies.at(1).colours;
+	const uint8_t first = uint8_t((was[0] + 5) % COLOURS), second = uint8_t((was[1] + 7) % COLOURS);
+	Paint all, buses;
+	all.first = first; all.second = was[1]; all.kind = Livery::COUNT;
+	shot("48-colours-all", all, "another first colour for the whole company: the bus and the mail van wear it, and the first row of the window shows it");
+	buses.first = uint8_t((first + 4) % COLOURS); buses.second = was[1]; buses.kind = Livery::Bus;
+	shot("48-colours-bus", buses, "another colour for buses alone: only the bus has changed, and the mail van has the colour of the company");
+	all.second = second;
+	shot("48-colours-second", all, "another second colour for the company: the mail van shows it in its stripes or details, and the bus keeps both of its own");
 }
 
 /** What the add-on Toy box brings: a station, a track, a bridge and a tower. It must be the last one, because the add-on stays for the whole program. */
@@ -745,6 +909,14 @@ static void ToyBox()
 			spans = true;
 			Shot(save, "37-box-bridge", p, TurnOf(along) + 25, 75, -14, "clean", "the bridge of the add-on: blocks from one bank to the other, with pillars below, and the track on top of it");
 		}
+		/* Its bus, from the driver's place. */
+		std::vector<uint32_t> stops;
+		std::vector<Vec2> at;
+		const uint32_t yard = Stops(w, Largest(w), 2, 300, stops, at);
+		uint32_t bus = 0;
+		Check(yard && stops.size() == 2 && Drive(w, yard, Bus(1960), stops, &bus) && std::string(RoadModels()[Bus(1960)].name) == "Ladybird", "box: its bus");
+		for (int i = 0; i < 4000 && w.Roads()->vehicles.at(bus).speed < 8; i++) w.Step();
+		Shot(save, "48-box-driver", Largest(w).Centre(), 0, 60, -20, "drive " + std::to_string(bus), "from the driver's place of the bus of the add-on: a cab like that of the game's own bus, close behind the front, and nothing of the add-on's model in the picture. The other buses still have their model of blocks");
 		Check(stands && spans && marks, "box: a station, a bridge and a tower", stands + 2 * spans + 4 * marks);
 		Keep(save, w);
 	}
@@ -911,6 +1083,104 @@ static void Regions(Climate climate)
 	Keep(save, w);
 }
 
+/** Depots and a large airport of a region: in the desert and the rainforest of the south, and in the cold world. */
+static void Ports(Climate climate)
+{
+	World w = Begin(7, climate, 2010);
+	const std::string save = climate == Climate::South ? "look-ports-south" : "look-ports-north";
+	const Vec2 reach = w.Map()->Half() - Vec2{400, 400};
+	for (const char *word : climate == Climate::South ? std::vector<const char *>{"desert", "rainforest"} : std::vector<const char *>{"north"}) {
+		const bool dry = word[0] == 'd';
+		int k = 0;
+		/* The next place of this kind of land, as the game tells them apart. */
+		const auto place = [&] {
+			for (;; k++) {
+				const Vec2 p{(Hash01(k, 3, 9) * 2 - 1) * reach.x, (Hash01(k, 4, 9) * 2 - 1) * reach.y};
+				const Cover c = w.land.CoverAt(p.x, p.y, w.land.Height(p.x, p.y));
+				if (climate == Climate::South && (c.jungle <= c.desert) != dry) continue;
+				k++;
+				return p;
+			}
+		};
+		const std::string own = std::string(", in the look of its region (") + word + "): ";
+		bool rail = false, road = false, air = false;
+		for (int i = 0; i < 4000 && !rail; i++) {
+			const Vec2 p = place();
+			const Result track = w.Do(Line(Kind::Track, p, p + Vec2{140, 0}), Threads);
+			if (!track.ok) continue;
+			RailDraft d; d.tool = RailTool::Depot; d.ax = d.bx = Mm(track.end.x > p.x ? track.end.x : p.x); d.ay = d.by = Mm(p.y);
+			if (!w.Do({1, BuildRails{d}}, Threads).ok) continue;
+			const Depot &made = w.Rail()->Map()->rails->depots.rbegin()->second;
+			rail = true;
+			Shot(save, std::string("48-depot-rail-") + word, made.p.XY() + made.in * 12, TurnOf(made.in) + 40, 60, -18, "hour 11", "a depot for trains" + own + "its own walls and roof, no gap between them, and the track goes in through the gate");
+		}
+		for (int i = 0; i < 4000 && !road; i++) {
+			const Vec2 p = place();
+			if (!w.Do(Line(Kind::Road, p, p + Vec2{140, 0}), Threads).ok) continue;
+			const uint32_t id = Shed(w, p + Vec2{70, 8});
+			if (!id) continue;
+			const Yard &made = w.Roads()->Map()->streets->yards.at(id);
+			road = true;
+			Shot(save, std::string("48-depot-road-") + word, made.p.XY() + made.in * 10, TurnOf(made.in) + 40, 48, -18, "hour 11", "a depot for buses and trucks" + own + "its own walls and roof, and its gate at the road");
+		}
+		for (int i = 0; i < 20000 && !air; i++) {
+			const Vec2 p = place();
+			const double turn = Hash01(i, 5, 9) * 6.28;
+			StationDraft d;
+			d.kind = StopKind::Air; d.bays = 4; d.ax = Mm(p.x); d.ay = Mm(p.y); d.dx = Mm(p.x + Cos(turn) * 100); d.dy = Mm(p.y + Sin(turn) * 100); d.has_dir = true; d.join = JOIN_NONE;
+			const Result built = w.Do({1, BuildStation{d}}, Threads);
+			if (!built.ok) continue;
+			for (auto &[id, slab] : w.Stops()->Plan()->slabs) if (slab.station == built.id) {
+				const Vec2 middle = slab.At(slab.Length() / 2).XY();
+				air = true;
+				Shot(save, std::string("48-airport-") + word, middle, TurnOf(slab.Direction(slab.Length() / 2).Left()) + 30, 420, -24, "hour 11", "an international airport" + own + "its own hangars and hall, nothing of another region between them, and nothing on the runway");
+				break;
+			}
+		}
+		Check(rail, std::string("ports: a rail depot, ") + word);
+		Check(road, std::string("ports: a road depot, ") + word);
+		Check(air, std::string("ports: an international airport, ") + word);
+	}
+	Keep(save, w);
+}
+
+/** A cart from close by, and none drawn is a failure. There is one cart for about two hundred people in 1925, so a picture of any street mostly shows none: this one waits where one comes by. */
+static void Carts()
+{
+	World w = Begin(6, Climate::Mild, 1925);
+	const TownData &home = Largest(w);
+	const Parallel threads = Threads;
+	constexpr double NEAR = 35;
+	const auto step = [&] { w.Step(&threads); w.changed.clear(); };
+	const auto near = [&](Vec2 p) { for (auto &[id, c] : w.Roads()->cars) if (c.Cart()) if (Vec3 q; w.Roads()->Point(c, 0, q) && (q.XY() - p).Length() < NEAR) return true; return false; };
+	/* One that trots in the middle of a straight street. */
+	Vec2 at, way;
+	bool found = false;
+	int tick = 0;
+	for (; tick < 20 * 600 && !found; tick++) {
+		step();
+		for (auto &[id, c] : w.Roads()->cars) {
+			Vec3 q;
+			if (!c.Cart() || c.speed < 2 || !w.Roads()->Point(c, 0, q) || (q.XY() - home.Centre()).Length() > home.Radius()) continue;
+			const Hit h = w.Net()->Nearest(q.XY(), 12, Kind::Road);
+			if (!h.edge) continue;
+			const Edge &e = *w.Net()->GetEdge(h.edge);
+			if (h.s < 30 || h.s > e.Length() - 30 || e.On(h.s) != Bed::Ground || e.path.Direction(h.s - 30).Dot(e.path.Direction(h.s + 30)) < .98) continue;
+			at = e.path.At(h.s); way = e.path.Direction(h.s); found = true;
+			break;
+		}
+	}
+	Check(found, "carts: one in a street of a town", tick * World::STEP);
+	if (!found) return;
+	/* Along the street: it goes on for three seconds before the picture is taken. */
+	Shot("look-carts", "48-cart-near", at, TurnOf(way) + 20, 20, -14, "birds " + art::PieceAt(art::piece::CART_SHAFTS).name + " 11 1 35", "a horse and cart in a street of 1925, from close by: one animal before the cart, feet and wheels on the street, the shafts at its sides");
+	Keep("look-carts", w);
+	/* The game waits 90 seconds for it, and after that the picture needs about three. */
+	int longest = 0, now = 0;
+	for (int i = 0; i < 20 * 90; i++) { step(); now = near(at) ? now + 1 : 0; longest = std::max(longest, now); }
+	Check(longest * World::STEP > 4, "carts: one stays long enough for the picture", longest * World::STEP);
+}
+
 int main(int count, char **args)
 {
 	std::setvbuf(stdout, nullptr, _IONBF, 0);
@@ -932,8 +1202,11 @@ int main(int count, char **args)
 		{{"44-street-north"}, [] { Regions(Climate::North); }}, {{"44-street-desert", "44-street-rainforest", "45-lane"}, [] { Regions(Climate::South); }},
 		{{"46-deck-street", "46-deck-switch", "46-deck-cross"}, OnDecks},
 		{{"46-try-lane", "46-try-beside", "46-try-over", "46-try-airport", "46-try-dock", "46-try-refused"}, Tools}, {{"46-mail-van"}, Mail},
+		{{"47-driver-", "48-driver-", "48-ride-"}, Drivers}, {{"48-colours-"}, Paints}, {{"48-cart-"}, Carts},
+		{{"48-depot-rail-north", "48-depot-road-north", "48-airport-north"}, [] { Ports(Climate::North); }},
+		{{"48-depot-rail-desert", "48-depot-road-desert", "48-airport-desert", "48-depot-rail-rainforest", "48-depot-road-rainforest", "48-airport-rainforest"}, [] { Ports(Climate::South); }},
 		{{"39-edge-small"}, [] { Coast(8); }}, {{"39-edge-large"}, [] { Coast(32); }},
-		{{"39-beach-low", "39-airport", "40-sea-low", "40-mist"}, Free}, {{"37-box"}, ToyBox}};
+		{{"39-beach-low", "39-airport", "40-sea-low", "40-mist"}, Free}, {{"37-box", "48-box"}, ToyBox}};
 	for (const auto &s : all) if (std::any_of(s.names.begin(), s.names.end(), [](const std::string &n) { return n.find(wanted) != std::string::npos || wanted.find(n) != std::string::npos; })) { const double began = Now(); s.make(); std::printf("  %s: %.1f s\n", s.names[0], (Now() - began) / 1000); }
 	Lists();
 	std::printf("%d failed\n", failures);

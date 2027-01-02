@@ -1,9 +1,11 @@
 // Riverfold: the layout of all windows. The look is that of Art/PANELS.md.
 #include "rvui/page.h"
 #include "rvui/ride.h"
+#include "rvui/medals.h"
 #include "rvui/first.h"
 #include "rvui/style.h"
 #include "rvui/drag.h"
+#include "rvui/wash.h"
 #include "rv/safe.h"
 #include <algorithm>
 #include <cmath>
@@ -19,6 +21,7 @@ using W = Hit::What;
 static constexpr double PAD = 16, TITLE = 40, HIGH = 36, STEP = 6, ROW = 36, LINE = 22;
 
 static bool Is(const char *a) { return a && *a; }
+static void DrawMedal(Pen &pen, const char *icon, int level, double middle, double top, int32_t accent);
 
 /* ---------------------------------------------------------------- The pen */
 
@@ -33,12 +36,12 @@ Element &Pen::Add(K kind, double x, double y, double w, double h)
 }
 void Pen::Skin(rv::art::Skin skin, double x, double y, double w, double h, int32_t paint) { Element &i = this->Add(K::Skin, x, y, w, h); i.skin = skin; i.paint = paint; if (skin == rv::art::Skin::RowOver) i.alpha = .6f; }
 void Pen::Rule(double x, double y, double w, double h, Ink ink, int32_t paint) { Element &i = this->Add(K::Rule, x, y, w, h); i.ink = ink; i.paint = paint; }
-double Pen::Text(const std::string &text, double x, double middle, double size, Ink ink, bool head, char side, int32_t paint)
+double Pen::Text(const std::string &text, double x, double middle, double size, Ink ink, int head, char side, int32_t paint)
 {
 	const double wide = this->Wide(text, size, head);
 	if (text.empty()) return 0;
 	Element &i = this->Add(K::Text, side == 'r' ? x - wide : side == 'm' ? x - wide / 2 : x, middle, wide, size);
-	i.text = text; i.ink = ink; i.head = head; i.paint = paint;
+	i.text = text; i.ink = ink; i.head = uint8_t(head); i.paint = paint;
 	return wide;
 }
 void Pen::Icon(const char *name, double x, double y, double size, const char *badge, double alpha, int32_t paint)
@@ -50,7 +53,7 @@ void Pen::Icon(const char *name, double x, double y, double size, const char *ba
 void Pen::Glyph(rv::art::Glyph glyph, double x, double y, double size, Ink ink) { Element &i = this->Add(K::Glyph, x, y, size, size); i.glyph = glyph; i.ink = ink; }
 
 /** A text that does not fit ends with dots. Never in the middle of a letter. */
-std::string Pen::Cut(const std::string &text, double wide, double size, bool head)
+std::string Pen::Cut(const std::string &text, double wide, double size, int head)
 {
 	if (this->Wide(text, size, head) <= wide) return text;
 	/* The longest beginning that fits. */
@@ -62,7 +65,7 @@ std::string Pen::Cut(const std::string &text, double wide, double size, bool hea
 	while (!out.empty() && (out.back() == ' ' || out.back() == ',' || out.back() == '.')) out.pop_back();
 	return out.empty() ? "" : out + "...";
 }
-std::vector<std::string> Pen::Wrap(const std::string &text, double wide, double size, bool head)
+std::vector<std::string> Pen::Wrap(const std::string &text, double wide, double size, int head)
 {
 	std::vector<std::string> out;
 	std::string line;
@@ -153,7 +156,14 @@ private:
 	/** A spot of colour before a text. Returns how much room it took. */
 	double Spot(const Cell &c, double x, double middle)
 	{
-		if (c.rgb >= 0) { Element &i = this->pen.Add(K::Rule, x, middle - 7, 14, 14); i.ink = Ink::Exact; i.rgb = c.rgb; return 22; }
+		auto rule = [&](double at, double down, double side, int32_t rgb) { Element &i = this->pen.Add(K::Rule, at, down, side, side); i.ink = Ink::Exact; i.rgb = rgb; };
+		if (c.rgb >= 0) {
+			const auto of = [&](int i, int j) { return this->look.clear ? int32_t(ClearAt(uint32_t(c.rgb), i, j)) : c.rgb; };
+			const int32_t ground = of(4, 1);    // Between the lines of every pattern.
+			rule(x, middle - 7, 14, ground);
+			if (this->look.clear) for (int j = 0; j < 7; j++) for (int i = 0; i < 7; i++) if (of(i, j) != ground) rule(x + i * 2, middle - 7 + j * 2, 2, of(i, j));
+			return 22;
+		}
 		const int32_t paint = c.colour >= 0 ? c.colour % 16 : c.tone == Tone::Company && c.company ? this->pen.PaintOf(c.company) : -1;
 		if (paint < 0) return 0;
 		this->pen.Skin(Skin::Fill, x, middle - 7, 14, 14, paint);
@@ -265,9 +275,10 @@ private:
 		return y + h;
 	}
 	/** Choices with a picture each. */
-	double Tiles(const std::vector<Button> &buttons, double x, double y, double w)
+	double Tiles(const Part &part, int32_t number, double x, double y, double w)
 	{
-		const int n = std::max(1, std::min(4, int((w + 8) / 118)));
+		const std::vector<Button> &buttons = part.buttons;
+		const int n = std::max(1, std::min(buttons.size() % 5 ? 4 : 5, int((w + 8) / (buttons.size() % 5 ? 118 : 108))));
 		const double wide = (w - 8 * (n - 1)) / n, high = 112;
 		int i = 0;
 		for (const Button &b : buttons) {
@@ -277,7 +288,8 @@ private:
 			const Skin skin = Felt(this->SkinOf(b), this->pen.Hovers() && b.enabled, this->look.down);
 			this->pen.Skin(skin, a, t, wide, high, skin == Skin::Main ? this->accent : -1);
 			const double ph = 68, pw = std::min(wide - 12, ph * 4 / 3);
-			if (Is(b.picture)) { Element &p = this->pen.Add(K::Picture, a + (wide - pw) / 2, t + 6, pw, pw * .75); p.name = b.picture; p.text = b.icon; p.alpha = b.enabled ? 1.f : .4f; }
+			if (part.image) { Element &p = this->pen.Add(K::View, a + 5, t + 5, wide - 10, ph + 1); p.part = number; p.piece = i - 1; p.pieces = int32_t(buttons.size()); p.alpha = b.enabled ? 1.f : .4f; if (Is(b.icon)) this->pen.Icon(b.icon, a + wide - 36, t + 42, 30); }
+			else if (Is(b.picture)) { Element &p = this->pen.Add(K::Picture, a + (wide - pw) / 2, t + 6, pw, pw * .75); p.name = b.picture; p.text = b.icon; p.alpha = b.enabled ? 1.f : .4f; }
 			else this->pen.Icon(b.icon, a + wide / 2 - 28, t + 10, 56, "", b.enabled ? 1 : .35);
 			/* What comes later has its year on the picture. */
 			if (static const std::string LATER = "Not before "; !b.enabled && b.why.size() == LATER.size() + 5 && !b.why.compare(0, LATER.size(), LATER)) {
@@ -317,12 +329,12 @@ private:
 		arrow(Glyph::Right, x + w - 36, now + 1);
 		return y + 36;
 	}
-	double Buttons(const Part &p, double x, double y, double w)
+	double Buttons(const Part &p, int32_t number, double x, double y, double w)
 	{
-		bool tabs = false, tiles = false;
+		bool tabs = false, tiles = p.image != nullptr;
 		for (const Button &b : p.buttons) { tabs |= b.shape == Shape::Tab; tiles |= Is(b.picture); }
 		if (tabs) return this->Tabs(p.buttons, x, y, w);
-		if (tiles) return this->Tiles(p.buttons, x, y, w);
+		if (tiles) return this->Tiles(p, number, x, y, w);
 		std::vector<const Button *> line;
 		auto flush = [&] { if (!line.empty()) { y = this->Row(line, x, y, w) + STEP; line.clear(); } };
 		for (const Button &b : p.buttons) if (b.shape != Shape::Arrows || b.input.options.empty()) line.push_back(&b); else { flush(); y = this->Arrows(b, x, y, w); }
@@ -330,6 +342,19 @@ private:
 		return y - STEP;
 	}
 	double Texts(const Part &p, double x, double y, double w)
+	{
+		if (Is(p.picture)) {
+			/* A large picture beside the sentences, or above them in a narrow window. */
+			const bool beside = w > 520;
+			const double wide = beside ? std::min(w * .44, 320.0) : std::min(w, 320.0), high = wide * .75, top = y;
+			this->pen.Skin(Skin::Field, x, y, wide, high);
+			this->pen.Add(K::Picture, x + 4, y + 3, wide - 8, high - 6).name = p.picture;
+			if (!beside) return this->Sentences(p, x, y + high + 10, w);
+			return std::max(this->Sentences(p, x + wide + 16, y, w - wide - 16), top + high);
+		}
+		return this->Sentences(p, x, y, w);
+	}
+	double Sentences(const Part &p, double x, double y, double w)
 	{
 		for (const Row_ &r : p.rows) {
 			if (r.cells.empty()) continue;
@@ -634,35 +659,187 @@ private:
 		return y + names + h + 44;
 	}
 	int32_t PaintOfLine(const Line &l, size_t i) const { return l.colour >= 0 ? l.colour % 16 : l.company ? this->pen.PaintOf(l.company) : l.tone == Tone::Good ? 11 : l.tone == Tone::Bad ? 1 : l.tone == Tone::Warning ? 3 : int32_t(i * 2 % 16); }
+	/** The picture of a View, and the names on it. */
+	double Seen(const Part &p, int32_t number, double x, double y, double w)
+	{
+		const double high = p.image && p.image->wide > 0 ? std::floor((w - 8) * p.image->high / p.image->wide) : w * 9 / 16;
+		this->pen.Skin(Skin::Field, x, y, w, high + 8);
+		x += 4; y += 4; w -= 8;
+		this->pen.Add(K::View, x, y, w, high).part = number;
+		struct Box { double x, y, w; };
+		std::vector<Box> taken;
+		for (const MapLabel &m : p.marks) {
+			const double wide = this->pen.Wide(m.text, 14, true), at = std::clamp(x + m.x * w, x + wide / 2 + 4, std::max(x + wide / 2 + 4, x + w - wide / 2 - 4)), down = y + m.y * high + 14;
+			if (down > y + high - 8 || std::any_of(taken.begin(), taken.end(), [&](const Box &o) { return std::abs(o.x - at) < (o.w + wide) / 2 + 8 && std::abs(o.y - down) < 17; })) continue;
+			taken.push_back({at, down, wide});
+			this->pen.Text(m.text, at - wide / 2, down, 14, Ink::Exact, true);
+			this->page.items.back().rgb = 0x3A2A1E; this->page.items.back().edge = 0xFFF8E6;
+		}
+		return y + high + 4;
+	}
+	/** One line of a book, from x to x + w. Returns how high it is. */
+	double Entry(const Part &p, int32_t number, const rvui::Row &r, double x, double y, double w)
+	{
+		if (r.cells.empty()) return 0;
+		const Cell &c = r.cells[0];
+		const double middle = x + w / 2;
+		if (c.picture) {
+			const double wide = std::min(w, 400.0), high = std::floor(wide * 9 / 16), left = middle - wide / 2;
+			this->pen.Skin(Skin::Card, left, y, wide, high);
+			this->pen.Add(K::View, left + 7, y + 7, wide - 14, high - 14).part = number;
+			this->pen.Text(this->pen.Cut(this->Say(c.text), w, 13.5), middle, y + high + 12, 13.5, Ink::Soft, false, 'm');
+			if (r.act) this->Act(&*r.act, left, y, wide, high, c.tip, r.key, 0);
+			return high + 30;
+		}
+		if (c.face) {
+			this->pen.Skin(Skin::Field, middle - 72, y, 144, 178);
+			this->pen.Add(K::Face, middle - 68, y + 4, 136, 170).face = *c.face;
+			this->pen.Text(this->pen.Cut(this->Say(c.text), w, 20, SIGNS), middle, y + 196, 20, Ink::Ink, SIGNS, 'm');
+			return 222;
+		}
+		const double from = y;
+		if (r.cells.size() < 2) {
+			const bool head = c.tone == Tone::Title;
+			for (const std::string &line : this->pen.Wrap(this->Say(c.text), w, head ? 20 : 16, head ? SIGNS : 0)) { if (head) this->pen.Text(line, middle, y + 13, 20, Ink::Ink, SIGNS, 'm'); else this->pen.Text(line, x, y + 11, 16, this->ToneOf(c)); y += head ? 27 : LINE; }
+			return y - from + 8;
+		}
+		const Cell &d = r.cells[1];
+		if (d.measure != Measure::None) {
+			/* A name and a number with dots between them, as in the books of an office. */
+			this->pen.Icon(c.icon, x, y, 24);
+			const double left = x + (Is(c.icon) ? 32 : 0) + this->pen.Text(this->Say(c.text), x + (Is(c.icon) ? 32 : 0), y + 13, 16, Ink::Soft), right = x + w - this->pen.Text(this->Say(d.text), x + w, y + 13, 17, this->ToneOf(d), true, 'r');
+			static const double DOT = 7;
+			std::string dots;
+			for (double at = left + 10; at + DOT < right - 8; at += DOT) dots += " .";
+			while (!dots.empty() && this->pen.Wide(dots, 14) > right - left - 14) dots.resize(dots.size() - 2);
+			this->pen.Text(dots, right - 8, y + 13, 14, Ink::Line, false, 'r');
+			this->Act(r.act ? &*r.act : nullptr, x - 4, y - 1, w + 8, 27, c.tip, r.key, 0);
+			return 28;
+		}
+		const double side = d.ride ? r.picked ? 168 : 104 : 34;
+		const std::vector<std::string> lines = this->pen.Wrap(this->Say(d.text), w - side - 8, 16, d.tone == Tone::Title);
+		const double words = 17 + LINE * double(lines.size()), high = std::max(words, d.ride ? side * RIDE_HIGH / RIDE_WIDE : 34.0), top = y + (high - words) / 2;
+		this->Act(r.act ? &*r.act : nullptr, x - 6, y - 3, w + 12, high + 6, d.tip, r.key, 0);
+		if (d.ride) this->pen.Add(K::Ride, x, y + (high - side * RIDE_HIGH / RIDE_WIDE) / 2, side, side * RIDE_HIGH / RIDE_WIDE).ride = d.ride;
+		else this->pen.Icon(d.icon, x, y + (high - 30) / 2, 30, "", 1, this->accent);
+		this->pen.Text(this->Say(c.text), x + side + 8, top + 8, 13.5, Ink::Soft);
+		for (size_t i = 0; i < lines.size(); i++) this->pen.Text(lines[i], x + side + 8, top + 27 + LINE * double(i), 16, this->ToneOf(d), d.tone == Tone::Title);
+		return high + 11;
+	}
+	double Book(const Part &p, int32_t number, double x, double y, double w)
+	{
+		static constexpr double EDGE = 9, MARGIN = 30, HEAD = 74, FOOT = 50, LEAST = 620;
+		const bool open = w >= 860;                                               // In a narrow window the pages lie below each other.
+		const double leaf = open ? (w - 2 * EDGE) / 2 : w - 2 * EDGE, text = leaf - 2 * MARGIN;
+		/* First measure, then turn the page where both become as high as each other. */
+		std::vector<double> highs;
+		this->pen.quiet = true;
+		const size_t hits = this->page.hits.size();
+		auto number_of = [](const Row_ &r) { return r.cells.size() > 1 && r.cells[1].measure != Measure::None; };
+		for (size_t i = 0; i < p.rows.size(); i++) highs.push_back(this->Entry(p, number, p.rows[i], 0, 0, text) + (number_of(p.rows[i]) && i + 1 < p.rows.size() && !number_of(p.rows[i + 1]) ? 14 : 0)); // Some room below a list of numbers.
+		this->page.hits.resize(hits);
+		this->pen.quiet = false;
+		double all = 0, most = 0;
+		for (const double h : highs) all += h;
+		size_t turn = highs.size();
+		most = all;
+		if (open) {
+			double before = 0;
+			bool forced = false;
+			for (size_t i = 0; i < highs.size(); i++) {
+				if (p.rows[i].depth == 1) { turn = i; most = std::max(before, all - before); forced = true; }
+				else if (!forced && std::max(before, all - before) < most) { turn = i; most = std::max(before, all - before); }
+				before += highs[i];
+			}
+			if (!forced && all + HEAD + FOOT < LEAST) turn = highs.size();        // All of it fits on the first page.
+		}
+		const double high = std::max(LEAST, (turn == highs.size() ? all : most) + HEAD + FOOT);
+		this->pen.Skin(Skin::Cover, x, y, w, high + 2 * EDGE, this->accent);
+		const double left = x + EDGE, right = open ? left + leaf : left, top = y + EDGE;
+		if (open) this->pen.Skin(Skin::LeafLeft, left, top, leaf, high);
+		this->pen.Skin(Skin::LeafRight, right, top, leaf, high);
+		auto head = [&](const std::string &t, double at, double size, int letters, Ink ink) {
+			const std::string said = this->Say(t);
+			while (size > 15 && this->pen.Wide(said, size, letters) > text) size -= 1;
+			this->pen.Text(this->pen.Cut(said, text, size, letters), at + leaf / 2, top + 36, size, ink, letters, 'm');
+			this->pen.Rule(at + leaf / 2 - 60, top + 58, 120, 1.5, Ink::Gold);
+		};
+		head(p.title, left, 32, SIGNS, Ink::Ink);
+		if (open && !p.empty.empty()) head(p.empty, right, 17, 0, Ink::Soft);
+		double at = top + HEAD;
+		for (size_t i = 0; i < highs.size(); i++) {
+			if (i == turn) at = top + HEAD;
+			this->Entry(p, number, p.rows[i], (i >= turn ? right : left) + MARGIN, at, text);
+			at += highs[i];
+		}
+		for (size_t i = 0; i < p.buttons.size(); i++) {
+			const double wide = this->Size(p.buttons[i], HIGH);
+			this->One(p.buttons[i], i ? right + leaf - 14 - wide : left + 14, top + high - HIGH - 10, wide, HIGH, false);
+		}
+		return y + high + 2 * EDGE;
+	}
+	double Medals(const Part &p, double x, double y, double w)
+	{
+		const int n = std::clamp(int(w / 116), 2, 8);
+		const double wide = w / n, high = 156;
+		const int lines = (int(p.rows.size()) + n - 1) / n;
+		this->pen.Skin(Skin::Card, x, y, w, lines * high + 6);
+		for (size_t i = 0; i < p.rows.size(); i++) {
+			const Row_ &r = p.rows[i];
+			if (r.cells.empty()) continue;
+			const Cell &c = r.cells[0];
+			const double left = x + double(int(i) % n) * wide, top = y + 4 + double(int(i) / n) * high, middle = left + wide / 2;
+			const int level = int(std::min<uint64_t>(c.key, 3));
+			if (r.act || !c.tip.empty()) this->Act(r.act ? &*r.act : nullptr, left + 3, top + 2, wide - 6, high - 4, c.tip, r.key, 0);
+			if (r.picked) this->pen.Skin(Skin::RowOn, left + 3, top + 2, wide - 6, high - 4);
+			DrawMedal(this->pen, c.icon, level, middle, top + 6, this->accent);
+			const std::vector<std::string> name = this->pen.Wrap(this->Say(c.text), wide - 8, 13.5, true);
+			for (size_t k = 0; k < std::min<size_t>(2, name.size()); k++) this->pen.Text(name[k], middle, top + 97 + 15 * double(k) + (name.size() == 1 ? 7 : 0), 13.5, level ? Ink::Ink : Ink::Soft, true, 'm');
+			if (c.share >= 0) this->Bar(left + 16, top + 126, wide - 32, c.share, 7);
+			if (r.cells.size() > 1) this->pen.Text(this->pen.Cut(this->Say(r.cells[1].text), wide - 6, 12.5), middle, top + 143, 12.5, this->ToneOf(r.cells[1]), false, 'm');
+		}
+		return y + lines * high + 6;
+	}
 	double Parts(double x, double y, double w)
 	{
 		int32_t number = 0;
+		const double gap = 20, half = (w - gap) / 2, top = y;
+		double left = top, right = top;                                           // How far each side has come.
 		for (const Part &p : this->sheet.parts) {
-			bool tabs = false;
-			for (const Button &b : p.buttons) tabs |= p.kind == Part::Kind::Buttons && b.shape == Shape::Tab;
-			if (!p.title.empty()) this->pen.Text(this->pen.Cut(this->Say(p.title), w, 17, true), x + 2, y + 12, 17, Ink::Ink, true);
-			if (p.kind != Part::Kind::Buttons && !p.buttons.empty()) {
-				std::vector<const Button *> all;
-				double need = 0;
-				for (const Button &b : p.buttons) { all.push_back(&b); need += this->Size(b, HIGH) + STEP; }
-				const double used = p.title.empty() ? 0 : this->pen.Wide(this->Say(p.title), 17, true) + 16;
-				if (used + need < w) y = this->Row(all, x + used, y - 4, w - used, HIGH, true) + 6;
-				else y = this->Row(all, x, y + (p.title.empty() ? 0 : 28), w) + 6;
-			} else if (!p.title.empty()) y += 28;
-			switch (p.kind) {
-				case Part::Kind::Text: y = this->Texts(p, x, y, w); break;
-				case Part::Kind::Facts: y = this->Facts(p, x, y, w); break;
-				case Part::Kind::Buttons: y = this->Buttons(p, x, y, w); break;
-				case Part::Kind::Table: y = this->Table(p, x, y, w); break;
-				case Part::Kind::Strip: y = this->Strip(p, x, y, w); break;
-				case Part::Kind::Graph: y = this->GraphPart(p, number, x, y, w); break;
-				case Part::Kind::View: { const double high = p.image && p.image->wide > 0 ? std::floor((w - 8) * p.image->high / p.image->wide) : w * 9 / 16; this->pen.Skin(Skin::Field, x, y, w, high + 8); this->pen.Add(K::View, x + 4, y + 4, w - 8, high).part = number; y += high + 8; break; }
-				default: break;
-			}
-			y += tabs ? 4 : 12;
-			number++;
+			const bool beside = p.side != Part::Side::Whole && w >= 860, second = beside && p.side == Part::Side::Right;
+			if (!beside) left = right = std::max(left, right);
+			double &at = second ? right : left;
+			at = this->OnePart(p, number++, second ? x + half + gap : x, at, beside ? half : w);
+			if (!beside) right = left;
 		}
-		return y;
+		return std::max(left, right);
+	}
+	double OnePart(const Part &p, int32_t number, double x, double y, double w)
+	{
+		bool tabs = false;
+		for (const Button &b : p.buttons) tabs |= p.kind == Part::Kind::Buttons && b.shape == Shape::Tab;
+		if (p.kind == Part::Kind::Book) return this->Book(p, number, x, y, w) + 12;
+		if (!p.title.empty()) this->pen.Text(this->pen.Cut(this->Say(p.title), w, 17, true), x + 2, y + 12, 17, Ink::Ink, true);
+		if (p.kind != Part::Kind::Buttons && !p.buttons.empty()) {
+			std::vector<const Button *> all;
+			double need = 0;
+			for (const Button &b : p.buttons) { all.push_back(&b); need += this->Size(b, HIGH) + STEP; }
+			const double used = p.title.empty() ? 0 : this->pen.Wide(this->Say(p.title), 17, true) + 16;
+			if (used + need < w) y = this->Row(all, x + used, y - 4, w - used, HIGH, true) + 6;
+			else y = this->Row(all, x, y + (p.title.empty() ? 0 : 28), w) + 6;
+		} else if (!p.title.empty()) y += 28;
+		switch (p.kind) {
+			case Part::Kind::Text: y = this->Texts(p, x, y, w); break;
+			case Part::Kind::Facts: y = this->Facts(p, x, y, w); break;
+			case Part::Kind::Buttons: y = this->Buttons(p, number, x, y, w); break;
+			case Part::Kind::Table: y = this->Table(p, x, y, w); break;
+			case Part::Kind::Strip: y = this->Strip(p, x, y, w); break;
+			case Part::Kind::Graph: y = this->GraphPart(p, number, x, y, w); break;
+			case Part::Kind::Medals: y = this->Medals(p, x, y, w); break;
+			case Part::Kind::View: y = this->Seen(p, number, x, y, w); break;
+			default: break;
+		}
+		return y + (tabs ? 4 : 12);
 	}
 	void Question();
 	using Row_ = rvui::Row;
@@ -696,7 +873,7 @@ void Writer::Work()
 	this->pen.Skin(Skin::Title, 1, 1, w - 2, TITLE, this->accent);
 	double tx = 14;
 	if (Is(this->sheet.icon)) { this->pen.Icon(this->sheet.icon, 10, 6, 30, "", 1, this->accent); tx = 48; }
-	const double pin = w - 72 - (this->sheet.back ? 34 : 0), right = w - 42 - (this->sheet.back ? 34 : 0) - (this->look.pins && this->look.pinned ? 34 : 0);
+	const double help = w - 72 - (this->sheet.back ? 34 : 0), pin = help - (this->sheet.help ? 34 : 0), right = pin + 30 - (this->look.pins && this->look.pinned ? 34 : 0);
 	this->pen.Text(this->pen.Cut(this->Say(this->sheet.title), right - tx - 6, 19, true), tx, 21, 19, Ink::OnPaint, true);
 	Hit &head = this->pen.Listen(W::Title, 0, 0, w, TITLE);
 	if (this->look.pins) head.tip = this->Say(this->look.rolled ? "Two clicks: the whole window" : "Two clicks: only its title");
@@ -709,6 +886,7 @@ void Writer::Work()
 	corner(W::Close, "Close", w - 38, "Close this window");
 	over |= this->pen.Hovers();
 	if (this->sheet.back) { corner(W::Back, "Back", w - 72, "Back to the window before"); over |= this->pen.Hovers(); }
+	if (this->sheet.help) { corner(W::Help, "Help", help, "Help about this"); over |= this->pen.Hovers(); }
 	/* The pin only shows while the mouse is on the title, or when it holds. */
 	if (this->look.pins) {
 		this->pen.Listen(W::Pin, pin, 6, 30, 30).tip = this->Say(this->look.pinned ? "Let it go: closing all windows closes this one too" : "Pin it: closing all windows leaves this one");
@@ -834,16 +1012,42 @@ void Sort(Page &page)
 double WideOf(Window window)
 {
 	switch (window) {
+		case Window::NewGame: return 1180;
+		case Window::History: return 1040;
+		case Window::Medals: return 980;
 		case Window::Fleet: case Window::Groups: return 900;
+		case Window::Subsidies: return 940;
 		case Window::Shed: case Window::League: case Window::Graphs: return 860;
-		case Window::Stations: case Window::Towns: case Window::Industries: return 820;
+		case Window::Stations: case Window::Towns: case Window::Industries: case Window::NewIndustry: return 820;
 		case Window::AddOrders: return 460;
 		case Window::Music: return 440;
 		case Window::Advice: return 480;
+		case Window::Help: return 760;
 		case Window::PlaceDepot: case Window::PlaceStation: case Window::PlaceStop: case Window::PlaceSignals: case Window::PlaceDock: case Window::PlaceAirport: case Window::Mould: case Window::Draw: return 460;
 		case Window::Beside: case Window::Airfield: case Window::RailBar: case Window::RoadBar: case Window::TramBar: case Window::WaterBar: case Window::AirBar: case Window::LandBar: return 620;
 		default: return IsTool(window) ? 520 : 720;
 	}
+}
+
+static void DrawMedal(Pen &pen, const char *icon, int level, double middle, double top, int32_t accent)
+{
+	const double disc = rv::art::MEDAL;
+	if (level) for (const int band : {-1, 0, 1}) { Element &e = pen.Add(K::Rule, middle - 5 + band * 10, top, 10, 26); if (band) { e.ink = Ink::Paint; e.paint = accent; } else { e.ink = Ink::Exact; e.rgb = 0xF6EAD0; } }
+	pen.Skin(static_cast<Skin>(int(Skin::Coin) + level), middle - disc / 2, top + 14, disc, disc);
+	pen.Icon(icon, middle - 18, top + 28, 36, "", level ? 1 : .32, accent);
+}
+Page MedalPage(const MedalNote &note, const PageLook &look, Kit &kit)
+{
+	Page page;
+	Pen pen(page, look, kit);
+	const std::string name = pen.Say(note.name), head = pen.Say("Achievement"), step = pen.Say(note.level == 3 ? "Gold" : note.level == 2 ? "Silver" : "Bronze");
+	page.wide = 112 + std::max({pen.Wide(name, 24, SIGNS), pen.Wide(head, 15), pen.Wide(step, 15, true), 150.0}) + 26; page.high = page.bottom = 96;
+	pen.Skin(Skin::Window, 0, 0, page.wide, page.high);
+	DrawMedal(pen, note.icon, note.level, 56, 8, pen.PaintOf(look.own));
+	pen.Text(head, 112, 22, 15, Ink::Soft);
+	pen.Text(name, 112, 47, 24, Ink::Ink, SIGNS);
+	pen.Text(step, 112, 74, 15, Ink::Gold, true);
+	return page;
 }
 
 rv::art::GraphArt GraphOf(const Part &p, const PageLook &look)
@@ -962,14 +1166,21 @@ Page StripPage(const NextStep &step, const PageLook &look, Kit &kit)
 	const std::vector<std::string> lines = pen.Wrap(pen.Say(step.text), 640, 17);
 	double wide = 0;
 	for (const std::string &l : lines) wide = std::max(wide, pen.Wide(l, 17));
-	page.wide = 56 + wide + 52; page.high = std::max(50.0, 24 + double(lines.size()) * 23); page.bottom = page.high;
+	/* To the light on the land, which can be far away, or to the next lesson. */
+	const bool more = step.at || (step.done && step.lesson != Lesson::None);
+	page.wide = 56 + wide + (more ? 88 : 52); page.high = std::max(50.0, 24 + double(lines.size()) * 23); page.bottom = page.high;
 	pen.Listen(W::Window, 0, 0, page.wide, page.high);
 	pen.Skin(Skin::Window, 0, 0, page.wide, page.high);
 	pen.Icon(step.icon, 14, page.high / 2 - 15, 30);
 	double y = page.high / 2 - double(lines.size() - 1) * 11.5;
 	for (const std::string &l : lines) { pen.Text(l, 56, y, 17); y += 23; }
 	const double x = page.wide - 40, top = page.high / 2 - 15;
-	pen.Listen(W::Close, x, top, 30, 30).tip = pen.Say("Without this help. Your choices has a switch that brings it back");
+	if (more) {
+		pen.Listen(W::Act, x - 36, top, 30, 30).tip = pen.Say(step.at ? "Look there" : "All lessons");
+		if (pen.Hovers()) pen.Skin(Skin::ButtonOver, x - 36, top, 30, 30);
+		pen.Icon(step.at ? "Place" : "Next", x - 34, top + 2, 26);
+	}
+	pen.Listen(W::Close, x, top, 30, 30).tip = pen.Say(step.lesson != Lesson::None ? "End this lesson. You can go on playing here" : "Without this help. Your choices has a switch that brings it back");
 	if (pen.Hovers()) pen.Skin(Skin::ButtonOver, x, top, 30, 30);
 	pen.Icon("Close", x + 2, top + 2, 26);
 	Sort(page);

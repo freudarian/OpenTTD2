@@ -60,7 +60,7 @@ The game reads the colour, how rough and how metallic a material is, colours of 
 
 The shop shows a vehicle with a model of its own as it is, in the colours of the company: `DrawRide` in `rvui/ride.h` draws it once, when the files are read.
 
-What does not work yet: wheels that steer, doors that open, bones, clocks that show the time, and models for cargo and people. Beyond 2 km a train or road vehicle also shows that, because it is made for far away.
+What does not work yet: wheels that steer, doors that open, bones, clocks that show the time, and models for cargo and people. The cab in the view from the driver's place is that of what it is `like`: it stands a quarter of a metre behind the front of the model, which its driver does not see. Beyond 2 km a train or road vehicle also shows that, because it is made for far away.
 
 ## A sound
 

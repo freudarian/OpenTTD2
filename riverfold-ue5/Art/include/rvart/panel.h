@@ -53,8 +53,13 @@ enum class Skin : uint8_t {
 	Track, Fill,                                             ///< How much of something, as a bar. Fill in `accent`.
 	Rail, Thumb,                                             ///< Scroll bar.
 	Tip,                                                     ///< Small dark note at the mouse.
+	Sign, SignOver, SignDown,                                ///< A green station sign with a gold rim, as in the logo: the main menu. The same by day and in the evening. At least 52 units high.
+	SignMain, SignMainOver,                                  ///< The one that most players want. Pressed it is SignDown.
+	Cover, LeafLeft, LeafRight,                              ///< An open book: leather in `accent`, and its two pages, darker where they meet. Leaves are at least 130 units wide.
+	Coin, Bronze, Silver, Gold,                              ///< Medals, MEDAL units wide and high. Coin: not earned yet.
 	End
 };
+constexpr double MEDAL = 64;       ///< Units.
 struct SkinArt {
 	Skin skin = Skin::Window;
 	double scale = 4.0 / 3;          ///< Pixels for one unit.
@@ -85,7 +90,7 @@ GraphPicture DrawGraph(const GraphArt &graph);
 /** The sign at the end of line `number`, for the list of names. Square. */
 std::vector<uint8_t> DrawGraphSign(int number, V3 colour, int size);
 /** Simple signs in the colour of the text, where an icon would be too much or too pale: arrows to step through choices, to sort and to scroll, and pause. Square. */
-enum class Glyph : uint8_t { Left, Right, Up, Down, Pause, Dots, End };
+enum class Glyph : uint8_t { Left, Right, Up, Down, Pause, Dots, Play, End };
 std::vector<uint8_t> DrawGlyph(Glyph glyph, V3 colour, int size);
 
 } // namespace rv::art

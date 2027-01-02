@@ -49,7 +49,7 @@ static void Own(const World &w, const Ask &ask, const Company &c, const Facts &f
 	const Economy &e = *w.Money();
 	Part names;
 	names.kind = Part::Kind::Buttons;
-	names.buttons.push_back(Rename(ask, 10, "Edit", "Name", c.name, "The name of your company", false));
+	names.buttons.push_back(Rename(ask, 10, "Edit", "Rename", c.name, "The name of your company", false));
 	names.buttons.push_back(Rename(ask, 11, "Person", "Manager", c.manager, "Your own name", true));
 	names.buttons.push_back(Press(12, "Dice", "Face", "Make your own face", Go(Open(ask, Window::FaceMaker))));
 	s.parts.push_back(names);
@@ -117,6 +117,7 @@ static void Other(const World &w, const Ask &ask, const Company &c, Sheet &s)
 	gift.step = STEP; gift.least = STEP; gift.most = std::max(STEP, most / STEP * STEP); gift.number = std::clamp<int64_t>(most / 10 / STEP * STEP, gift.least, gift.most);
 	Button give = Press(42, "Money", "Give money", "Give money to " + c.name + ", at most what is not borrowed", gift, [ask, id, name = c.name](const Given &g) { return Send(ask, {By(ask, EconomyCommand{GiveMoney{id, g.number}})}, name + " has your " + Cash(g.number) + "."); });
 	give.badge = "Arrow";
+	Grey(give, e.settings[Setting::Gifts] ? "" : "In this game companies cannot give each other money.");
 	deal.buttons.push_back(Grey(give, most >= STEP ? "" : "You have no money of your own to give: the rest is borrowed."));
 
 	const int64_t price = w.PriceOf(id), all = price + std::max<int64_t>(-c.cash, 0);
@@ -175,6 +176,8 @@ static void Overview(const World &w, const Ask &ask, const Company &c, bool own,
 		map.tab = int32_t(MapView::Profit);
 		more.buttons.push_back(Press(54, "Map", "Profit", "A map of your lines: which earn money and which lose it", Go(map)));
 	}
+	more.buttons.push_back(Press(55, "Story", "History book", own ? "What your company did, year after year" : "What this company did, year after year", Go(Open(ask, Window::History, c.id))));
+	if (own) more.buttons.push_back(Press(56, "Medal", "Achievements", "The medals that you have earned", Go(Open(ask, Window::Medals))));
 	if (own) more.buttons.push_back(Press(53, "Subsidy", "Subsidies", "Connections that pay extra", Go(Open(ask, Window::Subsidies))));
 	s.parts.push_back(more);
 }
