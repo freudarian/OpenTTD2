@@ -311,7 +311,7 @@ Open since 2027-01-01 on top of 47, not built in Unreal. Saves are version 18 (t
 
 4. New files of code since the first test compile (Ui/src/UiOpening.cpp and others), so the project files have to be made again.
 
-**What a player sees before the game**: `Scripts/dev.sh screens full-2020`, without mouse. 29 pictures in English and Dutch: the loading picture, the main menu, Credits, "Before you play", New game, Scenarios, Lessons, Help, Language, Saved games, Play together, High scores, Settings, and the first lesson. In between it presses Continue, and the report says how long the longest frame of that was. Look: no text is cut off or stands over another, and nothing is English in Dutch.
+**What a player sees before the game**: `Scripts/dev.sh screens full-2020`, without mouse. 41 pictures in English and Dutch, 48 checks: the loading picture, the main menu, Credits, "Before you play", New game, Scenarios, Lessons, Help, Language, Saved games, Play together, High scores, Achievements, Settings, and the first lesson. Then `look-book`, a game that rv_looks makes for it, with a company of seventy years: the card of a medal, the achievements, and the history book with a brown photo (1925), a grey one (1958) and one in colour (1995). In between it presses Continue, and the report says how long the longest frame of that was. Look: no text is cut off or stands over another, and nothing is English in Dutch.
 
 **Playing over the internet**: [two-homes.md](two-homes.md) is the plan for the first try. Riverfold.Build.cs names a new library of Windows, iphlpapi.lib.
 
@@ -477,6 +477,8 @@ Not built in Unreal. New files `UiAnnals.cpp` and `UiMedals.cpp`, one icon (`Med
 | A card when one is earned | build a first train line: at the first train a medal comes down at the top, with a sound, and goes again. Two at once come one after the other. It covers no button that is needed |
 | They stay | close the game, start it again: the medals are still there, also in the main menu |
 | Nothing in Creative | the window says why |
+
+Without a person: `dev.sh screens` has 12 pictures of it (`screens-medal-`, `-achievements-menu-`, `-achievements-`, `-book-brown-`, `-book-grey-`, `-book-colour-`, each `en` and `nl`), and the click test has four checks more, 126 instead of 122: it opens the book, turns a page, and opens the achievements from the book and from the row at the top. Tests never write what the player likes or has earned (`RvKeepLikes`), and `screens` looks at the end whether that is so.
 
 ## Version 47, so far
 
