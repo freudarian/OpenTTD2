@@ -6,7 +6,7 @@ namespace rvui {
 static void Inside(Act &act, const EachText &each) { if (!act.done.empty()) each(act.done, ""); }
 static void Inside(Cell &c, const EachText &each)
 {
-	if (!c.text.empty()) each(c.text, "");
+	if (!c.text.empty() && !c.exact) each(c.text, "");
 	if (!c.tip.empty()) each(c.tip, "");
 	if (c.act) Inside(*c.act, each);
 }

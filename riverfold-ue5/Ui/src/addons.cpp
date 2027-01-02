@@ -308,6 +308,7 @@ Sheet Make(const Shelf &shelf, const Ask &ask)
 		case Window::NewGame: s = MakeNewGame(shelf, ask); break;
 		case Window::Reports: s = MakeReports(shelf, ask); break;
 		case Window::Medals: s = MakeMedals(shelf, ask); break;
+		case Window::Credits: s = MakeCredits(ask); break;
 		case Window::Scores: s = MakeScores(shelf, ask); break;
 		default: s.gone = true;
 	}

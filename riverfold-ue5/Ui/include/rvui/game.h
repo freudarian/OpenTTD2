@@ -59,6 +59,7 @@ Ask Chosen(const Shelf &shelf, Ask ask, const rv::Preset &preset); ///< To begin
 rv::Preset PresetOf(const Shelf &shelf, const Ask &ask, std::string name);
 /** Ask::about of the window of languages: 0 English, or one more than the place in Shelf::languages. */
 Sheet MakeLanguages(const Shelf &shelf, const Ask &ask);
+Sheet MakeCredits(const Ask &ask);                     ///< In credits.cpp. Tabs: the game, music, sounds, and TermsPage to read again.
 Sheet MakeReports(const Shelf &shelf, const Ask &ask); ///< In black_box.cpp.
 Sheet MakeScores(const Shelf &shelf, const Ask &ask);  ///< In compare.cpp.
 

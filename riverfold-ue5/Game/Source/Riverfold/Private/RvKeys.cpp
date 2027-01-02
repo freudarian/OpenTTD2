@@ -292,14 +292,13 @@ void ARvPlayer::DoDeed(Deed D)
 		case Deed::Names: bNames = !bNames; return;
 		case Deed::Light: GRvTaste.display.light = !World->IsLumenOn(); if (GRvTaste.display.glow == rvui::Display::Level::Low) GRvTaste.display.glow = rvui::Display::Level::Medium; RvShowScreen(); World->SetLumen(GRvTaste.display.light); RvKeepLoud(true); for (int32 i = 0; i < Panes.Num(); i++) SendUi(i); return;
 		case Deed::HideAll: bHidden = !bHidden; return;
-		case Deed::Credits: bCredits = !bCredits; return;
+		case Deed::Credits: ShowShelf(rvui::Window::Credits); return;
 		case Deed::Map: if (bLand) ShowMap(!bChart); return;
 		case Deed::Player: bMusic = !bMusic; return; // The small player in the corner. Window::Music is the large one.
 		case Deed::CloseAll:
 			CloseUi(false);
 			OpenSheet(RvNoSheet);
 			ShowMap(false);
-			bCredits = false;
 			if (Paper) { Paper.reset(); World->ClosePage(); }
 			return;
 		case Deed::Here: if (bLand && bHasPoint) { rvui::Ask From; From.company = RvMe(); From.player = RvSeat(); OpenUi(rvui::HereAt(From, {Point.X, Point.Y}), -2); } return; // -2: the tool stays in the hand.
