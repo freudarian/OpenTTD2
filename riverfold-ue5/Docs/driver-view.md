@@ -5,7 +5,7 @@ First person while you follow a vehicle: from the driver's seat, over the vehicl
 ## For the player
 
 - **Get in:** the button with the steering wheel in the window of a vehicle, "See the world as its driver does" in the window Camera, or Shift + T for the vehicle that is chosen. **Get out:** the same key, Esc, "Get out" in the bar at the top, or any tool.
-- Pull with any mouse button, or hold the keys that move and turn, to look around: 120 degrees to each side. One button looks ahead again. The wheel makes the view wider or narrower.
+- Pull with any mouse button, or hold the keys that move and turn, to look around, a little further than straight to the side, where the head stops softly. One button looks ahead again. The wheel makes the view wider or narrower.
 - The bars for building at the bottom are away, because they would cover the steering wheel. They are back after "Get out".
 - The bar at the top: name, load, speed, what the vehicle does now, the horn of all but aircraft and trams, and the vehicle's own window.
 - A click on the land builds nothing. A click on another vehicle opens its window, two clicks get out and follow it.
@@ -20,10 +20,13 @@ First person while you follow a vehicle: from the driver's seat, over the vehicl
 | The own front of each vehicle: its body without what stands around the seat | pieces `DRIVER_HOOD`, 139 of them, `HoodOf`. A test says when the number is wrong |
 | Changing a vehicle into what its driver sees | `PoseRide`, called by `ARvWorld::SitIn` |
 | The head: looking around, zoom, closed eyes. The numbers in the bar | `rvui::Driver` and `DashOf` in `Ui/src/camera.cpp` |
+| How far back one may look, for each vehicle | `side` in `rvart/seat.h`, kept by `Driver::Most` |
 | Keys, bar and camera | `RvEyes.cpp`, `ARvPlayer::CalcCamera` |
 
 - **The camera stands still in the cab**, because it gets its place after the vehicle has its own, in the same frame: `CalcCamera` comes after all actors ([Actor ticking](https://dev.epicgames.com/documentation/en-us/unreal-engine/actor-ticking-in-unreal-engine)). Nothing shakes or sways by itself ([Xbox guideline 117](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/117)).
 - **The angle is measured from top to bottom**, 50 degrees, with the wheel 20 to 65. So a wide screen sees more at its sides, and not less above and below.
+- **Nobody looks back** (49, Joris: no insides for every vehicle). The models have no inside, so behind the cab walls are missing while rails, steps and wheels show. The limit is not for the head but for the corners of the picture, because a wide screen sees further: they end 120 degrees from ahead, and 108 in nine vehicles whose hull or boiler shows earlier (`Narrow` in `seat.cpp`). That is 72 degrees of the head at 43:18 and 80 at 16:9, less when zoomed out or looking down. The last ten degrees get ever slower, and back again it goes at once.
+- **Every cab has a floor** since 49. Before, who looked far down saw the road.
 - **Light:** a lamp without shadows hangs in the cab, as strong as 0.06 of the sun and at least 25 candela. `-RvCabLight=2` is twice as much, `-RvCabLight=0` puts it out.
 - `-RvNoCabs` is the camera of before: in front of the vehicle, without a cab. The small views and the journey always use that one.
 - It costs one vehicle that is drawn differently. Nothing is looked up for the others.
@@ -36,6 +39,8 @@ First person while you follow a vehicle: from the driver's seat, over the vehicl
 - No mirrors that work: each one would draw the world again.
 
 ## Look at this first on the PC
+
+For 49: `Scripts/dev.sh look 49-back` makes 16 pictures with the head turned to the right and to the left as far as it goes, and down: an open bus of 1926 with people on board (and one ahead), and a bus, a train, a ship and an aircraft of the sixties. In none of them anything of the own vehicle hangs in pieces. The scene word is `drive ID WEATHER RIGHT UP`, in degrees.
 
 For 48: `Scripts/dev.sh look 48-driver` makes the bus in the rain, `look 48-box` the bus of the add-on Toy box, and `look 48-ride` 13 pictures of rides: through a tunnel (`48-ride-tunnel-`), of a bus or truck into its depot and out (`48-ride-depot-`), of a train into its depot and out (`48-ride-shed-`), and a train at the end of its line, from its cab and from outside (`48-ride-end-`). They come from the vehicles of the rivals. The program looks for what happens by chance in the next ten minutes, and tries that it happens again after loading. When a picture does not come, the vehicle was there before the camera: say so, then the pictures get more time between them. Then listen, because no picture tells it:
 
@@ -66,7 +71,7 @@ For 47:
 
 ## Tests
 
-- `rvart_test`, `Seats`: every vehicle with its seat, also turned trams, trains that go back and trains dressed for the toy world. From each the way ahead is free, and nothing is nearer than 28 cm. Also the plain cab, the strokes of the wipers in all weather, that the own engine is never duller than the rest, and that the wings in the instrument lean the right way.
+- `rvart_test`, `Seats`: every vehicle with its seat, also turned trams, trains that go back and trains dressed for the toy world. From each the way ahead is free, and nothing is nearer than 28 cm. As far as the head turns, no ray meets a wall that has no inside, and none goes through the floor (`LooksBack`): a new vehicle that fails needs a smaller `side`. Also the plain cab, the strokes of the wipers in all weather, that the own engine is never duller than the rest, and that the wings in the instrument lean the right way.
 - `ui_company_faces`: every engine of the rules has a cab.
-- `ui_cameras_driver`: the head, the bar for all vehicles of a living world, and the button.
+- `ui_cameras_driver`: the head, that no corner of the picture passes `side` on four shapes of screens, the soft stop, the bar for all vehicles of a living world, and the button.
 - `rvart_cabs sheet KIND out.ppm` draws the view from every seat of a kind beside each other, in a second, with two numbers behind it turned to the left and with the wipers on their way. `rvart_cabs NAME out.bin` with `Art/tools/preview.py` makes one good picture.

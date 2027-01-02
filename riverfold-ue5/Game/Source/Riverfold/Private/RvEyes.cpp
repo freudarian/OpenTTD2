@@ -151,7 +151,7 @@ static std::optional<rvui::Driver::Seat> SeatNow(const ARvWorld& World)
 	if (!D.Is) return {};
 	auto V = [](const rv::art::V3& P) { return rv::Vec3{P.x, P.y, P.z}; };
 	rvui::Driver::Seat S;
-	S.eye = V(D.Is->At(D.Seat.eye)); S.x = V(D.Is->x); S.y = V(D.Is->y); S.z = V(D.Is->z); S.down = D.Seat.down;
+	S.eye = V(D.Is->At(D.Seat.eye)); S.x = V(D.Is->x); S.y = V(D.Is->y); S.z = V(D.Is->z); S.down = D.Seat.down; S.side = D.Seat.side;
 	return S;
 }
 
@@ -314,7 +314,9 @@ bool ARvPlayer::MoveEyes(APlayerController* PC, float Delta)
 		E.Driver.Zoom(E.OldFar / FMath::Max(WantedDistance, 1.0));
 		WantedYaw = E.OldYaw; WantedPitch = E.OldPitch; WantedDistance = E.OldFar;
 		const std::optional<rvui::Driver::Seat> Seat = SeatNow(*World);
-		E.Driver.Step(Delta, Seat);
+		const FIntPoint Size = GEngine->GameViewport && GEngine->GameViewport->Viewport ? GEngine->GameViewport->Viewport->GetSizeXY() : FIntPoint(16, 9);
+		const double Shape = double(Size.X) / FMath::Max(1, Size.Y);
+		E.Driver.Step(Delta, Seat, Shape);
 		E.DashAge += Delta;
 		if ((E.DashAge > 0.3 || E.DashOf != Chosen) && World->Glance([&](const rv::World& Is) { E.Dash = rvui::DashOf(Is, uint8(RvFleetOf(Chosen) + 1), Chosen); }))
 		{
@@ -327,8 +329,7 @@ bool ARvPlayer::MoveEyes(APlayerController* PC, float Delta)
 			if (!E.Shot && FVector::Dist(At(S.eye), Last) > 300) { E.bLoads = true; E.Frames = 0; E.Waited = 0; }
 			rvui::Shot New;
 			New.eye = S.eye; New.at = Of(At(S.eye) + At(S.x) * 60);
-			const FIntPoint Size = GEngine->GameViewport && GEngine->GameViewport->Viewport ? GEngine->GameViewport->Viewport->GetSizeXY() : FIntPoint(16, 9);
-			New.lens = E.Driver.Lens(double(Size.X) / FMath::Max(1, Size.Y));
+			New.lens = E.Driver.Lens(Shape);
 			Take(E, New, 0, true);
 		}
 		else E.Shot.Reset(); // In a depot one looks from outside.

@@ -116,6 +116,7 @@ Seat Fit(Cab cab, double x, double z, double half, double high, bool both = fals
 	return s;
 }
 Seat Aside(Seat s, double y) { s.eye.y = -y; return s; } ///< Leaning out a little, to look past a wide boiler.
+Seat Narrow(Seat s) { s.side = 1.885; return s; } ///< Its hull or boiler shows from 109 degrees on.
 Seat Beside(Seat s, double y) { s.at.y += y; s.eye.y += y; return s; } ///< A cab beside the bonnet.
 Frame Turned(Frame f) { f.x = -f.x; f.y = -f.y; return f; }
 Seat Bare(V3 eye, bool both = false) { Seat s; s.eye = eye; s.both = both; return s; }
@@ -177,9 +178,9 @@ Seat SeatOf(Car car)
 	const auto nose = [&](double back, double low, bool both) { return Fit(Cab::Desk, end - back, low, 1.20, .85, both); };
 	switch (car) {
 		case Car::Kestrel: return Fit(Cab::Steam, -1.95, 2.68, 1.26, .90);
-		case Car::Molehill: return Fit(Cab::Steam, -1.54, 2.40, 1.20, .85);
+		case Car::Molehill: return Narrow(Fit(Cab::Steam, -1.54, 2.40, 1.20, .85));
 		case Car::Badger: return Aside(Fit(Cab::Steam, -1.44, 3.18, 1.30, .85), .96);
-		case Car::Marigold: return Aside(Fit(Cab::Steam, .05, 2.90, 1.30, .88), 1.04);
+		case Car::Marigold: return Narrow(Aside(Fit(Cab::Steam, .05, 2.90, 1.30, .88), 1.04));
 		case Car::Lantern: return Fit(Cab::Desk, 8.95, 2.15, 1.25, .85, true);
 		case Car::Juniper: return Fit(Cab::Desk, 5.95, 2.33, 1.20, .84, true);
 		case Car::Granite: return Fit(Cab::Desk, 7.90, 2.28, 1.20, .95, true);
@@ -220,26 +221,26 @@ Seat SeatOf(Boat boat)
 		case Boat::Puffin: return Fit(Cab::Wheelhouse, 6.40, 5.60, 1.90, .85);
 		case Boat::Gannet: return Fit(Cab::Bridge, 11.55, 9.20, 4.3, 1.0);
 		case Boat::Albatross: return Fit(Cab::Bridge, 24.0, 15.2, 6.2, 1.1);
-		case Boat::Skimmer: return Fit(Cab::Bridge, 16.2, 3.75, 2.9, .95);
+		case Boat::Skimmer: return Narrow(Fit(Cab::Bridge, 16.2, 3.75, 2.9, .95));
 		case Boat::Walrus: return Fit(Cab::Bridge, -13.65, 8.45, 3.3, .95);
-		case Boat::Narwhal: return Fit(Cab::Bridge, -27.32, 14.17, 4.0, 1.13);
-		case Boat::BlueWhale: return Fit(Cab::Bridge, -63.1, 25.0, 6.4, 1.2);
+		case Boat::Narwhal: return Narrow(Fit(Cab::Bridge, -27.32, 14.17, 4.0, 1.13));
+		case Boat::BlueWhale: return Narrow(Fit(Cab::Bridge, -63.1, 25.0, 6.4, 1.2));
 		case Boat::Herring: return Fit(Cab::Bridge, -12.65, 8.10, 2.8, .95);
 		case Boat::Sturgeon: return Fit(Cab::Bridge, -38.1, 17.1, 5.0, 1.1);
 		case Boat::PaperBoat: return Fit(Cab::Toy, 4.0, 3.50, 1.0, .75);
-		case Boat::Teacup: return Fit(Cab::Toy, 5.2, 9.0, 1.3, .9);
+		case Boat::Teacup: return Narrow(Fit(Cab::Toy, 5.2, 9.0, 1.3, .9));
 		case Boat::Bathtub: return Fit(Cab::Toy, -15.5, 3.75, 1.3, .8);
 		case Boat::ToyCrate: return Fit(Cab::Bridge, -28.2, 15.3, 4.0, 1.1);
 		case Boat::Bottle: return Fit(Cab::Bridge, -13.3, 9.95, 2.4, .95);
 		case Boat::Porpoise: return Fit(Cab::Bridge, -19.0, 11.28, 3.3, .95);
 		case Boat::Pilchard: return Fit(Cab::Bridge, -16.4, 10.91, 3.3, .95);
-		case Boat::Swordfish: return Fit(Cab::Bridge, -65.65, 27.2, 6.4, 1.1);
+		case Boat::Swordfish: return Narrow(Fit(Cab::Bridge, -65.65, 27.2, 6.4, 1.1));
 		case Boat::Manatee: return Fit(Cab::Wheelhouse, -18.85, 3.80, 1.65, .72);
-		case Boat::FinWhale: return Fit(Cab::Bridge, -39.45, 21.2, 5.0, 1.1);
+		case Boat::FinWhale: return Narrow(Fit(Cab::Bridge, -39.45, 21.2, 5.0, 1.1));
 		case Boat::Petrel: return Fit(Cab::Bridge, 5.40, 8.80, 2.5, .90);
 		case Boat::Kittiwake: return Fit(Cab::Bridge, 3.60, 11.2, 2.8, .95);
 		case Boat::FlyingFish: return Fit(Cab::Wheelhouse, 5.6, 1.75, 1.25, .75);
-		case Boat::Bowhead: return Fit(Cab::Bridge, -63.95, 22.1, 6.4, 1.1);
+		case Boat::Bowhead: return Narrow(Fit(Cab::Bridge, -63.95, 22.1, 6.4, 1.1));
 		case Boat::Marlin: return Fit(Cab::Bridge, -27.45, 20.05, 4.6, 1.1);
 		case Boat::Beluga: return Bare({33.3, 0, 11.4}); // Nobody is on board. One looks from its mast.
 		default: return Bare({0, 0, 6});

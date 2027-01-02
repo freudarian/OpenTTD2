@@ -353,6 +353,21 @@ On top of 1.0 (8ff1d657b). Joris chose eight points and the hedges on airports, 
 
 What only tests ask stands in `Sim/include/rv/test` and is left out of the name of the rules, which players compare before they play together (`Riverfold.Build.cs`, `Sim/tools/rules_name.cpp`).
 
+### Farm animals and deer
+
+Joris, after playing 1.0: farms had "this white lump of meat", and no deer were seen. What was wrong, and how it works now: [near.md](near.md), "Deer from far away" and "Cows, pigs, sheep, goats and hens from the pack". No new pieces and no materials, and no rules or saves change. Not built in Unreal.
+
+1. **First `Scripts/dev.sh animals`, which must now end with "90 of 90 files"**, and git must see 0 of them. Without it the package stops.
+2. The log must say `Riverfold deer: those of the pack, and its horses, donkeys and oxen before carts, and its farm animals, read in … ms`, before "loading is done" (370 ms in 42 for the deer alone).
+3. `Scripts/dev.sh look 49-farm`: three meadows from close by, and one from 210 m. Look: every animal has a head, a tail and a coat, stands on the grass, and none is smeared or upside down. The same with `-RvNoPackFarm`: our own.
+4. `Scripts/dev.sh look 49-forest`: woods from 700 and 250 m, with deer.
+5. **To measure**, both in Shipping or both in the test build, in turns, at 3440 x 1440 at Low, Medium and Ultra (`-RvQuality=0`, `1`, `3`):
+   - farm: `look 49-farm-1-near -RvHold=20`, with and without `-RvNoPackFarm`;
+   - forest: `look 49-forest-700 -RvHold=20`, with and without `-RvNoDeer`; `-RvDeer` beside it writes how many of the pack are shown, and their milliseconds on the thread of the game.
+   If it costs too much: fewer animals in `UpdateMovers` (the numbers 12 to 40), or a smaller number for deer in `SeenTo`.
+
+**The driver no longer looks back into an unfinished vehicle**, and every cab has a floor. Ten pieces again: `CAB_BRASS` to `CAB_TOY` (`dev.sh assets`). Everything about it: [driver-view.md](driver-view.md). Look: `Scripts/dev.sh look 49-back`, 16 pictures without the mouse. With the mouse: the head slows down at the end of its turn and comes back at once.
+
 ## Version 48
 
 This is 1.0. On top of 47, compiled on the PC in steps. Saves are version 18 (towns in groups); games of 46 and 47 still open.
@@ -361,7 +376,7 @@ Tested without Unreal: 343 rules with Clang and with GCC, 7 of the server, 148 o
 
 **First on the PC:**
 
-1. `Scripts/dev.sh animals`, which must now end with 47 of 47 files, or the package stops.
+1. `Scripts/dev.sh animals`, which must end with all of its files (47 of 47 in 48, 90 of 90 in 49), or the package stops.
 2. The materials and all assets again: `Scripts/dev.sh assets`. 1994 pieces; the last line must say "SAVED all 2123 files" (calculated, never run). Without the materials everything of a company is white.
 3. `RvMakeAssets -RvSounds`, 125 sounds.
 

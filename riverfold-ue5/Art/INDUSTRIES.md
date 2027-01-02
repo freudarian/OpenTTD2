@@ -12,7 +12,7 @@ Halls, barns, sheds and offices are built from bays of 4 m, so one kit fits ever
 | List | What to do with it |
 | --- | --- |
 | `still` | Instances, as for houses. **`Placement::stretch` is new**: the scale of an instance is `scale * stretch`, along its own axes. |
-| `moving` | Instances that move. Keep a number `run` for each industry and add `seconds * LifeOf / 100` to it in each frame. The place is `MovedAt(mover, run)`. |
+| `moving` | Instances that move. Keep a number `run` for each industry and add `seconds * LifeOf / 100` to it in each frame. `PoseMover(mover, run, out)` adds what it is now. |
 | `marks` | Places for smoke, steam, dust, lamps and flames, with their size. `Flame` is new: the burning gas of a refinery, and the glow where iron runs out of a furnace. |
 
 - **Asleep** (`LifeOf` is 0): `run` stops, so everything stands still. Leave out movers with `least` above 0 (cows, hens, the sack on its rope) and all smoke, steam and dust.
@@ -26,7 +26,7 @@ Halls, barns, sheds and offices are built from bays of 4 m, so one kit fits ever
 | Coal on belts | Slide along y, and start again out of sight |
 | Tubs on the narrow track | Along y and back |
 | Sack at the mill | Up and down |
-| Heads and tails of cows, hens | Sway around y |
+| Cows, sheep, pigs, hens | Only the body is listed, and it keeps still. `PoseStock` adds the head, the tail and a coat, and lets it graze, look around or lie |
 | Tops of cranes | Swing around z |
 | Beam of an oil pump, and its wheels | Sway around y, and turn around x, in step |
 | Wagons that carry ore up the furnace | Along y and back |

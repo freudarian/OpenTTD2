@@ -126,6 +126,7 @@ void ARvWorld::UpdateMovers(float Delta)
 	/* In a large town fewer of them, everywhere: 150 fires fill most of the 1,000 puffs. */
 	const double Fires = !bHearths || Showing.bCalm ? 0 : FMath::Min(150.0 / FMath::Max(1, HearthsNear), FMath::Clamp((13 - Sky.degrees) / 13, 0.0, 1.0) * (0.35 + 0.45 * FMath::Max(Early, Late)) * (Showing.Detail < 0.8 ? 0.5 : 1));
 	int32 Hearths = 0;
+	TArray<TPair<double, const art::Mover*>> Stock; ///< Farm animals, and how far away they are.
 	if (Moment->Life) for (auto& [Key, C] : HomeCells)
 	{
 		if (C.Level < 1 || (C.In().Movers.IsEmpty() && C.In().Smoke.IsEmpty())) continue;
@@ -141,6 +142,7 @@ void ARvWorld::UpdateMovers(float Delta)
 			{
 				/* Flags, lifts and fountains of a town. */
 				if (Far > 600) continue;
+				if (art::IsStock(M.Mover.part.piece)) { Stock.Emplace(EyesTo(ToV(M.Mover.part.frame.o)), &M.Mover); continue; }
 				art::Placement P = M.Mover.part;
 				P.frame = art::MovedAt(M.Mover, Seconds);
 				Loose.Add(P);
@@ -154,6 +156,7 @@ void ARvWorld::UpdateMovers(float Delta)
 				Run = Runs.FindOrAdd(Last) += Delta * Busy / 100.0;
 			}
 			if (Busy < M.Mover.least) continue;
+			if (art::IsStock(M.Mover.part.piece)) { Stock.Emplace(EyesTo(ToV(M.Mover.part.frame.o)), &M.Mover); continue; }
 			art::Placement P = M.Mover.part;
 			P.frame = art::MovedAt(M.Mover, Run);
 			Loose.Add(P);
@@ -189,6 +192,13 @@ void ARvWorld::UpdateMovers(float Delta)
 		}
 	}
 	HearthsNear = Hearths;
+	/* Farm animals near the camera are those of the pack, the nearest first. Further away, for more than these and in the toy world ours are shown. */
+	int32 Left = Stock.Num() && RvClimeOf(Moment->Map.get()) != art::Clime::Toy && PackFarm() ? (Showing.bCalm ? 12 : Showing.Detail < 0.8 ? 20 : Showing.Detail < 0.95 ? 30 : 40) : 0;
+	const double Reach = 130 * FMath::Min(Showing.Detail, 1.2);
+	if (Left) Stock.Sort([](const auto& A, const auto& B) { return A.Key < B.Key; });
+	std::vector<art::Placement> Parts;
+	for (const auto& [Off, M] : Stock) art::PoseStock(*M, Seconds, Parts, Off < Reach && Left-- > 0 ? &Pullers : nullptr);
+	for (const art::Placement& P : Parts) Loose.Add(P);
 }
 
 static art::V3 GoodsColour(Cargo Kind)
