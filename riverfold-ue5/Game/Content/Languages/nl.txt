@@ -42472,3 +42472,13 @@ to Rechten die de wet van je land je geeft, blijven van jou.
 
 en I agree
 to Ik ga akkoord
+
+# to
+
+en There is no such way to spread the towns.
+to Deze manier om de steden te verspreiden bestaat niet.
+
+# to
+
+en These names for towns are not here. An add-on may be missing.
+to Deze namen voor steden zijn er niet. Misschien ontbreekt er een add-on.
