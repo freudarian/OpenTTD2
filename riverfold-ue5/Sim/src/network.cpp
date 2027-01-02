@@ -1069,10 +1069,10 @@ struct Planner {
 	void AddWater(Vec2 q)
 	{
 		double ground = this->plan.ground.back(), level = this->land.Map() ? this->land.Water(q.x, q.y, ground) : 0;
-		/* A beach is land: a road there lies on a low bank, as high as a quay. */
-		const bool dry = this->Road() && level == Terrain::NO_WATER;
+		/* A beach is land for whoever builds a road there, and not for the streets of towns. To a harbour a road comes down as low as the quay. */
+		const bool dry = this->Road() && level == Terrain::NO_WATER && this->around && this->around->company;
 		this->wet.push_back(dry ? 0 : ground < 0.8 && level < 0.8 ? 1 : level > ground);
-		this->lowest.push_back(dry ? tune::DOCK_TOP : (level == Terrain::NO_WATER ? 0 : level) + this->rules.water);
+		this->lowest.push_back(dry && (this->court_a.level || this->court_b.level) ? tune::DOCK_TOP : (level == Terrain::NO_WATER ? 0 : level) + this->rules.water);
 	}
 
 	/** The lowest height of the line on the ground of point i. */
