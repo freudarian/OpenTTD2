@@ -130,7 +130,7 @@ screens) n=${2:-full-2020}; shift; shift 2>/dev/null; Game; f=$d/Saved/Tests; o=
 	rm -f "$f"/screens-*.png "$f/screens.txt" "$o"/screens-*.png "$d/Saved/slow.txt"; mkdir -p "$o"
 	run 900 "$e" $p "$@" -RenderOffscreen -ResX=1920 -ResY=1080 -ForceRes -nosound -unattended -RvKeys -RvOnlyBars -RvChecks=screens -RvTest=screens -RvMenu=$n
 	cat "$f/screens.txt"; cp "$f"/screens-*.png "$o/" 2>/dev/null; echo "Pictures: $(ls "$o"/screens-*.png 2>/dev/null | wc -l) of 45 in $o"
-	[ ! -f "$d/Saved/slow.txt" ] || sed '1,/the click on Continue/d;/start: /,$d' "$d/Saved/slow.txt" | grep "long frame\|pause in\|reads at once\|waits for everything" | cut -c1-900 | head -60 ;;
+	[ ! -f "$d/Saved/slow.txt" ] || sed -n '/the click on Continue/,/start: /p' "$d/Saved/slow.txt" | grep "the click on\|a picture of the test\|long frame\|pause in\|reads at once\|waits for everything" | cut -c1-900 | head -60 ;;
 # A new player who only does what the line of help says, with the money of a new company: a whole bus line. See Docs/first-minutes.md.
 newcomer) shift; f=Packaged/Development/Windows/Riverfold/Saved/Tests; rm -f "$f/newcomer.txt"
 	run 900 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvKeys -RvLines=bus -RvByHelp -RvLimit -RvTest=newcomer -RvMap=5 -RvSize=8 -RvRivals=0 -RvYear=1960 "$@"

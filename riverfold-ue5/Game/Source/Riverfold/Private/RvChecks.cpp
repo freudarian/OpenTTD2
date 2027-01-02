@@ -138,7 +138,7 @@ void ARvPlayer::PressChecks(float Delta)
 	auto Until = [](double Most, std::function<bool()> Ready) { Run().Steps.push_back({Most, nullptr, std::move(Ready), nullptr}); };
 	auto Snap = [Base, Wait, Do](const TCHAR* Name) {
 		const FString File = Base + TEXT("-") + Name + TEXT(".png");
-		Do([File] { FScreenshotRequest::RequestScreenshot(File, true, false); });
+		Do([File] { RvSlowSay(TEXT("a picture of the test")); FScreenshotRequest::RequestScreenshot(File, true, false); });
 		Wait(0.6);
 	};
 	auto Hold = [Do, Wait, Key](const FKey& K, double Seconds) { Do([Key, K] { Key(K, true); }); Wait(Seconds); Do([Key, K] { Key(K, false); }); Wait(0.1); };
@@ -1214,6 +1214,15 @@ void ARvPlayer::PressChecks(float Delta)
 					Note(FString::Printf(TEXT("from the menu into the game: the longest frame took %.0f ms, %.1f s after the click"), Run().High, Run().Solid));
 				});
 				Snap(TEXT("continued"));
+				/* The window with saved games takes a small picture of the screen first, as saving does. Nothing is saved. */
+				Wait(1);
+				Do([this, Begin] { Begin(); RvSlowSay(TEXT("the click on Saved games")); PressSheet({FBox2D(), ERvAct::Menu, 6}); });
+				Until(2, Watch);
+				Do([this, Check, Note] {
+					Check(Shows(rvui::Window::Saves), TEXT("the window with saved games opens"));
+					Note(FString::Printf(TEXT("the small picture for a saved game: the longest frame took %.0f ms, %.1f s after the click"), Run().High, Run().Solid));
+					CloseUi();
+				});
 				Do([this] { Run().bLoads = true; Run().Loads = 1; World->Loop().New(rvui::WorldFor(rvui::Lesson::Bus)); });
 				Until(120, [] { return false; }); // The level goes, and with it these steps.
 				Do([Check] { Run().bLoads = false; RvSpeak(Usual); Check(false, TEXT("the first lesson begins")); });
