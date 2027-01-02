@@ -470,6 +470,62 @@ static void TestRelay()
 	again.t.End(); a.t.End();
 }
 
+/** Two homes that find each other through the relay only after a line has given up (10 s), or never. */
+static void TestSlowRelay()
+{
+	pretend::Post post;
+	pretend::Home silent(pretend::Kind{});
+	Player a, b;
+	a.t.bridge = std::make_unique<rv::online::Bridge>(std::make_unique<pretend::Friend>(post, std::string(32, 'a')));
+	b.t.bridge = std::make_unique<rv::online::Bridge>(std::make_unique<pretend::Friend>(post, std::string(32, 'b')));
+	a.t.pretended = silent.Where();
+	double faster = 1;
+	auto last = std::chrono::steady_clock::now();
+	auto frame = [&] { const auto now = std::chrono::steady_clock::now(); const double s = std::chrono::duration<double>(now - last).count(); last = now; a.t.Update(s); b.t.Update(s * faster); };
+	auto state = [&] { for (const Part &p : b.See(Window::Play).parts) for (const Row &r : p.rows) for (const Cell &c : r.cells) if (c.text.starts_with("Trying to reach your friend through Epic's relay.")) return true; return false; };
+	Given port;
+	port.number = 28492;
+	a.Press(Window::Play, "Only to change when another program uses this number", port);
+	a.t.Begin(Small(), 1);
+	a.Press(Window::Play, "Open over the internet");
+	a.Press(Window::Play, "Epic's relay when needed");
+	Until([&] { frame(); return a.t.Invitation().size() > 40; });
+	const std::string word = a.t.Invitation();
+	post.finding = true;
+	b.t.Join(word);
+	Until([&] { frame(); return b.t.Is() == Together::Role::Nothing; });
+	Check(b.Press(Window::Play, "Try Epic's relay").empty(), "Bob agrees to the relay");
+	const auto from = std::chrono::steady_clock::now();
+	auto since = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - from).count(); };
+	bool told = true;
+	Until([&] { frame(); if (since() > 0.1) told &= state() && b.t.Is() == Together::Role::Joining; return since() > 17; }, 25);
+	Check(told && post.forgotten == 0, "after 17 seconds the game still looks, says so, and the service was never told to stop", since());
+	b.See(Window::Play, true, "play-relay-slow");
+	post.finding = false;
+	Until([&] { frame(); return b.t.Is() == Together::Role::Guest && b.t.Status().empty(); }, 20);
+	Check(b.t.Is() == Together::Role::Guest && b.t.Status().empty(), "then the homes find each other, and Bob is in: " + b.t.Status(), since());
+	b.t.Leave();
+
+	/* Stop, while it looks. */
+	post.finding = true;
+	b.t.Join(word);
+	Until([&] { frame(); return state(); });
+	Check(state() && b.Press(Window::Play, "Don't join").empty(), "Bob can stop it");
+	const double stopped = since();
+	Until([&] { frame(); return since() > stopped + 1.5; });
+	Check(b.t.Is() == Together::Role::Nothing && !state(), "and then nothing calls any more");
+
+	/* Nobody is there, and a minute is over: his clock goes twelve times as fast. */
+	post.finding = false;
+	a.t.Shut();
+	b.t.Join(word);
+	faster = 12;
+	const double began = since();
+	Until([&] { frame(); return b.t.Is() == Together::Role::Nothing; }, 20);
+	Check(b.t.Is() == Together::Role::Nothing && b.told.back().starts_with("Your friend could not be reached, also not through Epic's relay.") && since() - began > 4, "a closed game: after a minute he reads why: " + b.told.back(), (since() - began) * faster);
+	a.t.End();
+}
+
 /* ---------------------------------------------------------------- Add-ons of a host */
 
 /* Two games with different add-ons cannot live in one program, so the host is a program of its own. */
@@ -560,7 +616,7 @@ static void TestFiles(const std::string &self)
 int main(int count, char **args)
 {
 	if (count > 1 && std::string(args[1]) == "host") return rvui::HostOfFiles();
-	if (count > 1 && std::string(args[1]) == "far") rvui::TestFar(); else if (count > 1 && std::string(args[1]) == "relay") rvui::TestRelay(); else if (count > 1 && std::string(args[1]) == "files") rvui::TestFiles(args[0]); else if (count > 1 && std::string(args[1]) == "follow") rvui::TestFollow(); else
+	if (count > 1 && std::string(args[1]) == "far") rvui::TestFar(); else if (count > 1 && std::string(args[1]) == "relay") rvui::TestRelay(); else if (count > 1 && std::string(args[1]) == "slow") rvui::TestSlowRelay(); else if (count > 1 && std::string(args[1]) == "files") rvui::TestFiles(args[0]); else if (count > 1 && std::string(args[1]) == "follow") rvui::TestFollow(); else
 	rvui::TestPlay();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

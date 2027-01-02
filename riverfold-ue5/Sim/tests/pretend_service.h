@@ -18,6 +18,7 @@ struct Post {
 	size_t room = 300;                     ///< So many letters may wait for one player.
 	size_t largest = 0;
 	int forgotten = 0;
+	bool finding = false;                  ///< The homes have not found each other yet: letters wait.
 };
 struct Friend : rv::online::Service {
 	Post &post;
@@ -44,7 +45,7 @@ struct Friend : rv::online::Service {
 	void Forget(const std::string &who) override { this->post.forgotten++; this->post.known.erase({this->name, who}); }
 	void Update(const rv::SafeFunction<void(const std::string &, const uint8_t *, size_t)> &heard, const rv::SafeFunction<void(const std::string &)> &ended) override
 	{
-		if (!this->in) return;
+		if (!this->in || this->post.finding) return;
 		for (const std::string &who : std::exchange(this->lost, {})) ended(who);
 		for (const Post::Letter &l : std::exchange(this->post.boxes[this->name], {})) heard(l.from, l.bytes.data(), l.bytes.size());
 	}
