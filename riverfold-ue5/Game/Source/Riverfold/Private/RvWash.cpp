@@ -8,7 +8,7 @@
 
 void ARvWorld::UpdateWash(float Delta)
 {
-	const rvui::Wash Wants = GRvTaste.wash;
+	const rvui::Wash Wants = GRvTaste.wash != rvui::Wash::None ? GRvTaste.wash : WashHand; // What the player chose goes before what the tool in the hand would like.
 	TSharedPtr<FRvPreview> Done;
 	while (Washings->Dequeue(Done)) { bWashing = false; WashShown = Done; }
 	if (Wants == rvui::Wash::None) { WashShown = nullptr; WashIs = Wants; }

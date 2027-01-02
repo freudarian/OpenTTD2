@@ -131,6 +131,8 @@ void Back(Shape &s, double x, double half, double low, double high, const Paint 
 	s.Blob({x + .05, .32, low + top * .48}, {.025, .025, .025}, 10, Brass);
 }
 void Lid(Shape &s, double x0, double x1, double half, double z, const Paint &paint) { s.Box({x0, -half, z}, {x1, half, z + .06}, paint, .01); }
+/** For who looks down: under the whole cab, from wall to wall. Its top is at z. */
+void Floor(Shape &s, double x0, double x1, double half, double z, const Paint &paint) { s.Box({x0, -half, z - .03}, {x1, half, z}, paint, 0); }
 
 const Paint Grey = Made(Surface::Plain, 0xD2D2CA, .6), Dark = Made(Surface::Plain, 0x34383E, .7), Ceiling = Made(Surface::Wood, 0xC99A63, .6), Smoked = Made(Surface::Plain, 0x191A1C, .5), Glow = Made(Surface::Lamp, 0xF7EFD8, .4), Tomato = Made(Surface::Metal, 0xD2372A, .4);
 
@@ -150,6 +152,7 @@ void BrassCab(Shape &s, const CabPlan &p)
 	s.Blob({-1.70, -.79, 1.62}, {.05, .045, .045}, 16, Leather);
 	Lever(s, {-1.80, -.98, 1.0}, {-1.86, -1.0, 1.72}, Brass, Walnut);
 	Mug(s, {-1.60, .55, 1.50}, 0xE9E2D0);
+	Floor(s, -3.1, -1.30, .95, .80, Walnut);
 	/* The bench. */
 	s.Box({-3.05, -.88, 1.00}, {-2.35, .88, 1.28}, Leather, .05); s.Box({-3.12, -.88, 1.20}, {-2.95, .88, 1.85}, Leather, .05);
 }
@@ -158,6 +161,7 @@ void BrassCab(Shape &s, const CabPlan &p)
 void RoundCab(Shape &s, const CabPlan &p)
 {
 	Wall(s, Lean({-.16, 0, 1.28}, .26), -1.24, 1.24, 0, 1.30, {{-1.10, -.035, .15, 1.08, .14}, {.035, 1.10, .15, 1.08, .14}}, Lining, Rubber);
+	Floor(s, -3.0, -.10, 1.24, .62, Walnut);
 	Lid(s, -3.0, -.35, 1.25, 2.50, Lining);
 	for (double k : {-1.0, 1.0}) { Side(s, k, 1.24, -.28, .6, 2.72, 1.92, {{.16, 1.16, .84, 1.70, .12}, {1.30, 2.56, .84, 1.70, .12}}, Lining, Rubber); s.Box({-2.98, k * 1.20 - .02, .6}, {-.35, k * 1.20 + .02, 1.34}, Livery, .01); }
 	Back(s, -3.0, 1.24, .6, 2.52, Lining, Walnut, Rubber);
@@ -179,6 +183,7 @@ void ModernCab(Shape &s, const CabPlan &p)
 {
 	const Paint grey = Made(Surface::Plain, 0xC9CDCB, .6), dark = Made(Surface::Plain, 0x3B3F45, .75);
 	Wall(s, Lean({-.12, 0, 1.00}, .24), -1.24, 1.24, 0, 1.72, {{-1.14, 1.14, .18, 1.34, .18}}, grey, Rubber);
+	Floor(s, -3.0, -.14, 1.24, .62, dark);
 	Lid(s, -3.0, -.35, 1.25, 2.56, grey);
 	for (double k : {-1.0, 1.0}) Side(s, k, 1.24, -.26, .6, 2.74, 1.98, {{.14, 1.34, .62, 1.72, .14}, {1.46, 2.60, .62, 1.72, .14}}, grey, Rubber);
 	Back(s, -3.0, 1.24, .6, 2.58, grey, dark, Rubber);
@@ -199,6 +204,7 @@ void TramCab(Shape &s, const CabPlan &p)
 	/* Three windows, the outer ones turned around the corner. */
 	Wall(s, Lean({-.28, 0, 1.20}, .10), -.46, .46, 0, 1.45, {{-.37, .37, .28, 1.17, .10}}, Oak, Brass, .07);
 	for (double k : {-1.0, 1.0}) { Wall(s, Lean({-.50, k * .80, 1.20}, .10).Turned(k * .56), -.43, .43, 0, 1.45, {{-.34, .34, .28, 1.17, .10}}, Oak, Brass, .07); Side(s, k, 1.13, -.72, .6, 1.98, 2.02, {{.14, .94, .88, 1.76, .10}, {1.06, 1.84, .88, 1.76, .10}}, Oak, Brass); }
+	Floor(s, -2.7, -.25, 1.13, .62, Oak); for (double k : {-1.0, 1.0}) s.Box({-.74, k * 1.13 - .05, .6}, {-.25, k * 1.13 + .03, 1.30}, Oak, 0);
 	Lid(s, -2.7, -.2, 1.15, 2.60, Ceiling); for (int i = -4; i <= 4; i++) s.Box({-2.7, i * .24 - .012, 2.585}, {-.25, i * .24 + .012, 2.61}, Oak, .004);
 	Back(s, -2.7, 1.13, .6, 2.62, Oak, Walnut, Brass);
 	Along(s, {{-.25, 0, .6}, {-.25, 0, 1.42}, {-.66, 0, 1.44}, {-.66, 0, .6}}, -1.08, 1.08, Walnut); s.Bar({-.66, -1.08, 1.45}, {-.66, 1.08, 1.45}, .016, .016, 10, Brass);
@@ -224,6 +230,7 @@ void SteamCab(Shape &s, const CabPlan &p)
 		for (size_t i = 0; i + 1 < o.size(); i++) { const V3 a = o[i], b = o[i + 1]; s.Quad({-3.9, a.y, a.z}, {-1.6, a.y, a.z}, {-1.6, b.y, b.z}, {-3.9, b.y, b.z}, Made(Surface::Plain, 0xF4EAD2, .5)); s.Quad({-3.9, b.y, b.z + .03}, {-1.6, b.y, b.z + .03}, {-1.6, a.y, a.z + .03}, {-3.9, a.y, a.z + .03}, Ink); }
 	}
 	for (double k : {-1.0, 1.0}) { Side(s, k, 1.36, -1.95, 1.7, 1.95, 1.78, {{.50, 1.90, .94, 1.66, .14}}, body, Brass); s.Box({-3.86, k * 1.33 - .05, 2.62}, {-2.4, k * 1.33 + .03, 2.68}, Oak, .015); }
+	Floor(s, -3.95, -1.95, 1.36, 1.72, Made(Surface::Wood, 0x6A4A34, .8));
 	/* The back of the boiler, with its gauges, pipes, the glass for the water, and the door of the fire. */
 	{ const Placed q(s, FaceForward(s.at.Moved({-2.30, 0, 2.48}))); s.Lathe({0, 0, 0}, {{0, 0}, {.60, 0}, {.68, .05}, {.70, .12}, {.70, .36}}, 40, iron); for (int i = 0; i < 20; i++) { const double t = 2 * Pi * i / 20; s.Blob({.63 * std::cos(t), .63 * std::sin(t), .0}, {.018, .018, .014}, 8, Iron); } }
 	s.Box({-2.36, -.24, 2.02}, {-2.28, .24, 2.30}, Iron, .03); s.Box({-2.37, -.17, 2.07}, {-2.35, .17, 2.25}, Made(Surface::Lamp, 0xF59A3C, .4), .01);
@@ -239,6 +246,7 @@ void SteamCab(Shape &s, const CabPlan &p)
 void DeskCab(Shape &s, const CabPlan &p)
 {
 	Wall(s, Lean({9.26, 0, 2.06}, .48), -1.42, 1.42, 0, 1.55, {{-1.20, -.03, .30, 1.27, .12}, {.03, 1.20, .30, 1.27, .12}}, Grey, Rubber, .07);
+	Floor(s, 6.3, 9.25, 1.42, 1.32, Dark);
 	Lid(s, 6.3, 8.75, 1.42, 3.36, Grey); for (double y : {-.6, .6}) s.Box({7.4, y - .25, 3.345}, {7.8, y + .25, 3.365}, Made(Surface::Lamp, 0xFFF6DE, .3), .004);
 	for (double k : {-1.0, 1.0}) { Side(s, k, 1.42, 9.0, 1.3, 2.7, 2.08, {{.62, 1.56, 1.08, 1.92, .12}}, Grey, Rubber); s.Box({6.3, k * 1.38 - .02, 1.3}, {8.5, k * 1.38 + .02, 2.24}, Dark, .01); }
 	Back(s, 6.3, 1.42, 1.3, 3.38, Grey, Dark, Rubber);
@@ -277,6 +285,7 @@ void WheelhouseCab(Shape &s, const CabPlan &p)
 	{ Frame f; Wall(s, f, -1.5, 1.5, 0, 2.3, {{-1.37, -.52, 1.14, 1.94, .10}, {-.42, .42, 1.14, 1.94, .10}, {.52, 1.37, 1.14, 1.94, .10}}, white, Brass, .06); }
 	for (double k : {-1.0, 1.0}) Side(s, k, 1.5, 0, 0, 2.5, 2.3, {{.18, 1.08, 1.14, 1.94, .10}, {1.22, 2.30, 1.14, 1.94, .10}}, white, Brass);
 	Back(s, -2.5, 1.5, 0, 2.3, white, Walnut, Brass);
+	Floor(s, -2.5, 0, 1.5, .03, Ceiling);
 	Lid(s, -2.5, .1, 1.5, 2.24, Ceiling); for (int i = -3; i <= 3; i++) s.Box({-2.5, i * .42 - .03, 2.18}, {0, i * .42 + .03, 2.25}, white, .01);
 	Along(s, {{-.05, 0, 0}, {-.05, 0, 1.06}, {-.44, 0, 1.03}, {-.52, 0, .95}, {-.52, 0, 0}}, -1.45, 1.45, Walnut); s.Bar({-.52, -1.45, 1.0}, {-.52, 1.45, 1.0}, .018, .018, 12, Brass);
 	s.Box({-.51, -.80, 1.02}, {-.30, -.34, 1.24}, Walnut, .02);
@@ -295,6 +304,7 @@ void BridgeCab(Shape &s, const CabPlan &p)
 	Wall(s, Lean({-27.45, 0, 12.9}, -.10), -4.4, 4.4, 0, 2.95, {{-4.0, -2.80, 1.28, 2.42, .12}, {-2.65, -.90, 1.28, 2.42, .12}, {-.75, .75, 1.28, 2.42, .12}, {.90, 2.65, 1.28, 2.42, .12}, {2.80, 4.0, 1.28, 2.42, .12}}, white, Brass, .07);
 	for (double k : {-1.0, 1.0}) Side(s, k, 4.4, -27.3, 12.9, 4.6, 2.85, {{.35, 2.1, 1.28, 2.42, .12}, {2.3, 4.1, 1.28, 2.42, .12}}, white, Brass);
 	Back(s, -31.9, 4.4, 12.9, 15.7, white, Walnut, Brass);
+	Floor(s, -31.9, -27.3, 4.4, 12.94, Ceiling);
 	Lid(s, -31.9, -27.1, 4.4, 15.68, Ceiling); for (int i = -8; i <= 8; i++) s.Box({-31.9, i * .5 - .05, 15.60}, {-27.25, i * .5 + .05, 15.69}, white, .01);
 	Along(s, {{-27.5, 0, 12.9}, {-27.5, 0, 14.02}, {-27.95, 0, 14.0}, {-28.05, 0, 13.9}, {-28.05, 0, 12.9}}, -4.3, 4.3, Walnut); s.Bar({-28.04, -4.3, 13.97}, {-28.04, 4.3, 13.97}, .022, .022, 12, Brass);
 	s.Box({-28.40, 1.62, 12.9}, {-28.15, 1.82, 14.05}, Walnut, .02);
@@ -312,6 +322,7 @@ void CockpitCab(Shape &s, const CabPlan &p)
 	Wall(s, Lean({10.15, 0, 3.40}, .42), -.92, .92, 0, 1.25, {{-.84, -.03, .22, 1.02, .10}, {.03, .84, .22, 1.02, .10}}, green, Rubber, .05);
 	for (double k : {-1.0, 1.0}) { Wall(s, Lean({9.90, k * 1.12, 3.40}, .30).Turned(k * 1.02), -.42, .42, 0, 1.25, {{-.36, .36, .22, 1.00, .10}}, green, Rubber, .05); Side(s, k, 1.30, 9.55, 2.6, 1.95, 2.0, {{.12, .80, 1.10, 1.74, .12}}, green, Rubber); }
 	Back(s, 7.6, 1.30, 2.6, 4.6, green, panel, Rubber);
+	Floor(s, 7.6, 9.95, 1.30, 2.62, panel); for (double k : {-1.0, 1.0}) s.Box({9.50, k * 1.20 - .12, 2.6}, {9.62, k * 1.20 + .12, 3.50}, green, 0);
 	Lid(s, 7.6, 9.70, 1.3, 4.56, green);
 	{ const Frame f = DeskAt({9.35, 0, 4.48}, -.35); const Placed q(s, On(s, f)); s.Box({-.36, -.10, -.03}, {.36, .12, .01}, panel, .01); for (int i = 0; i < 9; i++) s.Bar({-.29 + i * .072, .03, .01}, {-.29 + i * .072, .03 + (i % 3 ? .02 : -.02), .05}, .007, .009, 8, Chrome); }
 	/* Panel below a hood, with the same instruments for both pilots. */
@@ -331,6 +342,7 @@ void ToyCab(Shape &s, const CabPlan &p)
 	{ Frame f; f.o = {-.10, 0, .5}; Wall(s, f, -1.12, 1.12, 0, 1.78, {{-.95, -.04, .70, 1.42, .30}, {.04, .95, .70, 1.42, .30}}, cream, red, .07); }
 	for (double k : {-1.0, 1.0}) Side(s, k, 1.12, -.10, .5, 2.1, 1.78, {{.30, 1.0, .70, 1.40, .33}, {1.2, 1.9, .70, 1.40, .33}}, k > 0 ? mint : blue, red);
 	Back(s, -2.2, 1.12, .5, 2.28, cream, yellow, red);
+	Floor(s, -2.2, -.10, 1.12, .52, yellow);
 	Lid(s, -2.2, -.05, 1.12, 2.22, blue); for (int i = 0; i < 11; i++) s.Blob({-.16, -1.0 + i * .2, 2.17}, {.035, .035, .035}, 12, std::array{red, yellow, mint}[i % 3]);
 	Along(s, {{-.12, 0, .5}, {-.12, 0, 1.12}, {-.50, 0, 1.12}, {-.62, 0, 1.0}, {-.62, 0, .5}}, -1.08, 1.08, Livery); s.Bar({-.57, -1.08, 1.07}, {-.57, 1.08, 1.07}, .035, .035, 14, yellow);
 	Along(s, {{-.20, 0, 1.10}, {-.26, 0, 1.38}, {-.46, 0, 1.38}, {-.50, 0, 1.10}}, -.46, .46, yellow);

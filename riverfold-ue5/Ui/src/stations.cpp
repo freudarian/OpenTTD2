@@ -222,6 +222,7 @@ Sheet MakeStation(const World &w, const Ask &ask)
 		b.pressed = closed;
 		what.buttons.push_back(Grey(b, no));
 	}
+	if (mine) if (std::optional<Button> dig = DeepenFor(w, ask, Deepen{t.id, 0, 0})) what.buttons.push_back(std::move(*dig));
 	s.parts.push_back(what);
 
 	/* What waits, one row for each kind. A click shows more about it. */

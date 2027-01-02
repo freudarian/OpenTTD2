@@ -2,6 +2,7 @@
 #include "rvui/quality.h"
 #include "RvPaper.h"
 #include "RvWorld.h"
+#include "RvNear.h"
 #include "rvui/field.h"
 #include "rvui/opening.h"
 #include "rvui/start.h"
@@ -151,6 +152,8 @@ void ARvPlayer::PlaceCamera(float Delta)
 	World->ViewSpeed = Delta > 0 ? (P - Last) / Delta : FVector::ZeroVector;
 	if (World->ViewSpeed.Size() > 6000) World->ViewSpeed = FVector::ZeroVector;
 	World->ViewPoint = P;
+	static const bool bDepths = RvHas(TEXT("Depths"));
+	World->WashHand = !bDepths ? rvui::Wash::None : Bench.hand ? rvui::WashFor(Bench.hand->ask) : bHand ? rvui::WashFor(Hand.ask) : rvui::Wash::None;
 	World->WashWish = FVector2D(Focus); World->WashFar = Distance;
 	World->bBuilding = Tool != RvLook;
 	World->ViewWay = Camera ? Camera->GetForwardVector() : FVector(1, 0, 0);
@@ -1259,6 +1262,7 @@ void ARvPlayer::RunTest(float Delta)
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvSheets"))) { ShootSheets(Delta); return; }
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvMapWindow"))) { ShootMap(Delta); return; }
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvDeer"))) { ShootDeer(Delta); return; }
+	if (bShots && FCString::Strifind(FCommandLine::Get(), TEXT("RvAt="))) { ShootAt(Delta); return; }
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvGround"))) { ShootGround(Delta); return; }
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvRoads"))) { ShootRoads(Delta); return; }
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvBends")))

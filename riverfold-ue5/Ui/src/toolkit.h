@@ -41,6 +41,14 @@ struct Ground {
 	bool creative = false;
 	Purse purse;
 	Riding ride;                           ///< While a track or a road is drawn.
+	std::map<uint32_t, std::string> names; ///< Of the stations of this company, for the tools that place a part of one.
+	rv::HeadPlan head;                     ///< Of the tool PlaceHead, with the size that the headquarters have now.
+	int head_size = 0;
+	rv::SitePlan site;                     ///< Of the tool PlaceIndustry.
+	std::string no_site;                   ///< Why companies cannot build that one in this game.
+	rv::TownRules town_rules;              ///< Of the tool PlaceTown, with the districts.
+	std::vector<rv::District> districts;
+	uint32_t next_town = 1;                ///< Its first street depends on it.
 	std::optional<rv::Building> house;     ///< Of the tool Houses.
 	std::string no_house;                  ///< Why there is none.
 	rv::Kept drawing;                      ///< That goes on with each click, when lines are only planned. id 0: none yet.
@@ -65,7 +73,11 @@ struct Kit {
 };
 const std::vector<const std::vector<Kit> *> &Kits();
 const Kit *KitOf(Window window);
-const std::vector<Kit> &WayKits(), &LandKits(), &StopKits(), &BesideKits(), &OrderKits(), &PlaceKits(), &DrawKits();
+const std::vector<Kit> &WayKits(), &LandKits(), &StopKits(), &BesideKits(), &OrderKits(), &PlaceKits(), &DrawKits(), &FoundKits();
+rv::FoundIndustry SiteOf(const Ask &ask, Vec2 at);  ///< In found.cpp: what a click with the tool PlaceIndustry asks.
+rv::PlaceHead HeadOf(const Ask &ask, Vec2 at);      ///< The same for PlaceHead. By itself its door looks to the nearest road: Ask::other.
+Part Turning(const Ask &ask, bool sides, bool possible = true, const char *why = ""); ///< In place.cpp: the buttons that turn what is in the hand.
+Part Choices(std::string title, std::vector<Button> buttons);
 rv::PutBuilding PutOf(const Hand &hand);     ///< In land.cpp: what a click with the tool Houses asks.
 inline constexpr size_t SIGNAL_JUNCTION = 6; ///< In Ask::filter of the tool for signals: one click puts them around a whole junction.
 inline constexpr size_t DRAW_PLAN = 10;    ///< In Ask::filter of the tool Draw. 0: build at once. Otherwise lines go into the first own drawing with at least this number, or into a new one.
@@ -89,7 +101,9 @@ void ClickOrder(const rv::World &world, const Hand &hand, Preview &p); ///< For 
 
 inline int32_t Mm(double metres) { return int32_t(std::lround(metres * 1000)); }
 inline double Metres(int32_t mm) { return mm / 1000.0; }
+int32_t DeepFor(int32_t year, int32_t climate, double quay = 1e9); ///< In place.cpp: decimetres of water that all ships on sale need that are not longer than this quay. At most what can be dug.
 std::string Long(double metres);           ///< "340 m", "2.4 km"
+std::string Tenths(double value);          ///< "2.1"
 std::string Many(int64_t count, const char *one, const char *many); ///< "3 houses"
 
 /* Options. In Ask::filter stands the value plus one, so that 0 is the usual one. */
@@ -105,6 +119,10 @@ Preview Fail(std::string what, std::string problem, std::optional<rv::Vec3> wher
 void Finish(const Ground &g, Preview &p, int64_t cost, bool ask_council = true);
 
 /* Things to draw. */
+/** The line around what will stand there, and the arrow at its front. Green: possible. Amber: possible, but look out (@p warns), or only the money is short. Red: not possible. After Finish(). */
+void Frame(const rv::Terrain &land, const rv::Outline &outline, Preview &p, bool warns = false);
+/** The same for a ring of corners that is already there. */
+Mark Edging(const rv::Terrain &land, const std::vector<Vec3> &corners, Tone tone);
 Mark LineOf(const rv::Edge &edge, Tone tone, double from = 0, double to = 1e18);
 Mark Rect(Vec2 a, Vec2 b, Tone tone);
 Mark Round(Vec2 p, double radius, Tone tone);

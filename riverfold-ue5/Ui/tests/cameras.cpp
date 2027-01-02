@@ -173,7 +173,39 @@ static void TestDriver()
 	d.Turn(20, 20);
 	for (int i = 0; i < 90; i++) d.Step(FRAME, seat(30, 0));
 	s = d.From(seat(30, 0));
-	Check(std::abs(std::atan2(s.x.y, s.x.x) - 2.1) < 1e-3 && s.z.z > .7, "not further than a neck");
+	Check(s.x.y > 0 && s.z.z > .7, "up and to the side");
+	/* No corner of the picture passes the place where the vehicle has no walls, on any screen, near or far, and whatever the head does. */
+	const auto corner = [&](const Driver &e, double shape) {
+		const Driver::Seat v = e.From({});
+		const double w = std::tan(e.Lens(shape) / 2 / 57.29577951), h = w / shape;
+		double most = 0;
+		for (double a : {-w, w}) for (double b : {-h, h}) most = std::max(most, std::abs(std::atan2(v.x.y + v.y.y * a + v.z.y * b, v.x.x + v.y.x * a + v.z.x * b)));
+		return most;
+	};
+	for (double shape : {4.0 / 3, 16.0 / 9, 43.0 / 18, 32.0 / 9}) for (double side : {1.885, 2.0944}) {
+		Driver e;
+		Driver::Seat at = seat(0, 0);
+		at.side = side;
+		const auto go = [&](double turn, double rise, double zoom, int frames) { double most = 0; e.Turn(turn, rise); e.Zoom(zoom); for (int i = 0; i < frames; i++) { e.Step(FRAME, at, shape); most = std::max(most, corner(e, shape)); } return most; };
+		go(0, 0, 1, 60);
+		double most = 0, last = 0;
+		for (double turn : {9.0, -18.0, 18.0}) { most = std::max(most, go(turn, 0, 1, 90)); last = corner(e, shape); Check(last > side - .02, "it goes as far as it may", last); }
+		for (double rise : {-2.0, 1.0, .5, 2.0}) most = std::max(most, go(.5, rise, 1, 40));
+		most = std::max({most, go(1, -2, .1, 60), go(-9, 0, 9, 60), go(0, 1, .1, 60)});
+		Check(most < side + 1e-6, "no corner sees further", most * 57.3);
+	}
+	{
+		/* The same pull moves the head less and less at the end, and back again at once. */
+		Driver e;
+		const auto now = [&] { for (int i = 0; i < 90; i++) e.Step(FRAME, seat(0, 0)); const Driver::Seat v = e.From({}); return std::atan2(v.x.y, v.x.x); };
+		now();
+		e.Turn(1.25, 0);
+		const double a = now(); e.Turn(.1, 0);
+		const double b = now(); e.Turn(.1, 0);
+		const double c = now(); e.Turn(-.1, 0);
+		const double f = now();
+		Check(b - a < .09 && c - b < b - a && c > b && std::abs(c - f - .1) < 1e-3, "a soft stop", c - b);
+	}
 	d.LookAhead();
 	const double wide = d.Lens(16.0 / 9);
 	Check(std::abs(wide - 79.3) < .5 && d.Lens(21.5 / 9) > wide, "as wide as the screen", wide);

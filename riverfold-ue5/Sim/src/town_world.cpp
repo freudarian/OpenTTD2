@@ -337,40 +337,52 @@ static const char *ONLY_CREATIVE = "This is only possible in Creative.";
 
 Result World::Run(uint8_t, const FoundTown &c) { return this->Found(c, true); }
 
+TownPlan PlanTown(const TownLand &w, const MapPlan &map, const std::vector<TownSpot> &towns, const FoundTown &c, uint32_t id, bool free)
+{
+	TownPlan plan;
+	auto no = [&](std::string why) { plan.problem = std::move(why); return plan; };
+	const Vec2 p{c.x / 1000.0, c.y / 1000.0};
+	TownData &t = plan.town;
+	t.id = id; t.x = c.x; t.y = c.y; t.people = c.people; t.pattern = c.pattern;
+	t.lay = LayAt(map, w.land, p); t.roomy = false;
+	if (!w.rules.founding && !free) return no("Companies cannot found towns in this game.");
+	if (c.pattern >= Pattern::COUNT || c.people < 40 || c.people > (free ? 3000 : 600)) return no("This is not a possible size for a new town.");
+	plan.cost = TownPrice(c.people);
+	if (!map.Inside(p.x, p.y, t.Radius() + 100)) return no("This is too close to the edge of the map.");
+	const double z = w.land.Height(p.x, p.y);
+	if (z < 2 || w.land.Water(p.x, p.y, z) != Terrain::NO_WATER) return no("A town needs dry ground.");
+	for (const TownSpot &o : towns) {
+		if ((o.centre - p).Length() < o.radius + t.Radius() + 350) return no("This is too close to " + o.name + ".");
+		if (o.name == c.name) return no("There is already a town with this name.");
+	}
+	if (c.name.size() > 40 || !IsText(c.name)) return no("This name is not possible.");
+	t.random.state = uint64_t(Hash(c.x, c.y, map.Choices().seed + 403)) << 32 | uint64_t(id);
+	if (!PlanMainStreet(w, t, 110, plan.street)) return no("There is no room for a street here. Try a flatter place.");
+	plan.ok = true;
+	return plan;
+}
+
 Result World::Found(const FoundTown &c, bool tell)
 {
 	Towns &all = *this->towns;
-	if (!all.rules.founding && !this->Creative()) return No("Companies cannot found towns in this game.");
-	if (c.pattern >= Pattern::COUNT || c.people < 40 || c.people > (this->Creative() ? 3000 : 600)) return No("This is not a possible size for a new town.");
-	const Vec2 p{c.x / 1000.0, c.y / 1000.0};
-	TownData t;
-	t.x = c.x; t.y = c.y; t.people = c.people; t.pattern = c.pattern; t.founder = this->payer;
-	t.lay = LayAt(*this->map, this->land, p); t.roomy = false;
-	if (!this->map->Inside(p.x, p.y, t.Radius() + 100)) return No("This is too close to the edge of the map.");
-	const double z = this->land.Height(p.x, p.y);
-	if (z < 2 || this->land.Water(p.x, p.y, z) != Terrain::NO_WATER) return No("A town needs dry ground.");
-	std::vector<std::string> used;
-	for (const auto &[id, o] : all.list) {
-		used.push_back(o.name);
-		if ((o.Centre() - p).Length() < o.Radius() + t.Radius() + 350) return No("This is too close to " + o.name + ".");
-		if (o.name == c.name) return No("There is already a town with this name.");
-	}
-	if (c.name.size() > 40 || !IsText(c.name)) return No("This name is not possible.");
-	const int64_t cost = this->economy->Cost(300000000 + 1200000ll * c.people);
-	if (std::string no = this->CannotPay(cost); !no.empty()) return No(no);
-	t.id = all.next_town;
-	t.random.state = uint64_t(Hash(c.x, c.y, this->map->Choices().seed + 403)) << 32 | uint64_t(t.id);
 	auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()}, 0);
-	Plan plan;
-	TownData probe = t;
-	if (!PlanMainStreet(this->LandFor(around.get()), probe, 110, plan)) return No("There is no room for a street here. Try a flatter place.");
-	t = probe;
+	std::vector<TownSpot> now_there; // As large as they are at this moment: World::spots is a little older, and a refusal changes nothing.
+	for (const auto &[id, o] : all.list) now_there.push_back({id, o.name, o.Centre(), o.Radius(), o.people});
+	TownPlan plan = PlanTown(this->LandFor(around.get()), *this->map, now_there, c, all.next_town, this->Creative());
+	if (!plan.ok) return No(plan.problem);
+	const int64_t cost = this->economy->Cost(plan.cost);
+	if (std::string no = this->CannotPay(cost); !no.empty()) return No(no);
+	TownData &t = plan.town;
+	const Vec2 p = t.Centre();
+	t.founder = this->payer;
 	t.name = c.name;
-	if (t.name.empty()) t.name = TownName(this->map->Choices().names, this->map->RiverDistance(p.x, p.y) < 300, false, z > 150, false, t.random, used);
+	std::vector<std::string> used;
+	for (const auto &[id, o] : all.list) used.push_back(o.name);
+	if (t.name.empty()) t.name = TownName(this->map->Choices().names, this->map->RiverDistance(p.x, p.y) < 300, false, this->land.Height(p.x, p.y) > 150, false, t.random, used);
 	all.next_town++;
 	t.largest = c.people;
 	TownData &now = all.list.emplace(t.id, t).first->second;
-	this->BuildStreet(plan);
+	this->BuildStreet(plan.street);
 	for (int n = 0, failed = 0; now.begun < c.people && failed < 12 && n < 900; n++) if (!this->TownBuilds(now)) failed++; else failed = 0;
 	all.Count(now.id, this->economy->clock.day);
 	all.Judge(now.id, this->payer, 200);

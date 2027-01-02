@@ -50,7 +50,7 @@ struct Scene {
 
 	void Box(double a, double b, double c, double d) { this->x0 = a; this->x1 = b; this->y0 = c; this->y1 = d; }
 	void Take(const std::vector<Placement> &more) { this->all.insert(this->all.end(), more.begin(), more.end()); }
-	template <class L> void Keep(const L &look) { this->Take(look.still); if constexpr (requires { look.moving; }) for (const Mover &m : look.moving) { Placement p = m.part; p.frame = MovedAt(m, 3); this->all.push_back(p); } }
+	template <class L> void Keep(const L &look) { this->Take(look.still); if constexpr (requires { look.moving; }) for (const Mover &m : look.moving) PoseMover(m, 3, this->all); }
 	void Join(const Shape &s) { this->body.triangles.insert(this->body.triangles.end(), s.triangles.begin(), s.triangles.end()); }
 	void Flat(double a, double b, double c, double d, double z, const Paint &p) { this->body.Quad({a, c, z}, {b, c, z}, {b, d, z}, {a, d, z}, p); }
 	void Tree(int piece, double x, double y, double size = 1) { Frame f; f.o = {x, y, this->land(x, y)}; this->all.push_back({piece, f.Turned(x * 3 + y), size, {1, 1, 1}, {1, 1, 1}}); }

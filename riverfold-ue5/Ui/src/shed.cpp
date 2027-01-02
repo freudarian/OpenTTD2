@@ -1,6 +1,7 @@
 // Riverfold: the window of a depot, shipyard or hangar, and the shop that belongs to it.
 // Ask::about: the depot, or 0 for a list of all. Ask::picked: the wagons that are chosen, by RailCar::id.
 #include "garage.h"
+#include "places.h"
 #include "rvui/shelf.h"
 #include "rv/tuning.h"
 #include "rv/safe.h"
@@ -414,6 +415,7 @@ Sheet MakeShed(const World &w, const Ask &ask)
 		i.need = Need::Text; i.question = "New name"; i.text = d->name; i.filled = true;
 		top.buttons.push_back(Press(13, "Edit", "Rename", "Give it another name", i, [ask, kind, id = d->id](const Given &g) { return Send(ask, {Tell(ask, kind, NameMark{id, g.text})}); }));
 	}
+	if (kind == Kind::Ship) if (std::optional<Button> dig = DeepenFor(w, ask, rv::Deepen{0, d->id, 0})) top.buttons.push_back(std::move(*dig));
 	{
 		/* Copy one from outside. */
 		Input i;

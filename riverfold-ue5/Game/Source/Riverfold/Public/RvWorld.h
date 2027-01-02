@@ -279,6 +279,7 @@ public:
 	const rvui::Preview* PlanView() const { return Plan() ? &Preview->View : nullptr; }
 	const rv::Plan* Plan() const { return Preview && Planned.IsSet() ? &Preview->Plan : nullptr; } ///< The last plan that is ready.
 	void WantFresh(const rvui::Preview* Seen); ///< The new road or track of a tool of the bars, on the land. Null: nothing. Call it when the answer of the tool is another one.
+	bool HasGhost() const { return GhostShown && GhostShown == Ghost; } ///< The building of the tool stands on the land, half clear.
 	bool HasFresh() const { return Fresh && Fresh->Mesh; }
 	/** Works out on another thread what a click would do. While one is under way only the newest question waits. The answer, with the new road or track on the land, comes with Pondered. */
 	void Ponder(uint32 Turn, std::function<rvui::Preview(const rv::Terrain&)> Work);
@@ -295,10 +296,10 @@ public:
 	void TrainPlace(FVector& Place, FVector& Forward, int32 Train = 0) const;       ///< Metres.
 	static void SetLumen(bool bOn);
 	/* For measuring what each part of the picture costs: RvCosts.cpp. Never used in play. */
-	enum class ELeave : uint8 { Nothing, Trees, TreeShadows, Grass, Houses, FarHouses, HouseShadows, Near, Lines, Clouds, CloudShadows, Sun, LandColours, LandShadows, LooseShadows, WindowDress, Slopes, StreetWear, Meadows };
+	enum class ELeave : uint8 { Nothing, Trees, TreeShadows, Grass, Houses, FarHouses, HouseShadows, Near, Lines, Clouds, CloudShadows, Sun, LandColours, LandShadows, LooseShadows, WindowDress, Slopes, StreetWear, Meadows, People, SoftPeople };
 	void Leave(ELeave What);
 	void LeaveNear(bool bHide);
-	bool bNoSlopes = false, bPlainStreets = false, bPlainMeadows = false;
+	bool bNoSlopes = false, bPlainStreets = false, bPlainMeadows = false, bNoPeople = false, bStiffPeople = false;
 	static inline FRvRichness ChosenRichness; ///< What the player chose: RvShowScreen. Static, because worlds are made anew while the choice stays.
 	FRvRichness Showing;                ///< What this world shows now. RvCosts.cpp changes single numbers to measure them.
 	FRvRichness TakenRichness;       ///< The choice that Showing comes from.
@@ -361,13 +362,20 @@ public:
 	bool ReadPack(); ///< False when the deer of the pack are not there. Then ours are shown.
 	void ShowPack(const std::vector<rv::art::Deer>& Deer);
 	bool PackPulls(); ///< Whether the horses, donkeys and oxen of the pack are there too. Then they go before the carts near the camera.
+	bool PackFarm();  ///< The same for its cows, pigs, sheep, goats and hens.
 	bool FindDeer(const FVector2D& Near, FVector2D& Found) const;
 	bool bFrighten = false;                  ///< For pictures of deer that run from the camera.
 	bool bTame = false;                      ///< For pictures of pigeons: they come down and stay.
 	TArray<FVector> ShownOf(int32 Piece, const FVector2D& Near, double Far) const; ///< For checks: where the graphics card was told to draw this moving piece, in metres.
 	TArray<FVector> DeerSeen;                ///< Those of the pack in this frame, in metres.
+	bool bWantWalkers = false;               ///< For -RvAt=person: fill the list below.
+	TArray<FVector4> WalkersSeen;            ///< Every piece of the people who walk near the camera in this frame: its place in metres, and in W the direction it looks, in degrees.
 	void UpdateBoarding(double Now); ///< People who get on and off, and who carry goods: RvBoarding.cpp.
 	rv::art::LifeView PeopleView(double Far); ///< For all people near the camera in this frame.
+	uint64 PeopleFrame = 0;
+	TMap<uint32, std::vector<rv::art::Placement>> StopCrowds; ///< For each stop of buses near the camera: the places of all who can ever wait there.
+	rv::LayoutPtr StopCrowdsOf; std::shared_ptr<const rv::Network> StopCrowdsOn; ///< They are right for these.
+	double PeopleSeconds = 0, PeoplePassed = 0; ///< When that frame was, and how long after the one before.
 	rv::art::Folk FolkAt(double X, double Y); ///< RvFolkAt for the square of 64 m around it, which is remembered.
 	int32 WaitersWhole() const; ///< See FRvNearPose::Whole: for each platform or stop.
 	double Pace() const { return Evening->Now.Pace; } ///< How fast the time of the game goes: 0 stands still, 1 as usual, 2 and 4 faster.
@@ -376,6 +384,7 @@ public:
 	TFunction<void(const rv::World& W, double Seconds, const rv::Parallel& Threads)> WhenStill; ///< The map window looks at the world here: at most once in a frame, on the thread of the game, while the rules stand still. Seconds: real ones since the last time.
 	FVector ViewPoint = FVector::ZeroVector; ///< Metres. The player sets this before each frame.
 	FVector2D WashWish = FVector2D::ZeroVector; ///< Metres: what the camera looks at, for the colours on the land.
+	rvui::Wash WashHand = rvui::Wash::None;  ///< What helps with the tool in the hand. -RvNoDepths: never.
 	double WashFar = 700;                    ///< And from how far.
 	bool bAwake = false;                     ///< The sky of a test follows the rules, because a picture asked for an hour.
 	double SkyWhite = -1, SkyWet = -1;       ///< Snow and wet ground as the picture shows them now.
@@ -607,7 +616,7 @@ private:
 	TSharedPtr<struct FRvLife> LifeShown;     ///< People near the camera: RvTraffic.cpp.
 	TSharedPtr<struct FRvAnimals> AnimalsShown; ///< RvAnimals.cpp.
 	TSharedPtr<struct FRvPack> Pack;
-	std::vector<rv::art::Deer> Pullers;       ///< Animals of the pack before the carts of this frame.
+	std::vector<rv::art::Deer> Pullers;       ///< Animals of the pack before the carts and on the farms of this frame.
 	UPROPERTY() TArray<TObjectPtr<class USkeletalMesh>> PackSkins; ///< In the order of FRvPack::EKind.
 	UPROPERTY() TArray<TObjectPtr<class UPoseableMeshComponent>> PackParts; ///< One for each animal that was ever near at the same time.
 	std::vector<rv::art::Wake> Wakes;         ///< Ships of this frame that gulls go with.
@@ -626,7 +635,7 @@ private:
 	int32 BusyHomes = 0;
 
 	struct FPlanned { TSharedPtr<FRvPreview> Preview; };
-	struct FPondered { uint32 Turn = 0; rvui::Preview Seen; TSharedPtr<FRvPreview> Look; };
+	struct FPondered { uint32 Turn = 0; rvui::Preview Seen; TSharedPtr<FRvPreview> Look; TSharedPtr<FRvGhost> Ghost; };
 	TSharedPtr<TQueue<TSharedPtr<FPondered>, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Ponderings;
 	/* Colours on the land: RvWash.cpp. */
 	TSharedPtr<TQueue<TSharedPtr<FRvPreview>, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Washings;
@@ -641,6 +650,13 @@ private:
 	std::function<rvui::Preview(const rv::Terrain&)> NextPonder;
 	TSharedPtr<TQueue<FPlanned, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Thought;
 	TSharedPtr<FRvPreview> Preview, Mark, Fresh;
+	/* The building that a tool would place, half clear: RvGhost.cpp. */
+	TSharedPtr<FRvGhost> Ghost, GhostShown;
+	UPROPERTY() TObjectPtr<USceneComponent> GhostRoot;
+	UPROPERTY() TMap<int32, TObjectPtr<UInstancedStaticMeshComponent>> GhostParts;
+	UPROPERTY() TObjectPtr<URvPatchComponent> GhostBody;
+	void UpdateGhost();
+	UInstancedStaticMeshComponent* GhostPart(int32 Piece);
 	std::vector<rv::Draft> DrawingMore, PlannedMore; ///< The drafts after the first, built with it.
 	TOptional<rv::Draft> Drawing, Planned;  ///< What the player draws now, and what was worked out last.
 	uint32 Changes = 1, PlannedChanges = 0; ///< Counts the changes of the world.

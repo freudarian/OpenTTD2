@@ -198,11 +198,26 @@ Shot Chaser::Step(double seconds, const World &w, const Subject &s, Way way, dou
 
 /* ---------------------------------------------------------------- The place of the driver */
 
-void Driver::Turn(double turn, double rise) { this->turn = std::clamp(this->turn + turn, -2.1, 2.1); this->rise = std::clamp(this->rise + rise, -.95, .8); }
+double Driver::Most(double rise, double high) const
+{
+	/* Who looks down or up sees further back in the corners than at the edges. */
+	const double h = std::tan(high / 2 / 57.29577951), up = rise - this->last.down;
+	return std::max(0.0, this->last.side - std::atan2(h * std::clamp(this->shape, .5, 4.0), std::cos(up) - std::abs(std::sin(up)) * h));
+}
+
+void Driver::Turn(double turn, double rise)
+{
+	this->rise = std::clamp(this->rise + rise, -.95, .8);
+	/* The last ten degrees get ever slower, like a neck. Back again it goes at once. */
+	const double most = this->Most(this->rise, this->high), soft = std::min(most, .17), way = turn < 0 ? -1 : 1, was = std::clamp(this->turn, -most, most) * way;
+	const double free = std::clamp(most - soft - was, 0.0, std::abs(turn)), at = was + free, left = most - at;
+	this->turn = way * (std::abs(turn) > free && left > 0 ? most - left * std::exp((free - std::abs(turn)) / soft) : at);
+}
 void Driver::Zoom(double times) { if (times > 0) this->high = std::clamp(this->high / times, 20.0, 65.0); }
 
-void Driver::Step(double seconds, const std::optional<Seat> &seat)
+void Driver::Step(double seconds, const std::optional<Seat> &seat, double shape)
 {
+	this->shape = shape;
 	seconds = std::clamp(seconds, 0.0, 0.1);
 	if (seat) {
 		const Vec3 &a = this->last.x, &b = seat->x;
@@ -218,6 +233,8 @@ void Driver::Step(double seconds, const std::optional<Seat> &seat)
 	} else this->dark = std::max(0.0, this->dark - seconds / OPEN);
 	const double k = Near(14, seconds);
 	this->now_turn += (this->turn - this->now_turn) * k; this->now_rise += (this->rise - this->now_rise) * k; this->now_high += (this->high - this->now_high) * k;
+	const double most = this->Most(this->now_rise, this->now_high);
+	this->now_turn = std::clamp(this->now_turn, -most, most);
 }
 
 Driver::Seat Driver::From(const std::optional<Seat> &seat) const

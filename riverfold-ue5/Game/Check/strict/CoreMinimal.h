@@ -145,7 +145,7 @@ template <class T> struct RvVec2
 {
 	T X = 0, Y = 0;
 	RvVec2() = default; RvVec2(T a, T b) : X(a), Y(b) {} explicit RvVec2(T a) : X(a), Y(a) {} explicit RvVec2(EForceInit) {} RvVec2(const FIntPoint& p) : X(T(p.X)), Y(T(p.Y)) {}
-	explicit RvVec2(const RvVec3<T>& v); template <class U> requires (!std::is_same_v<U, T>) explicit RvVec2(const RvVec2<U>& v) : X(T(v.X)), Y(T(v.Y)) {}
+	explicit RvVec2(const RvVec3<T>& v); explicit RvVec2(const struct FVector4& v); template <class U> requires (!std::is_same_v<U, T>) explicit RvVec2(const RvVec2<U>& v) : X(T(v.X)), Y(T(v.Y)) {}
 	static const RvVec2 ZeroVector;
 	RvVec2 operator+(const RvVec2&) const { return *this; } RvVec2 operator-(const RvVec2&) const { return *this; } RvVec2 operator*(const RvVec2&) const { return *this; } RvVec2 operator/(const RvVec2&) const { return *this; }
 	RvVec2 operator+(T) const { return *this; } RvVec2 operator-(T) const { return *this; } RvVec2 operator*(T) const { return *this; } RvVec2 operator/(T) const { return *this; } RvVec2 operator-() const { return *this; }
@@ -161,7 +161,7 @@ struct FRotator;
 template <class T> struct RvVec3
 {
 	T X = 0, Y = 0, Z = 0;
-	RvVec3() = default; explicit RvVec3(const struct FVector4f&); explicit RvVec3(T a) : X(a), Y(a), Z(a) {} RvVec3(T a, T b, T c) : X(a), Y(b), Z(c) {} explicit RvVec3(EForceInit) {}
+	RvVec3() = default; explicit RvVec3(const struct FVector4f&); explicit RvVec3(const struct FVector4&); explicit RvVec3(T a) : X(a), Y(a), Z(a) {} RvVec3(T a, T b, T c) : X(a), Y(b), Z(c) {} explicit RvVec3(EForceInit) {}
 	explicit RvVec3(const RvVec2<T>& v, T z) : X(v.X), Y(v.Y), Z(z) {} template <class U> requires (!std::is_same_v<U, T>) explicit RvVec3(const RvVec3<U>& v) : X(T(v.X)), Y(T(v.Y)), Z(T(v.Z)) {}
 	static const RvVec3 ZeroVector, UpVector, OneVector, ForwardVector, RightVector;
 	RvVec3 operator+(const RvVec3&) const { return *this; } RvVec3 operator-(const RvVec3&) const { return *this; } RvVec3 operator*(const RvVec3&) const { return *this; } RvVec3 operator/(const RvVec3&) const { return *this; }
@@ -178,6 +178,7 @@ template <class T> RvVec3<T> operator*(T, const RvVec3<T>& v) { return v; }
 template <class T> RvVec2<T>::RvVec2(const RvVec3<T>& v) : X(v.X), Y(v.Y) {}
 typedef RvVec3<double> FVector; typedef RvVec3<float> FVector3f; typedef RvVec2<double> FVector2D; typedef RvVec2<float> FVector2f;
 struct FVector4 { double X = 0, Y = 0, Z = 0, W = 0; FVector4() = default; FVector4(double a, double b, double c, double d) : X(a), Y(b), Z(c), W(d) {} };
+template <class T> RvVec2<T>::RvVec2(const FVector4& v) : X(T(v.X)), Y(T(v.Y)) {} template <class T> RvVec3<T>::RvVec3(const FVector4& v) : X(T(v.X)), Y(T(v.Y)), Z(T(v.Z)) {}
 struct FLinearColor; struct FVector4f { float X = 0, Y = 0, Z = 0, W = 0; FVector4f() = default; explicit FVector4f(const FLinearColor&) {} FVector4f(float a, float b, float c, float d) : X(a), Y(b), Z(c), W(d) {} };
 struct FQuat;
 struct FRotator { double Pitch = 0, Yaw = 0, Roll = 0; FRotator() = default; FRotator(double a, double b, double c) : Pitch(a), Yaw(b), Roll(c) {} static const FRotator ZeroRotator; FVector Vector() const { return {}; } FVector RotateVector(const FVector&) const { return {}; } FQuat Quaternion() const; bool operator==(const FRotator&) const = default; };
@@ -226,7 +227,7 @@ template <class T, class A = FDefaultAllocator> struct TArray
 	void RemoveAt(int32) {} void RemoveAt(int32, int32, EAllowShrinking = EAllowShrinking::Default) {} void RemoveAtSwap(int32) {} void RemoveAtSwap(int32, EAllowShrinking) {} void RemoveAtSwap(int32, int32, EAllowShrinking = EAllowShrinking::Default) {} int32 Remove(const T&) { return 0; } int32 RemoveSingle(const T&) { return 0; } int32 RemoveSingleSwap(const T&, EAllowShrinking = EAllowShrinking::Default) { return 0; } int32 RemoveSwap(const T&) { return 0; }
 	template <class F> int32 RemoveAll(const F& f) { return f(*b) ? 1 : 0; } template <class F> int32 RemoveAllSwap(const F& f) { return f(*b) ? 1 : 0; }
 	int32 Find(const T&) const { return 0; } bool Find(const T&, int32&) const { return true; } bool Contains(const T&) const { return true; } int32 IndexOfByKey(const T&) const { return 0; }
-	template <class F> T* FindByPredicate(F f) { return f(*b) ? b : nullptr; } template <class F> const T* FindByPredicate(F f) const { return f(*b) ? b : nullptr; } template <class F> bool ContainsByPredicate(F f) const { return f(*b); } template <class F> int32 IndexOfByPredicate(F f) const { return f(*b) ? 0 : -1; }
+	template <class F> TArray<T> FilterByPredicate(F f) const { (void)f(*b); return {}; } template <class F> T* FindByPredicate(F f) { return f(*b) ? b : nullptr; } template <class F> const T* FindByPredicate(F f) const { return f(*b) ? b : nullptr; } template <class F> bool ContainsByPredicate(F f) const { return f(*b); } template <class F> int32 IndexOfByPredicate(F f) const { return f(*b) ? 0 : -1; }
 	template <class F> void Sort(const F& f) { (void)bool(f(RvThing(*b), RvThing(*b))); } void Sort() { (void)bool(RvThing(*b) < RvThing(*b)); } template <class F> void StableSort(const F& f) { Sort(f); } template <class F> void HeapPush(const T&, const F&) {}
 };
 template <class T> struct TArray64 { T* b = nullptr; void SetNumUninitialized(int64) {} T* GetData() { return b; } const T* GetData() const { return b; } void Append(const T*, int64) {} int64 Num() const { return 0; } bool IsEmpty() const { return true; } };
@@ -266,7 +267,7 @@ struct FString
 	FString Left(int32) const { return *this; } FString LeftChop(int32) const { return *this; } void LeftChopInline(int32, EAllowShrinking = EAllowShrinking::Default) {} FString Right(int32) const { return *this; } FString RightChop(int32) const { return *this; } FString Mid(int32, int32 = MAX_int32) const { return *this; } FString TrimEnd() const { return *this; } FString TrimStart() const { return *this; } FString TrimStartAndEnd() const { return *this; } FString ToLower() const { return *this; } FString ToUpper() const { return *this; }
 	FString Replace(const TCHAR*, const TCHAR*) const { return *this; } int32 ReplaceInline(const TCHAR*, const TCHAR*) { return 0; } FString& ReplaceCharInline(TCHAR, TCHAR) { return *this; } FString& AppendChar(TCHAR) { return *this; } FString& Append(const FString&) { return *this; } FString& Append(const TCHAR*, int32) { return *this; } FString& operator+=(const FString&) { return *this; } FString& operator+=(TCHAR) { return *this; }
 	bool operator==(const FString&) const { return true; } bool operator==(const TCHAR*) const { return true; } bool operator<(const FString&) const { return true; } bool Equals(const FString&) const { return true; }
-	bool Contains(const FString&) const { return true; } bool StartsWith(const FString&) const { return true; } bool EndsWith(const FString&) const { return true; } bool FindChar(TCHAR, int32&) const { return true; } bool FindLastChar(TCHAR, int32&) const { return true; } int32 Find(const TCHAR*) const { return 0; } int32 ParseIntoArray(TArray<FString>&, const TCHAR*, bool = true) const { return 0; } int32 ParseIntoArrayLines(TArray<FString>&, bool = true) const { return 0; } bool Split(const FString&, FString*, FString*) const { return true; }
+	bool Contains(const FString&) const { return true; } bool IsNumeric() const { return true; } bool StartsWith(const FString&) const { return true; } bool EndsWith(const FString&) const { return true; } bool FindChar(TCHAR, int32&) const { return true; } bool FindLastChar(TCHAR, int32&) const { return true; } int32 Find(const TCHAR*) const { return 0; } int32 ParseIntoArray(TArray<FString>&, const TCHAR*, bool = true) const { return 0; } int32 ParseIntoArrayLines(TArray<FString>&, bool = true) const { return 0; } bool Split(const FString&, FString*, FString*) const { return true; }
 };
 inline FString operator+(const FString& a, const FString&) { return a; } inline FString operator+(const TCHAR*, const FString& a) { return a; } inline FString operator+(const FString& a, const TCHAR*) { return a; } inline FString operator+(const FString& a, TCHAR) { return a; } inline FString operator/(const FString& a, const FString&) { return a; } inline FString operator/(const FString& a, const TCHAR*) { return a; }
 inline uint32 GetTypeHash(const FString&) { return 0; }

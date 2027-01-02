@@ -313,7 +313,7 @@ std::vector<Placement> SamplePlace(int which, Shape &body)
 	const V3 green = Rgb(0x2F6B5E), red = Rgb(0xC23B2C), blue = Rgb(0x2E5E93);
 	auto flat = [&](double x0, double x1, double y0, double y1, double z, const Paint &p) { body.Quad({x0, y0, z}, {x1, y0, z}, {x1, y1, z}, {x0, y1, z}, p); };
 	auto join = [&](const Shape &s) { body.triangles.insert(body.triangles.end(), s.triangles.begin(), s.triangles.end()); };
-	auto keep = [&](const auto &l) { out.insert(out.end(), l.still.begin(), l.still.end()); for (const Mover &m : l.moving) { Placement p = m.part; p.frame = MovedAt(m, 3); out.push_back(p); } };
+	auto keep = [&](const auto &l) { out.insert(out.end(), l.still.begin(), l.still.end()); for (const Mover &m : l.moving) PoseMover(m, 3, out); };
 	auto drive = [&](Road road, V3 company, V3 front, V3 way) { RoadArt v; v.road = road; v.company = company; std::vector<V3> holds; for (double h : HoldsOf(road)) holds.push_back(front - way * h); PoseRoad(v, holds, 0, out); };
 	flat(-90, 90, -90, 90, -.03, grass);
 	if (which <= 2) {

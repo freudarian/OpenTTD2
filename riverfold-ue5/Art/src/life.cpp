@@ -1,5 +1,7 @@
 // Riverfold: how people and animals move. See life.h.
 #include "rvart/life.h"
+#include "rvart/soft.h"
+#include "walk.h"
 #include "rvart/build.h"
 #include "rvart/town.h"
 #include "rvart/train.h"
@@ -11,11 +13,11 @@ namespace rv::art {
 
 namespace {
 
+using namespace walk;
 constexpr V3 PLAIN{1, 1, 1};
 using List = std::vector<Placement>;
 void Add(List &out, int piece, const Frame &f, V3 tint = PLAIN, double scale = 1, V3 stretch = {1, 1, 1}) { out.push_back({piece, f, scale, tint, stretch}); }
 Random Dice(uint64_t a, uint64_t b, uint64_t c = 0) { Random r(a * 0x9E3779B97F4A7C15ull ^ (b + 1) * 0xC2B2AE3D27D4EB4Full ^ (c + 1) * 0x165667B19E3779F9ull); r.Bits(); return r; }
-double Soft(double u) { u = std::clamp(u, 0.0, 1.0); return u * u * (3 - 2 * u); }
 bool Near(V3 p, const LifeView &v) { const V3 d = p - v.eye; return Dot(d, d) < v.far * v.far; }
 
 /** A way of `total` metres that begins and ends slowly. */
@@ -53,9 +55,6 @@ template <class F> Roaming Roam(uint64_t seed, uint64_t who, double t, double ra
 
 /* ---- One person. ---- */
 
-constexpr double THIGH = .42, SHIN = .44, SHOULDER = .53, HAND = .58;
-constexpr double SHANK = .375, ANKLE = SHIN - SHANK, BALL = .09, HEEL = -.05; ///< From the knee to the ankle, from there to the ground, and from there to where a foot rolls.
-constexpr V3 ELBOW{.012, 0, -.28};                                          ///< From the shoulder.
 enum Hold { Nothing, Bag, Basket, Case, Cane, Pram, Dog, Balloon };
 struct Someone { int body; V3 coat, legs; int skin; double size; Hold hold; uint64_t seed; bool skirt; bool bare; int year; bool fine; }; ///< `bare`: short sleeves. `fine`: with elbows, feet and a head that turn, see LifeView::fine.
 
@@ -208,22 +207,6 @@ struct Doll {
 	}
 };
 
-/**
- * One step after the other. A foot that carries stays where it is, and the knee follows from the hip and that foot, so that no foot slides.
- * Step k lands `step * k` metres from where somebody left, and the last two where they stop. At both ends the feet are ahead of the body, so that they start and stop with their feet together.
- */
-struct Steps {
-	double whole, step, feet; ///< `feet`: metres gone, as the feet count them.
-	Steps(double done, double all, double least) : whole(std::max(.01, all)), step(this->whole / std::max(1.0, std::round(this->whole / least))), feet(done + .4 * this->step * (Soft(done / this->step) + Soft((done - this->whole) / this->step + 1))) {}
-	struct Foot { double from, to, stands, swings; }; ///< Metres from the start of its last and its next place. How much of its time on the ground is over, and of its way through the air: 0 to 1.
-	Foot Of(int i) const ///< 0 the left one, 1 the right one.
-	{
-		const double u = this->feet / this->step + .2, k = 2 * std::floor((u - i) / 2) + i, since = u - k;
-		auto place = [&](double n) { return std::clamp(n * this->step, 0.0, this->whole); };
-		return {place(k), place(k + 2), std::clamp(since / 1.2, 0.0, 1.0), std::clamp((since - 1.2) / .8, 0.0, 1.0)};
-	}
-};
-
 struct Mood {
 	double done = 0, pace = 0; ///< Metres walked and how fast, 0 to 1.
 	bool umbrella = false; double talk = 0; double t = 0;
@@ -235,9 +218,47 @@ struct Mood {
 	bool wait = false;         ///< Some of those who wait for long read a newspaper.
 	SafeFunction<Frame(double ahead)> way; ///< Where they are when they have gone so much further. Without it straight on.
 };
+/** What somebody holds. `left`: how far forward the left arm is. */
+void Carry(List &out, const Someone &p, const Frame &feet, const Mood &m, V3 hand, V3 other, double left)
+{
+	const Frame up = Upright(feet, hand);
+	if (m.umbrella) { Random r = Dice(p.seed, 12); constexpr uint32_t ALL[] = {0x2E3440, 0xC0392B, 0x2F6E8E, 0xE0B040, 0x4E7F5A}; Add(out, piece::UMBRELLA, up.Tipped(-.32), Rgb(ALL[r.Below(5)]), p.size); }
+	else if (p.hold == Bag || p.hold == Basket || p.hold == Case) Add(out, p.hold == Bag ? piece::HAND_BAG : p.hold == Basket ? piece::HAND_BASKET : piece::HAND_CASE, up.Tipped(-left * .3), PLAIN, p.size);
+	else if (p.hold == Balloon) { Random r = Dice(p.seed, 13); constexpr uint32_t ALL[] = {0xD0452F, 0xE8B02E, 0x3F86C0, 0x5FA04E}; Add(out, piece::BALLOON, up.Tipped(-.10 * m.pace + .05 * std::sin(m.t)).Rolled(.05 * std::sin(m.t * 1.3)), Rgb(ALL[r.Below(4)])); }
+	if (p.hold == Cane && !m.pull) { const double z = Dot(other - feet.o, feet.z); Add(out, piece::CANE, Upright(feet, other), PLAIN, 1, {1, 1, std::max(.3, z)}); }
+}
+
+/** Somebody of one soft piece. Gives the place of the right hand, where that matters. */
+V3 StandSoft(List &out, const Someone &p, const Frame &feet, const Mood &m, const LifeView &v)
+{
+	using enum SoftClip;
+	const bool up = m.umbrella || p.hold == Balloon, grip = p.hold == Bag || p.hold == Basket || p.hold == Case;
+	const double own = double(p.seed % 97) / 97, circle = m.t / SOFT_SECONDS + own;
+	SoftMotion s;
+	s.first = p.hold == Pram ? Push : m.pull ? (up ? PullUmbrella : Pull) : up ? Umbrella : grip ? Grip : p.hold == Hold::Cane ? Cane : p.seed % 2 ? Brisk : Easy;
+	s.second = p.hold == Pram ? StandsPush : m.pull ? StandsPull : up ? StandsUmbrella : p.hold != Nothing ? Stands : m.wait && p.year < 2010 && p.seed % 3 == 0 ? Reads : p.year >= 2005 && own < .35 ? Phones : own > .8 ? HandAtSide : Stands; // shortcut: each has one habit; as stiff pieces they change it every 9 seconds. Mix three clips when somebody misses that.
+	/* shortcut: in a bend, and in the half second in which they start or stop, their feet slide a little. As stiff pieces they don't: Steps. */
+	const double step = SoftStep(s.first) * p.size;
+	s.at = m.done / (2 * step); s.then = circle; s.much = Soft(m.pace * 2); s.passed = v.passed * 1.25 * m.pace / (2 * step);
+	if (m.pace <= 0 && m.talk > 0 && !up && !m.pull) { s.first = Talks; s.at = circle; s.much = m.talk; s.passed = v.passed / SOFT_SECONDS; }
+	else if (m.pace <= 0 && m.spin != 0 && m.spun > 0 && m.spun < 1) { s.at = m.spun * std::abs(m.spin) / 1.8; s.much = .5 * std::sin(Pi * m.spun); } // Small steps on the spot.
+	const int piece = SoftOf(p.body);
+	Add(out, piece, feet, BothPaints(p.coat, p.legs), p.size, SoftNumbers(piece, s));
+	const bool reads = s.second == Reads && m.pace <= 0 && s.much <= 0, phones = s.second == Phones && m.pace <= 0 && s.much <= 0;
+	if (p.hold == Nothing && !m.umbrella && !m.pull && !reads && !phones) return feet.o;
+	const Frame g = Sized(feet, p.size);
+	const std::array<V3, 2> hands = SoftHands(s);
+	const V3 hand = g.At(hands[0]), other = g.At(hands[1]);
+	if (reads) Add(out, piece::NEWSPAPER, Upright(feet, Mix(hand, other, .5)).Tipped(-.45));
+	if (phones) Add(out, piece::PHONE, Upright(feet, other).Tipped(-.6));
+	Carry(out, p, feet, m, hand, other, 0);
+	return other;
+}
+
 /** `feet`: on the ground, x where the person goes. Gives the place of the hand at the side of -y. */
 V3 Stand(List &out, const Someone &who, const Frame &feet, const Mood &m, const LifeView &v)
 {
+	if (v.soft && SoftOf(who.body) >= 0) return StandSoft(out, who, feet, m, v);
 	Doll doll(out, who, v, feet.o);
 	const Someone &p = doll.p;
 	const Frame g = Sized(feet, p.size);
@@ -303,13 +324,9 @@ V3 Stand(List &out, const Someone &who, const Frame &feet, const Mood &m, const 
 	/* The head stays level and looks around a little. */
 	doll.Body(chest, -.09 * ahead + .40 * m.look + aside + (reads || phone > 0 ? 0 : .22 * std::sin(m.t * .41 + p.seed % 7) * std::sin(m.t * .17)), nod + down);
 	const V3 hand = doll.Reach(chest, 1, left, crook_left), other = doll.Reach(chest, -1, right, crook_right);
-	const Frame up = Upright(feet, hand);
 	if (reads) Add(out, piece::NEWSPAPER, Upright(chest, Mix(hand, other, .5)).Tipped(-.45));
 	if (phone > .3) Add(out, piece::PHONE, Upright(chest, other).Tipped(-.6));
-	if (m.umbrella) { Random r = Dice(p.seed, 12); constexpr uint32_t ALL[] = {0x2E3440, 0xC0392B, 0x2F6E8E, 0xE0B040, 0x4E7F5A}; Add(out, piece::UMBRELLA, up.Tipped(-.32), Rgb(ALL[r.Below(5)]), p.size); }
-	else if (p.hold == Bag || p.hold == Basket || p.hold == Case) Add(out, p.hold == Bag ? piece::HAND_BAG : p.hold == Basket ? piece::HAND_BASKET : piece::HAND_CASE, up.Tipped(-left * .3), PLAIN, p.size);
-	else if (p.hold == Balloon) { Random r = Dice(p.seed, 13); constexpr uint32_t ALL[] = {0xD0452F, 0xE8B02E, 0x3F86C0, 0x5FA04E}; Add(out, piece::BALLOON, up.Tipped(-.10 * m.pace + .05 * std::sin(m.t)).Rolled(.05 * std::sin(m.t * 1.3)), Rgb(ALL[r.Below(4)])); }
-	if (p.hold == Cane && !m.pull) { const double z = Dot(other - feet.o, feet.z); Add(out, piece::CANE, Upright(feet, other), PLAIN, 1, {1, 1, std::max(.3, z)}); }
+	Carry(out, p, feet, m, hand, other, left);
 	return other;
 }
 
@@ -507,6 +524,24 @@ void PoseWalkers(const Pavement &a, const LifeView &v, List &out)
 			Mood n = beside(m, {-.05, -.56, 0}); n.done += .35; n.umbrella = false;
 			Stand(out, q, f.Moved({-.05, -.56, 0}), n, v);
 		} else { m.umbrella = wet; Stand(out, p, f, m, v); }
+	}
+}
+
+void PoseCrowd(V3 middle, int people, const SafeFunction<double(double, double)> &ground, const LifeView &v, List &out)
+{
+	const int rows = std::max(1, static_cast<int>(std::sqrt(people)));
+	const double wide = 2.0 * ((people + rows - 1) / rows);
+	for (int i = 0; i < people; i++) {
+		Random r = Dice(77, i);
+		Someone p{};
+		p.seed = static_cast<uint64_t>(i) * 131 + 7; p.year = v.year; p.body = piece::BODY_GENT; p.coat = CoatOf(r, v.year); p.size = r.In(.94, 1.04);
+		Fit(p); p.legs = Rgb(0x3C4450); p.hold = i % 4 == 1 ? Bag : Nothing;
+		const bool stands = i % 5 == 0;
+		const double speed = r.In(1.1, 1.5), way = i % rows % 2 ? -1 : 1, s = i / rows * 2.0 + r.In(0, 1) + (stands ? 0 : speed * v.seconds), at = s - wide * std::floor(s / wide);
+		Frame f; f.o = {middle.x + way * (at - wide / 2), middle.y + (i % rows - (rows - 1) / 2.0) * 1.2, 0}; f.o.z = ground(f.o.x, f.o.y);
+		if (way < 0) f = f.Turned(Pi);
+		Mood m; m.t = v.seconds + i; if (!stands) { m.done = s; m.pace = 1; }
+		Stand(out, p, f, m, v);
 	}
 }
 
@@ -1298,8 +1333,9 @@ std::vector<Herd> AnimalsIn(int x, int y, const LifeSpot &s)
 	} else if (s.dry > .6) {
 		if (pick < .14) add(Animal::Camels, 22, 3 + few); else if (pick < .20) add(Animal::Fox, 24, 1);
 	} else if (s.trees > .05) {
-		/* The edge of a wood is where they come out. */
-		if (pick < (s.trees < .6 ? .30 : .12)) add(Animal::Deer, 11, 4 + few); else if (pick < .40) add(Animal::Fox, 26, 1); else if (pick < .58) add(Animal::Rabbits, 9, 3 + few);
+		/* The edge of a wood is where they come out. Seen from 800 m, five to six herds on a square kilometre are enough, half as many as until 48: the other half of those squares is empty. */
+		const double deer = s.trees < .6 ? .30 : .12;
+		if (pick < deer / 2) add(Animal::Deer, 11, 4 + few); else if (pick < deer) {} else if (pick < .40) add(Animal::Fox, 26, 1); else if (pick < .58) add(Animal::Rabbits, 9, 3 + few);
 	} else if (pick < .16) add(Animal::Rabbits, 10, 3 + few);
 	for (Herd &h : out) h.young = always || (s.month >= 5 && s.month <= 9);
 	if (s.night || s.water > .5) return out;
