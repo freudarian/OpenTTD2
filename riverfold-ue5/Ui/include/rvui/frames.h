@@ -20,6 +20,8 @@ struct Screen {
 Box Inside(Box box, const Screen &screen); ///< Moves and shrinks it until the title and all the rest can be reached.
 /** While a window is pulled along: it clings to the edges of the screen and of the other windows when it is this near. */
 Box Cling(Box box, const Screen &screen, const std::vector<Box> &open, double near = 9);
+/** A place for what gives way to the windows, as the newspaper does: the nearest one to `best` where nothing is open. Nothing: there is no room. */
+std::optional<Box> Beside(const Box &best, const Screen &screen, const std::vector<Box> &open, double apart = 8);
 /** How far a window can be made wider or narrower, and lower. @param usual Its own width. */
 Size Fitting(Size wanted, double usual, const Screen &screen);
 

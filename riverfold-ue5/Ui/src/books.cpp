@@ -143,7 +143,7 @@ Sheet MakeBooks(const World &w, const Ask &given)
 	Button older = Press(1, "Back", "", "Earlier years", Go(ask.With(0, back + 1))), newer = Press(2, "Next", "", "Later years", Go(ask.With(0, back - 1)));
 	turn.buttons.push_back(Grey(older, back + 3 < int32_t(c->years.size()) ? "" : "These are the first years."));
 	turn.buttons.push_back(Grey(newer, back > 0 ? "" : "These are the last years."));
-	s.parts.push_back(turn);
+	if (c->years.size() > 3 || back) s.parts.push_back(turn); // All years are in sight otherwise.
 
 	Part list;
 	list.kind = Part::Kind::Table; list.empty = "No year yet.";

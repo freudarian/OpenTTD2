@@ -457,6 +457,8 @@ Not built in Unreal. Pictures without the mouse: `Scripts/dev.sh look 48-windows
 | The build bar | a row of icons above the buttons at the bottom, in the middle. The title names the icon below the mouse. "Plain track" opens its choices above the row, and the row stays where it is. Another bar takes the same place. Pull it away: it comes back there, whichever bar is opened |
 | What stood there before | the strip with help for a new player, refusals, the newspaper, the music player and other windows stay above the row. Close the bar: they come down again |
 | The window of a tool | at the right side, where the bar was |
+| The newspaper | at the right. With a window there it stands beside the windows, and in `look 48-windows-pinned` behind them, because nothing is free |
+| Turning pages | from towns to industries: the window keeps its place, also when the next page is long |
 | Narrow and large | 1280 x 720 with 150 per cent: the row has two lines, and nothing is cut off |
 | Tests that changed | keys: industries, stations and the history book are found as pages. checks: `language`, `stocks`, `host` and `guest` press buttons of the window "Game". Clicks on the land of the tests that build may now lie below the row: then move the camera there |
 

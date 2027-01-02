@@ -210,6 +210,7 @@ What a click asks for takes the place of the window that is there, so that the l
 - Beside each other stand the list of vehicles and the groups, and a depot and its shop, because vehicles are pulled from one into the other (`Partners`). Cameras, the chat, help, advice and the music player stand on their own (`Stands`). A new window that is used together with others needs a line there.
 - What opens by itself, such as the books at New Year, never takes the place of what the player reads: `OpenUi(ask, -3)`.
 - In the main menu there is one window for everything, in the middle.
+- The newspaper stands at the right, or as near to it as no window is (`Beside` in `frames.h`). Without room it lies behind the windows.
 - The window that follows has one place of its own, whatever it shows, and each sort of window its own size: `Frames`.
 
 ## Pages in one window
