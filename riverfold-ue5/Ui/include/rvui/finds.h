@@ -135,6 +135,8 @@ private:
 	static std::string Remove(const FindPlaces &places, const Find &find);
 };
 
+/** Whether there is a list on the web. Without one no button leads to this window: an empty shop only disappoints. */
+inline std::atomic<bool> finds_on_web = false;
 /** "Find more", for other windows. With `kind` only things of that kind. */
 Button FindMore(const Ask &ask, int32_t id, FindKind kind);
 

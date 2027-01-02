@@ -5,6 +5,7 @@
 # OnHandleSystemError (Misc/CoreDelegates.h), FRHIGlobals::FGpuInfo (RHIGlobals.h). Not found there: GRHIAdapterName and GErrorHist as names of their own.
 # New for version 48 and found in the documentation of 5.9: FHttpModule, IHttpRequest, IHttpResponse, IHttpBase. The two delegates are aliases in IHttpRequest.h.
 # New for version 48, NOT yet proven by a build: the headers of Epic's library (modules EOSSDK and EOSShared). The types are as in https://dev.epicgames.com/docs/api-ref, IsInitialized and CreatePlatform of IEOSSDKManager were read on the PC.
+# New for version 48, NOT yet proven by a build, found in the documentation of 5.9: FRHIGPUTextureReadback (RHIGPUReadback.h) with EnqueueCopy, IsReady, Lock and Unlock.
 Animation/AnimSequence.h: UAnimSequence
 Animation/AnimSequenceBase.h: UAnimSequenceBase
 Animation/AnimationAsset.h: FAnimExtractContext FDeltaTimeRecord UAnimationAsset
@@ -135,6 +136,7 @@ PrimitiveDrawingUtils.h:
 PrimitiveSceneProxy.h:
 RHIAccess.h [RHI]: ERHIAccess
 RHICommandList.h [RHI]: FRHICommandListImmediate FRHICopyTextureInfo
+RHIGPUReadback.h [RHI]: FRHIGPUTextureReadback
 RHIGlobals.h [RHI]:
 RHITransition.h [RHI]: FRHITransitionInfo
 RawIndexBuffer.h: EIndexBufferStride::Type FRawStaticIndexBuffer

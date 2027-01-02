@@ -1,5 +1,6 @@
 // Riverfold: the loading picture: where its parts stand, and the strip with a tip. And the main menu. Docs/opening.md.
 #include "rvui/opening.h"
+#include "rvui/finds.h"
 #include <algorithm>
 #include <cmath>
 
@@ -117,7 +118,8 @@ Page StartPage(const StartMenu &menu, const PageLook &look, Kit &kit)
 	else if (menu.can_go_back) pair({Start::SaveAndQuit, "Save", "Save and quit"}, {Start::Quit, "Close", "Quit without saving"});
 
 	/* What is needed less often: only a picture, and its words when the mouse is there. */
-	std::vector<Plate> small = {{Start::Scores, "League", "High scores"}, {Start::Medals, "Medal", "Achievements"}, {Start::Finds, "Addons", "Find more"}, {Start::Choices, "Settings", "Sound, music and choices"}, {Start::Languages, "Language", "Language"}, {Start::Help, "Help", "Help"}, {Start::Credits, "Credits", "Credits"}};
+	std::vector<Plate> small = {{Start::Scores, "League", "High scores"}, {Start::Medals, "Medal", "Achievements"}, {Start::Choices, "Settings", "Sound, music and choices"}, {Start::Languages, "Language", "Language"}, {Start::Help, "Help", "Help"}, {Start::Credits, "Credits", "Credits"}};
+	if (finds_on_web) small.insert(small.begin() + 2, Plate{Start::Finds, "Addons", "Find more"});
 	if (!menu.guest && !menu.can_go_back) small.push_back({Start::SaveAndQuit, "Close", "Quit"});
 	const double wide = double(small.size()) * (BUTTON + rv::art::ui::GAP) - rv::art::ui::GAP + 24, left = (WIDE - wide) / 2;
 	page.high = page.bottom = std::max(look.tall, y + 30 + 62);

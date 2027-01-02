@@ -20,7 +20,7 @@
 
 namespace
 {
-	/** Where the list stands. Empty: nowhere yet, and the window says so. -RvFinds= names another address, or a folder on this computer. */
+	/** Where the list stands. Empty: nowhere yet, and then no button leads to the window. -RvFinds= names another address, or a folder on this computer. */
 	const TCHAR* const FINDS = TEXT("");
 
 	std::unique_ptr<rvui::Finds> GFinds;
@@ -67,11 +67,11 @@ namespace
 		if (bMay) IFileManager::Get().Delete(*Try);
 		return Roots[bMay || Roots.size() < 2 ? 0 : 1];
 	}
+	FString AddressOf() { FString Address = FINDS; FParse::Value(FCommandLine::Get(), TEXT("RvFinds="), Address); return Address; }
 	rvui::Finds& Open(bool bTest)
 	{
 		if (GFinds) return *GFinds;
-		FString Address = FINDS;
-		FParse::Value(FCommandLine::Get(), TEXT("RvFinds="), Address);
+		const FString Address = AddressOf();
 		const auto Path = [](const FString& File) { return std::filesystem::path(*FPaths::ConvertRelativePathToFull(File)); };
 		const FString Saved = FPaths::ProjectSavedDir() / (bTest ? TEXT("Tests") : TEXT(""));
 		rvui::FindPlaces Places;
@@ -98,6 +98,7 @@ rvui::Sheet RvFindsSheet(const rvui::Ask& Ask) { return GFinds ? GFinds->Make(As
 /** In each frame, also while the window is closed: a download goes on. */
 void ARvPlayer::WatchFinds()
 {
+	[[maybe_unused]] static const bool bOnWeb = rvui::finds_on_web = !AddressOf().IsEmpty();
 	if (!GFinds) return;
 	GFinds->Update();
 	for (rvui::Finds::Message Each; GFinds->Take(Each);) Tell(UTF8_TO_TCHAR(Each.text.c_str()), Each.good);

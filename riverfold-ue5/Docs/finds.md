@@ -2,7 +2,7 @@
 
 The window `Finds` (223). Buttons: "Find more" in the main menu, in both windows of add-ons, and under "Not on this computer" in "Play together".
 
-**There is no place on the web yet.** Joris decides that later (asked on 2027-01-01; advice: our own list on Cloudflare R2). Until then the window says so, and shows what is on this computer. Everything works with a folder in place of the web: `-RvFinds=D:/some/folder`. Later the address goes into `FINDS` in `RvFinds.cpp`, one line.
+**There is no place on the web yet.** Joris decides that later (asked on 2027-01-01; advice: our own list on Cloudflare R2). Until then no button leads to the window (`finds_on_web`); the folder of add-ons works as always. Everything works with a folder in place of the web: `-RvFinds=D:/some/folder`. Later the address goes into `FINDS` in `RvFinds.cpp`, one line.
 
 ## How it works
 

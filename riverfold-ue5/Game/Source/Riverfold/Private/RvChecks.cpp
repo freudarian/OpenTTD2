@@ -1214,7 +1214,7 @@ void ARvPlayer::PressChecks(float Delta)
 					Note(FString::Printf(TEXT("from the menu into the game: the longest frame took %.0f ms, %.1f s after the click"), Run().High, Run().Solid));
 				});
 				Snap(TEXT("continued"));
-				/* The window with saved games takes a small picture of the screen first, as saving does. Nothing is saved. */
+				/* The window with saved games takes a small picture of the land as well, and so does saving. */
 				Wait(1);
 				Do([this, Begin] { Begin(); RvSlowSay(TEXT("the click on Saved games")); PressSheet({FBox2D(), ERvAct::Menu, 6}); });
 				Until(2, Watch);
@@ -1223,6 +1223,27 @@ void ARvPlayer::PressChecks(float Delta)
 					Note(FString::Printf(TEXT("the small picture for a saved game: the longest frame took %.0f ms, %.1f s after the click"), Run().High, Run().Solid));
 					CloseUi();
 				});
+				/* A quick save, as with its key. In a test it goes to Saved/Tests/SaveGames, and it is taken away again. */
+				Wait(1);
+				Do([this, Begin] {
+					World->Loop().Remove(rvui::GameLoop::QUICK);
+					Begin(); RvSlowSay(TEXT("the quick save")); DoDeed(rvui::Deed::Save);
+				});
+				auto Quick = [this]() -> const rvui::SavedGame* { for (const rvui::SavedGame& Each : World->Loop().Saves()) if (Each.file == rvui::GameLoop::QUICK) return &Each; return nullptr; };
+				Until(20, [Watch, Quick] { Watch(); return Quick() != nullptr; });
+				Until(1, Watch);
+				Do([this, Check, Note, Quick] {
+					const rvui::SavedGame* Is = Quick();
+					Check(Is && Is->problem.empty(), TEXT("the quick save is in the list"));
+					Check(Is && Is->card.picture.size() > 10000, FString::Printf(TEXT("and it has a picture, of %d bytes"), Is ? int32(Is->card.picture.size()) : 0)); // One that is black or of one colour is much smaller.
+					Note(FString::Printf(TEXT("the quick save: the longest frame took %.0f ms, %.1f s after the key"), Run().High, Run().Solid));
+					rvui::Ask Next = Who(); Next.window = rvui::Window::Saves; Next.picked = {rvui::GameLoop::KeyOf(rvui::GameLoop::QUICK)};
+					OpenUi(Next, -2);
+				});
+				Until(10, [Stands] { return Stands(rvui::Window::Saves); });
+				Wait(1);
+				Snap(TEXT("quicksave"));
+				Do([this] { CloseUi(); World->Loop().Remove(rvui::GameLoop::QUICK); RvSlowSay(TEXT("the test begins the first lesson")); });
 				Do([this] { Run().bLoads = true; Run().Loads = 1; World->Loop().New(rvui::WorldFor(rvui::Lesson::Bus)); });
 				Until(120, [] { return false; }); // The level goes, and with it these steps.
 				Do([Check] { Run().bLoads = false; RvSpeak(Usual); Check(false, TEXT("the first lesson begins")); });

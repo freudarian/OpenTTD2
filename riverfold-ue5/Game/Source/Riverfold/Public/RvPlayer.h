@@ -360,6 +360,7 @@ public:
 	UPROPERTY() TArray<TObjectPtr<USceneCaptureComponent2D>> Lenses; ///< One for each place of a window, and the last one for the picture of the whole map.
 	UPROPERTY() TArray<TObjectPtr<UTextureRenderTarget2D>> Films;
 	FRvEyes& Cameras();
+	void PoseStep(float Delta);
 	bool MoveEyes(APlayerController* PC, float Delta); ///< First in each frame. True: the player has no hands now.
 	void DriveCamera(FVector& Place, FRotator& Turn);  ///< Something else than the player may move the camera.
 	void Travel(bool bOn);             ///< The camera goes around by itself.
