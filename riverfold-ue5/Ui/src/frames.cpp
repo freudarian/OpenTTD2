@@ -80,6 +80,7 @@ static double Covered(const Box &b, std::vector<rv::Vec2> area)
 Box BesideGround(Size words, rv::Vec2 mouse, const Screen &s, const std::vector<std::vector<rv::Vec2>> &grounds, const std::vector<Box> &taken, double apart)
 {
 	const double w = words.wide, h = words.high, low = s.high - s.bottom;
+	if (!std::isfinite(mouse.x) || !std::isfinite(mouse.y)) mouse = {s.wide / 2, s.high / 2};
 	/* Places that move along with the mouse, as the building does. Else the words would jump from place to place. */
 	std::vector<double> across{mouse.x + apart * 2, mouse.x - w - apart * 2, apart, s.wide - w - apart}, down{mouse.y + apart * 2, mouse.y - h - apart * 2, s.top + apart, low - h - apart};
 	for (int i = -6; i <= 6; i++) { across.push_back(mouse.x - w / 2 + i * s.wide / 12); down.push_back(mouse.y - h / 2 + i * s.high / 12); }

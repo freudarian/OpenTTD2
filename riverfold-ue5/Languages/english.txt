@@ -16722,6 +16722,14 @@ en Let aircraft land again
 # to
 en Let nobody land for now. Aircraft on the ground may leave
 # to
+en Which one becomes part of {1}? That can't be undone
+# to
+en Join with
+# to
+en Makes one station of this one and one beside it. Travellers and goods change there without a new trip, and vehicles of both follow. It costs nothing
+# to
+en They are one station now
+# to
 en Cargo and travellers
 # to
 en Nothing waits yet. People and mail come when a first vehicle sets out for this stop, other cargo when it loads here.

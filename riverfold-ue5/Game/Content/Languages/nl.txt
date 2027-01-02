@@ -42764,3 +42764,11 @@ en land of others
 to land van anderen
 en other things
 to andere dingen
+en Join with
+to Samenvoegen met
+en Which one becomes part of {1}? That can't be undone
+to Welk station gaat op in {1}? Dat kun je niet terugdraaien
+en Makes one station of this one and one beside it. Travellers and goods change there without a new trip, and vehicles of both follow. It costs nothing
+to Maakt van dit station en een station ernaast één geheel. Reizigers en goederen stappen er over zonder nieuwe reis, en voertuigen van beide rijden gewoon door. Het kost niets
+en They are one station now
+to Het is nu één station

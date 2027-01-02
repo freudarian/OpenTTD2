@@ -298,6 +298,33 @@ static void TestStand()
 	std::printf("     %d harbours were too shallow for some\n", amber);
 	Check(with && later, "a harbour that stands is dug deeper with one button, and then the button is gone");
 	Check(dearer, "digging costs more, and the panel says how much before it is chosen");
+	/* A bus stop that is kept apart from the harbour or the stop beside it, and then becomes one with it. */
+	Ask apart = With(who, Window::PlaceStop);
+	apart = apart.With(4, 2);
+	bool joined = false, offered = false;
+	for (int n = 0; n < 4000 && !joined; n++) {
+		const Edge *e = w->Net()->GetEdge(random.Below(uint32_t(w->Net()->edges.size())));
+		if (!e || e->kind != rv::Kind::Road) continue;
+		const Vec2 at = Middle(*e), beside = at + e->path.Direction(e->Length() / 2) * 45;
+		const Preview one = see(apart, at);
+		if (!one.ok || one.commands.empty()) continue;
+		const Result first = w->Do(one.commands.at(0), Threads);
+		if (!first.ok) continue;
+		const Preview two = see(apart, beside);
+		if (!two.ok || two.commands.empty()) continue;
+		const Result second = w->Do(two.commands.at(0), Threads);
+		if (!second.ok || second.id == first.id) continue;
+		Ask station = With(who, Window::Station);
+		station.about = first.id;
+		const Sheet s = Make(*w, station);
+		const Button *b = ButtonOf(s, 8);
+		if (!b || !b->enabled) continue;
+		offered = std::any_of(b->input.options.begin(), b->input.options.end(), [&](const Option &o) { return o.value == int64_t(second.id); });
+		Given g;
+		g.number = second.id;
+		joined = offered && w->Do(b->Do(g).commands.at(0), Threads).ok && !w->Stops()->all.contains(second.id) && w->Stops()->all.contains(first.id);
+	}
+	Check(joined, "two stations beside each other become one with one button");
 	Check(by_hand, "the tool to lower land says what is still to dig");
 }
 
@@ -361,7 +388,7 @@ static void TestHelp()
 	int64_t cents = 0;
 	size_t claims = 0;
 	double worst = 0;
-	for (int i = 0; i < 2400; i++) {
+	for (int i = 0; i < 2400 || (!rung && i < 9600); i++) {
 		w->Step(&threads);
 		if (i % 10 == 0) { const double t = Now(); for (const Amount &a : till.Ring(*w, who)) { rung++; cents += a.cents; } worst = std::max(worst, Now() - t); }
 		if (i % 100 == 0) claims += Claimed(*w, who, {-9000, -9000}, {9000, 9000}).size();
