@@ -265,8 +265,8 @@ Sheet Together::MakePlay(const Ask &ask)
 		own.buttons.push_back(Grey(b, no));
 		if (this->board) {
 			Input sure;
-			sure.need = Need::Sure; sure.question = this->password.empty() ? "Open your game to everybody? It comes on a public list, where all players of Riverfold see its name, map, year and number of players. Strangers can join, and talk with you. They come through Epic's relay, so they do not see your internet address. Epic does see it, and with whom you play. Nobody needs an account."
-				: "Open your game to everybody who knows the password? It comes on a public list, where all players of Riverfold see its name, map, year and number of players. They come through Epic's relay, so they do not see your internet address. Epic does see it, and with whom you play. Nobody needs an account.";
+			sure.need = Need::Sure; sure.question = this->password.empty() ? "Open your game to everybody? It comes on a public list, where all players of Riverfold see its name, map, year and number of players. Strangers can join, and talk with you. Who joins sees the names of everybody who has ever played in this world. Players come through Epic's relay, so they do not see your internet address. Epic does see it, and with whom you play. Nobody needs an account."
+				: "Open your game to everybody who knows the password? It comes on a public list, where all players of Riverfold see its name, map, year and number of players. Who joins sees the names of everybody who has ever played in this world. Players come through Epic's relay, so they do not see your internet address. Epic does see it, and with whom you play. Nobody needs an account.";
 			own.buttons.push_back(Grey(Press(44, "Players", "Open to everybody", "Your game comes on the public list, and players whom you do not know can join too", sure, [this](const Given &) { return Run([this] { return this->OpenToAll(); }); }), no));
 		}
 	}
