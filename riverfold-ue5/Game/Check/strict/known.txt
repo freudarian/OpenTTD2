@@ -148,6 +148,7 @@ RHITransition.h [RHI]: FRHITransitionInfo
 RawIndexBuffer.h: EIndexBufferStride::Type FRawStaticIndexBuffer
 ReferenceSkeleton.h: FReferenceSkeleton
 RenderTimer.h [RenderCore]:
+RenderUtils.h [RenderCore]:
 Rendering/ColorVertexBuffer.h: FColorVertexBuffer
 Rendering/PositionVertexBuffer.h: FPositionVertexBuffer
 Rendering/StaticMeshVertexBuffer.h: FStaticMeshVertexBuffer

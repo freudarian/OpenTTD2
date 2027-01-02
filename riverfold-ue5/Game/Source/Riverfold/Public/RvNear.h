@@ -19,6 +19,8 @@ bool RvHas(ERvNear What);
 
 /** What the picture needs from the rules, beside FRvMoment. It never changes once made. */
 struct FRvHeadView { uint8 Company = 0, Size = 0, Second = 0; bool bLanding = false; int32 Year = 1900; FVector P = FVector::ZeroVector; double Turn = 0; };
+/** The headquarters of a company, also before they are built. */
+rv::art::TownLook RvHeadLook(const rv::Terrain& Land, const rv::MapPlan* Map, const FRvHeadView& Head);
 struct FRvFeastView { uint32 Id = 0, Station = 0; uint8 Company = 0; uint64 Tick = 0; };
 /** A great work of a town that is being built: how much of its goods is there, and how far its step is. */
 struct FRvGreatView { uint32 Building = 0; rv::Cargo Kind[2] = {rv::NOTHING, rv::NOTHING}; double Share[2] = {}, Part = 0; };

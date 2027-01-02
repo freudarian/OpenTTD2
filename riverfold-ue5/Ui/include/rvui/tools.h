@@ -62,7 +62,7 @@ struct Hand {
 
 /** Something to draw over the land, in the colour of its tone: Good is new, Bad goes away, Warning is in the way, Company is owned. */
 struct Mark {
-	enum class Shape : uint8_t { Line, Area, Circle, Spot } shape = Shape::Line;
+	enum class Shape : uint8_t { Line, Area, Circle, Spot, Arrow, Word } shape = Shape::Line; ///< Arrow: from the first point to the second, never smaller than it can be seen. Word: only `text`, without a sheet of paper behind it.
 	std::vector<Vec3> points;              ///< Of a line; the corners of an area; or one place.
 	double wide = 4;                       ///< Metres: the width of a line, or the radius of a circle.
 	Tone tone = Tone::Good;
@@ -71,6 +71,29 @@ struct Mark {
 	const char *icon = "";                 ///< Above it. Always for a spot.
 	std::string text{};                    ///< Beside the icon.
 	uint8_t company = 0;                   ///< For Tone::Company.
+	bool dashed = false;                   ///< A line or an area: where a ship lies, or what must still be deeper.
+	bool edge = false;                     ///< The line around what will be built: a few points wide on the screen, however far away, with a dark edge.
+};
+/** What will stand there, for who can draw the real models: half clear, before the click. Only copies, and pointers to things that never change. What it does not name is not new. */
+struct Ghost {
+	std::shared_ptr<const rv::Network> net;
+	rv::LayoutPtr layout;                  ///< With the new parts, whose numbers are below.
+	std::vector<uint32_t> slabs, stops;
+	rv::RailsPtr rails;
+	std::vector<uint32_t> depots;
+	rv::StreetsPtr streets;
+	std::vector<uint32_t> yards;
+	rv::HarboursPtr harbours;
+	std::vector<uint32_t> shipyards;
+	rv::SitePtr site;
+	rv::BuildingPtr house;
+	std::optional<rv::Landmark> mark;
+	struct Head { Vec3 p; double turn = 0; int size = 0; };
+	std::optional<Head> head;
+	uint8_t company = 0;                   ///< Whose colours it has.
+	uint8_t style = 1;                     ///< Of a railway station: rv::StationStyle.
+	rv::Outline outline;                   ///< As long as its shape and all that is above stay the same, the picture only has to move.
+	bool Any() const { return !this->slabs.empty() || !this->stops.empty() || !this->depots.empty() || !this->yards.empty() || !this->shipyards.empty() || this->site || this->house || this->mark || this->head; }
 };
 /** What a company can build with. */
 struct Purse {
@@ -100,6 +123,8 @@ struct Preview {
 	/* For who can draw the new roads themselves. */
 	std::shared_ptr<const rv::Network> after;
 	std::vector<uint32_t> edges;           ///< Of `after`: new or changed.
+	std::shared_ptr<const Ghost> ghost;    ///< The buildings. Null: none. Also of what is refused, when its place is known.
+	Tone tone = Tone::Good;                ///< Of its outline: Good, Warning for possible but look out, Bad for not possible.
 	std::optional<Vec3> end;               ///< Of a new line: the next piece begins there.
 	Style style;                           ///< Of the player, for Panel().
 	Part Panel() const;                    ///< The words beside the mouse: what, the price, the facts, and the problem in red.
@@ -129,6 +154,8 @@ bool Cancel(Hand &hand);                   ///< The right button or Escape: forg
 void Wheel(Hand &hand, int steps);         ///< With Ctrl: a larger or smaller brush, or turning what will be placed: by 15 degrees, or to the other side of the road or track.
 Ask Turned(const Ask &ask, int steps);     ///< The same for a button or a key. For a tool that turns nothing: as it was.
 bool IsTool(Window window);
+Wash WashFor(const Ask &tool);             ///< The colours that help with this tool, for who has chosen none: how deep the water is, for a dock, a shipyard, a buoy and digging.
+bool Turns(Window window);                 ///< It has a direction, or two sides: for the help beside the mouse, and the keys.
 
 /* ---------------------------------------------------------------- Beside a line */
 

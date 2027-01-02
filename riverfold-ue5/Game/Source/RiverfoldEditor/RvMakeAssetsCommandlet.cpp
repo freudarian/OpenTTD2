@@ -1149,12 +1149,17 @@ return col;
 			/* What is left of a kind of things, and less around the mouse. Points are left out in a pattern that changes in each frame, so that the smoothing over time makes an even veil of it. */
 			K.M->BlendMode = BLEND_Masked;
 			K.M->OpacityMaskClipValue = 0.0f;
+			auto* Ghost = K.Add<UMaterialExpressionScalarParameter>(); // What is left of a building that is not there yet: RvGhost.cpp. 0: it is there.
+			Ghost->ParameterName = TEXT("Ghost");
+			Ghost->bUseCustomPrimitiveData = true;
+			Ghost->PrimitiveDataIndex = 1;
 			auto* Mask = K.Code(TEXT(R"(
+if (Ghost > 0) return Ghost - InterleavedGradientNoise(Parameters.SvPosition.xy, View.StateFrameIndexMod8) - 0.001;
 int kind = int(Kind + 0.5) % 8;
 float left = kind < 4 ? A[kind] : kind == 4 ? B.x : kind == 5 ? B.y : 1;
 float close = Mouse.w > 0 && kind < 3 ? lerp(B.z, 1, saturate(length(RvD(WP).xy - Mouse.xy) / Mouse.w)) : 1;
 return min(left, close) - InterleavedGradientNoise(Parameters.SvPosition.xy, View.StateFrameIndexMod8) - 0.001 + step(0.999, min(left, close));
-)"), CMOT_Float1, {{"Kind", Kind}, {"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"A", K.Glass(TEXT("ShownA"))}, {"B", K.Glass(TEXT("ShownB"))}, {"Mouse", K.Glass(TEXT("Mouse"))}});
+)"), CMOT_Float1, {{"Kind", Kind}, {"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"A", K.Glass(TEXT("ShownA"))}, {"B", K.Glass(TEXT("ShownB"))}, {"Mouse", K.Glass(TEXT("Mouse"))}, {"Ghost", Ghost}});
 			Connect(E->OpacityMask, Mask);
 		}
 		K.M->SetUsageByFlag(MATUSAGE_Voxels, true); // For crowns from far away.

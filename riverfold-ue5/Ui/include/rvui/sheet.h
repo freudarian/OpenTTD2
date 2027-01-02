@@ -61,6 +61,7 @@ enum class Window : uint16_t {
 	Objects = 337,                         ///< Things in the landscape: those of add-ons, and in Creative also lighthouses and transmitters.
 	Houses = 339,                          ///< Only in Creative: a building of a chosen kind, beside a street.
 	Speeds = 340,                          ///< How long each part of the game takes, for makers: see pace.h.
+	PlaceHead = 341, PlaceIndustry = 342, PlaceTown = 343, ///< From the windows of the company, the industries and the towns. Ask::about of PlaceIndustry: its kind.
 	Inspect = 338,                         ///< All that the game knows about one thing, for makers: see makers.h.
 	Help = 350,                            ///< Pages to look things up: see help.h.
 	Lessons = 351, Tales = 352,            ///< To begin a lesson or a scenario: see lessons.h. Only from GameLoop::Make, as Saves.
@@ -73,7 +74,7 @@ enum class Window : uint16_t {
 
 /** What can be made see-through, and which names float above the land. */
 enum class Thing : uint8_t { Trees, Houses, Industries, Stations, Bridges, Wires, COUNT };
-enum class Wash : uint8_t { None, Speed, Slopes, Owners, Traffic, Served, Noise, Ships, Heights, Access, Scenic, Profit, COUNT }; ///< Colours on the land: see wash.h.
+enum class Wash : uint8_t { None, Speed, Slopes, Owners, Traffic, Served, Noise, Ships, Heights, Access, Scenic, Profit, Docks, COUNT }; ///< Colours on the land: see wash.h.
 enum class See : uint8_t { Solid, Glass, Hidden, COUNT };
 enum class Tag : uint8_t { Towns, Stations, Waypoints, Signs, Money, Loading, COUNT }; ///< Money: costs and income that rise. Loading: how full a vehicle is.
 
@@ -343,6 +344,7 @@ struct Button {
 	rv::SafeFunction<Act(const Given &)> then;
 	const char *picture = "";              ///< Name of a picture (rvart/choice.h), for a choice in a small window. Large, with the text below it. While there is none of that name, show the icon large.
 	std::string key;                       ///< The key that does the same, to be written small in the corner: "Shift + X". May be empty.
+	bool handy = false;                    ///< Of a tool: also at the bottom of the screen while it is in the hand. See HandyPage().
 	Act Do(const Given &given = {}) const { return this->then ? this->then(given) : this->act; }
 };
 

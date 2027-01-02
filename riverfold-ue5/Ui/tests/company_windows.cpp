@@ -1,5 +1,6 @@
 // Riverfold: tests of the windows for companies.
 #include "look.h"
+#include "rvui/tools.h"
 #include "rvui/kept.h"
 #include "rvui/company.h"
 #include "rvui/game.h"
@@ -184,7 +185,12 @@ static void TestPress()
 	/* The headquarters: somewhere near a town there is room. */
 	ask = For(Window::Company, me);
 	bool built = false;
-	for (const TownSpot &t : w->Here().towns) for (int i = 0; i < 40 && !built; i++) { Given g; g.place = {t.centre.x + 300 + 60 * i, t.centre.y + 200}; built = press(21, g).empty(); }
+	for (const TownSpot &t : w->Here().towns) for (int i = 0; i < 40 && !built; i++) { 
+		const Hand h = Take(*w, *Of(Make(*w, ask), 21)->act.go);
+		const Vec2 at{t.centre.x + 300 + 60 * i, t.centre.y + 200};
+		const Act a = Use(*w, h, {at, true, true}).act;
+		built = !a.commands.empty() && w->Do(a.commands[0], Threads).ok;
+	}
 	Check(built && mine().head.built, "build the headquarters");
 	Check(Of(Make(*w, ask), 20) && Of(Make(*w, ask), 20)->act.look, "and go there");
 

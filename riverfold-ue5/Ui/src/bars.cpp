@@ -103,7 +103,7 @@ static const std::vector<Bar> &AllBars()
 			{I::Trees, W::Trees, 0, "Plant", "Trees", "Plant or fell trees"},
 			{I::Sign, W::Signs, 0, "Sign", "Sign", "A name or a note on the map"},
 			{I::Object, W::Objects, 0, "Statue", "Objects", "Things in the landscape, such as those of add-ons"},
-			{I::Head, W::Company, 0, "Headquarters", "Headquarters", "Build or move your headquarters, in the window of your company"},
+			{I::Head, W::PlaceHead, 0, "Headquarters", "Headquarters", "Build or move your headquarters"},
 			CLEAR,
 		}},
 	};
@@ -148,7 +148,7 @@ static Ask Fresh(const Ask &bar, const Entry &i, int32_t year)
 	a.window = i.window; a.tab = i.tab; a.about = uint32_t(i.id); a.other = 0; a.filter.clear(); a.picked.clear(); a.find.clear();
 	a.kind = 0;
 	for (const auto &[at, value] : i.set) a = a.With(at, value + 1);
-	if (i.window == Window::Company || i.window == Window::Airfield) a.about = 0; // There it is a thing.
+	if (i.window == Window::Airfield) a.about = 0; // There it is a thing.
 	const bool takes = i.window >= Window::Draw && i.window <= Window::PlaceAirport;
 	if (takes && bar.other == 1) a.kind = 1;
 	if (i.set.empty()) {
@@ -230,6 +230,7 @@ void Bench::Take(const Ask &tool)
 	if (tool.window == Window::Draw && tool.tab < 3 && tool.about < uint32_t(BarItem::SecondTrack)) h.ask.picked = this->design;
 	this->hand = h;
 }
+void Bench::Hold(const Ask &tool) { this->Leave(); this->Take(tool); }
 void Bench::Open(const World &, const Ask &who, Window window)
 {
 	const bool same = window == this->bar.window;
@@ -337,7 +338,7 @@ uint32_t Bench::Scopes() const
 	const Kit *k = KitOf(a.window);
 	if (!k) return WITH_NOTHING;
 	if (a.window == Window::Draw) return a.tab == 1 || a.tab == 2 ? WITH_ROAD : WITH_TRACK;
-	return k->grip == Kit::Grip::Brush ? WITH_BRUSH : a.window >= Window::PlaceDepot && a.window <= Window::PlaceAirport ? WITH_PLACE : WITH_NOTHING;
+	return k->grip == Kit::Grip::Brush ? WITH_BRUSH : k->turns || (a.window >= Window::PlaceDepot && a.window <= Window::PlaceAirport) ? WITH_PLACE : WITH_NOTHING;
 }
 bool Bench::Key(const World &w, const Ask &who, Deed deed)
 {

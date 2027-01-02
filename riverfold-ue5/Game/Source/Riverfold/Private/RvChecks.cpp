@@ -586,7 +586,7 @@ void ARvPlayer::PressChecks(float Delta)
 			Click(Button(ERvAct::Sheet, RvCameraSee), TEXT("What to see"));
 			Until(3, [this] { return Shows(rvui::Window::SeeThrough); });
 			Do([this, Check] { Check(Shows(rvui::Window::SeeThrough), TEXT("the button opens the window")); });
-			static const TCHAR* const Names[] = {TEXT("none"), TEXT("speed"), TEXT("slopes"), TEXT("owners"), TEXT("jams"), TEXT("served"), TEXT("airports"), TEXT("ships"), TEXT("heights"), TEXT("access"), TEXT("scenic"), TEXT("profit")};
+			static const TCHAR* const Names[] = {TEXT("none"), TEXT("speed"), TEXT("slopes"), TEXT("owners"), TEXT("jams"), TEXT("served"), TEXT("airports"), TEXT("ships"), TEXT("heights"), TEXT("access"), TEXT("scenic"), TEXT("profit"), TEXT("docks")};
 			static_assert(UE_ARRAY_COUNT(Names) == size_t(rvui::Wash::COUNT));
 			for (int32 i = 1; i < int32(rvui::Wash::COUNT); i++)
 			{
@@ -1123,6 +1123,20 @@ void ARvPlayer::PressChecks(float Delta)
 					};
 					Until(30, Refused);
 					return Refused;
+				}
+				/* Before the click: number of the tool's window, what it is about, five of its choices, the place of the mouse, and "fits" or "refused". Its building stands there half clear, and nothing is built. */
+				else if (Act == TEXT("hold"))
+				{
+					rvui::Ask Tool = Who();
+					Tool.window = rvui::Window(int32(Number(10))); Tool.about = uint32(Number(11));
+					for (int32 i = 12; i < 17; i++) Tool.filter.push_back(int32(Number(i)));
+					Do([this, Tool, At = FVector2D(Number(17), Number(18))] { OpenUi(Tool); HeldAt = At; });
+					const bool bFits = Scene.IsValidIndex(19) && Scene[19] == TEXT("fits");
+					auto Ready = [this, bFits] { return Seen.shown && Seen.ok == bFits && World->HasGhost() && (!Bench.hand || rvui::WashFor(Bench.hand->ask) == rvui::Wash::None || World->WashReady(rvui::WashFor(Bench.hand->ask))); };
+					Until(20, Ready);
+					Do([Check, Ready, Name] { Check(Ready(), Name + TEXT(": the building is there before the click")); });
+					/* While the mouse goes round, as in -RvHoldMoves, it may come where nothing fits. */
+					return [this, Stands, Window = rvui::Window(int32(Number(10)))] { return Seen.shown && World->HasGhost() && Stands(Window); };
 				}
 				else if (Act == TEXT("whole")) // Both ends are chosen, and nothing is built yet.
 				{

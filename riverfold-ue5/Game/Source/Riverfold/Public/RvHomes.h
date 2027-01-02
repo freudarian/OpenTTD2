@@ -69,9 +69,22 @@ struct FRvHomesWanted
 	TArray<uint32> Canals, Shipyards;
 	bool bTrees = false;                       ///< Gives each house of the test region a tree behind it, to measure gardens.
 	TArray<uint32> Ways;                       ///< Tracks that are not plain: with wires, a beam or a guideway.
+	const rvui::Ghost* Ghost = nullptr;        ///< Only this, which is not there yet. The square is its middle.
 };
 /** Runs on any thread. */
 FRvHomes MakeHomes(const rv::Terrain& Land, const FRvHomesWanted& Wanted);
+/** What a click with a tool would build, as the real models. All places are from Origin on, in centimetres. */
+struct FRvGhost
+{
+	struct FPart { int32 Piece; TArray<FTransform> Where; TArray<float> Tint; };
+	FVector Origin = FVector::ZeroVector;
+	TArray<FPart> Parts;
+	TSharedPtr<FRvGpuMesh> Bodies;
+	bool bUploaded = false;
+};
+/** Runs on any thread. */
+TSharedPtr<FRvGhost> RvGhostOf(const rvui::Preview& Seen, const rv::Terrain& Land, const FRvMoment* Moment); ///< Null when there is none, or with -RvNoGhost.
+TSharedPtr<FRvGhost> MakeGhost(const rv::Terrain& Land, const rvui::Ghost& Ghost, const FRvMoment& Moment);
 FTransform PlaceOf(const rv::art::Placement& P);
 /** Puts a shape of Art into a mesh, with places relative to Origin (centimetres) and the same bytes as in the pieces. */
 void AddShape(FRvMesh& M, const rv::art::Shape& S, const FVector& Origin);

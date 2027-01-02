@@ -145,7 +145,7 @@ template <class T> struct RvVec2
 {
 	T X = 0, Y = 0;
 	RvVec2() = default; RvVec2(T a, T b) : X(a), Y(b) {} explicit RvVec2(T a) : X(a), Y(a) {} explicit RvVec2(EForceInit) {} RvVec2(const FIntPoint& p) : X(T(p.X)), Y(T(p.Y)) {}
-	explicit RvVec2(const RvVec3<T>& v); template <class U> requires (!std::is_same_v<U, T>) explicit RvVec2(const RvVec2<U>& v) : X(T(v.X)), Y(T(v.Y)) {}
+	explicit RvVec2(const RvVec3<T>& v); explicit RvVec2(const struct FVector4& v); template <class U> requires (!std::is_same_v<U, T>) explicit RvVec2(const RvVec2<U>& v) : X(T(v.X)), Y(T(v.Y)) {}
 	static const RvVec2 ZeroVector;
 	RvVec2 operator+(const RvVec2&) const { return *this; } RvVec2 operator-(const RvVec2&) const { return *this; } RvVec2 operator*(const RvVec2&) const { return *this; } RvVec2 operator/(const RvVec2&) const { return *this; }
 	RvVec2 operator+(T) const { return *this; } RvVec2 operator-(T) const { return *this; } RvVec2 operator*(T) const { return *this; } RvVec2 operator/(T) const { return *this; } RvVec2 operator-() const { return *this; }
@@ -161,7 +161,7 @@ struct FRotator;
 template <class T> struct RvVec3
 {
 	T X = 0, Y = 0, Z = 0;
-	RvVec3() = default; explicit RvVec3(const struct FVector4f&); explicit RvVec3(T a) : X(a), Y(a), Z(a) {} RvVec3(T a, T b, T c) : X(a), Y(b), Z(c) {} explicit RvVec3(EForceInit) {}
+	RvVec3() = default; explicit RvVec3(const struct FVector4f&); explicit RvVec3(const struct FVector4&); explicit RvVec3(T a) : X(a), Y(a), Z(a) {} RvVec3(T a, T b, T c) : X(a), Y(b), Z(c) {} explicit RvVec3(EForceInit) {}
 	explicit RvVec3(const RvVec2<T>& v, T z) : X(v.X), Y(v.Y), Z(z) {} template <class U> requires (!std::is_same_v<U, T>) explicit RvVec3(const RvVec3<U>& v) : X(T(v.X)), Y(T(v.Y)), Z(T(v.Z)) {}
 	static const RvVec3 ZeroVector, UpVector, OneVector, ForwardVector, RightVector;
 	RvVec3 operator+(const RvVec3&) const { return *this; } RvVec3 operator-(const RvVec3&) const { return *this; } RvVec3 operator*(const RvVec3&) const { return *this; } RvVec3 operator/(const RvVec3&) const { return *this; }
@@ -178,7 +178,8 @@ template <class T> RvVec3<T> operator*(T, const RvVec3<T>& v) { return v; }
 template <class T> RvVec2<T>::RvVec2(const RvVec3<T>& v) : X(v.X), Y(v.Y) {}
 typedef RvVec3<double> FVector; typedef RvVec3<float> FVector3f; typedef RvVec2<double> FVector2D; typedef RvVec2<float> FVector2f;
 struct FVector4 { double X = 0, Y = 0, Z = 0, W = 0; FVector4() = default; FVector4(double a, double b, double c, double d) : X(a), Y(b), Z(c), W(d) {} };
-struct FFloat16 { uint16 Encoded = 0; FFloat16() = default; explicit FFloat16(float) {} }; struct FLinearColor; struct FVector4f { float X = 0, Y = 0, Z = 0, W = 0; FVector4f() = default; explicit FVector4f(const FLinearColor&) {} FVector4f(float a, float b, float c, float d) : X(a), Y(b), Z(c), W(d) {} };
+template <class T> RvVec2<T>::RvVec2(const FVector4& v) : X(T(v.X)), Y(T(v.Y)) {} template <class T> RvVec3<T>::RvVec3(const FVector4& v) : X(T(v.X)), Y(T(v.Y)), Z(T(v.Z)) {}
+struct FLinearColor; struct FVector4f { float X = 0, Y = 0, Z = 0, W = 0; FVector4f() = default; explicit FVector4f(const FLinearColor&) {} FVector4f(float a, float b, float c, float d) : X(a), Y(b), Z(c), W(d) {} };
 struct FQuat;
 struct FRotator { double Pitch = 0, Yaw = 0, Roll = 0; FRotator() = default; FRotator(double a, double b, double c) : Pitch(a), Yaw(b), Roll(c) {} static const FRotator ZeroRotator; FVector Vector() const { return {}; } FVector RotateVector(const FVector&) const { return {}; } FQuat Quaternion() const; bool operator==(const FRotator&) const = default; };
 inline const FRotator FRotator::ZeroRotator;

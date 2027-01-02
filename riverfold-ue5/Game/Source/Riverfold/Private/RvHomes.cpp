@@ -6,6 +6,7 @@
 #include "rvart/panel.h"
 #include "rvart/yard.h"
 #include "rv/coach.h"
+#include "rvart/head.h"
 #include "rv/economy.h"
 #include "RvLines.h"
 #include "RvNear.h"
@@ -522,8 +523,10 @@ struct FBuilder
 	void AddHall(const Building& B, art::Style Style, BuildStep Step);
 	void AddPark(const Building& B);
 	art::V3 Paint = CompanyColour; ///< The colour of the company whose station is built now.
+	TOptional<uint8> Owner;        ///< Of all of it, when it is only a preview: nobody knows its station yet.
 	void PaintOf(uint32 Station, const FRvMoment& Now)
 	{
+		if (Owner) { Paint = RvPaint(*Owner); return; }
 		const FRvStationInfo* I = Now.Infos ? Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == Station; }) : nullptr;
 		Paint = RvPaint(I ? I->Company : 1);
 	}
@@ -2004,6 +2007,21 @@ void FBuilder::AddPortal(const FRvPortal& P)
 	}
 }
 
+art::TownLook RvHeadLook(const Terrain& Land, const MapPlan* Map, const FRvHeadView& H)
+{
+	art::HeadArt Art;
+	Art.size = H.Size; Art.seed = H.Company; Art.landing = H.bLanding; Art.year = H.Year;
+	if (RvStreetWorlds()) { Art.clime = RvClimeOf(Map); Art.dry = RvDryAt(Land, {H.P.X, H.P.Y}); }
+	Art.frame.o = {H.P.X, H.P.Y, H.P.Z};
+	Art.frame = Art.frame.Turned(H.Turn);
+	Art.colours[0] = RvPaint(H.Company);
+	Art.ground = [&Land, F = Art.frame](double X, double Y) { const art::V3 Q = F.At({X, Y, 0}); return Land.Height(Q.x, Q.y) - F.o.z; };
+	double Lowest = 0;
+	for (double X : {-13.0, 0.0, 13.0}) for (double Y : {-13.0, 0.0, 13.0}) Lowest = FMath::Min(Lowest, Art.ground(X, Y));
+	Art.base = 0.5 - Lowest;
+	return art::BuildHead(Art);
+}
+
 FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 {
 	const FRvMoment& Now = *Wanted.Now;
@@ -2015,11 +2033,9 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 	for (const House& H : Wanted.Houses) B.AddHouse(H, Wanted.bTrees);
 	B.Is = FBuilder::NOTHING_SEEN;
 	/* Lighthouses, transmitters and objects of add-ons. Their lamps move, so those come with the vehicles. */
-	if (Now.Map) for (const Landmark* Mark : MarksIn(*Now.Map, Now.Lands.get(), {Wanted.Square.Min.X, Wanted.Square.Min.Y}, {Wanted.Square.Max.X, Wanted.Square.Max.Y}))
-	{
-		if (!Within(Wanted.Square, Mark->p)) continue;
+	auto AddMark = [&B, &Now](const Landmark* Mark) {
 		const art::LandmarkArt Art = RvLandmarkOf(*Now.Map, *Mark, B.Land);
-		if (const int32 Own = RvOwnPiece(Good::Object, int32(Mark->kind))) { B.Add(RvOwnAt(Own, Art.frame, {1, 1, 1})); continue; }
+		if (const int32 Own = RvOwnPiece(Good::Object, int32(Mark->kind))) { B.Add(RvOwnAt(Own, Art.frame, {1, 1, 1})); return; }
 		art::WorksLook Look = art::BuildLandmark(Art);
 		const art::V3 O = Art.frame.o;
 		if (const double Size = RvLandmarkSize(*Mark); Size != 1)
@@ -2034,19 +2050,29 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 			std::erase_if(Look.marks, [&](const art::Mark& M) { return Wide(M.at); });
 		}
 		B.AddLook(Look);
-	}
+	};
+	const rvui::Ghost* const Ghost = Wanted.Ghost;
+	if (Ghost) { B.Owner = Ghost->company; if (Ghost->mark && Now.Map) AddMark(&*Ghost->mark); }
+	else if (Now.Map) for (const Landmark* Mark : MarksIn(*Now.Map, Now.Lands.get(), {Wanted.Square.Min.X, Wanted.Square.Min.Y}, {Wanted.Square.Max.X, Wanted.Square.Max.Y})) if (Within(Wanted.Square, Mark->p)) AddMark(Mark);
 	static const bool bPlain = FParse::Param(FCommandLine::Get(), TEXT("RvNoYards"));
 	B.Homes = Now.Homes.get(); B.Year = Now.Date.year; B.bRich = !bPlain;
 	B.Chart = Now.Map.get(); B.When = &Now; B.Clime = RvClimeOf(Now.Map.get());
 	Mark(rvui::Thing::Houses);
-	if (Now.Homes) for (const BuildingPtr& H : Now.Homes->Near({Wanted.Square.Min.X, Wanted.Square.Min.Y}, {Wanted.Square.Max.X - 0.0001, Wanted.Square.Max.Y - 0.0001}))
+	std::vector<BuildingPtr> Town;
+	if (Ghost) { if (Ghost->house) Town.push_back(Ghost->house); }
+	else if (Now.Homes) for (const BuildingPtr& H : Now.Homes->Near({Wanted.Square.Min.X, Wanted.Square.Min.Y}, {Wanted.Square.Max.X - 0.0001, Wanted.Square.Max.Y - 0.0001})) Town.push_back(H);
+	for (const BuildingPtr& H : Town)
 	{
 		B.Wear = B.WearOf(*H); B.Dust = RvDustAt(Now.Towns.get(), H->p.XY()) + (B.Clime == art::Clime::Hot && RvDryAt(Land, H->p.XY()) ? 3 : 0); B.Floor = H->p.z;
 		B.AddBuilding(*H, Now.Day);
 	}
 	B.Wear = 0;
-	B.AddKerbsides(Now, Wanted.Square); B.AddLanes(Now, Wanted.Square);
-	B.AddGreens(Now, Wanted.Square); B.AddEntrances(Now, Wanted.Square);
+	if (!Ghost)
+	{
+		B.AddKerbsides(Now, Wanted.Square); B.AddLanes(Now, Wanted.Square);
+		B.AddGreens(Now, Wanted.Square); B.AddEntrances(Now, Wanted.Square);
+	}
+	else if (Ghost->head) { const auto& Is = *Ghost->head; B.AddLook(RvHeadLook(Land, Now.Map.get(), {Ghost->company, uint8(Is.size), 0, false, Now.Date.year, FVector(Is.p.x, Is.p.y, Is.p.z), Is.turn})); }
 	FRvMesh Fields, Bodies;
 	Mark(rvui::Thing::Industries);
 	for (const SitePtr& S : Wanted.Sites)
@@ -2055,6 +2081,7 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 		const auto Opened = Now.Opened ? Now.Opened->find(S->id) : std::map<uint32_t, int>::const_iterator();
 		static const bool bPeriods = RvHas(TEXT("Periods"));
 		B.AddWorks(*S, Now.Life && Busy != Now.Life->end() && Busy->second > 0, Now, bPeriods && Now.Opened && Opened != Now.Opened->end() ? Opened->second : 0, Bodies);
+		if (Ghost) continue; // Its fields come with it, and the land is not shaped yet.
 		B.AddGround(*S, Fields);
 		if (SpecOf(S->kind).fields) B.AddFields(*S, Now, Fields);
 	}
@@ -2066,7 +2093,7 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 		B.PaintOf(S->second.station, Now);
 		if (S->second.field.size) { B.AddAirport(S->second, Now, Bodies); continue; }
 		if (S->second.dock) { B.AddDock(S->second); continue; }
-		if (S->second.bays) B.AddBays(S->second, Now, Bodies); else { const FRvStationInfo* Info = Now.Infos ? Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == S->second.station; }) : nullptr; B.AddPlatform(S->second, Now, Bodies, Info ? Info->Style : 1); }
+		if (S->second.bays) B.AddBays(S->second, Now, Bodies); else { const FRvStationInfo* Info = Now.Infos ? Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == S->second.station; }) : nullptr; B.AddPlatform(S->second, Now, Bodies, Ghost ? Ghost->style : Info ? Info->Style : 1); }
 	}
 	Mark(rvui::Thing::Wires);
 	for (uint32 Id : Wanted.Trams) B.AddTram(Id, Now, Bodies);
@@ -2081,7 +2108,7 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 	for (uint32 Id : Wanted.Canals) B.AddCanal(Id, Now);
 	Mark(rvui::Thing::Stations);
 	if (Now.Harbours) for (uint32 Id : Wanted.Shipyards) if (const auto Y = Now.Harbours->yards.find(Id); Y != Now.Harbours->yards.end()) B.AddShipyard(Y->second);
-	if (Now.Lanes) for (uint32 Id : Wanted.Yards) if (const auto Y = Now.Lanes->streets->yards.find(Id); Y != Now.Lanes->streets->yards.end()) B.AddYard(Y->second);
+	if (const Streets* Is = Ghost && Ghost->streets ? Ghost->streets.get() : Now.Lanes ? Now.Lanes->streets.get() : nullptr) for (uint32 Id : Wanted.Yards) if (const auto Y = Is->yards.find(Id); Y != Is->yards.end()) B.AddYard(Y->second);
 	if (Now.Layout) for (uint32 Id : Wanted.Stops) if (const auto S = Now.Layout->berths.find(Id); S != Now.Layout->berths.end()) B.AddStop(S->second, Now, Bodies);
 	if (Now.Rails) for (uint32 Id : Wanted.Depots) if (const auto D = Now.Rails->depots.find(Id); D != Now.Rails->depots.end()) B.AddDepot(D->second, Bodies);
 	for (uint32 Id : Wanted.Spans)
@@ -2109,6 +2136,38 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 		if (Mesh.Indices.Num()) B.Out.Far = FRvGpuMesh::Make(Mesh, nullptr);
 	}
 	return MoveTemp(B.Out);
+}
+
+TSharedPtr<FRvGhost> MakeGhost(const Terrain& Land, const rvui::Ghost& Ghost, const FRvMoment& Moment)
+{
+	/* The world as it is now, with the new parts in it. Only what the models ask for. */
+	const TSharedRef<FRvMoment, ESPMode::ThreadSafe> Now = MakeShared<FRvMoment, ESPMode::ThreadSafe>();
+	Now->Net = Ghost.net ? Ghost.net : Moment.Net; Now->Layout = Ghost.layout ? Ghost.layout : Moment.Layout; Now->Rails = Ghost.rails ? Ghost.rails : Moment.Rails; Now->Harbours = Ghost.harbours ? Ghost.harbours : Moment.Harbours;
+	Now->Houses = Moment.Houses; Now->Map = Moment.Map; Now->Lands = Moment.Lands; Now->Homes = Moment.Homes; Now->Around = Moment.Around; Now->Towns = Moment.Towns; Now->Trade = Moment.Trade; Now->Lanes = Moment.Lanes; Now->Infos = Moment.Infos;
+	Now->Day = Moment.Day; Now->Date = Moment.Date; Now->Tick = Moment.Tick;
+
+	Vec2 Middle;
+	if (Ghost.head) Middle = Ghost.head->p.XY(); else if (Ghost.mark) Middle = Ghost.mark->p; else if (Ghost.house) Middle = Ghost.house->p.XY();
+	else for (const Vec3& P : Ghost.outline.corners) Middle = Middle + P.XY() * (1.0 / double(Ghost.outline.corners.size()));
+	FRvHomesWanted W;
+	W.Now = Now; W.Ghost = &Ghost;
+	W.Square = FBox2D(FVector2D(Middle.x, Middle.y), FVector2D(Middle.x, Middle.y));
+	if (Ghost.site) W.Sites.Add(Ghost.site);
+	W.Slabs.Append(Ghost.slabs.data(), Ghost.slabs.size()); W.Stops.Append(Ghost.stops.data(), Ghost.stops.size()); W.Depots.Append(Ghost.depots.data(), Ghost.depots.size());
+	W.Yards.Append(Ghost.yards.data(), Ghost.yards.size()); W.Shipyards.Append(Ghost.shipyards.data(), Ghost.shipyards.size());
+	FRvHomes Is = MakeHomes(Land, W);
+
+	const TSharedPtr<FRvGhost> Out = MakeShared<FRvGhost>();
+	Out->Origin = Is.Origin;
+	Out->Bodies = Is.Bodies;
+	/* What turns or waits in an industry and on a dock stands still in the picture. */
+	for (const FRvMover& M : Is.Movers) { const art::Placement& P = M.Mover.part; Is.Where[P.piece].Add(PlaceOf(P)); Is.Tint[P.piece].Append({float(P.tint.x), float(P.tint.y), float(P.tint.z), 7.f}); }
+	for (int32 k = 0; k < RV_PIECES; k++) if (Is.Where[k].Num() && LevelOf(k) < 3) // The small things, which only show from close by, would be most of the work.
+	{
+		for (FTransform& T : Is.Where[k]) T.SetLocation(T.GetLocation() - Out->Origin);
+		Out->Parts.Add({k, MoveTemp(Is.Where[k]), MoveTemp(Is.Tint[k])});
+	}
+	return Out;
 }
 
 /* ---- Signals beside each other hang on one bridge. ---- */

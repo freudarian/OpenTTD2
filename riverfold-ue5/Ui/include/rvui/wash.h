@@ -58,6 +58,7 @@ private:
 /** The largest kind of ship that a point of the chart lets through: 4 every one, 3 up to large ones, 2 coasters, 1 river boats, 0 none. */
 int ShipsAt(uint8_t depth, uint8_t head);
 int ShipClass(const rv::ShipSize &size);
+std::vector<rv::ShipModel> ShipsNow(const rv::World &world); ///< On sale in this year.
 
 /** What the colours mean. Owners has none: those are the colours of the companies. */
 const std::vector<rv::MapKey> &KeysOf(Wash wash);
