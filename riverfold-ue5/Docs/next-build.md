@@ -392,6 +392,15 @@ On top of 1.0 (8ff1d657b). Joris chose eight points and the hedges on airports, 
 
 What only tests ask stands in `Sim/include/rv/test` and is left out of the name of the rules, which players compare before they play together (`Riverfold.Build.cs`, `Sim/tools/rules_name.cpp`).
 
+### First compile
+
+Since the last compile of 1.0 these came in: animals, the driver's view, placing, waiting people, people on board, coach houses, the traffic and 19 soft people. Still to come: hubs and the joining of stations. That changes rules, windows and a little of Unreal, but no assets.
+
+1. New files of code (`RvGhost.cpp`, `ArtBoard.cpp`, `ArtBoardData.cpp`, `ArtBoardFind.cpp`, `ArtSoft.cpp` and others), so the project files have to be made again.
+2. `Scripts/dev.sh animals`: 90 of 90 files, and git sees 0 of them.
+3. The materials and **all assets again**: `Scripts/dev.sh assets`. 2043 pieces; the last line must say "SAVED all 2174 files" (calculated, never run). The short lists with `-RvOnly` in the parts above are for one part alone.
+4. Then what the parts above ask to look at. Tests of the rules whose name ends with `_same` fail until the hubs are in: their numbers are renewed once.
+
 ### Farm animals and deer
 
 Joris, after playing 1.0: farms had "this white lump of meat", and no deer were seen. What was wrong, and how it works now: [near.md](near.md), "Deer from far away" and "Cows, pigs, sheep, goats and hens from the pack". No new pieces and no materials, and no rules or saves change. Not built in Unreal.
